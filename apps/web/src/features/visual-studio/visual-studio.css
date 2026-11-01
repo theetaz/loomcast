@@ -1,0 +1,220 @@
+/*
+ * Scene previews. Each preview is drawn in its final state; the motion only runs while the
+ * preview carries `data-playing`, so a paused or reduced-motion preview shows the finished frame.
+ * Every loop is 4.8 s and animates only transform, opacity, filter and stroke-dashoffset.
+ */
+
+.vs-preview {
+  --vs-loop: 4.8s;
+  --vs-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --vs-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.vs-preview .vs-sans {
+  font-family: Inter, "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+.vs-preview .vs-serif {
+  font-family: "Playfair Display", "Bodoni Moda", Georgia, "Times New Roman", serif;
+  font-style: italic;
+}
+
+.vs-preview .vs-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.vs-preview .vs-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vs-preview[data-playing] .vs-word {
+    animation: vs-word var(--vs-loop) var(--vs-ease-out) infinite both;
+    animation-delay: var(--d, 0s);
+  }
+
+  .vs-preview[data-playing] .vs-draw {
+    animation: vs-draw var(--vs-loop) var(--vs-ease-in-out) infinite both;
+    animation-delay: var(--d, 0s);
+  }
+
+  .vs-preview[data-playing] .vs-pop {
+    animation: vs-pop var(--vs-loop) var(--vs-ease-out) infinite both;
+    animation-delay: var(--d, 0s);
+  }
+
+  .vs-preview[data-playing] .vs-slide {
+    animation: vs-slide var(--vs-loop) var(--vs-ease-out) infinite both;
+  }
+
+  .vs-preview[data-playing] .vs-pan {
+    animation: vs-pan var(--vs-loop) var(--vs-ease-in-out) infinite both;
+  }
+
+  .vs-preview[data-playing] .vs-push {
+    animation: vs-push var(--vs-loop) linear infinite both;
+  }
+
+  .vs-preview[data-playing] .vs-slam {
+    animation: vs-slam var(--vs-loop) var(--vs-ease-out) infinite both;
+    animation-delay: var(--d, 0s);
+  }
+
+  .vs-preview[data-playing] .vs-orbit {
+    animation: vs-orbit var(--vs-loop) var(--vs-ease-in-out) infinite both;
+  }
+
+  .vs-preview[data-playing] .vs-ride {
+    animation: vs-ride var(--vs-loop) var(--vs-ease-in-out) infinite both;
+  }
+}
+
+/* A word blurs in on its beat, holds, and clears before the loop restarts. */
+@keyframes vs-word {
+  0% {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  7%,
+  86% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    filter: blur(0);
+  }
+}
+
+@keyframes vs-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  32%,
+  88% {
+    stroke-dashoffset: 0;
+  }
+  96%,
+  100% {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes vs-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  8%,
+  86% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+/* The painting's camera slide: a fast entry from the right, then stillness. */
+@keyframes vs-slide {
+  0%,
+  3% {
+    opacity: 0;
+    transform: translateX(24px);
+    filter: blur(4px);
+  }
+  10% {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+  90% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+
+/* The camera follows a line's tip down the frame. */
+@keyframes vs-pan {
+  0%,
+  12% {
+    transform: translateY(0);
+  }
+  58%,
+  92% {
+    transform: translateY(-62px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes vs-push {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.08);
+  }
+}
+
+/* A photo lands from above scale with a slight turn and settles. */
+@keyframes vs-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.7) rotate(-6deg);
+  }
+  9%,
+  86% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: scale(1) rotate(-2deg);
+  }
+}
+
+@keyframes vs-orbit {
+  0%,
+  10% {
+    transform: rotate(-60deg);
+  }
+  30%,
+  46% {
+    transform: rotate(0deg);
+  }
+  66%,
+  92% {
+    transform: rotate(60deg);
+  }
+  100% {
+    transform: rotate(-60deg);
+  }
+}
+
+/* The graph's ball rides the line, which the camera follows. */
+@keyframes vs-ride {
+  0%,
+  6% {
+    offset-distance: 0%;
+  }
+  60%,
+  92% {
+    offset-distance: 100%;
+  }
+  100% {
+    offset-distance: 0%;
+  }
+}

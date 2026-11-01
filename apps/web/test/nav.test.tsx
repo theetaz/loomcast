@@ -63,6 +63,7 @@ describe("sidebar navigation registry", () => {
       "knowledge",
       "series",
       "competitors",
+      "visual-studio",
     ]);
     expect(navSection(navItems, "footer").map((item) => item.id)).toEqual([
       "workspace-settings",
@@ -114,6 +115,7 @@ describe("app sidebar", () => {
     expect(href("Knowledge")).toBe(`/w/${RUST}/kb`);
     expect(href("Series")).toBe(`/w/${RUST}/series`);
     expect(href("Competitors")).toBe(`/w/${RUST}/competitors`);
+    expect(href("Visual Studio")).toBe("/visual-studio");
     expect(href("Workspace settings")).toBe(`/w/${RUST}/settings`);
     expect(href("Guide")).toBe("/guide");
     expect(href("Account settings")).toBe("/settings");
