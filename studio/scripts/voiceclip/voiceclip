@@ -1,0 +1,7 @@
+#!/bin/bash
+# voiceclip launcher: runs voiceclip.py with the Python set in VOICECLIP_PYTHON
+# (or ~/.config/voiceclip/env), which needs mlx-audio, mlx-whisper and soundfile.
+[ -f "$HOME/.config/voiceclip/env" ] && PY_LINE=$(grep '^VOICECLIP_PYTHON=' "$HOME/.config/voiceclip/env" | cut -d= -f2-)
+PY="${VOICECLIP_PYTHON:-${PY_LINE//\"/}}"
+[ -x "$PY" ] || { echo "voiceclip: set VOICECLIP_PYTHON to a Python with mlx-audio" >&2; exit 1; }
+exec "$PY" -I "$(dirname "$(readlink -f "$0")")/voiceclip.py" "$@"
