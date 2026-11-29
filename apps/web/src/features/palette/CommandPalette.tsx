@@ -6,6 +6,7 @@ import {
   CommandItem,
   CommandList,
 } from "@loomcast/ui/components/command";
+import { Kbd } from "@loomcast/ui/components/kbd";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useNavigate } from "@tanstack/react-router";
 import { HistoryIcon } from "lucide-react";
@@ -131,7 +132,7 @@ function PaletteBody({
       </CommandList>
       <div
         aria-hidden="true"
-        className="flex h-9 shrink-0 items-center gap-4 border-divider border-t px-3.5 text-[11.5px] text-text-4 pointer-coarse:hidden"
+        className="flex h-9 shrink-0 items-center gap-4 border-divider border-t px-3.5 text-muted-foreground text-xs pointer-coarse:hidden"
       >
         <span>
           <Kbd>↑</Kbd> <Kbd>↓</Kbd> to move
@@ -144,14 +145,6 @@ function PaletteBody({
         </span>
       </div>
     </>
-  );
-}
-
-function Kbd({ children }: { children: string }) {
-  return (
-    <kbd className="rounded-sm bg-secondary px-[5px] py-px font-mono text-[10.5px] text-muted-foreground shadow-[0_0_0_1px_var(--border)]">
-      {children}
-    </kbd>
   );
 }
 
@@ -208,14 +201,14 @@ function PaletteRow({
   return (
     <CommandItem value={value} disabled={item.disabled} onSelect={onSelect}>
       <Icon aria-hidden="true" className={cn(item.iconClassName)} />
-      <span className="grid min-w-0 flex-1">
-        <span className="truncate">{item.label}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="shrink-0 truncate text-foreground">{item.label}</span>
         {item.secondary ? (
-          <span className="truncate text-small text-muted-foreground">{item.secondary}</span>
+          <span className="min-w-0 truncate text-muted-foreground text-sm">{item.secondary}</span>
         ) : null}
       </span>
       {item.meta ? (
-        <span className="max-w-[40%] shrink-0 truncate text-small text-text-4 max-sm:hidden">
+        <span className="max-w-[40%] shrink-0 truncate text-muted-foreground text-xs max-sm:hidden">
           {item.meta}
         </span>
       ) : null}

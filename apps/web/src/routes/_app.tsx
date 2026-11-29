@@ -1,6 +1,5 @@
 import { SidebarInset, SidebarProvider } from "@loomcast/ui/components/sidebar";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import type { CSSProperties } from "react";
 import { meQueryOptions } from "@/features/auth/queries";
 import { AppSidebar } from "@/features/shell/AppSidebar";
 import { Topbar } from "@/features/shell/Topbar";
@@ -23,13 +22,11 @@ export const Route = createFileRoute("/_app")({
   component: AppLayout,
 });
 
-const sidebarStyle = { "--sidebar-width": "240px" } as CSSProperties;
-
 function AppLayout() {
   useLiveEvents();
 
   return (
-    <SidebarProvider style={sidebarStyle}>
+    <SidebarProvider>
       <a
         href="#content"
         className="sr-only z-50 rounded-md bg-card px-3 py-2 text-control shadow-pop focus:not-sr-only focus:fixed focus:top-2 focus:left-2"

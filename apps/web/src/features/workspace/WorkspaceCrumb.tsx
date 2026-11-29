@@ -8,7 +8,7 @@ export function WorkspaceCrumb({ idOrSlug }: { idOrSlug: string }) {
   if (query.data) {
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
-        <WorkspaceAvatar workspace={query.data} className="size-4 rounded-[4px] text-[9px]" />
+        <WorkspaceAvatar workspace={query.data} className="size-4 text-2xs" />
         <span className="truncate">{query.data.name}</span>
       </span>
     );

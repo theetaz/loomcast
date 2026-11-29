@@ -1,19 +1,24 @@
-import { Separator } from "@loomcast/ui/components/separator";
-import { SidebarTrigger } from "@loomcast/ui/components/sidebar";
-import { StudioStatus } from "@/features/devices/StudioStatus";
+import { SidebarTrigger, useSidebar } from "@loomcast/ui/components/sidebar";
+import { useShellWorkspace } from "@/features/workspace/current";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { LocalTime } from "./LocalTime";
 import { SearchButton } from "./SearchButton";
 
-/** The 44px bar above every page: sidebar toggle, breadcrumbs, search and studio status. */
+/**
+ * The bar above every page: the sidebar toggle, the breadcrumbs and the open workspace's local
+ * time; on phones, search too. Status lives at the foot of the sidebar, never here.
+ */
 export function Topbar() {
+  const { isMobile } = useSidebar();
+  const workspace = useShellWorkspace();
+
   return (
-    <header className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-border border-b bg-background px-2.5 md:px-3.5">
-      <SidebarTrigger />
-      <Separator orientation="vertical" className="mr-1 h-4 self-center! bg-border" />
+    <header className="sticky top-0 z-20 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background px-3 md:rounded-t-xl md:px-4">
+      <SidebarTrigger className="-ml-1" />
       <Breadcrumbs />
       <div className="flex shrink-0 items-center gap-2">
-        <SearchButton />
-        <StudioStatus />
+        {workspace ? <LocalTime timeZone={workspace.timeZone} /> : null}
+        {isMobile ? <SearchButton compact /> : null}
       </div>
     </header>
   );

@@ -122,7 +122,7 @@ describe("app sidebar", () => {
     expect(href("Guide")).toBe("/guide");
     expect(href("Skills")).toBe("/skills");
     expect(href("Account settings")).toBe("/settings");
-    expect(within(nav).getByText("Loomcast")).toBeInTheDocument();
+    expect(within(nav).getByRole("region", { name: "System status" })).toBeInTheDocument();
   });
 
   it("keeps working in the remembered workspace outside one", async () => {
@@ -253,7 +253,13 @@ describe("app sidebar", () => {
     const { db } = workspacesDb();
     renderApp(`/w/${RUST}/calendar`, db);
     const trail = await screen.findByRole("navigation", { name: "Breadcrumb" });
-    await waitFor(() => expect(trail).toHaveTextContent("Rust in 60 seconds/Calendar"));
+    await waitFor(() =>
+      expect(
+        within(trail)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual(["RRust in 60 seconds", "Calendar"]),
+    );
     expect(within(trail).getByRole("link", { name: /Rust in 60 seconds/ })).toHaveAttribute(
       "href",
       `/w/${RUST}`,
