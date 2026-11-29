@@ -60,7 +60,7 @@ export function NewIdeaDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-120">
         <NewIdeaForm
           key={formKey}
           fixedWorkspaceId={workspaceId}
