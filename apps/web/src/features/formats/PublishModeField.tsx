@@ -48,7 +48,7 @@ export function PublishModeField() {
                     onChange={() => field.onChange(mode)}
                     onBlur={field.onBlur}
                     aria-describedby={`${inputId}-text`}
-                    className="mt-0.5 size-3.5 shrink-0 accent-[var(--primary)]"
+                    className="mt-0.5 size-3.5 shrink-0 accent-primary"
                   />
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-medium text-control text-foreground">

@@ -317,7 +317,7 @@ export function FormatEditor({
                 {...register("rules.tone")}
               />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,--spacing(40))_minmax(0,1fr)]">
               <Field
                 id={ids.grade}
                 label="Reading grade"
@@ -429,7 +429,7 @@ export function FormatEditor({
             title="Voice"
             description="The TTS provider's voice. Without one, production stops before the voice step."
           >
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)]">
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,--spacing(40))]">
               <Field id={ids.voice} label="Voice ID" optional error={err("rules.voiceId")}>
                 <Input
                   id={ids.voice}
