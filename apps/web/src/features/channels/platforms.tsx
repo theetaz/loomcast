@@ -2,24 +2,40 @@ import type { Platform } from "@loomcast/contracts";
 import { Avatar, AvatarFallback, AvatarImage } from "@loomcast/ui/components/avatar";
 import { cn } from "@loomcast/ui/lib/cn";
 
-// Platform colours mark channels in the sidebar, the calendar and settings. They are not brand
-// tokens, and no platform artwork is drawn: a channel shows a coloured dot, a lettered tile, or
-// the account's own profile picture with a dot in its platform's colour.
+// Platform colours mark channels in the sidebar, the calendar and settings. They come from the
+// theme (`--lc-channel-*`), and no platform artwork is drawn: a channel shows a coloured dot, a
+// lettered tile, or the account's own profile picture with a dot in its platform's colour.
 
 interface PlatformMeta {
   label: string;
-  color: string;
-  /** Text colour on a tile filled with `color`. */
-  ink: string;
+  /** Background in the platform's colour, as a full class name so Tailwind finds it. */
+  fill: string;
+  /** The tile: the platform's colour with readable ink on it. */
+  tile: string;
   /** The tile's letters. */
   mark: string;
 }
 
 export const PLATFORM_META: Record<Platform, PlatformMeta> = {
-  facebook: { label: "Facebook", color: "#1877f2", ink: "#ffffff", mark: "f" },
-  instagram: { label: "Instagram", color: "#e1306c", ink: "#ffffff", mark: "IG" },
-  threads: { label: "Threads", color: "var(--foreground)", ink: "var(--background)", mark: "@" },
-  x: { label: "X", color: "var(--color-text-2)", ink: "var(--background)", mark: "X" },
+  facebook: {
+    label: "Facebook",
+    fill: "bg-channel-facebook",
+    tile: "bg-channel-facebook text-channel-foreground",
+    mark: "f",
+  },
+  instagram: {
+    label: "Instagram",
+    fill: "bg-channel-instagram",
+    tile: "bg-channel-instagram text-channel-foreground",
+    mark: "IG",
+  },
+  threads: {
+    label: "Threads",
+    fill: "bg-channel-threads",
+    tile: "bg-channel-threads text-channel-foreground",
+    mark: "@",
+  },
+  x: { label: "X", fill: "bg-channel-x", tile: "bg-channel-x text-channel-foreground", mark: "X" },
 };
 
 /** The platforms in the order the product lists them; X last, behind its feature flag. */
@@ -50,8 +66,11 @@ export function PlatformDot({ platform, className }: { platform: Platform; class
   return (
     <span
       aria-hidden="true"
-      className={cn("size-[7px] shrink-0 rounded-full", className)}
-      style={{ background: PLATFORM_META[platform]?.color ?? "var(--color-text-2)" }}
+      className={cn(
+        "size-2 shrink-0 rounded-full",
+        PLATFORM_META[platform]?.fill ?? "bg-status-gray",
+        className,
+      )}
     />
   );
 }
@@ -64,10 +83,10 @@ export function PlatformTile({ platform, className }: { platform: Platform; clas
       aria-hidden="true"
       data-platform={platform}
       className={cn(
-        "flex size-7 shrink-0 select-none items-center justify-center rounded-md font-semibold text-[11.5px] leading-none tracking-[-0.02em]",
+        "flex size-7 shrink-0 select-none items-center justify-center rounded-logo font-semibold text-xs leading-none tracking-tight",
+        meta?.tile ?? "bg-accent text-text-2",
         className,
       )}
-      style={{ background: meta?.color, color: meta?.ink }}
     >
       {meta?.mark ?? platform.slice(0, 2)}
     </span>

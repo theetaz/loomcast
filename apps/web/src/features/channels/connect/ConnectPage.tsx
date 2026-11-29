@@ -600,8 +600,10 @@ function InitialsAvatar({
         letters
       )}
       <span
-        className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-card"
-        style={{ background: PLATFORM_META[platform]?.color }}
+        className={cn(
+          "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-card",
+          PLATFORM_META[platform]?.fill,
+        )}
       />
     </span>
   );
