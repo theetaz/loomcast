@@ -1,49 +1,70 @@
 import type { AnalyticsOverview as Overview } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@loomcast/ui/components/select";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChartColumnBigIcon, ChevronRightIcon } from "lucide-react";
+import { ChartColumnBigIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { useSeriesOptions } from "@/features/library/queries";
 import { useWorkspaceParam } from "@/features/workspace/current";
-import { ChartFrame, type ChartNotice, Legend } from "./ChartFrame";
+import { BestDay } from "./BestDay";
+import { ByChannel } from "./ByChannel";
 import { formatCount, formatFullCount, formatRate, plural } from "./format";
 import { type Kpi, KpiTiles, KpiTilesSkeleton } from "./KpiTiles";
-import { PLATFORM_LABELS, platformColor } from "./platforms";
 import { overviewQueryOptions, useAnalyticsLive } from "./queries";
-import { OVERVIEW_RANGES, type OverviewRange, overviewRange } from "./range";
-import { type ViewsTrend, viewsTrend } from "./scales";
-import { TopPostsTable } from "./TopPosts";
-import { ViewsTrendChart, ViewsTrendTable } from "./ViewsTrendChart";
-import "./viz.css";
+import { OVERVIEW_RANGES, type OverviewRange, overviewRange, previousRange } from "./range";
+import { SeriesLinks } from "./SeriesLinks";
+import {
+  channelShares,
+  interactionShares,
+  percentChange,
+  pointChange,
+  trendSparks,
+  type ViewsTrend,
+  viewsTrend,
+  weekdayViews,
+} from "./shape";
+import { TopPosts } from "./TopPosts";
+import { ViewsOverTime } from "./ViewsOverTime";
 
-/** The overview's four headline figures. */
-export function overviewKpis(overview: Overview): Kpi[] {
+/**
+ * The overview's four headline figures, with the change against the period before when that
+ * period has figures to compare.
+ */
+export function overviewKpis(
+  overview: Overview,
+  options: { previous?: Overview | null; trend?: Pick<ViewsTrend, "rows">; against?: string } = {},
+): Kpi[] {
   const { totals } = overview;
+  const previous = options.previous?.totals ?? null;
+  const comparable = previous !== null && previous.measuredPosts > 0;
+  const sparks = options.trend ? trendSparks(options.trend) : null;
   const waiting = totals.posts - totals.measuredPosts;
+  const measured = totals.measuredPosts > 0;
+  const against = options.against;
   return [
+    {
+      id: "views",
+      label: "Total views",
+      value: measured ? formatCount(totals.views) : "—",
+      detail: measured ? `${formatFullCount(totals.views)} views` : "Not enough data yet",
+      change: comparable && measured ? percentChange(totals.views, previous.views) : null,
+      changeAgainst: against,
+      spark: measured ? sparks?.views : undefined,
+    },
     {
       id: "posts",
       label: "Posts published",
       value: formatFullCount(totals.posts),
       detail: waiting > 0 ? `${formatFullCount(waiting)} waiting for insights` : "All measured",
-    },
-    {
-      id: "views",
-      label: "Total views",
-      value: totals.measuredPosts > 0 ? formatCount(totals.views) : "—",
-      detail:
-        totals.measuredPosts > 0 ? `${formatFullCount(totals.views)} views` : "Not enough data yet",
+      change:
+        previous !== null && previous.posts > 0
+          ? percentChange(totals.posts, previous.posts)
+          : null,
+      changeAgainst: against,
+      spark: sparks?.posts,
     },
     {
       id: "median",
@@ -53,32 +74,21 @@ export function overviewKpis(overview: Overview): Kpi[] {
         totals.medianViews === null
           ? "Not enough data yet"
           : `Across ${plural(totals.measuredPosts, "measured post")}`,
+      change: comparable ? percentChange(totals.medianViews, previous.medianViews) : null,
+      changeAgainst: against,
     },
     {
       id: "engagement",
       label: "Engagement rate",
       value: formatRate(totals.engagementRate),
-      detail: totals.engagementRate === null ? "Not enough data yet" : "Interactions per view",
+      detail:
+        totals.engagementRate === null
+          ? "Not enough data yet"
+          : `${formatFullCount(totals.likes + totals.comments + totals.shares + totals.saves)} interactions`,
+      change: comparable ? pointChange(totals.engagementRate, previous.engagementRate) : null,
+      changeAgainst: against,
     },
   ];
-}
-
-/** Why the trend can't be drawn yet, or null when it can. */
-export function trendNotice(overview: Overview, trend: ViewsTrend): ChartNotice | null {
-  if (overview.totals.measuredPosts === 0) {
-    return {
-      title: "Not enough data yet",
-      description:
-        "Insights arrive about an hour after a post goes live, then again over its first month.",
-    };
-  }
-  if (trend.activeBuckets < 2) {
-    return {
-      title: "Not enough data yet",
-      description: `The trend needs posts on at least two ${trend.granularity}s in this range.`,
-    };
-  }
-  return null;
 }
 
 export interface AnalyticsOverviewProps {
@@ -89,154 +99,104 @@ export interface AnalyticsOverviewProps {
 
 /**
  * The workspace's posts that went live in a range: headline figures, views over time per
- * platform, the top posts and the series to drill into. The range sits above everything it scopes.
+ * platform, the share per channel, the best day to post, the top posts and the series.
  */
 export function AnalyticsOverview({ range, workspaceId, onRangeChange }: AnalyticsOverviewProps) {
   useAnalyticsLive();
   const workspaceParam = useWorkspaceParam();
   const bounds = overviewRange(range);
   const query = useQuery(overviewQueryOptions({ ...bounds, workspaceId }));
+  const previous = useQuery(overviewQueryOptions({ ...previousRange(range), workspaceId }));
   const overview = query.data;
   const trend = useMemo(() => (overview ? viewsTrend(overview) : null), [overview]);
+  const shares = useMemo(() => (overview ? channelShares(overview) : []), [overview]);
+  const weekdays = useMemo(() => (overview ? weekdayViews(overview) : null), [overview]);
   const busy = query.isPlaceholderData;
+  const periodLabel = OVERVIEW_RANGES[range].label.toLowerCase();
+  const against = `the previous ${periodLabel.replace(/^last /, "")}`;
 
+  if (query.isPending) return <OverviewSkeleton />;
+  if (query.isError || !overview || !trend || !weekdays) {
+    return (
+      <section className="rounded-xl bg-card shadow-card">
+        <ErrorState
+          title="Couldn't load the analytics"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
+      </section>
+    );
+  }
+  if (overview.totals.posts === 0) {
+    return (
+      <section aria-label="Analytics" className="rounded-xl bg-card shadow-card">
+        <EmptyState
+          icon={ChartColumnBigIcon}
+          title="Nothing went live in this range"
+          description="Analytics follow posts once they are published to a connected channel."
+          action={
+            range !== "12m" ? (
+              <Button variant="outline" onClick={() => onRangeChange("12m")}>
+                Show the last 12 months
+              </Button>
+            ) : (
+              <Button asChild variant="outline">
+                <Link to="/w/$workspace/library" params={{ workspace: workspaceParam }}>
+                  Open the library
+                </Link>
+              </Button>
+            )
+          }
+        />
+      </section>
+    );
+  }
+
+  const previousData = previous.isPlaceholderData ? null : (previous.data ?? null);
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={range} onValueChange={(value) => onRangeChange(value as OverviewRange)}>
-          <SelectTrigger aria-label="Range" className="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(OVERVIEW_RANGES) as OverviewRange[]).map((key) => (
-              <SelectItem key={key} value={key}>
-                {OVERVIEW_RANGES[key].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="ml-auto hidden text-small text-muted-foreground sm:block">
-          Live posts only. Dry runs aren't measured.
-        </p>
+    <>
+      <KpiTiles
+        items={overviewKpis(overview, { previous: previousData, trend, against })}
+        busy={busy}
+      />
+      <div className="grid gap-(--grid-gap) xl:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
+        <ViewsOverTime trend={trend} measuredPosts={overview.totals.measuredPosts} busy={busy} />
+        <ByChannel shares={shares} interactions={interactionShares(overview.totals)} busy={busy} />
       </div>
-
-      {query.isPending ? (
-        <OverviewSkeleton />
-      ) : query.isError || !overview || !trend ? (
-        <section className="rounded-lg bg-card shadow-card">
-          <ErrorState
-            title="Couldn't load the analytics"
-            error={query.error}
-            onRetry={() => void query.refetch()}
-            retrying={query.isFetching}
-          />
-        </section>
-      ) : overview.totals.posts === 0 ? (
-        <section aria-label="Analytics" className="rounded-lg bg-card shadow-card">
-          <EmptyState
-            icon={ChartColumnBigIcon}
-            title="Nothing went live in this range"
-            description="Analytics follow posts once they are published to a connected channel."
-            action={
-              range !== "12m" ? (
-                <Button variant="outline" onClick={() => onRangeChange("12m")}>
-                  Show the last 12 months
-                </Button>
-              ) : (
-                <Button asChild variant="outline">
-                  <Link to="/w/$workspace/library" params={{ workspace: workspaceParam }}>
-                    Open the library
-                  </Link>
-                </Button>
-              )
-            }
-          />
-        </section>
-      ) : (
-        <>
-          <KpiTiles items={overviewKpis(overview)} busy={busy} />
-          <ChartFrame
-            title="Views over time"
-            description={`Running total of views per platform, by the ${trend.granularity} each post went live.`}
-            busy={busy}
-            notice={trendNotice(overview, trend)}
-            legend={
-              <Legend
-                entries={overview.platforms.map(({ platform, totals }) => ({
-                  id: platform,
-                  label: PLATFORM_LABELS[platform],
-                  color: platformColor(platform),
-                  detail: formatCount(totals.views),
-                }))}
-              />
-            }
-            chart={<ViewsTrendChart trend={trend} title="Views over time" />}
-            table={<ViewsTrendTable trend={trend} caption="Views over time, per platform" />}
-          />
-          <section
-            aria-labelledby="top-posts-title"
-            aria-busy={busy || undefined}
-            className="lc-viz rounded-lg bg-card shadow-card"
-          >
-            <div className="flex items-baseline gap-2 px-4 pt-3.5 pb-2">
-              <h2 id="top-posts-title" className="text-heading text-foreground">
-                Top posts
-              </h2>
-              <p className="text-small text-muted-foreground">By views, latest capture</p>
-            </div>
-            <TopPostsTable posts={overview.topPosts} />
-          </section>
-          <SeriesLinks workspaceId={workspaceId} />
-        </>
-      )}
-    </div>
-  );
-}
-
-/** Every active series, linking to its analytics. */
-function SeriesLinks({ workspaceId }: { workspaceId: string }) {
-  const workspaceParam = useWorkspaceParam();
-  const { options } = useSeriesOptions(workspaceId);
-  const shown = options.filter(({ series }) => series.status !== "archived");
-  if (shown.length === 0) return null;
-  return (
-    <section aria-labelledby="series-links-title" className="rounded-lg bg-card shadow-card">
-      <div className="flex items-baseline gap-2 px-4 pt-3.5 pb-2">
-        <h2 id="series-links-title" className="text-heading text-foreground">
-          Series
-        </h2>
-        <p className="text-small text-muted-foreground">Views and watch time per post</p>
+      <div className="grid gap-(--grid-gap) lg:grid-cols-2">
+        <BestDay weekdays={weekdays} busy={busy} />
+        <SeriesLinks workspaceId={workspaceId} />
       </div>
-      <ul>
-        {shown.map(({ series }) => (
-          <li key={series.id} className="border-divider border-t">
-            <Link
-              to="/w/$workspace/analytics/series/$seriesId"
-              params={{ workspace: workspaceParam, seriesId: series.id }}
-              className="flex h-10 items-center gap-2 px-4 text-control outline-none transition-colors hover:bg-secondary focus-visible:bg-secondary focus-visible:shadow-[inset_2px_0_0_var(--ring)]"
-            >
-              <span className="min-w-0 truncate text-foreground">{series.name}</span>
-              <ChevronRightIcon
-                aria-hidden="true"
-                className="ml-auto size-3.5 shrink-0 text-muted-foreground"
-              />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+      <TopPosts posts={overview.topPosts} busy={busy} note={`by views, ${periodLabel}`} />
+      <p className="text-muted-foreground text-sm">
+        Live posts only; dry runs aren't measured. Views count each post's latest insights.
+      </p>
+    </>
   );
 }
 
 function OverviewSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-5">
+    <div aria-busy="true" className="flex flex-col gap-(--grid-gap)">
       <span className="sr-only">Loading the analytics</span>
       <KpiTilesSkeleton />
-      <div className="flex flex-col gap-3 rounded-lg bg-card p-4 shadow-card">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-[220px] w-full" />
+      <div className="grid gap-(--grid-gap) xl:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
+        <SkeletonCard chart="h-(--chart-h-lg)" />
+        <SkeletonCard chart="h-(--chart-h-lg)" />
+      </div>
+      <div className="grid gap-(--grid-gap) lg:grid-cols-2">
+        <SkeletonCard chart="h-(--chart-h-sm)" />
+        <SkeletonCard chart="h-(--chart-h-sm)" />
       </div>
     </div>
+  );
+}
+
+function SkeletonCard({ chart }: { chart: string }) {
+  return (
+    <SectionCard title={<Skeleton className="h-4 w-32" />} aria-hidden="true">
+      <Skeleton className={`${chart} w-full`} />
+    </SectionCard>
   );
 }
