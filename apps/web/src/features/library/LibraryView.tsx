@@ -1,6 +1,7 @@
 import type { ContentItem, CursorPage } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@loomcast/ui/components/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
+import { cn } from "@loomcast/ui/lib/cn";
 import {
   type InfiniteData,
   type UseInfiniteQueryResult,
@@ -55,73 +56,78 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
   const [view, setView] = useLibraryView();
   const actions = (item: ContentItem) => <QuickActions item={item} />;
 
+  const ready = list.isSuccess && loaded.length > 0;
+
   return (
-    <section
-      aria-label="Videos"
-      aria-busy={list.isPending || undefined}
-      className="overflow-hidden rounded-lg bg-card shadow-card"
-    >
-      <Tabs
-        value={view}
-        onValueChange={(value) => setView(value as LibraryViewMode)}
-        className="gap-0"
-      >
-        <div className="flex h-11 items-center gap-2 border-divider border-b px-2">
-          <TabsList aria-label="View">
-            <TabsTrigger value="table" className="flex-none">
-              <Rows3Icon aria-hidden="true" />
-              Table
-            </TabsTrigger>
-            <TabsTrigger value="board" className="flex-none">
-              <KanbanIcon aria-hidden="true" />
-              Board
-            </TabsTrigger>
-          </TabsList>
-          <p aria-live="polite" className="ml-auto pr-1.5 text-small text-muted-foreground">
-            {list.data
-              ? `${loaded.length}${list.hasNextPage ? "+" : ""} ${loaded.length === 1 ? "video" : "videos"}`
-              : ""}
-          </p>
-        </div>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <LibraryFilters filter={filter} onChange={changeFilter} series={series.options} />
-        <TabsContent value={view} tabIndex={-1} className="min-h-[228px]">
-          <ListBody
-            list={list}
-            filter={filter}
-            onClearFilters={() =>
-              changeFilter({ ...filter, states: [], seriesId: null, from: null, to: null, q: "" })
-            }
-            emptyAction={
-              <NewIdeaDialog workspaceId={workspaceId}>
-                <Button variant="outline">
-                  <PlusIcon aria-hidden="true" />
-                  New idea
-                </Button>
-              </NewIdeaDialog>
-            }
-          >
-            {view === "board" ? (
-              <PipelineBoard
-                items={items}
-                states={filter.states}
-                seriesName={seriesName}
-                actions={actions}
-              />
-            ) : (
-              <LibraryTable
-                items={items}
-                sort={sort}
-                seriesName={seriesName}
-                onSortChange={(key) =>
-                  onSearchChange(searchFromFilter(filter, nextSort(sort, key)))
-                }
-                actions={actions}
-              />
-            )}
-          </ListBody>
-        </TabsContent>
-      </Tabs>
-    </section>
+        <p aria-live="polite" className="ml-auto text-muted-foreground text-sm tabular-nums">
+          {list.data
+            ? `${loaded.length}${list.hasNextPage ? "+" : ""} ${loaded.length === 1 ? "video" : "videos"}`
+            : ""}
+        </p>
+        <ToggleGroup
+          type="single"
+          value={view}
+          onValueChange={(value) => {
+            if (value) setView(value as LibraryViewMode);
+          }}
+          aria-label="View"
+        >
+          <ToggleGroupItem value="table">
+            <Rows3Icon aria-hidden="true" />
+            Table
+          </ToggleGroupItem>
+          <ToggleGroupItem value="board">
+            <KanbanIcon aria-hidden="true" />
+            Board
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <section
+        aria-label="Videos"
+        aria-busy={list.isPending || undefined}
+        className={cn(
+          "min-h-57 min-w-0",
+          // The board's columns stand on the page; the table and every state sit in a card.
+          (view === "table" || !ready) && "overflow-hidden rounded-xl bg-card shadow-card",
+        )}
+      >
+        <ListBody
+          list={list}
+          filter={filter}
+          onClearFilters={() =>
+            changeFilter({ ...filter, states: [], seriesId: null, from: null, to: null, q: "" })
+          }
+          emptyAction={
+            <NewIdeaDialog workspaceId={workspaceId}>
+              <Button variant="outline">
+                <PlusIcon aria-hidden="true" />
+                New idea
+              </Button>
+            </NewIdeaDialog>
+          }
+        >
+          {view === "board" ? (
+            <PipelineBoard
+              items={items}
+              states={filter.states}
+              seriesName={seriesName}
+              actions={actions}
+            />
+          ) : (
+            <LibraryTable
+              items={items}
+              sort={sort}
+              seriesName={seriesName}
+              onSortChange={(key) => onSearchChange(searchFromFilter(filter, nextSort(sort, key)))}
+              actions={actions}
+            />
+          )}
+        </ListBody>
+      </section>
+    </div>
   );
 }
 
@@ -178,7 +184,7 @@ function ListBody({
     <>
       {children}
       {list.hasNextPage ? (
-        <div className="flex justify-center border-divider border-t p-2">
+        <div className="flex justify-center border-t p-2">
           <Button
             variant="ghost"
             onClick={() => void list.fetchNextPage()}

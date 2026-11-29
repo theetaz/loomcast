@@ -101,11 +101,8 @@ export function LibraryFilters({ filter, onChange, series }: LibraryFiltersProps
   };
 
   return (
-    <search
-      aria-label="Filter the library"
-      className="flex flex-wrap items-center gap-2 border-divider border-b px-3 py-2.5"
-    >
-      <div className="relative w-full sm:w-56">
+    <search aria-label="Filter the library" className="flex flex-wrap items-center gap-2">
+      <div className="relative w-full sm:w-60">
         <SearchIcon
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -141,7 +138,7 @@ export function LibraryFilters({ filter, onChange, series }: LibraryFiltersProps
 
       <fieldset className="flex items-center gap-1.5">
         <legend className="sr-only">Target date</legend>
-        <span aria-hidden="true" className="text-small text-muted-foreground">
+        <span aria-hidden="true" className="text-muted-foreground text-sm">
           Target
         </span>
         <Input
@@ -149,7 +146,7 @@ export function LibraryFilters({ filter, onChange, series }: LibraryFiltersProps
           aria-label="Target from"
           value={filter.from ?? ""}
           max={filter.to ?? undefined}
-          className="h-8 w-[136px] tabular-nums"
+          className="w-36 tabular-nums"
           onChange={(event) => onChange({ ...filter, from: event.target.value || null })}
         />
         <span aria-hidden="true" className="text-muted-foreground">
@@ -160,13 +157,13 @@ export function LibraryFilters({ filter, onChange, series }: LibraryFiltersProps
           aria-label="Target to"
           value={filter.to ?? ""}
           min={filter.from ?? undefined}
-          className="h-8 w-[136px] tabular-nums"
+          className="w-36 tabular-nums"
           onChange={(event) => onChange({ ...filter, to: event.target.value || null })}
         />
       </fieldset>
 
       {hasFilters(filter) ? (
-        <Button variant="ghost" size="sm" onClick={clearAll} className="ml-auto">
+        <Button variant="ghost" onClick={clearAll}>
           <XIcon aria-hidden="true" />
           Clear filters
         </Button>
@@ -201,7 +198,7 @@ function StateFilter({
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          className={cn("h-8", selected.length > 0 && "text-primary")}
+          className={cn(selected.length > 0 && "text-foreground")}
           aria-label={`State: ${summary}`}
         >
           {selected.length === 1 && first ? (
@@ -260,7 +257,7 @@ function SeriesFilter({
       onValueChange={(value) => onChange(value === ALL_SERIES ? null : value)}
       disabled={options.length === 0 && selected === null}
     >
-      <SelectTrigger aria-label="Series" className={cn("max-w-56", selected && "text-primary")}>
+      <SelectTrigger aria-label="Series" className={cn("max-w-56", selected && "text-foreground")}>
         <SelectValue placeholder="All series" />
       </SelectTrigger>
       <SelectContent>

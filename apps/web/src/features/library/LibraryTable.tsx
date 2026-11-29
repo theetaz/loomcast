@@ -7,6 +7,7 @@ import { ArrowDownIcon, ArrowUpIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
 import { FormatIcon } from "@/features/post-formats/FormatBadge";
+import { Poster } from "@/features/review-queue/Poster";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
@@ -15,12 +16,12 @@ import { type LibrarySort, type LibrarySortKey, parseSort } from "./search";
 
 const COLUMNS: { key: LibrarySortKey; label: string; className: string }[] = [
   { key: "title", label: "Title", className: "" },
-  { key: "series", label: "Series", className: "hidden w-[150px] md:table-cell" },
-  { key: "state", label: "State", className: "w-[100px] sm:w-[108px]" },
-  { key: "version", label: "Version", className: "hidden w-[68px] md:table-cell" },
-  { key: "target", label: "Target", className: "hidden w-[84px] sm:table-cell" },
-  { key: "duration", label: "Length", className: "hidden w-[64px] md:table-cell" },
-  { key: "updated", label: "Updated", className: "w-[60px] sm:w-[88px]" },
+  { key: "series", label: "Series", className: "hidden w-40 lg:table-cell" },
+  { key: "state", label: "State", className: "w-26 sm:w-32" },
+  { key: "version", label: "Version", className: "hidden w-18 md:table-cell" },
+  { key: "target", label: "Target", className: "hidden w-24 sm:table-cell" },
+  { key: "duration", label: "Length", className: "hidden w-18 md:table-cell" },
+  { key: "updated", label: "Updated", className: "w-16 sm:w-24" },
 ];
 
 /** States after which a passed target date is no longer a problem. */
@@ -90,7 +91,7 @@ export function LibraryTable({
         Videos, sorted by {COLUMNS.find((column) => column.key === sortKey)?.label.toLowerCase()}
       </caption>
       <thead>
-        <tr className="h-8 border-divider border-b text-small text-muted-foreground">
+        <tr className="h-11 border-b text-muted-foreground text-xs">
           {COLUMNS.map((column) => {
             const active = column.key === sortKey;
             const Arrow = descending ? ArrowDownIcon : ArrowUpIcon;
@@ -99,7 +100,7 @@ export function LibraryTable({
                 key={column.key}
                 scope="col"
                 aria-sort={active ? (descending ? "descending" : "ascending") : undefined}
-                className={cn("px-2 font-medium first:pl-3.5", column.className)}
+                className={cn("px-2 font-medium first:pl-5", column.className)}
               >
                 <button
                   type="button"
@@ -115,7 +116,7 @@ export function LibraryTable({
               </th>
             );
           })}
-          <th scope="col" className="w-9 pr-2 sm:w-10">
+          <th scope="col" className="w-10 pr-3">
             <span className="sr-only">Actions</span>
           </th>
         </tr>
@@ -131,21 +132,26 @@ export function LibraryTable({
               data-item-id={item.id}
               onClick={(event) => onRowClick(event, item)}
               className={cn(
-                "h-[38px] cursor-pointer border-divider border-t text-control transition-colors first:border-t-0",
-                "hover:bg-secondary has-[a[data-row-link]:focus-visible]:bg-secondary",
-                "has-[a[data-row-link]:focus-visible]:shadow-[inset_2px_0_0_var(--ring)]",
+                "h-(--row-h) cursor-pointer border-divider border-t text-sm transition-colors first:border-t-0",
+                "hover:bg-muted/50 has-[a[data-row-link]:focus-visible]:bg-muted/50",
+                "has-[a[data-row-link]:focus-visible]:ring-2 has-[a[data-row-link]:focus-visible]:ring-ring has-[a[data-row-link]:focus-visible]:ring-inset",
               )}
             >
-              <td className="py-0 pr-2 pl-3.5">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <FormatIcon format={item.format} label />
+              <td className="py-0 pr-2 pl-5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Poster
+                    assetId={item.posterAssetId}
+                    format={item.format}
+                    className="hidden w-6 sm:flex"
+                  />
+                  <FormatIcon format={item.format} label className="sr-only" />
                   <Link
                     to="/w/$workspace/content/$itemId"
                     params={{ workspace: workspaceParam, itemId: item.id }}
                     data-row-link=""
                     tabIndex={index === activeIndex ? 0 : -1}
                     onFocus={() => setActiveId(item.id)}
-                    className="min-w-0 truncate text-body text-foreground outline-none"
+                    className="min-w-0 truncate font-medium text-foreground outline-none"
                   >
                     {item.title}
                   </Link>
@@ -160,13 +166,13 @@ export function LibraryTable({
                   ) : null}
                 </div>
               </td>
-              <td className="hidden truncate px-2 text-text-2 md:table-cell">
+              <td className="hidden truncate px-2 text-text-2 lg:table-cell">
                 {series ?? <span className="text-muted-foreground">—</span>}
               </td>
               <td className="px-2">
                 <StatusPill kind="pipeline" status={item.state} />
               </td>
-              <td className="hidden px-2 font-mono text-mono text-muted-foreground md:table-cell">
+              <td className="hidden px-2 text-muted-foreground tabular-nums md:table-cell">
                 v{item.versionNo}
               </td>
               <td
@@ -184,16 +190,16 @@ export function LibraryTable({
                   <span className="text-muted-foreground">—</span>
                 )}
               </td>
-              <td className="hidden px-2 font-mono text-mono text-muted-foreground md:table-cell">
+              <td className="hidden px-2 text-muted-foreground tabular-nums md:table-cell">
                 {item.durationMs !== null ? formatDuration(item.durationMs) : "—"}
               </td>
               <td className="px-2">
                 <RelativeTime
                   value={item.updatedAt}
-                  className="font-mono text-[11px] text-muted-foreground"
+                  className="text-muted-foreground text-xs tabular-nums"
                 />
               </td>
-              <td className="pr-2 text-right">{actions?.(item)}</td>
+              <td className="pr-3 text-right">{actions?.(item)}</td>
             </tr>
           );
         })}
@@ -202,22 +208,23 @@ export function LibraryTable({
   );
 }
 
-const SKELETON_WIDTHS = ["58%", "42%", "66%", "36%", "50%", "46%"];
+const SKELETON_WIDTHS = ["w-3/5", "w-2/5", "w-2/3", "w-1/3", "w-1/2", "w-5/12"];
 
 export function LibraryTableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div aria-hidden="true">
-      <div className="h-8 border-divider border-b" />
+      <div className="h-11 border-b" />
       {SKELETON_WIDTHS.slice(0, rows).map((width) => (
         <div
           key={width}
-          className="flex h-[38px] items-center gap-3 border-divider border-t px-3.5 first:border-t-0"
+          className="flex h-(--row-h) items-center gap-3 border-divider border-t px-5 first:border-t-0"
         >
+          <Skeleton className="hidden aspect-reel w-6 rounded-sm sm:block" />
           <div className="flex-1">
-            <Skeleton className="h-3" style={{ width }} />
+            <Skeleton className={cn("h-3", width)} />
           </div>
-          <Skeleton className="hidden h-2.5 w-24 md:block" />
-          <Skeleton className="h-[18px] w-16 rounded-full" />
+          <Skeleton className="hidden h-2.5 w-24 lg:block" />
+          <Skeleton className="h-4 w-16 rounded-full" />
           <Skeleton className="hidden h-2.5 w-12 sm:block" />
           <Skeleton className="h-2.5 w-8" />
         </div>
