@@ -120,7 +120,7 @@ export function SeriesChannelsCard({
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-control text-foreground">{channel.displayName}</span>
                 {notes.length > 0 ? (
-                  <span className="truncate text-[11.5px] text-muted-foreground">
+                  <span className="truncate text-xs text-muted-foreground">
                     {notes.join(" · ")}
                   </span>
                 ) : null}
@@ -138,7 +138,7 @@ export function SeriesChannelsCard({
           );
         })}
       </ul>
-      <p className="text-[11.5px] text-muted-foreground text-pretty">
+      <p className="text-xs text-muted-foreground text-pretty">
         Switching a channel off keeps its posts and plans nothing new on it.
       </p>
     </>

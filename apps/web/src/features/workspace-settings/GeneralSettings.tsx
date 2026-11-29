@@ -15,6 +15,7 @@ import {
 } from "@loomcast/ui/components/dropdown-menu";
 import { Input } from "@loomcast/ui/components/input";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, ChevronDownIcon, ImageUpIcon, TrashIcon, UserRoundIcon } from "lucide-react";
@@ -41,7 +42,7 @@ import { IconImageError, squareIcon } from "./icon";
  */
 export function GeneralSettings({ workspace }: { workspace: Workspace }) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-(--grid-gap)">
       <NameCard workspace={workspace} />
       <DescriptionEditor workspace={workspace} />
       <AppearanceCard workspace={workspace} />
@@ -55,23 +56,16 @@ function Card({
   title,
   description,
   children,
-  labelledBy,
 }: {
   title: string;
   description?: ReactNode;
   children: ReactNode;
-  labelledBy: string;
 }) {
   return (
-    <section aria-labelledby={labelledBy} className="rounded-lg bg-card shadow-card">
-      <div className="flex min-h-11 flex-col justify-center gap-0.5 border-divider border-b px-3.5 py-2">
-        <h2 id={labelledBy} className="font-semibold text-[13px]">
-          {title}
-        </h2>
-        {description ? <p className="text-small text-muted-foreground">{description}</p> : null}
-      </div>
-      <div className="flex flex-col gap-3 p-3.5">{children}</div>
-    </section>
+    <SectionCard title={title} contentClassName="flex flex-col gap-4">
+      {description ? <p className="-mt-2 text-pretty text-sm text-text-2">{description}</p> : null}
+      {children}
+    </SectionCard>
   );
 }
 
@@ -110,7 +104,7 @@ function NameCard({ workspace }: { workspace: Workspace }) {
   };
 
   return (
-    <Card title="Name" labelledBy={`${id}-title`}>
+    <Card title="Name">
       <form noValidate onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <label htmlFor={`${id}-name`} className="sr-only">
@@ -154,12 +148,10 @@ function NameCard({ workspace }: { workspace: Workspace }) {
 }
 
 function AppearanceCard({ workspace }: { workspace: Workspace }) {
-  const id = useId();
   return (
     <Card
       title="Icon and colour"
       description="How the workspace is recognised in the sidebar, the switcher and the workspace list."
-      labelledBy={`${id}-title`}
     >
       <IconField workspace={workspace} />
       <ColorField workspace={workspace} />
@@ -206,7 +198,7 @@ function IconField({ workspace }: { workspace: Workspace }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <WorkspaceAvatar workspace={workspace} className="size-12 rounded-[10px] text-[20px]" />
+        <WorkspaceAvatar workspace={workspace} className="size-12 rounded-lg text-xl" />
         <div className="flex flex-wrap items-center gap-1.5">
           <input
             ref={inputRef}
@@ -314,7 +306,7 @@ function ColorField({ workspace }: { workspace: Workspace }) {
 
   return (
     <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-hint`}>
-      <legend className="mb-2 font-medium text-control">Colour</legend>
+      <legend className="mb-2 font-medium text-sm">Colour</legend>
       <div className="flex flex-wrap gap-2">
         {WORKSPACE_COLORS.map((color) => {
           const meta = WORKSPACE_COLOR_META[color];
@@ -333,7 +325,7 @@ function ColorField({ workspace }: { workspace: Workspace }) {
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex size-7 items-center justify-center rounded-full text-white transition-transform duration-150 ease-out active:scale-[0.94]",
+                  "flex size-7 items-center justify-center rounded-full text-media-foreground transition-transform duration-150 ease-out active:scale-95",
                   "ring-offset-2 ring-offset-card peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
                   meta.solid,
                   checked && "ring-2 ring-foreground/70",
@@ -364,7 +356,6 @@ function TimeZoneCard({ workspace }: { workspace: Workspace }) {
     <Card
       title="Time zone"
       description="The calendar shows this time zone unless you pick another."
-      labelledBy={`${id}-title`}
     >
       <div className="max-w-sm">
         <label htmlFor={`${id}-zone`} className="sr-only">

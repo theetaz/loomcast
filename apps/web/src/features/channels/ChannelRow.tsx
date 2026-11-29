@@ -62,14 +62,18 @@ export function ChannelRow({
       data-channel-id={channel.id}
       aria-label={label}
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-2.5 border-divider border-t px-3.5 py-3 first:border-t-0",
+        "flex flex-wrap items-center gap-x-3 gap-y-2.5 border-divider border-t px-(--card-pad) py-3.5 first:border-t-0",
         channel.status === "disabled" && "opacity-70",
       )}
     >
-      <ChannelPicture platform={channel.platform} pictureUrl={channel.pictureUrl} />
+      <ChannelPicture
+        platform={channel.platform}
+        pictureUrl={channel.pictureUrl}
+        className="size-9"
+      />
       <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium text-body text-foreground">
+          <span className="truncate font-medium text-base text-foreground">
             {channel.displayName}
           </span>
           <StatusPill kind="channel" status={channel.status} />
@@ -109,7 +113,7 @@ export function ChannelRow({
         {expiry ? <Notice tone={expiry.tone}>{expiry.message}</Notice> : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-4 max-sm:w-full max-sm:pl-10">
+      <div className="flex shrink-0 items-center gap-4 max-sm:w-full max-sm:pl-12">
         <SwitchField
           id={`${id}-dry-run`}
           label="Dry run"
@@ -194,7 +198,7 @@ function ReauthBanner({
   return (
     <div
       data-reauth=""
-      className="flex basis-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-status-amber/11 px-3 py-2 sm:ml-10"
+      className="flex basis-full flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border px-3 py-2.5 sm:ml-12"
     >
       <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-status-amber" />
       <div className="min-w-0 flex-1 basis-48 text-small text-pretty">
@@ -208,7 +212,7 @@ function ReauthBanner({
         ) : null}
       </div>
       {onReconnect ? (
-        <Button size="sm" onClick={() => onReconnect(channel)}>
+        <Button size="sm" variant="outline" onClick={() => onReconnect(channel)}>
           <RefreshCwIcon aria-hidden="true" />
           Reconnect
         </Button>

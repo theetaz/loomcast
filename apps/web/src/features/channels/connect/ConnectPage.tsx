@@ -57,7 +57,7 @@ export function ConnectPage({ search }: { search: OAuthConnectSearch }) {
     active.find((entry) => entry.id === chosenId) ?? pickHomeWorkspace(active) ?? null;
 
   return (
-    <Page className="max-w-[760px]">
+    <Page className="max-w-3xl">
       <PageHeader
         title="Connect channels"
         description="Choose the accounts Loomcast may publish as, and the workspace they belong to."
@@ -304,7 +304,7 @@ function PickerSkeleton() {
             key={width}
             className="flex items-center gap-3 border-divider border-t px-3.5 py-3 first:border-t-0"
           >
-            <Skeleton className="size-4 rounded-[4px]" />
+            <Skeleton className="size-4 rounded-xs" />
             <Skeleton className="size-8 rounded-full" />
             <div className="flex flex-col gap-1.5">
               <Skeleton className={cn("h-3", width)} />
@@ -561,7 +561,7 @@ function AccountRow({
           </span>
         </span>
         {account.alreadyConnected ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-status-green/11 px-2 py-0.5 text-[11.5px] text-status-green">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-status-green/11 px-2 py-0.5 text-xs text-status-green">
             <CheckIcon aria-hidden="true" className="size-3" />
             Connected
           </span>
@@ -589,12 +589,12 @@ function InitialsAvatar({
   return (
     <span
       aria-hidden="true"
-      className="relative flex size-8 shrink-0 select-none items-center justify-center rounded-full bg-accent font-medium text-[11.5px] text-text-2"
+      className="relative flex size-8 shrink-0 select-none items-center justify-center rounded-full bg-accent font-medium text-xs text-text-2"
     >
       {pictureUrl ? (
         <Avatar className="size-full">
           <AvatarImage src={pictureUrl} alt="" />
-          <AvatarFallback className="text-[11.5px]">{letters}</AvatarFallback>
+          <AvatarFallback className="text-xs">{letters}</AvatarFallback>
         </Avatar>
       ) : (
         letters
