@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_app/w/$workspace/production")({
 
 function ProductionPage() {
   return (
-    <WorkspacePage title="Production" className="max-w-[1240px]">
+    <WorkspacePage title="Production" width="wide">
       {(workspace) => (
         <>
           <PageHeader

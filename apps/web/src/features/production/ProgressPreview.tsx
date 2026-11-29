@@ -9,7 +9,7 @@ import { assetUrlQueryOptions } from "@/features/content-item/asset-url";
 export function ProgressPreview({ assetId, title }: { assetId: string; title: string }) {
   const url = useQuery(assetUrlQueryOptions(assetId));
   const [asVideo, setAsVideo] = useState(false);
-  const frame = "block aspect-[9/16] w-full overflow-hidden rounded bg-secondary object-cover";
+  const frame = "block aspect-9/16 w-full overflow-hidden rounded-sm bg-secondary object-cover";
 
   if (!url.data) {
     return <div aria-hidden="true" className={frame} />;
