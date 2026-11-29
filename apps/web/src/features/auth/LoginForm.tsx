@@ -97,7 +97,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void | Promise<void>
           autoCapitalize="none"
           spellCheck={false}
           value={email}
-          className="h-9"
+          className="h-(--control-h-lg)"
           aria-invalid={fieldErrors.email ? true : undefined}
           aria-describedby={fieldErrors.email ? ids.emailError : undefined}
           onChange={(event) => {
@@ -121,7 +121,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void | Promise<void>
           type="password"
           autoComplete="current-password"
           value={password}
-          className="h-9"
+          className="h-(--control-h-lg)"
           aria-invalid={fieldErrors.password ? true : undefined}
           aria-describedby={fieldErrors.password ? ids.passwordError : undefined}
           onChange={(event) => {

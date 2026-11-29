@@ -3,7 +3,6 @@ import {
   PASSWORD_MIN_LENGTH,
   type PasswordTokenInfo,
 } from "@loomcast/contracts";
-import { LoomcastMark } from "@loomcast/ui/brand";
 import { Button } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
@@ -13,6 +12,7 @@ import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-route
 import { LinkIcon, LoaderCircleIcon, RotateCwIcon, TimerOffIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { PublicFrame } from "@/features/auth/PublicFrame";
 import { api, errorMessage, isApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
@@ -131,30 +131,29 @@ function SetPasswordFlow({ token, version }: { token: string | null; version: nu
     : "Set your password";
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center bg-background px-4 py-10">
-      <div className="flex w-full max-w-[380px] flex-col gap-6">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <LoomcastMark size={40} aria-hidden="true" />
-          <div className="flex flex-col gap-1">
-            <h1 className="text-display">{heading}</h1>
-            {info.data ? (
-              <p className="text-control text-muted-foreground text-pretty">
-                {isInvite
-                  ? "Choose a password to finish setting up your account."
-                  : "Your other sessions end once the new password is set."}
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <div className="rounded-xl bg-card p-5 shadow-card sm:p-6">{body}</div>
-        <p className="text-center text-small text-muted-foreground">
+    <PublicFrame
+      title={heading}
+      description={
+        info.data
+          ? isInvite
+            ? "Choose a password to finish setting up your account."
+            : "Your other sessions end once the new password is set."
+          : undefined
+      }
+      note={
+        <>
           Already have a password?{" "}
-          <Link to="/login" className="text-foreground underline-offset-3 hover:underline">
+          <Link
+            to="/login"
+            className="rounded-xs text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
             Sign in
           </Link>
-        </p>
-      </div>
-    </main>
+        </>
+      }
+    >
+      {body}
+    </PublicFrame>
   );
 }
 
@@ -171,7 +170,7 @@ function Notice({
 }) {
   return (
     <div role="alert" className="flex flex-col items-center gap-3 py-2 text-center">
-      <span className="flex size-9 items-center justify-center rounded-lg bg-secondary text-muted-foreground shadow-card">
+      <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground shadow-card">
         <Icon aria-hidden="true" className="size-4" />
       </span>
       <div className="flex flex-col gap-1">
@@ -192,10 +191,10 @@ function FormSkeleton() {
       {["a", "b", "c"].map((key) => (
         <div key={key} className="grid gap-2">
           <Skeleton className="h-3 w-24" />
-          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-(--control-h-lg) w-full" />
         </div>
       ))}
-      <Skeleton className="mt-1 h-9 w-full" />
+      <Skeleton className="mt-1 h-(--control-h-lg) w-full" />
     </div>
   );
 }
@@ -302,7 +301,7 @@ function SetPasswordForm({
           autoComplete="username"
           value={info.email}
           readOnly
-          className="h-9 bg-secondary text-text-2"
+          className="h-(--control-h-lg) bg-secondary text-text-2"
         />
       </div>
 
@@ -318,7 +317,7 @@ function SetPasswordForm({
           autoFocus
           value={password}
           maxLength={PASSWORD_MAX_LENGTH}
-          className="h-9"
+          className="h-(--control-h-lg)"
           aria-invalid={fieldErrors.password ? true : undefined}
           aria-describedby={fieldErrors.password ? ids.passwordError : ids.passwordHint}
           onChange={(event) => {
@@ -348,7 +347,7 @@ function SetPasswordForm({
           autoComplete="new-password"
           value={confirm}
           maxLength={PASSWORD_MAX_LENGTH}
-          className="h-9"
+          className="h-(--control-h-lg)"
           aria-invalid={fieldErrors.confirm ? true : undefined}
           aria-describedby={fieldErrors.confirm ? ids.confirmError : undefined}
           onChange={(event) => {
