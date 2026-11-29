@@ -33,12 +33,12 @@ export function ErrorState({
         className,
       )}
     >
-      <span className="flex size-9 items-center justify-center rounded-lg bg-status-red/11 text-status-red">
+      <span className="flex size-9 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
         <TriangleAlertIcon aria-hidden="true" className="size-4" />
       </span>
       <div className="flex max-w-sm flex-col gap-1">
         <p className="text-heading text-foreground">{title}</p>
-        <p className="text-control text-muted-foreground text-pretty">{errorMessage(error)}</p>
+        <p className="text-pretty text-muted-foreground text-sm">{errorMessage(error)}</p>
       </div>
       {onRetry || action ? (
         <div className="mt-1 flex flex-wrap justify-center gap-2">

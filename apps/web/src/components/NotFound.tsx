@@ -8,7 +8,7 @@ import { useTitle } from "@/lib/use-title";
 export function NotFound() {
   useTitle("Page not found");
   return (
-    <div className="flex min-h-[calc(100svh-44px)] flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+    <div className="flex min-h-[calc(100svh-var(--topbar-h)-1rem)] flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center">
       <LoomcastMark size={36} aria-hidden="true" />
       <div className="flex max-w-sm flex-col gap-1.5">
         <p className="font-mono text-mono text-muted-foreground">404</p>
