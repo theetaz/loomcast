@@ -1,5 +1,6 @@
 import type { FormatVersion } from "@loomcast/contracts";
 import { Badge } from "@loomcast/ui/components/badge";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
@@ -25,22 +26,14 @@ export function VersionHistory({
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
-    <section
-      aria-labelledby="format-history-title"
-      className="flex min-w-0 flex-col overflow-hidden rounded-lg bg-card shadow-card"
+    <SectionCard
+      title="Version history"
+      note={query.data ? <span className="tabular-nums">{query.data.items.length}</span> : null}
+      flush
+      aria-busy={query.isPending || undefined}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-divider border-b px-3.5">
-        <h3 id="format-history-title" className="font-semibold text-[13px]">
-          Version history
-        </h3>
-        {query.data ? (
-          <span className="ml-auto text-small text-muted-foreground tabular-nums">
-            {query.data.items.length}
-          </span>
-        ) : null}
-      </div>
       {query.isPending ? (
-        <div aria-hidden="true" className="flex flex-col gap-3 p-3.5">
+        <div aria-hidden="true" className="flex flex-col gap-3 px-(--card-pad) pb-(--card-pad)">
           <Skeleton className="h-3 w-32" />
           <Skeleton className="h-3 w-24" />
           <Skeleton className="h-3 w-28" />
@@ -54,7 +47,7 @@ export function VersionHistory({
           retrying={query.isFetching}
         />
       ) : (
-        <ol className="flex flex-col">
+        <ol className="flex flex-col border-divider border-t">
           {query.data.items.map((version, index) => {
             const previous = query.data.items[index + 1];
             const open = openId === version.id;
@@ -65,7 +58,7 @@ export function VersionHistory({
                   aria-expanded={open}
                   aria-controls={`format-version-${version.id}`}
                   onClick={() => setOpenId(open ? null : version.id)}
-                  className="flex h-10 w-full items-center gap-2 px-3.5 text-left text-control outline-none transition-colors hover:bg-secondary focus-visible:bg-secondary focus-visible:shadow-[inset_2px_0_0_var(--ring)]"
+                  className="flex h-11 w-full items-center gap-2 px-(--card-pad) text-left text-control outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <ChevronRightIcon
                     aria-hidden="true"
@@ -77,11 +70,11 @@ export function VersionHistory({
                   ) : null}
                   <RelativeTime
                     value={version.createdAt}
-                    className="ml-auto font-mono text-[11px] text-muted-foreground"
+                    className="ml-auto font-mono text-2xs text-muted-foreground"
                   />
                 </button>
                 {open ? (
-                  <div id={`format-version-${version.id}`} className="px-3.5 pb-3">
+                  <div id={`format-version-${version.id}`} className="px-(--card-pad) pb-3">
                     <VersionDiff version={version} previous={previous} />
                   </div>
                 ) : null}
@@ -90,7 +83,7 @@ export function VersionHistory({
           })}
         </ol>
       )}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -127,12 +120,12 @@ export function VersionDiff({
   );
 }
 
-const valueClass = "rounded-[4px] px-1 font-mono text-[11.5px] break-all no-underline";
+const valueClass = "rounded-xs px-1 font-mono text-xs break-all no-underline";
 
 function DiffLine({ change }: { change: JsonChange }) {
   return (
-    <li className="flex flex-col gap-0.5 rounded-md bg-secondary px-2 py-1.5 shadow-[0_0_0_1px_var(--border)]">
-      <code className="font-mono text-[11px] text-muted-foreground">{change.path}</code>
+    <li className="flex flex-col gap-0.5 rounded-md bg-secondary px-2 py-1.5 ring-1 ring-border">
+      <code className="font-mono text-2xs text-muted-foreground">{change.path}</code>
       <div className="flex flex-wrap items-baseline gap-1">
         {change.kind === "list" ? (
           <>

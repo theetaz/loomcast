@@ -1,4 +1,5 @@
 import { Label } from "@loomcast/ui/components/label";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { cn } from "@loomcast/ui/lib/cn";
 import type { ReactNode } from "react";
 
@@ -74,7 +75,7 @@ export function Field({
   );
 }
 
-/** One titled card of the editor. */
+/** One titled card of the editor. `id` names its description, which describes the section. */
 export function EditorSection({
   id,
   title,
@@ -86,20 +87,19 @@ export function EditorSection({
   description?: ReactNode;
   children: ReactNode;
 }) {
+  const descriptionId = `${id}-description`;
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-4 rounded-lg bg-card px-4 py-4 shadow-card"
+    <SectionCard
+      title={title}
+      aria-describedby={description ? descriptionId : undefined}
+      contentClassName="flex flex-col gap-4"
     >
-      <header className="flex flex-col gap-0.5">
-        <h3 id={`${id}-title`} className="text-heading">
-          {title}
-        </h3>
-        {description ? (
-          <p className="text-control text-muted-foreground text-pretty">{description}</p>
-        ) : null}
-      </header>
+      {description ? (
+        <p id={descriptionId} className="-mt-2 text-pretty text-muted-foreground text-sm">
+          {description}
+        </p>
+      ) : null}
       {children}
-    </section>
+    </SectionCard>
   );
 }

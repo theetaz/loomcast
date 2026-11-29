@@ -54,16 +54,16 @@ export function PostPreview({ format, media, caption, link, className }: PostPre
 
 /** The shape of each format's frame: feed photos 4:5, stories and Reels 9:16, videos 16:9. */
 function frameClass(format: PostFormat): string {
-  if (format === "story" || format === "reel") return "aspect-[9/16] w-full max-w-[280px]";
+  if (format === "story" || format === "reel") return "aspect-[9/16] w-full max-w-70";
   if (format === "video") return "aspect-video w-full";
-  return "aspect-[4/5] w-full max-w-[400px]";
+  return "aspect-[4/5] w-full max-w-100";
 }
 
 function EmptyFrame({ format }: { format: PostFormat }) {
   return (
     <div
       className={cn(
-        "flex items-center justify-center self-center rounded-lg bg-secondary text-muted-foreground shadow-[0_0_0_1px_var(--border)]",
+        "flex items-center justify-center self-center rounded-lg bg-secondary text-muted-foreground ring-1 ring-border",
         frameClass(format),
       )}
     >
@@ -119,7 +119,7 @@ export function CarouselPreview({ media }: { media: readonly PreviewMedia[] }) {
       aria-label="Carousel preview"
       aria-describedby={counterId}
       onKeyDown={onKeyDown}
-      className="flex w-full max-w-[400px] flex-col gap-2 self-center"
+      className="flex w-full max-w-100 flex-col gap-2 self-center"
     >
       <div
         onPointerDown={onPointerDown}
@@ -150,7 +150,7 @@ export function CarouselPreview({ media }: { media: readonly PreviewMedia[] }) {
         </div>
         <span
           aria-hidden="true"
-          className="absolute top-2 right-2 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[11px] text-white tabular-nums"
+          className="absolute top-2 right-2 rounded-full bg-media/70 px-2 py-0.5 font-mono text-2xs text-media-foreground tabular-nums"
         >
           {current + 1}/{count}
         </span>
@@ -208,7 +208,7 @@ function TextPreview({ caption, link }: { caption: string; link: string | null }
     }
   }
   return (
-    <div className="flex w-full max-w-[460px] flex-col gap-3 self-center rounded-lg bg-card p-3.5 shadow-card">
+    <div className="flex w-full max-w-115 flex-col gap-3 self-center rounded-lg bg-card p-3.5 shadow-card">
       {caption ? (
         <p className="whitespace-pre-wrap break-words text-body">{caption}</p>
       ) : (
@@ -219,7 +219,7 @@ function TextPreview({ caption, link }: { caption: string; link: string | null }
           href={link}
           target="_blank"
           rel="noreferrer noopener"
-          className="flex min-w-0 items-center gap-2.5 rounded-md bg-secondary px-3 py-2.5 shadow-[0_0_0_1px_var(--border)] outline-none hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 items-center gap-2.5 rounded-md bg-secondary px-3 py-2.5 ring-1 ring-border outline-none hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <LinkIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="flex min-w-0 flex-col">
@@ -262,7 +262,7 @@ export function MediaFrame({
       // A photo with alt text takes focus so keyboard users can read it too.
       tabIndex={alt && entry.type === "image" ? 0 : undefined}
       className={cn(
-        "group/media relative m-0 h-full w-full overflow-hidden bg-secondary shadow-[0_0_0_1px_var(--border)] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group/media relative m-0 h-full w-full overflow-hidden bg-secondary ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring",
         rounded && "rounded-lg",
       )}
     >
@@ -289,7 +289,7 @@ export function MediaFrame({
         </span>
       )}
       {label ? (
-        <span className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 font-medium text-[11px] text-white">
+        <span className="absolute top-2 left-2 rounded-full bg-media/70 px-2 py-0.5 font-medium text-2xs text-media-foreground">
           {label}
         </span>
       ) : null}
@@ -298,12 +298,14 @@ export function MediaFrame({
           aria-hidden="true"
           data-alt-text=""
           className={cn(
-            "absolute inset-x-0 bottom-0 bg-black/70 px-2.5 py-2 text-small text-white",
+            "absolute inset-x-0 bottom-0 bg-media/80 px-2.5 py-2 text-small text-media-foreground",
             "opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
             "group-hover/media:opacity-100 group-focus-visible/media:opacity-100",
           )}
         >
-          <span className="mr-1.5 rounded-sm bg-white/20 px-1 font-mono text-[10px]">ALT</span>
+          <span className="mr-1.5 rounded-sm bg-media-foreground/20 px-1 font-mono text-2xs">
+            ALT
+          </span>
           {alt}
         </figcaption>
       ) : null}
@@ -322,7 +324,7 @@ function PreviewVideo({ src, label }: { src: string; label: string }) {
       controls
       playsInline
       preload="metadata"
-      className="size-full bg-black object-contain"
+      className="size-full bg-media object-contain"
     />
   );
 }

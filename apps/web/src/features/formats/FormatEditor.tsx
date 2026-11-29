@@ -232,7 +232,7 @@ export function FormatEditor({
         noValidate
         onSubmit={submit}
         aria-label="Format rules"
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-(--grid-gap)"
       >
         {stale && !conflict ? (
           <div
@@ -274,7 +274,7 @@ export function FormatEditor({
           </div>
         ) : null}
 
-        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4">
+        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-(--grid-gap)">
           <EditorSection
             id={`${id}-about`}
             title="Format"
@@ -436,7 +436,7 @@ export function FormatEditor({
                   autoComplete="off"
                   spellCheck={false}
                   maxLength={VOICE_ID_MAX_LENGTH}
-                  className="font-mono text-[12px]"
+                  className="font-mono text-xs"
                   aria-invalid={err("rules.voiceId") ? true : undefined}
                   {...register("rules.voiceId")}
                 />
@@ -568,7 +568,7 @@ export function FormatEditor({
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={`${styleId || "style"}.t1.section.circle`}
-                className="max-w-md font-mono text-[12px]"
+                className="max-w-md font-mono text-xs"
                 aria-invalid={err("rules.visualTemplate.templateId") ? true : undefined}
                 aria-describedby={describedBy(
                   ids.template,
@@ -727,7 +727,7 @@ export function FormatEditor({
         </fieldset>
 
         {readOnly ? null : (
-          <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-popover px-3.5 py-2.5 shadow-pop">
+          <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-popover px-4 py-2.5 shadow-pop">
             <p aria-live="polite" className="min-w-0 flex-1 text-control">
               {errorCount > 0 && submitCount > 0 ? (
                 <span className="text-destructive">
