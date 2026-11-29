@@ -6,6 +6,7 @@ import {
   type Competitor,
   type CompetitorScan,
   type ContentItem,
+  type ContentProgress,
   type ContentVersion,
   type Conversation,
   type Device,
@@ -69,6 +70,8 @@ export interface MockDb {
   workspaces: Workspace[];
   /** Reported production steps the skills usage routes count; none unless a test adds them. */
   skillUses?: MockSkillUse[];
+  /** Reported production progress, for the production board; none unless a test adds it. */
+  progress?: ContentProgress[];
   /** Workspace icons by workspace id. */
   workspaceIcons?: Record<string, MockWorkspaceIcon>;
   devices: Device[];
