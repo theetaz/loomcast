@@ -105,7 +105,7 @@ export function PostBarsChart({
                 x={layout.center(posts[peak].postId)}
                 y={y(max) - 6}
                 textAnchor="middle"
-                className="fill-(--lc-text-2) text-[11px] font-medium tabular-nums"
+                className="fill-text-2 text-[11px] font-medium tabular-nums"
               >
                 {measure === "avgWatchMs" ? formatWatch(max) : formatCount(max)}
               </text>

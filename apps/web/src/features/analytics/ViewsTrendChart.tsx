@@ -111,7 +111,7 @@ export function ViewsTrendChart({ trend, title }: { trend: ViewsTrend; title: st
                   x={plotWidth + 8}
                   y={end.y}
                   dy="0.32em"
-                  className="fill-(--lc-text-2) text-[11px]"
+                  className="fill-text-2 text-[11px]"
                 >
                   {PLATFORM_LABELS[end.platform]}
                 </text>
