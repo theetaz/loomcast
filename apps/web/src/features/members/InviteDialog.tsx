@@ -39,7 +39,7 @@ export function InviteDialog({ children }: { children: ReactNode }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent
-        className="sm:max-w-[480px]"
+        className="sm:max-w-lg"
         // A stray click outside must not throw away a link that can't be shown again.
         onInteractOutside={(event) => {
           if (revealing) event.preventDefault();

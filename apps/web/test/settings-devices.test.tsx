@@ -82,8 +82,8 @@ describe("devices settings", () => {
     ]);
     renderWithLive("/settings/devices", db);
 
-    const table = await screen.findByRole("table", { name: "Paired devices" });
-    const rows = within(table).getAllByRole("row").slice(1);
+    const list = await screen.findByRole("list", { name: "Paired devices" });
+    const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Studio Mac mini");
     expect(rows[0]).toHaveTextContent("macOS · Apple silicon");
@@ -162,8 +162,8 @@ describe("pair a device dialog", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByText("Studio agent paired")).toBeInTheDocument();
-    const table = screen.getByRole("table", { name: "Paired devices" });
-    expect(await within(table).findByText("Edit Bay MacBook")).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Paired devices" });
+    expect(await within(list).findByText("Edit Bay MacBook")).toBeInTheDocument();
   });
 
   it("offers a new code once the code expires", async () => {

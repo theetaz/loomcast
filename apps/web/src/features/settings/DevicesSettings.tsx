@@ -1,6 +1,9 @@
 import type { Device } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
+import { Card } from "@loomcast/ui/components/card";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
+import { Skeleton } from "@loomcast/ui/components/skeleton";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { LaptopIcon, PlusIcon, UnplugIcon } from "lucide-react";
 import { useState } from "react";
@@ -13,7 +16,7 @@ import { formatPlatform } from "./format";
 import { PairDeviceDialog } from "./PairDeviceDialog";
 import { useRevokeDevice } from "./queries";
 import { RevokeDialog } from "./RevokeDialog";
-import { SettingsCard, TableSkeleton, td, th } from "./SettingsCard";
+import { Fact, Facts, IconTile, SettingsSection } from "./SettingsSection";
 
 /** Paired studio agents with live status, pairing and revoking. */
 export function DevicesSettings() {
@@ -37,13 +40,14 @@ export function DevicesSettings() {
 
   return (
     <>
-      <SettingsCard
+      <SettingsSection
         title="Studio agents"
+        description="The Macs that render your videos. Each keeps a live connection while it is awake."
         count={count}
         busy={query.isPending}
         action={
           <PairDeviceDialog>
-            <Button size="sm">
+            <Button variant="outline">
               <PlusIcon aria-hidden="true" />
               Pair a device
             </Button>
@@ -51,69 +55,56 @@ export function DevicesSettings() {
         }
       >
         {query.isPending ? (
-          <TableSkeleton columns={["w-32", "w-24", "w-10", "w-14", "w-10"]} />
+          <DeviceSkeleton />
         ) : query.isError ? (
-          <ErrorState
-            size="compact"
-            title="Couldn't load devices"
-            error={query.error}
-            onRetry={() => void query.refetch()}
-            retrying={query.isFetching}
-          />
+          <Card className="py-0">
+            <ErrorState
+              size="compact"
+              title="Couldn't load devices"
+              error={query.error}
+              onRetry={() => void query.refetch()}
+              retrying={query.isFetching}
+            />
+          </Card>
         ) : query.data.length === 0 ? (
-          <EmptyState
-            icon={LaptopIcon}
-            title="No studio agent yet"
-            description="The studio agent runs on your own Mac and renders the videos. Pair one to start producing."
-            action={
-              <PairDeviceDialog>
-                <Button>
-                  <PlusIcon aria-hidden="true" />
-                  Pair a device
-                </Button>
-              </PairDeviceDialog>
-            }
-          />
+          <Card className="py-0">
+            <EmptyState
+              icon={LaptopIcon}
+              title="No studio agent yet"
+              description="The studio agent runs on your own Mac and renders the videos. Pair one to start producing."
+              action={
+                <PairDeviceDialog>
+                  <Button>
+                    <PlusIcon aria-hidden="true" />
+                    Pair a device
+                  </Button>
+                </PairDeviceDialog>
+              }
+            />
+          </Card>
         ) : (
-          <table aria-label="Paired devices" className="w-full table-fixed text-left">
-            <thead>
-              <tr className="h-9 border-divider border-b">
-                <th scope="col" className={th("pl-3.5")}>
-                  Name
-                </th>
-                <th scope="col" className={th("hidden w-[22%] md:table-cell")}>
-                  Platform
-                </th>
-                <th scope="col" className={th("hidden w-[13%] sm:table-cell")}>
-                  Agent
-                </th>
-                <th scope="col" className={th("w-[84px]")}>
-                  Status
-                </th>
-                <th scope="col" className={th("w-[76px] text-right sm:w-[92px]")}>
-                  Last seen
-                </th>
-                <th scope="col" className={th("w-11 pr-2")}>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {query.data.map((device) => (
-                <DeviceRow
-                  key={device.id}
-                  device={device}
-                  onRevoke={() => {
-                    revoke.reset();
-                    setTarget(device);
-                    setConfirming(true);
-                  }}
-                />
-              ))}
-            </tbody>
-          </table>
+          <ul
+            aria-label="Paired devices"
+            className={cn(
+              "grid items-start gap-(--grid-gap)",
+              // One device takes the full width, so its facts never truncate.
+              query.data.length > 1 && "xl:grid-cols-2",
+            )}
+          >
+            {query.data.map((device) => (
+              <DeviceCard
+                key={device.id}
+                device={device}
+                onRevoke={() => {
+                  revoke.reset();
+                  setTarget(device);
+                  setConfirming(true);
+                }}
+              />
+            ))}
+          </ul>
         )}
-      </SettingsCard>
+      </SettingsSection>
 
       <RevokeDialog
         open={confirming}
@@ -130,36 +121,15 @@ export function DevicesSettings() {
   );
 }
 
-function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: () => void }) {
+function DeviceCard({ device, onRevoke }: { device: Device; onRevoke: () => void }) {
   return (
-    <tr className="h-10 border-divider border-t first:border-t-0">
-      <td className={td("pl-3.5")}>
-        <span className="block truncate text-body text-foreground">{device.name}</span>
-      </td>
-      <td className={td("hidden md:table-cell")}>
-        <span className="block truncate text-control text-text-2" title={device.platform}>
-          {formatPlatform(device.platform)}
-        </span>
-      </td>
-      <td className={td("hidden sm:table-cell")}>
-        <span className="block truncate font-mono text-mono text-muted-foreground">
-          {device.agentVersion ?? "—"}
-        </span>
-      </td>
-      <td className={td()}>
-        <StatusPill kind="device" status={device.online ? "online" : "offline"} />
-      </td>
-      <td className={td("text-right")}>
-        {device.lastSeenAt ? (
-          <RelativeTime
-            value={device.lastSeenAt}
-            className="font-mono text-[11px] text-muted-foreground"
-          />
-        ) : (
-          <span className="text-small text-muted-foreground">Never</span>
-        )}
-      </td>
-      <td className={td("pr-2 text-right")}>
+    <li className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card">
+      <div className="flex items-center gap-4 p-(--card-pad)">
+        <IconTile icon={LaptopIcon} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="truncate text-heading text-foreground">{device.name}</h3>
+          <StatusPill kind="device" status={device.online ? "online" : "offline"} />
+        </div>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -169,7 +139,53 @@ function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: () => void 
         >
           <UnplugIcon aria-hidden="true" />
         </Button>
-      </td>
-    </tr>
+      </div>
+      <Facts>
+        <Fact label="Platform">
+          <span title={device.platform}>{formatPlatform(device.platform)}</span>
+        </Fact>
+        <Fact label="Agent">
+          <span className="font-mono font-normal text-mono">{device.agentVersion ?? "—"}</span>
+        </Fact>
+        <Fact label="Last seen">
+          {device.online ? (
+            "Now"
+          ) : device.lastSeenAt ? (
+            <RelativeTime value={device.lastSeenAt} format="relative" />
+          ) : (
+            "Never"
+          )}
+        </Fact>
+        <Fact label="Paired">
+          <RelativeTime
+            value={device.createdAt}
+            format="relative"
+            className="inline-block first-letter:uppercase"
+          />
+        </Fact>
+      </Facts>
+    </li>
+  );
+}
+
+function DeviceSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid gap-(--grid-gap) lg:grid-cols-2">
+      <div className="flex flex-col rounded-xl bg-card shadow-card">
+        <div className="flex items-center gap-4 p-(--card-pad)">
+          <Skeleton className="size-11 rounded-lg" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-4 w-2/5" />
+            <Skeleton className="h-3 w-1/5" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4 border-divider border-t px-(--card-pad) py-3 sm:grid-cols-4">
+          <Skeleton className="h-8" />
+          <Skeleton className="h-8" />
+          <Skeleton className="h-8" />
+          <Skeleton className="h-8" />
+        </div>
+      </div>
+    </div>
   );
 }

@@ -36,7 +36,7 @@ export function ResetLinkDialog({ user, open, onOpenChange }: ResetLinkDialogPro
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-[480px]"
+        className="sm:max-w-lg"
         onInteractOutside={(event) => {
           if (revealing) event.preventDefault();
         }}
