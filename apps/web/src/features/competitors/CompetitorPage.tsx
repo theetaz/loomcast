@@ -5,6 +5,7 @@ import {
   type Workspace,
 } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -18,7 +19,7 @@ import {
   Trash2Icon,
   UserXIcon,
 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -119,7 +120,7 @@ export function CompetitorPage({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-(--grid-gap)">
       {back}
       <CompetitorHeader
         competitor={competitor}
@@ -147,9 +148,9 @@ function CompetitorHeader({
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-start">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <PlatformTile platform={competitor.platform} className="mt-0.5 size-9 text-[13px]" />
+        <PlatformTile platform={competitor.platform} className="mt-0.5 size-10 text-sm" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 className="text-title break-words">
+          <h1 className="text-display break-words">
             <a
               href={competitor.profileUrl}
               target="_blank"
@@ -161,7 +162,7 @@ function CompetitorHeader({
               <span className="sr-only">(opens the profile in a new tab)</span>
             </a>
           </h1>
-          <p className="text-small text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             {[platformLabel(competitor.platform), competitor.account.displayName, ...facts]
               .filter(Boolean)
               .join(" · ")}
@@ -198,7 +199,6 @@ function CompetitorHeader({
 }
 
 function NotesCard({ competitor }: { competitor: Competitor }) {
-  const id = useId();
   const update = useUpdateCompetitorNotes(competitor.id);
   const [draft, setDraft] = useState<string | null>(null);
   const editing = draft !== null;
@@ -211,15 +211,11 @@ function NotesCard({ competitor }: { competitor: Competitor }) {
   };
 
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-2 rounded-lg bg-card px-3.5 py-3 shadow-card"
-    >
-      <div className="flex items-center gap-2">
-        <h3 id={`${id}-title`} className="flex-1 font-medium text-body">
-          Notes
-        </h3>
-        {editing ? null : (
+    <SectionCard
+      title="Notes"
+      contentClassName="flex flex-col gap-2"
+      action={
+        editing ? undefined : (
           <Button
             variant="ghost"
             size="sm"
@@ -231,12 +227,13 @@ function NotesCard({ competitor }: { competitor: Competitor }) {
             <PencilIcon aria-hidden="true" />
             Edit notes
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {editing ? (
         <form noValidate onSubmit={save} className="flex flex-col gap-2">
           <Textarea
-            aria-labelledby={`${id}-title`}
+            aria-label="Notes"
             value={draft}
             maxLength={COMPETITOR_NOTES_MAX_LENGTH}
             rows={3}
@@ -269,11 +266,11 @@ function NotesCard({ competitor }: { competitor: Competitor }) {
           {competitor.notes}
         </p>
       ) : (
-        <p className="text-control text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           No notes yet. Write down why this profile is worth following.
         </p>
       )}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -284,18 +281,18 @@ function ScansSection({
   competitor: Competitor;
   workspaceParam: string;
 }) {
-  const id = useId();
   const query = useQuery(competitorScansQueryOptions(competitor.id));
   const scans = query.data?.items ?? [];
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
-      <h3 id={`${id}-title`} className="text-heading">
-        Scans
-      </h3>
-      <div className="overflow-hidden rounded-lg bg-card shadow-card">
+    <SectionCard
+      title="Scans"
+      note={query.isSuccess ? <span className="tabular-nums">{scans.length}</span> : undefined}
+      flush
+    >
+      <div>
         {query.isPending ? (
-          <div aria-hidden="true" className="flex flex-col gap-2 px-3.5 py-3">
+          <div aria-hidden="true" className="flex flex-col gap-2 px-(--card-pad) py-3">
             <Skeleton className="h-3 w-1/2" />
             <Skeleton className="h-3 w-1/3" />
           </div>
@@ -331,7 +328,7 @@ function ScansSection({
           </ul>
         )}
       </div>
-    </section>
+    </SectionCard>
   );
 }
 
@@ -346,13 +343,13 @@ function ScanRow({
 }) {
   const active = isActiveScan(scan.status);
   return (
-    <li className="border-divider border-t first:border-t-0">
+    <li className="border-divider border-t">
       <Link
         to="/w/$workspace/competitors/$competitorId/scans/$scanId"
         params={{ workspace: workspaceParam, competitorId: competitor.id, scanId: scan.id }}
         className={cn(
-          "flex items-center gap-3 px-3.5 py-2.5 outline-none transition-colors",
-          "hover:bg-secondary focus-visible:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          "flex min-h-12 items-center gap-3 px-(--card-pad) py-2.5 outline-none transition-colors",
+          "hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         )}
       >
         <ScanStatusPill status={scan.status} />
@@ -369,7 +366,7 @@ function ScanRow({
         <RelativeTime
           value={scan.createdAt}
           format="relative"
-          className="shrink-0 text-small text-muted-foreground"
+          className="shrink-0 text-muted-foreground text-sm"
         />
       </Link>
     </li>

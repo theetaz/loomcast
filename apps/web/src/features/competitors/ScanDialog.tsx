@@ -112,7 +112,7 @@ export function ScanDialog({
       }}
     >
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-md">
         <ScanForm
           key={formKey}
           competitor={competitor}
@@ -226,7 +226,7 @@ function ScanForm({
           rows={4}
           spellCheck={false}
           autoComplete="off"
-          className="max-h-48 font-mono text-[12px]"
+          className="max-h-48 font-mono text-xs"
           placeholder={
             competitor.platform === "instagram"
               ? "https://www.instagram.com/reel/…"

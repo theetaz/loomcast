@@ -13,13 +13,14 @@ import { platformLabel } from "@/features/channels/platforms";
 // Status pills for scans and their videos, in the tones of the shared status pill: violet while
 // the studio agent works, green when done, amber when only part of it worked, red when it failed.
 
+// Full class names so Tailwind finds them: the dot carries the tone, the label stays quiet.
 const toneClassNames: Record<StatusTone, string> = {
-  gray: "bg-status-gray/11 text-status-gray",
-  amber: "bg-status-amber/11 text-status-amber",
-  violet: "bg-status-violet/11 text-status-violet",
-  blue: "bg-status-blue/11 text-status-blue",
-  green: "bg-status-green/11 text-status-green",
-  red: "bg-status-red/11 text-status-red",
+  gray: "before:bg-status-gray",
+  amber: "before:bg-status-amber",
+  violet: "before:bg-status-violet",
+  blue: "before:bg-status-blue",
+  green: "before:bg-status-green",
+  red: "before:bg-status-red",
 };
 
 export const SCAN_STATUS: Record<CompetitorScanStatus, { label: string; tone: StatusTone }> = {
@@ -57,8 +58,8 @@ function Pill({
       data-status={status}
       data-tone={tone}
       className={cn(
-        "inline-flex h-[21px] shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full px-[7px] font-medium text-[11.5px]",
-        "before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-['']",
+        "inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-text-2",
+        "before:size-1.5 before:shrink-0 before:rounded-full before:content-['']",
         toneClassNames[tone],
         className,
       )}

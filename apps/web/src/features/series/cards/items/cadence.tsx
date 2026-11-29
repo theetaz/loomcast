@@ -52,7 +52,7 @@ function CadenceCard({ series, format }: SeriesCardProps) {
             {slots.map((slot) => (
               <li
                 key={slot.toISOString()}
-                className="flex flex-wrap items-baseline gap-x-2 font-mono text-[12px] tabular-nums"
+                className="flex flex-wrap items-baseline gap-x-2 font-mono text-xs tabular-nums"
               >
                 <time dateTime={slot.toISOString()}>{formatSlot(slot, cadence.tz)}</time>
                 {local !== cadence.tz ? (
