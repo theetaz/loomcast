@@ -622,7 +622,7 @@ function Composer({
                     </Button>
                     .
                   </p>
-                  <p className="text-small text-text-4">{mediaHint(format)}</p>
+                  <p className="text-small text-muted-foreground">{mediaHint(format)}</p>
                   <input
                     ref={fileRef}
                     type="file"

@@ -113,7 +113,7 @@ function VideoPreview({ renderId, posterId }: { renderId: string; posterId: stri
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the frame-step keys come from the focused video inside. */}
         <div
           onKeyDown={onKeyDown}
-          className="relative mx-auto aspect-[9/16] w-full max-w-[320px] overflow-hidden rounded-lg bg-[#0b0b10] shadow-card"
+          className="relative mx-auto aspect-[9/16] w-full max-w-[320px] overflow-hidden rounded-lg bg-media shadow-card"
         >
           {/* biome-ignore lint/a11y/useMediaCaption: renders burn their captions into the picture. */}
           <video
@@ -192,7 +192,7 @@ function VideoPreview({ renderId, posterId }: { renderId: string; posterId: stri
             ))}
           </fieldset>
         </div>
-        <p className="text-center text-small text-text-4">
+        <p className="text-center text-small text-muted-foreground">
           Focus the video, then <kbd className="font-mono">,</kbd> and{" "}
           <kbd className="font-mono">.</kbd> step one frame.
         </p>

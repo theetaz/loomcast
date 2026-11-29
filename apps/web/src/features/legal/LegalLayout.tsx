@@ -120,7 +120,7 @@ export function LegalSection({
       className={cn(
         "flex max-w-[64ch] scroll-mt-6 flex-col gap-3 text-[14px] text-text-2 leading-[1.65]",
         "[&_strong]:font-medium [&_strong]:text-foreground",
-        "[&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-1.5 [&_ul]:pl-5 [&_li]:pl-0.5 [&_li]:marker:text-text-4",
+        "[&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-1.5 [&_ul]:pl-5 [&_li]:pl-0.5 [&_li]:marker:text-muted-foreground",
         "[&_ol]:flex [&_ol]:list-decimal [&_ol]:flex-col [&_ol]:gap-1.5 [&_ol]:pl-5",
       )}
     >

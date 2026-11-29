@@ -119,7 +119,7 @@ export function TagsInput({ id, value, onChange, disabled = false }: TagsInputPr
           placeholder={full ? "Tag limit reached" : value.length ? "Add another" : "Add a tag"}
           aria-invalid={error ? true : undefined}
           aria-describedby={`${inputId}-hint`}
-          className="h-6 min-w-24 flex-1 bg-transparent px-1 text-[13px] text-foreground outline-none placeholder:text-text-4"
+          className="h-6 min-w-24 flex-1 bg-transparent px-1 text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
           onChange={(event) => {
             const next = event.target.value;
             setError(null);

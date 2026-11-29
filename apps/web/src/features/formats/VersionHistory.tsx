@@ -69,7 +69,7 @@ export function VersionHistory({
                 >
                   <ChevronRightIcon
                     aria-hidden="true"
-                    className={cn("size-3.5 shrink-0 text-text-4", open && "rotate-90")}
+                    className={cn("size-3.5 shrink-0 text-muted-foreground", open && "rotate-90")}
                   />
                   <span className="font-medium text-foreground">Version {version.versionNo}</span>
                   {version.id === currentVersionId ? (
@@ -163,7 +163,7 @@ function DiffLine({ change }: { change: JsonChange }) {
               </del>
             ) : null}
             {change.kind === "changed" ? (
-              <span aria-hidden="true" className="text-text-4">
+              <span aria-hidden="true" className="text-muted-foreground">
                 →
               </span>
             ) : null}

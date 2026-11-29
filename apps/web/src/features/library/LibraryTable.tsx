@@ -161,7 +161,7 @@ export function LibraryTable({
                 </div>
               </td>
               <td className="hidden truncate px-2 text-text-2 md:table-cell">
-                {series ?? <span className="text-text-4">—</span>}
+                {series ?? <span className="text-muted-foreground">—</span>}
               </td>
               <td className="px-2">
                 <StatusPill kind="pipeline" status={item.state} />
@@ -181,7 +181,7 @@ export function LibraryTable({
                     {overdue ? <span className="sr-only"> (passed)</span> : null}
                   </time>
                 ) : (
-                  <span className="text-text-4">—</span>
+                  <span className="text-muted-foreground">—</span>
                 )}
               </td>
               <td className="hidden px-2 font-mono text-mono text-muted-foreground md:table-cell">

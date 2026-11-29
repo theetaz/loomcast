@@ -88,7 +88,7 @@ export function LastErrorBanner({ error }: { error: ContentItemError }) {
         </p>
         <p className="break-words text-small text-muted-foreground">
           {error.message || "The studio agent gave no reason."}{" "}
-          <span className="font-mono text-mono text-text-4">{error.code}</span>
+          <span className="font-mono text-mono text-muted-foreground">{error.code}</span>
         </p>
       </div>
     </section>

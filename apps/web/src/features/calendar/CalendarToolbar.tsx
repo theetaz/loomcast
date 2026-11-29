@@ -167,7 +167,7 @@ export function CalendarFilters({
           >
             <RadioTowerIcon aria-hidden="true" />
             <span className="truncate">{channelSummary}</span>
-            <ChevronDownIcon aria-hidden="true" className="text-text-4" />
+            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-60">
@@ -210,7 +210,7 @@ export function CalendarFilters({
           >
             <LayersIcon aria-hidden="true" />
             <span className="truncate">{seriesSummary}</span>
-            <ChevronDownIcon aria-hidden="true" className="text-text-4" />
+            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-60">
@@ -247,7 +247,7 @@ export function CalendarFilters({
                   : "Workspace time"}
               <span className="text-muted-foreground"> · {zone.replaceAll("_", " ")}</span>
             </span>
-            <ChevronDownIcon aria-hidden="true" className="text-text-4" />
+            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-64">

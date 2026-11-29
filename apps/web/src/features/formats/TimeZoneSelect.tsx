@@ -126,9 +126,12 @@ export function TimeZoneSelect({
             close();
             onBlur?.();
           }}
-          className="h-full min-w-0 flex-1 bg-transparent pl-2.5 text-[13px] text-foreground outline-none placeholder:text-text-4"
+          className="h-full min-w-0 flex-1 bg-transparent pl-2.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
         />
-        <ChevronDownIcon aria-hidden="true" className="mr-2 size-3.5 shrink-0 text-text-4" />
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="mr-2 size-3.5 shrink-0 text-muted-foreground"
+        />
       </div>
       <div
         hidden={!open}

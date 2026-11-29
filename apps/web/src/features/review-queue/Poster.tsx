@@ -44,7 +44,7 @@ export function Poster({
           className="size-full object-cover"
         />
       ) : (
-        <Placeholder aria-hidden="true" className="size-3.5 text-text-4" />
+        <Placeholder aria-hidden="true" className="size-3.5 text-muted-foreground" />
       )}
     </span>
   );

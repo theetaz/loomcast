@@ -347,7 +347,7 @@ function ApprovalRow({
               Ask the producer to revise
             </label>
             <span className="ml-auto flex items-center gap-1.5">
-              <span className="text-small text-text-4 max-sm:hidden">
+              <span className="text-small text-muted-foreground max-sm:hidden">
                 {isMac ? "⌘Enter" : "Ctrl+Enter"}
               </span>
               <Button type="button" variant="ghost" size="sm" onClick={() => setRequesting(false)}>

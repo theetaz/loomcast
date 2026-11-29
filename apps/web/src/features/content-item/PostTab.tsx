@@ -68,7 +68,7 @@ export function PostTab({ version }: ItemTabProps) {
           </div>
         ) : null}
         {photos.length > missingAlt ? (
-          <p className="text-small text-text-4">
+          <p className="text-small text-muted-foreground">
             Hover over or focus a photo to read its alt text.
           </p>
         ) : null}

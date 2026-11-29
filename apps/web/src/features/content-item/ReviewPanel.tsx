@@ -86,7 +86,7 @@ export function ReviewPanel({
               Approve
             </Button>
             {hint ? (
-              <p id={ids.hint} className="text-small text-text-4">
+              <p id={ids.hint} className="text-small text-muted-foreground">
                 {hint}
               </p>
             ) : null}
@@ -146,7 +146,9 @@ export function ReviewPanel({
                 <MessageSquareWarningIcon aria-hidden="true" />
                 Request changes
               </Button>
-              <span className="text-small text-text-4">{isMac ? "⌘Enter" : "Ctrl+Enter"}</span>
+              <span className="text-small text-muted-foreground">
+                {isMac ? "⌘Enter" : "Ctrl+Enter"}
+              </span>
               <Button
                 type="button"
                 variant="ghost"

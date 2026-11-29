@@ -230,7 +230,7 @@ function SeriesRow({
         ) : formatsLoading ? (
           <Skeleton className="h-2.5 w-32" />
         ) : (
-          <span className="text-text-4">—</span>
+          <span className="text-muted-foreground">—</span>
         )}
       </td>
       <td className="hidden px-2 pr-3.5 sm:table-cell">
@@ -257,7 +257,7 @@ function SeriesRow({
             </span>
           </div>
         ) : (
-          <span className="text-text-4">Nothing planned</span>
+          <span className="text-muted-foreground">Nothing planned</span>
         )}
       </td>
     </tr>

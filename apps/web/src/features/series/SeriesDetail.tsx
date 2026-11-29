@@ -243,7 +243,7 @@ function UpcomingVideos({
                     {formatTargetDay(item.targetAt, now)}
                   </time>
                 ) : (
-                  <span className="text-text-4">—</span>
+                  <span className="text-muted-foreground">—</span>
                 )}
               </span>
             </li>

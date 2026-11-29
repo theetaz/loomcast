@@ -66,7 +66,7 @@ export function StoryboardTab({
           {storyboard.aspect} at {storyboard.fps} fps
         </span>
         {!canEdit && editBlocked && viewingCurrent ? (
-          <span className="ml-auto text-text-4">{editBlocked}</span>
+          <span className="ml-auto text-muted-foreground">{editBlocked}</span>
         ) : null}
       </div>
       <ol aria-label="Frames" className="flex flex-col">
@@ -126,7 +126,7 @@ function FrameRow({
   return (
     <li className="flex flex-col gap-2 border-divider border-t px-4 py-3 first:border-t-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-medium font-mono text-mono text-text-4 tabular-nums">
+        <span className="font-medium font-mono text-mono text-muted-foreground tabular-nums">
           {String(index + 1).padStart(2, "0")}
         </span>
         <span className="min-w-0 truncate font-mono text-mono text-foreground" title={frame.cardId}>
@@ -140,7 +140,7 @@ function FrameRow({
         {card.purpose ? (
           <span className="text-small text-muted-foreground capitalize">{card.purpose}</span>
         ) : null}
-        <span className="ml-auto font-mono text-mono text-text-4 tabular-nums">
+        <span className="ml-auto font-mono text-mono text-muted-foreground tabular-nums">
           {formatSpan(frame.startMs, frame.endMs)}
         </span>
       </div>
@@ -156,7 +156,8 @@ function FrameRow({
       </div>
       {segmentText ? (
         <p className="line-clamp-2 text-small text-muted-foreground">
-          <span className="font-mono text-mono text-text-4">{frame.segmentId}</span> {segmentText}
+          <span className="font-mono text-mono text-muted-foreground">{frame.segmentId}</span>{" "}
+          {segmentText}
         </p>
       ) : null}
       {editing && canEdit ? (
@@ -174,13 +175,13 @@ function FrameRow({
             <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-small">
               {slots.map(([name, value]) => (
                 <div key={name} className="contents">
-                  <dt className="font-mono text-mono text-text-4">{name}</dt>
+                  <dt className="font-mono text-mono text-muted-foreground">{name}</dt>
                   <dd className="break-words text-foreground">{value || "—"}</dd>
                 </div>
               ))}
             </dl>
           ) : (
-            <p className="flex-1 text-small text-text-4">No slots</p>
+            <p className="flex-1 text-small text-muted-foreground">No slots</p>
           )}
           {canEdit && slots.length > 0 ? (
             <Button
@@ -270,7 +271,10 @@ function SlotEditor({
       <div className="grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
         {Object.keys(frame.slots).map((name) => (
           <div key={name} className="contents">
-            <label htmlFor={`${fieldId}-${name}`} className="font-mono text-mono text-text-4">
+            <label
+              htmlFor={`${fieldId}-${name}`}
+              className="font-mono text-mono text-muted-foreground"
+            >
               {name}
             </label>
             <Input

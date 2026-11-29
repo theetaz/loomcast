@@ -152,7 +152,7 @@ export function LibraryFilters({ filter, onChange, series }: LibraryFiltersProps
           className="h-8 w-[136px] tabular-nums"
           onChange={(event) => onChange({ ...filter, from: event.target.value || null })}
         />
-        <span aria-hidden="true" className="text-text-4">
+        <span aria-hidden="true" className="text-muted-foreground">
           –
         </span>
         <Input
@@ -210,7 +210,7 @@ function StateFilter({
             <CircleDashedIcon aria-hidden="true" />
           )}
           {summary}
-          <ChevronDownIcon aria-hidden="true" className="text-text-4" />
+          <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-52">

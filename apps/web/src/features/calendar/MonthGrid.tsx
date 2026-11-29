@@ -50,7 +50,7 @@ export function MonthGrid({
                   "flex h-5.5 items-center self-start px-1 font-medium text-small tabular-nums",
                   isToday &&
                     "min-w-5.5 justify-center rounded-full bg-primary text-primary-foreground",
-                  !isToday && (inMonth ? "text-foreground" : "text-text-4"),
+                  !isToday && (inMonth ? "text-foreground" : "text-muted-foreground"),
                 )}
               >
                 <span className="sr-only">{longDayLabel(day)}</span>

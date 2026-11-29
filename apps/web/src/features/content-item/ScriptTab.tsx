@@ -190,7 +190,7 @@ function ScriptView({ script, speed }: { script: Script; speed: number }) {
             )}
           >
             <span
-              className="pt-0.5 font-mono text-mono text-text-4 tabular-nums"
+              className="pt-0.5 font-mono text-mono text-muted-foreground tabular-nums"
               title={measured ? "From the voice" : "Estimated from the word count"}
             >
               {measured ? "" : "~"}

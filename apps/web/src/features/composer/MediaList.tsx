@@ -113,7 +113,7 @@ export function MediaList({
               {ordered ? (
                 <GripVerticalIcon
                   aria-hidden="true"
-                  className="mt-3.5 size-4 shrink-0 cursor-grab text-text-4"
+                  className="mt-3.5 size-4 shrink-0 cursor-grab text-muted-foreground"
                 />
               ) : null}
               <Thumb entry={entry} />
@@ -202,7 +202,7 @@ function Thumb({ entry }: { entry: MediaDraft }) {
       {entry.type === "image" ? (
         <img src={entry.url} alt="" draggable={false} className="size-full object-cover" />
       ) : (
-        <Icon aria-hidden="true" className="size-4 text-text-4" />
+        <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
       )}
     </span>
   );

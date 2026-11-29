@@ -47,9 +47,9 @@ export function StepMark({
     ) : status === "failed" ? (
       <XIcon aria-hidden="true" className={cn(base, "text-status-red")} />
     ) : status === "skipped" ? (
-      <MinusIcon aria-hidden="true" className={cn(base, "text-text-4")} />
+      <MinusIcon aria-hidden="true" className={cn(base, "text-muted-foreground")} />
     ) : (
-      <CircleIcon aria-hidden="true" className={cn(base, "text-text-4")} />
+      <CircleIcon aria-hidden="true" className={cn(base, "text-muted-foreground")} />
     );
   return (
     <>

@@ -125,7 +125,7 @@ function CatalogueRowView({ row, usageLoading }: { row: CatalogueRow; usageLoadi
         ) : row.items > 0 ? (
           <span className="text-foreground">{itemCount(row.items)}</span>
         ) : (
-          <span className="text-text-4">Unused</span>
+          <span className="text-muted-foreground">Unused</span>
         )}
       </td>
     </tr>

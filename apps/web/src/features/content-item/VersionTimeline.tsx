@@ -94,7 +94,7 @@ export function VersionTimeline({
                       {current ? (
                         <span className="text-[11px] font-medium text-primary">Current</span>
                       ) : null}
-                      <span className="ml-auto flex items-center gap-1 text-text-4">
+                      <span className="ml-auto flex items-center gap-1 text-muted-foreground">
                         {artifactsOf(version).map(({ icon: Icon, label }) => (
                           <Icon key={label} aria-label={label} className="size-3" />
                         ))}
@@ -130,7 +130,7 @@ export function VersionTimeline({
                       onClick={() => onCompare(version.id)}
                       aria-label={`Compare the script of version ${version.versionNo}`}
                       title="Compare scripts"
-                      className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-sm text-text-4 outline-none transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <GitCompareArrowsIcon aria-hidden="true" className="size-3.5" />
                     </button>

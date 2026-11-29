@@ -59,7 +59,7 @@ export function VoiceTab({
             ? `${takes.data.length} ${takes.data.length === 1 ? "take" : "takes"}`
             : "Takes"}
           {!canEdit && editBlocked && viewingCurrent ? (
-            <span className="text-text-4"> · {editBlocked}</span>
+            <span className="text-muted-foreground"> · {editBlocked}</span>
           ) : null}
         </p>
         {regenerate ? (
@@ -171,7 +171,7 @@ function TakeRow({
       {take.status === "ready" ? (
         <TakePlayer assetId={take.id} label={take.filename} />
       ) : (
-        <p className="text-small text-text-4">
+        <p className="text-small text-muted-foreground">
           {take.status === "pending" ? "Still uploading." : "The upload failed its checks."}
         </p>
       )}

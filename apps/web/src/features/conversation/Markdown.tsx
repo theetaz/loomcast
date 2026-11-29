@@ -123,7 +123,7 @@ export const markdownComponents: Components = {
       <span>{alt}</span>
     ),
   ul: ({ children }) => (
-    <ul className="my-2.5 list-disc space-y-1 pl-5 marker:text-text-4 first:mt-0 last:mb-0">
+    <ul className="my-2.5 list-disc space-y-1 pl-5 marker:text-muted-foreground first:mt-0 last:mb-0">
       {children}
     </ul>
   ),

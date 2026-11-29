@@ -179,7 +179,7 @@ export function ChipsInput({
             commitDraft();
             onBlur?.();
           }}
-          className="h-6 min-w-[8rem] flex-1 bg-transparent px-1 text-control text-foreground outline-none placeholder:text-text-4"
+          className="h-6 min-w-[8rem] flex-1 bg-transparent px-1 text-control text-foreground outline-none placeholder:text-muted-foreground"
         />
       </div>
       <div className="flex items-center gap-2">

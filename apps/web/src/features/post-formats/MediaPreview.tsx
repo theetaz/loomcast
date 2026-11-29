@@ -63,7 +63,7 @@ function EmptyFrame({ format }: { format: PostFormat }) {
   return (
     <div
       className={cn(
-        "flex items-center justify-center self-center rounded-lg bg-secondary text-text-4 shadow-[0_0_0_1px_var(--border)]",
+        "flex items-center justify-center self-center rounded-lg bg-secondary text-muted-foreground shadow-[0_0_0_1px_var(--border)]",
         frameClass(format),
       )}
     >
@@ -212,7 +212,7 @@ function TextPreview({ caption, link }: { caption: string; link: string | null }
       {caption ? (
         <p className="whitespace-pre-wrap break-words text-body">{caption}</p>
       ) : (
-        <p className="text-body text-text-4">The post's text appears here.</p>
+        <p className="text-body text-muted-foreground">The post's text appears here.</p>
       )}
       {link ? (
         <a
@@ -279,7 +279,7 @@ export function MediaFrame({
           <PreviewVideo src={src} label={alt || "Video"} />
         )
       ) : (
-        <span className="flex size-full items-center justify-center text-text-4">
+        <span className="flex size-full items-center justify-center text-muted-foreground">
           {entry.type === "image" ? (
             <ImageIcon aria-hidden="true" className="size-5" />
           ) : (

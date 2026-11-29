@@ -137,7 +137,7 @@ export function ProductionBoard({ workspaceId }: { workspaceId: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="flex h-14 items-center justify-center rounded-md border border-border border-dashed text-small text-text-4">
+                <p className="flex h-14 items-center justify-center rounded-md border border-border border-dashed text-small text-muted-foreground">
                   Nothing here
                 </p>
               )}

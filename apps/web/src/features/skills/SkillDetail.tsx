@@ -258,7 +258,7 @@ function VersionHistory({
                   />
                 </span>
                 <span className="text-control text-text-2">
-                  {entry.changelog ?? <span className="text-text-4">No changelog</span>}
+                  {entry.changelog ?? <span className="text-muted-foreground">No changelog</span>}
                 </span>
                 <span className="text-small text-muted-foreground">
                   {publisherLabel(entry.publishedByUser, me.id)} · {entry.fileCount}{" "}
