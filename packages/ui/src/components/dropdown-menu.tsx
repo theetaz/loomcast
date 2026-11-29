@@ -6,7 +6,7 @@ import type * as React from "react";
 
 // Items highlight instantly: list navigation is too frequent to animate.
 const itemClassName =
-  "relative flex h-7 cursor-default items-center gap-2 rounded-[6px] px-2 text-control text-text-2 outline-hidden select-none data-highlighted:bg-foreground/6 data-highlighted:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-text-4 data-highlighted:[&_svg]:text-text-2 [&_svg:not([class*='size-'])]:size-3.5";
+  "relative flex h-(--menu-item-h) cursor-default items-center gap-2 rounded-sm px-2 text-sm text-text-2 outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-muted-foreground data-highlighted:[&_svg]:text-text-2 [&_svg:not([class*='size-'])]:size-3.5";
 
 const contentClassName =
   "z-50 min-w-48 overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-pop outline-none origin-(--radix-dropdown-menu-content-transform-origin)";
@@ -156,7 +156,7 @@ function DropdownMenuLabel({
       data-slot="dropdown-menu-label"
       data-inset={inset}
       className={cn(
-        "px-2 pt-1.5 pb-1 font-medium text-[11.5px] text-text-4 data-inset:pl-7",
+        "px-2 pt-1.5 pb-1 font-medium text-xs text-muted-foreground data-inset:pl-7",
         className,
       )}
       {...props}
@@ -181,7 +181,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("ml-auto pl-3 font-mono text-[10.5px] text-text-4", className)}
+      className={cn("ml-auto pl-3 font-mono text-2xs text-muted-foreground", className)}
       {...props}
     />
   );
@@ -203,11 +203,7 @@ function DropdownMenuSubTrigger({
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
-      className={cn(
-        itemClassName,
-        "data-open:bg-foreground/6 data-open:text-foreground",
-        className,
-      )}
+      className={cn(itemClassName, "data-open:bg-accent data-open:text-foreground", className)}
       {...props}
     >
       {children}

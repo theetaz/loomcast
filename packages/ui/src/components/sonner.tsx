@@ -22,11 +22,11 @@ function Toaster({ ...props }: ToasterProps) {
       gap={8}
       className="toaster group"
       icons={{
-        success: <CircleCheckIcon className="size-[15px] text-status-green" />,
-        info: <InfoIcon className="size-[15px] text-status-blue" />,
-        warning: <TriangleAlertIcon className="size-[15px] text-status-amber" />,
-        error: <OctagonXIcon className="size-[15px] text-status-red" />,
-        loading: <Loader2Icon className="size-[15px] animate-spin text-muted-foreground" />,
+        success: <CircleCheckIcon className="size-4 text-status-green" />,
+        info: <InfoIcon className="size-4 text-status-blue" />,
+        warning: <TriangleAlertIcon className="size-4 text-status-amber" />,
+        error: <OctagonXIcon className="size-4 text-status-red" />,
+        loading: <Loader2Icon className="size-4 animate-spin text-muted-foreground" />,
       }}
       {...props}
     />

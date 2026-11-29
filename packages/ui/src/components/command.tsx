@@ -53,12 +53,12 @@ function CommandDialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           data-slot="command-dialog-overlay"
-          className="fixed inset-0 isolate z-50 bg-[rgb(28_25_20/0.18)] dark:bg-black/50"
+          className="fixed inset-0 isolate z-50 bg-scrim"
         />
         <DialogPrimitive.Content
           data-slot="command-dialog-content"
           className={cn(
-            "fixed top-[12vh] left-1/2 z-50 flex max-h-[min(76vh,520px)] w-[calc(100%-1.5rem)] max-w-[600px] -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-pop outline-none max-sm:top-3",
+            "fixed top-[12vh] left-1/2 z-50 flex max-h-[min(76vh,520px)] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-pop outline-none max-sm:top-3",
             className,
           )}
         >
@@ -84,12 +84,12 @@ function CommandInput({
       data-slot="command-input-wrapper"
       className="flex h-12 shrink-0 items-center gap-2.5 border-divider border-b px-3.5"
     >
-      <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-text-4" />
+      <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
           // 16px on touch screens so iOS does not zoom into the field.
-          "h-full w-full min-w-0 bg-transparent text-[16px] text-foreground outline-none placeholder:text-text-4 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[14px]",
+          "h-full w-full min-w-0 bg-transparent text-[16px] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:text-base",
           className,
         )}
         {...props}
@@ -144,7 +144,7 @@ function CommandGroup({
       data-slot="command-group"
       className={cn(
         "overflow-hidden px-1.5 pb-1.5 text-foreground first:pt-1.5",
-        "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:text-text-4",
+        "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground",
         className,
       )}
       {...props}
@@ -170,10 +170,10 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Comman
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "relative flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-body text-text-2 outline-hidden",
-        "data-[selected=true]:bg-foreground/6 data-[selected=true]:text-foreground",
+        "relative flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1.5 text-body text-text-2 outline-hidden",
+        "data-[selected=true]:bg-accent data-[selected=true]:text-foreground",
         "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
-        "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-text-4 data-[selected=true]:[&_svg]:text-text-2 [&_svg:not([class*='size-'])]:size-4",
+        "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-muted-foreground data-[selected=true]:[&_svg]:text-text-2 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -185,7 +185,7 @@ function CommandShortcut({ className, ...props }: React.ComponentProps<"span">) 
   return (
     <span
       data-slot="command-shortcut"
-      className={cn("ml-auto pl-3 font-mono text-[10.5px] text-text-4", className)}
+      className={cn("ml-auto pl-3 font-mono text-2xs text-muted-foreground", className)}
       {...props}
     />
   );

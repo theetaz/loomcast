@@ -95,14 +95,23 @@ export const STATUS_STYLES = {
 /** Every status a pill can show, of any kind. */
 export type AnyStatus = PipelineStatus | JobStatus | DeviceStatus | PostStatus | ChannelStatus;
 
-// Full class names so Tailwind can find them: text in the tone, an 11% wash behind it.
-const toneClassNames: Record<StatusTone, string> = {
-  gray: "bg-status-gray/11 text-status-gray",
-  amber: "bg-status-amber/11 text-status-amber",
-  violet: "bg-status-violet/11 text-status-violet",
-  blue: "bg-status-blue/11 text-status-blue",
-  green: "bg-status-green/11 text-status-green",
-  red: "bg-status-red/11 text-status-red",
+// Full class names so Tailwind can find them.
+const toneDotClassNames: Record<StatusTone, string> = {
+  gray: "bg-status-gray",
+  amber: "bg-status-amber",
+  violet: "bg-status-violet",
+  blue: "bg-status-blue",
+  green: "bg-status-green",
+  red: "bg-status-red",
+};
+
+const toneBeforeClassNames: Record<StatusTone, string> = {
+  gray: "before:bg-status-gray",
+  amber: "before:bg-status-amber",
+  violet: "before:bg-status-violet",
+  blue: "before:bg-status-blue",
+  green: "before:bg-status-green",
+  red: "before:bg-status-red",
 };
 
 export type StatusPillProps = Omit<React.ComponentProps<"span">, "children"> & {
@@ -122,6 +131,10 @@ export function statusStyle(kind: StatusPillProps["kind"], status: AnyStatus): S
   return entries[status] ?? { label: status, tone: "gray" };
 }
 
+/**
+ * A status in words with a dot in its tone: quiet, so a row of them never reads as a wall of
+ * chips. The colour carries meaning only next to the label, which always says the status.
+ */
 export function StatusPill({ kind, status, className, children, ...props }: StatusPillProps) {
   const { label, tone } = statusStyle(kind, status);
 
@@ -132,9 +145,9 @@ export function StatusPill({ kind, status, className, children, ...props }: Stat
       data-status={status}
       data-tone={tone}
       className={cn(
-        "inline-flex h-[21px] shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full px-[7px] font-medium text-[11.5px]",
-        "before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-['']",
-        toneClassNames[tone],
+        "inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-text-2",
+        "before:size-1.5 before:shrink-0 before:rounded-full before:content-['']",
+        toneBeforeClassNames[tone],
         className,
       )}
       {...props}
@@ -144,24 +157,23 @@ export function StatusPill({ kind, status, className, children, ...props }: Stat
   );
 }
 
-const toneDotClassNames: Record<StatusTone, string> = {
-  gray: "bg-status-gray",
-  amber: "bg-status-amber",
-  violet: "bg-status-violet",
-  blue: "bg-status-blue",
-  green: "bg-status-green",
-  red: "bg-status-red",
-};
-
 export type StatusDotProps = Omit<React.ComponentProps<"span">, "children"> &
-  Pick<StatusPillProps, "kind" | "status">;
+  (Pick<StatusPillProps, "kind" | "status"> | { tone: StatusTone; kind?: never; status?: never });
 
 /**
- * The pill's dot on its own, for rows too dense for a label. It is decorative: say the status in
- * the row's accessible name.
+ * The pill's dot on its own, for rows too dense for a label, or any tone for a status of your
+ * own (`tone="green"`). It is decorative: say the status in the row's accessible name.
  */
-export function StatusDot({ kind, status, className, ...props }: StatusDotProps) {
-  const { tone } = statusStyle(kind, status);
+export function StatusDot({
+  kind,
+  status,
+  tone: toneProp,
+  className,
+  ...props
+}: StatusDotProps & {
+  tone?: StatusTone;
+}) {
+  const tone = toneProp ?? (kind && status ? statusStyle(kind, status).tone : "gray");
   return (
     <span
       aria-hidden="true"

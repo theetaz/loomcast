@@ -177,7 +177,7 @@ describe("compiled stylesheet", () => {
     expect(css).toMatch(/--lc-font-sans: "Geist Variable"/);
     expect(css).toMatch(/--lc-font-mono: "Geist Mono Variable"/);
     expect(css).toMatch(/\.shadow-card \{[^}]*var\(--lc-shadow-card\)/);
-    expect(css).toMatch(/\.bg-status-green\\\/11 \{/);
+    expect(css).toMatch(/\.bg-status-green \{/);
     expect(css).toMatch(/font-family: 'Geist Variable'/);
   });
 

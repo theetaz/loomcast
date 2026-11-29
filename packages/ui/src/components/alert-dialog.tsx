@@ -25,11 +25,7 @@ function AlertDialogOverlay({
   return (
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-[rgb(28_25_20/0.18)] dark:bg-black/50",
-        overlayMotion,
-        className,
-      )}
+      className={cn("fixed inset-0 z-50 bg-scrim", overlayMotion, className)}
       {...props}
     />
   );

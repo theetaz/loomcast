@@ -19,9 +19,10 @@ import { Slot } from "radix-ui";
 import * as React from "react";
 
 const SIDEBAR_STORAGE_KEY = "loomcast-sidebar";
-const SIDEBAR_WIDTH = "14rem";
-const SIDEBAR_WIDTH_MOBILE = "18rem";
-const SIDEBAR_WIDTH_ICON = "3rem";
+// Widths come from the theme (theme.css, section 7).
+const SIDEBAR_WIDTH = "var(--sidebar-w)";
+const SIDEBAR_WIDTH_MOBILE = "var(--sidebar-w-mobile)";
+const SIDEBAR_WIDTH_ICON = "var(--sidebar-w-icon)";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
 type SidebarContextProps = {
@@ -334,7 +335,7 @@ function SidebarInput({ className, ...props }: React.ComponentProps<typeof Input
     <Input
       data-slot="sidebar-input"
       data-sidebar="input"
-      className={cn("h-7 w-full", className)}
+      className={cn("h-(--control-h-sm) w-full", className)}
       {...props}
     />
   );
@@ -414,7 +415,7 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        "flex h-7 shrink-0 items-center rounded-md px-2 font-medium text-[10.5px] text-text-4 uppercase tracking-[0.08em] outline-hidden ring-sidebar-ring transition-[margin,opacity] duration-tabs ease-in-out focus-visible:ring-2 group-data-[collapsible=icon]:-mt-7 group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-[opacity] group-data-instant/sidebar-wrapper:transition-none [&>svg]:size-3.5 [&>svg]:shrink-0",
+        "flex h-7 shrink-0 items-center rounded-md px-2 font-medium text-xs text-muted-foreground outline-hidden ring-sidebar-ring transition-[margin,opacity] duration-tabs ease-in-out focus-visible:ring-2 group-data-[collapsible=icon]:-mt-7 group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-[opacity] group-data-instant/sidebar-wrapper:transition-none [&>svg]:size-3.5 [&>svg]:shrink-0",
         className,
       )}
       {...props}
@@ -434,7 +435,7 @@ function SidebarGroupAction({
       data-slot="sidebar-group-action"
       data-sidebar="group-action"
       className={cn(
-        "absolute top-3 right-3 flex aspect-square w-5 items-center justify-center rounded-sm p-0 text-text-4 outline-hidden ring-sidebar-ring transition-colors after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden md:after:hidden [&>svg]:size-3.5 [&>svg]:shrink-0",
+        "absolute top-3 right-3 flex aspect-square w-5 items-center justify-center rounded-sm p-0 text-muted-foreground outline-hidden ring-sidebar-ring transition-colors after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden md:after:hidden [&>svg]:size-3.5 [&>svg]:shrink-0",
         className,
       )}
       {...props}
@@ -447,7 +448,7 @@ function SidebarGroupContent({ className, ...props }: React.ComponentProps<"div"
     <div
       data-slot="sidebar-group-content"
       data-sidebar="group-content"
-      className={cn("w-full text-[13px]", className)}
+      className={cn("w-full text-sm", className)}
       {...props}
     />
   );
@@ -478,12 +479,12 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 // Navigation highlights change colour only (150ms ease); nothing moves.
 const sidebarMenuButtonVariants = cva(
   [
-    "peer/menu-button group/menu-button flex w-full items-center gap-[9px] overflow-hidden rounded-md px-2 text-left text-sidebar-foreground outline-hidden ring-sidebar-ring transition-[color,background-color,box-shadow]",
+    "peer/menu-button group/menu-button flex w-full items-center gap-2.5 overflow-hidden rounded-md px-2 text-left text-sidebar-foreground outline-hidden ring-sidebar-ring transition-[color,background-color,box-shadow]",
     "group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-7! group-data-[collapsible=icon]:p-1.5!",
     "focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
     "data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground",
-    "data-active:bg-card data-active:font-medium data-active:text-foreground data-active:shadow-card data-active:[&_svg]:text-primary",
-    "[&>span:last-child]:truncate [&_svg]:size-[15px] [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
+    "data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground data-active:[&_svg]:text-sidebar-accent-foreground",
+    "[&>span:last-child]:truncate [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
   ],
   {
     variants: {
@@ -492,9 +493,9 @@ const sidebarMenuButtonVariants = cva(
         outline: "bg-card shadow-card hover:bg-secondary hover:text-sidebar-accent-foreground",
       },
       size: {
-        default: "h-7 text-[13px]",
-        sm: "h-6 text-small",
-        lg: "h-11 text-[13px] group-data-[collapsible=icon]:p-0!",
+        default: "h-(--nav-item-h) text-base",
+        sm: "h-7 text-sm",
+        lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
       },
     },
     defaultVariants: {
@@ -570,7 +571,7 @@ function SidebarMenuAction({
       data-slot="sidebar-menu-action"
       data-sidebar="menu-action"
       className={cn(
-        "absolute top-1 right-1 flex aspect-square w-5 items-center justify-center rounded-sm p-0 text-text-4 outline-hidden ring-sidebar-ring transition-[color,background-color,opacity] after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1 peer-data-[size=lg]/menu-button:top-3 peer-data-[size=sm]/menu-button:top-0.5 md:after:hidden [&>svg]:size-3.5 [&>svg]:shrink-0",
+        "absolute top-1 right-1 flex aspect-square w-5 items-center justify-center rounded-sm p-0 text-muted-foreground outline-hidden ring-sidebar-ring transition-[color,background-color,opacity] after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-3.5 peer-data-[size=sm]/menu-button:top-0.5 md:after:hidden [&>svg]:size-3.5 [&>svg]:shrink-0",
         showOnHover &&
           "group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
         className,
@@ -586,7 +587,7 @@ function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">) 
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pointer-events-none absolute right-1.5 flex h-5 min-w-5 select-none items-center justify-center px-1 text-[11px] text-text-4 tabular-nums group-data-[collapsible=icon]:hidden peer-data-[size=default]/menu-button:top-1 peer-data-[size=lg]/menu-button:top-3 peer-data-[size=sm]/menu-button:top-0.5",
+        "pointer-events-none absolute right-1.5 flex h-5 min-w-5 select-none items-center justify-center px-1 text-xs text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden top-1/2 -translate-y-1/2",
         className,
       )}
       {...props}
@@ -610,7 +611,7 @@ function SidebarMenuSkeleton({
     <div
       data-slot="sidebar-menu-skeleton"
       data-sidebar="menu-skeleton"
-      className={cn("flex h-7 items-center gap-2 rounded-md px-2", className)}
+      className={cn("flex h-(--nav-item-h) items-center gap-2 rounded-md px-2", className)}
       {...props}
     >
       {showIcon && <Skeleton className="size-3.5 rounded-sm" data-sidebar="menu-skeleton-icon" />}
@@ -672,7 +673,7 @@ function SidebarMenuSubButton({
       data-size={size}
       data-active={isActive}
       className={cn(
-        "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-[color,background-color] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 group-data-[collapsible=icon]:hidden data-[size=md]:text-[13px] data-[size=sm]:text-small data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+        "flex h-(--nav-item-h) min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground outline-hidden ring-sidebar-ring transition-[color,background-color] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 group-data-[collapsible=icon]:hidden data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
         className,
       )}
       {...props}

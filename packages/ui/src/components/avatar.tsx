@@ -15,7 +15,7 @@ function Avatar({
       data-size={size}
       className={cn(
         "group/avatar relative flex size-7 shrink-0 select-none rounded-full data-[size=lg]:size-9 data-[size=sm]:size-5",
-        "after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_rgb(28_25_20/0.08)] dark:after:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]",
+        "after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:ring-1 after:ring-foreground/10 after:ring-inset",
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "flex size-full items-center justify-center rounded-full bg-accent font-medium text-[11px] text-text-2 group-data-[size=lg]/avatar:text-control group-data-[size=sm]/avatar:text-[9px]",
+        "flex size-full items-center justify-center rounded-full bg-accent font-medium text-2xs text-text-2 group-data-[size=lg]/avatar:text-control group-data-[size=sm]/avatar:text-2xs",
         className,
       )}
       {...props}
@@ -83,7 +83,7 @@ function AvatarGroupCount({ className, ...props }: React.ComponentProps<"div">) 
     <div
       data-slot="avatar-group-count"
       className={cn(
-        "relative flex size-7 shrink-0 items-center justify-center rounded-full bg-accent font-medium text-[11px] text-text-2 ring-2 ring-background group-has-data-[size=lg]/avatar-group:size-9 group-has-data-[size=sm]/avatar-group:size-5 [&>svg]:size-3.5",
+        "relative flex size-7 shrink-0 items-center justify-center rounded-full bg-accent font-medium text-2xs text-text-2 ring-2 ring-background group-has-data-[size=lg]/avatar-group:size-9 group-has-data-[size=sm]/avatar-group:size-5 [&>svg]:size-3.5",
         className,
       )}
       {...props}
