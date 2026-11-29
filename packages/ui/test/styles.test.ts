@@ -168,18 +168,24 @@ describe("compiled stylesheet", () => {
     expect(css).toMatch(/transition: opacity var\(--lc-duration-toast-in\) ease !important/);
   });
 
-  it("exposes the Loomcast scale as utilities", () => {
-    expect(css).toMatch(/--radius-sm: 4px;/);
-    expect(css).toMatch(/--radius-md: 7px;/);
-    expect(css).toMatch(/--radius-lg: 10px;/);
-    expect(css).toMatch(/--radius-xl: 14px;/);
-    expect(css).toMatch(/--text-display: 23px;/);
-    expect(css).toMatch(/--text-body: 13\.5px;/);
-    expect(css).toMatch(/--text-mono: 11\.5px;/);
-    expect(css).toMatch(/--font-sans: "Geist Variable"/);
-    expect(css).toMatch(/--font-mono: "Geist Mono Variable"/);
+  it("exposes the theme's scales as utilities that read its variables", () => {
+    expect(css).toMatch(/\.rounded-lg \{[^}]*border-radius: var\(--radius\)/);
+    expect(css).toMatch(/\.rounded-md \{[^}]*border-radius: calc\(var\(--radius\) \* 0\.8\)/);
+    expect(css).toMatch(/\.text-display \{[^}]*font-size: var\(--lc-text-2xl\)/);
+    expect(css).toMatch(/\.text-body \{[^}]*font-size: var\(--lc-text-base\)/);
+    expect(css).toMatch(/\.text-mono \{[^}]*font-size: var\(--lc-text-xs\)/);
+    expect(css).toMatch(/--lc-font-sans: "Geist Variable"/);
+    expect(css).toMatch(/--lc-font-mono: "Geist Mono Variable"/);
     expect(css).toMatch(/\.shadow-card \{[^}]*var\(--lc-shadow-card\)/);
     expect(css).toMatch(/\.bg-status-green\\\/11 \{/);
     expect(css).toMatch(/font-family: 'Geist Variable'/);
+  });
+
+  it("scales spacing from one unit, so a theme can change the density", () => {
+    expect(css).toMatch(/\.p-4 \{[^}]*padding: calc\(var\(--lc-spacing-unit\) \* 4\)/);
+  });
+
+  it("restyles under data-theme=compact", () => {
+    expect(css).toMatch(/:root\[data-theme="compact"\] \{[^}]*--radius: 0?\.25rem/);
   });
 });
