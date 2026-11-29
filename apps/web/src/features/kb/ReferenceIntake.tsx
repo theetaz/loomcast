@@ -107,9 +107,7 @@ export function ReferenceIntake({
       <EntryToolbar workspaceParam={workspaceParam}>
         <Button type="submit" disabled={create.isPending}>
           {create.isPending ? "Saving…" : "Save reference"}
-          <kbd className="font-sans text-[11px] opacity-70 max-sm:hidden">
-            {saveShortcutLabel()}
-          </kbd>
+          <kbd className="font-sans text-2xs opacity-70 max-sm:hidden">{saveShortcutLabel()}</kbd>
         </Button>
       </EntryToolbar>
 
@@ -157,7 +155,7 @@ export function ReferenceIntake({
                 <platform.icon aria-hidden="true" className="size-3.5 shrink-0" />
                 <span className="shrink-0">{platform.label}</span>
                 <span aria-hidden="true">·</span>
-                <span className="truncate font-mono text-[11px]">{parsed.url}</span>
+                <span className="truncate font-mono text-2xs">{parsed.url}</span>
               </span>
             ) : (
               "Instagram, TikTok, YouTube, Threads, X, Facebook or any other page."

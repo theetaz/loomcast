@@ -132,12 +132,12 @@ function DecisionItem({
   const data = decisionOf(entry);
   const superseded = data.status === "superseded";
   return (
-    <li className="grid grid-cols-[12px_minmax(0,1fr)] gap-x-3">
+    <li className="grid grid-cols-[--spacing(3)_minmax(0,1fr)] gap-x-3">
       <div aria-hidden="true" className="flex flex-col items-center">
         <span
           className={cn(
-            "mt-[5px] size-2.5 shrink-0 rounded-full shadow-[0_0_0_3px_var(--card)]",
-            superseded ? "bg-status-gray/50" : "bg-status-violet",
+            "mt-1.5 size-2.5 shrink-0 rounded-full ring-3 ring-card",
+            superseded ? "bg-status-gray/50" : "bg-foreground",
           )}
         />
         {last ? null : <span className="w-px flex-1 bg-divider" />}
@@ -167,14 +167,14 @@ function DecisionItem({
         </h3>
         <p
           className={cn(
-            "line-clamp-3 max-w-[72ch] whitespace-pre-line break-words text-body",
+            "line-clamp-3 max-w-prose whitespace-pre-line break-words text-body",
             superseded ? "text-muted-foreground" : "text-text-2",
           )}
         >
           {data.decision}
         </p>
         {data.rationale ? (
-          <p className="line-clamp-2 max-w-[72ch] break-words text-small text-muted-foreground">
+          <p className="line-clamp-2 max-w-prose break-words text-small text-muted-foreground">
             Why: {data.rationale}
           </p>
         ) : null}

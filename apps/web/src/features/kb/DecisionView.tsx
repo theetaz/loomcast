@@ -59,7 +59,7 @@ export function DecisionView({
         <EntryMeta entry={entry}>
           <DecisionPill status={data.status} />
         </EntryMeta>
-        <h1 className="text-title break-words">{entry.title}</h1>
+        <h1 className="text-display break-words">{entry.title}</h1>
         <TagChips tags={entry.tags} />
       </header>
 
@@ -67,17 +67,17 @@ export function DecisionView({
         <SupersededBy id={data.supersededBy} workspaceParam={workspaceParam} />
       ) : null}
 
-      <div className="flex flex-col gap-4 rounded-lg bg-card px-4 py-3.5 shadow-card md:px-5">
+      <div className="flex flex-col gap-4 rounded-xl bg-card p-(--card-pad) shadow-card">
         <section className="flex flex-col gap-1">
           <h3 className="text-small text-muted-foreground">Decision</h3>
-          <p className="max-w-[72ch] whitespace-pre-line break-words text-[15px] text-foreground leading-relaxed">
+          <p className="max-w-prose whitespace-pre-line break-words text-lg text-foreground leading-relaxed">
             {data.decision}
           </p>
         </section>
         <section className="flex flex-col gap-1">
           <h3 className="text-small text-muted-foreground">Why</h3>
           {data.rationale ? (
-            <p className="max-w-[72ch] whitespace-pre-line break-words text-body text-text-2">
+            <p className="max-w-prose whitespace-pre-line break-words text-body text-text-2">
               {data.rationale}
             </p>
           ) : (
@@ -92,7 +92,7 @@ export function DecisionView({
 function SupersededBy({ id, workspaceParam }: { id: string; workspaceParam: string }) {
   const query = useQuery(kbEntryQueryOptions(id));
   return (
-    <p className="flex flex-wrap items-center gap-1.5 rounded-lg bg-secondary px-3.5 py-2.5 text-body shadow-[0_0_0_1px_var(--border)]">
+    <p className="flex flex-wrap items-center gap-1.5 rounded-lg bg-secondary px-3.5 py-2.5 text-body ring-1 ring-border">
       <ReplaceIcon aria-hidden="true" className="size-4 text-muted-foreground" />
       Superseded by
       <Link

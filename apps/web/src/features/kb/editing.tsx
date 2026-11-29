@@ -54,9 +54,9 @@ export function ConflictBanner({
   return (
     <div
       role={kind === "conflict" ? "alert" : "status"}
-      className="flex flex-col gap-2.5 rounded-lg bg-status-amber/11 px-3.5 py-3 sm:flex-row sm:items-center"
+      className="flex flex-col gap-2.5 rounded-lg border border-warning/30 bg-warning/10 p-3 sm:flex-row sm:items-center"
     >
-      <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-status-amber" />
+      <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" />
       <p className="min-w-0 flex-1 text-body text-foreground">
         {kind === "conflict"
           ? "This entry changed elsewhere since you opened it. Reload to see the latest version, or overwrite it with yours."

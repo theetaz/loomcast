@@ -168,10 +168,10 @@ export function ReferenceMediaUpload({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-3 rounded-lg bg-card px-3.5 py-3 shadow-card"
+      className="flex flex-col gap-3 rounded-xl bg-card p-(--card-pad) shadow-card"
     >
       <div className="flex flex-col gap-0.5">
-        <h3 id={`${id}-title`} className="font-semibold text-[13px]">
+        <h3 id={`${id}-title`} className="font-semibold text-sm">
           Media
         </h3>
         <p className="text-small text-muted-foreground">
@@ -181,7 +181,7 @@ export function ReferenceMediaUpload({
       </div>
 
       {mediaAssetId && !busy ? (
-        <div className="flex min-w-0 items-center gap-2.5 rounded-md bg-secondary px-2.5 py-2 shadow-[0_0_0_1px_var(--border)]">
+        <div className="flex min-w-0 items-center gap-2.5 rounded-md bg-secondary px-2.5 py-2 ring-1 ring-border">
           <FileVideoIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-control text-foreground">
@@ -204,9 +204,7 @@ export function ReferenceMediaUpload({
               <span className="text-foreground">{STAGE_LABEL[state.progress.stage]}</span>
               <span className="text-muted-foreground"> · {state.file.name}</span>
             </span>
-            <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
-              {percent}%
-            </span>
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">{percent}%</span>
           </div>
           <div
             role="progressbar"
@@ -215,7 +213,7 @@ export function ReferenceMediaUpload({
             aria-valuemax={100}
             aria-valuenow={percent}
             aria-valuetext={`${STAGE_LABEL[state.progress.stage]}, ${percent}%`}
-            className="h-1.5 overflow-hidden rounded-full bg-secondary shadow-[inset_0_0_0_1px_var(--border)]"
+            className="h-1.5 overflow-hidden rounded-full bg-secondary ring-1 ring-inset ring-border"
           >
             <div
               className="h-full origin-left rounded-full bg-primary transition-transform duration-150 ease-linear motion-reduce:transition-none"

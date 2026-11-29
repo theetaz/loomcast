@@ -32,7 +32,7 @@ import { useDebouncedValue } from "./use-debounced-value";
 export const KB_SEARCH_DEBOUNCE_MS = 200;
 
 /** Tag chips shown before the rest hide behind "More tags". */
-const VISIBLE_TAGS = 12;
+const VISIBLE_TAGS = 8;
 
 /** The list's state, kept in the address so Back and shared links restore it. */
 export interface KbListState {
@@ -109,16 +109,16 @@ export function KbList({
     <section
       aria-label="Knowledge"
       aria-busy={(searching ? search.isPending : list.isPending) || undefined}
-      className="overflow-hidden rounded-lg bg-card shadow-card"
+      className="overflow-hidden rounded-xl bg-card shadow-card"
     >
       <Tabs
         value={state.kind}
         onValueChange={(value) => onStateChange({ ...state, kind: value as KbFilter })}
         className="gap-0"
       >
-        <div className="flex h-11 items-center border-divider border-b px-2">
+        <div className="flex items-end border-divider border-b px-(--card-pad) pt-1.5">
           <ScrollArea orientation="horizontal" className="min-w-0 max-w-full">
-            <TabsList aria-label="Filter by kind" className="justify-start">
+            <TabsList variant="line" aria-label="Filter by kind" className="mb-1 justify-start">
               {KB_FILTERS.map((value) => {
                 const Icon = value === "all" ? null : KIND_META[value].icon;
                 return (
@@ -132,7 +132,7 @@ export function KbList({
           </ScrollArea>
         </div>
 
-        <div className="flex flex-col gap-2 border-divider border-b px-3.5 py-2.5 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 border-divider border-b px-(--card-pad) py-3 sm:flex-row sm:items-center">
           <div className="relative sm:w-64 sm:shrink-0">
             <SearchIcon
               aria-hidden="true"
@@ -169,7 +169,7 @@ export function KbList({
           )}
         </div>
 
-        <TabsContent value={state.kind} className="min-h-[216px]" tabIndex={-1}>
+        <TabsContent value={state.kind} className="min-h-54" tabIndex={-1}>
           <p id={`${id}-status`} aria-live="polite" className="sr-only">
             {searching
               ? search.data
@@ -221,8 +221,8 @@ function TagFilter({
       : visible;
 
   return (
-    <ScrollArea orientation="horizontal" className="min-w-0 flex-1 max-sm:-mx-3.5">
-      <fieldset className="flex items-center gap-1.5 max-sm:px-3.5 sm:flex-wrap">
+    <ScrollArea orientation="horizontal" className="min-w-0 flex-1 max-sm:-mx-(--card-pad)">
+      <fieldset className="flex items-center gap-0.5 max-sm:px-(--card-pad) sm:flex-wrap">
         <legend className="sr-only">Filter by tag</legend>
         <TagIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         {shown.map(({ tag, count }) => {
@@ -234,15 +234,15 @@ function TagFilter({
               aria-pressed={active}
               onClick={() => onSelect(active ? null : tag)}
               className={cn(
-                "pressable inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 font-mono text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex h-6 shrink-0 items-center gap-1 rounded-sm px-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                 active
-                  ? "bg-accent-soft text-primary shadow-[0_0_0_1px_var(--ring)]"
-                  : "bg-secondary text-text-2 shadow-[0_0_0_1px_var(--border)] hover:text-foreground",
+                  ? "bg-secondary font-medium text-foreground"
+                  : "text-text-2 hover:bg-secondary hover:text-foreground",
               )}
             >
               #{tag}
               {count > 0 ? (
-                <span className="text-[10px] text-muted-foreground tabular-nums">{count}</span>
+                <span className="text-muted-foreground text-xs tabular-nums">{count}</span>
               ) : null}
               {active ? <XIcon aria-hidden="true" className="size-3" /> : null}
             </button>

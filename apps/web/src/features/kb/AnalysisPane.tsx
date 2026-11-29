@@ -31,10 +31,10 @@ export function AnalysisPane({
     <section
       aria-label="Analysis"
       aria-busy={state.busy || undefined}
-      className="flex min-w-0 flex-col overflow-hidden rounded-lg bg-card shadow-card"
+      className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card"
     >
       <div className="flex h-11 shrink-0 items-center gap-2 border-divider border-b px-3.5">
-        <h3 className="font-semibold text-[13px]">Analysis</h3>
+        <h3 className="font-semibold text-sm">Analysis</h3>
       </div>
       {analysis ? (
         <AnalysisBody analysis={analysis} />
@@ -79,7 +79,7 @@ function AnalysisBody({ analysis }: { analysis: ReferenceAnalysis }) {
           {hook.text}
         </blockquote>
         <p className="flex flex-wrap items-center gap-2 text-small text-muted-foreground">
-          <span className="rounded-full bg-secondary px-2 font-mono text-[11px] leading-5 shadow-[0_0_0_1px_var(--border)]">
+          <span className="rounded-full bg-secondary px-2 font-mono text-2xs leading-5 ring-1 ring-border">
             {hook.type}
           </span>
           {hook.timeToHookMs !== undefined ? (
@@ -108,8 +108,11 @@ function AnalysisBody({ analysis }: { analysis: ReferenceAnalysis }) {
           ) : null}
           <ol className="flex flex-col gap-2">
             {structure.map((section, index) => (
-              <li key={index} className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 text-body">
-                <span className="pt-px font-mono text-[11px] text-muted-foreground tabular-nums">
+              <li
+                key={index}
+                className="grid grid-cols-[--spacing(18)_minmax(0,1fr)] gap-x-3 text-body"
+              >
+                <span className="pt-px font-mono text-2xs text-muted-foreground tabular-nums">
                   {section.startMs !== undefined ? formatPosition(section.startMs) : "–"}
                   {section.endMs !== undefined ? `–${formatPosition(section.endMs)}` : ""}
                 </span>

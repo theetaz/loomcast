@@ -100,11 +100,11 @@ export function ReferenceView({
 
       <header className="flex flex-col gap-2">
         <EntryMeta entry={entry} />
-        <h1 className="text-title break-words">{entry.title}</h1>
+        <h1 className="text-display break-words">{entry.title}</h1>
         <TagChips tags={entry.tags} />
       </header>
 
-      <div className="flex flex-col gap-3 rounded-lg bg-card px-3.5 py-3 shadow-card">
+      <div className="flex flex-col gap-3 rounded-xl bg-card p-(--card-pad) shadow-card">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className="inline-flex items-center gap-1.5 font-medium text-body">
             <platform.icon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -119,7 +119,7 @@ export function ReferenceView({
             rel="noopener noreferrer"
             className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm text-primary text-small underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:ml-auto"
           >
-            <span className="truncate font-mono text-[11.5px]">{reference.url}</span>
+            <span className="truncate font-mono text-xs">{reference.url}</span>
             <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="sr-only">(opens in a new tab)</span>
           </a>

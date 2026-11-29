@@ -57,7 +57,7 @@ export function EntryMeta({ entry, children }: { entry: KbEntry; children?: Reac
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted-foreground">
       <span className="inline-flex items-center gap-1.5 text-text-2">
-        <Icon aria-hidden="true" className={cn("size-3.5", meta.tone)} />
+        <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
         {meta.label}
       </span>
       <span aria-hidden="true">·</span>
@@ -78,18 +78,16 @@ export function EntryMeta({ entry, children }: { entry: KbEntry; children?: Reac
   );
 }
 
-/** Tags as read-only chips. */
+/** Tags as a quiet line of read-only text. */
 export function TagChips({ tags, className }: { tags: readonly string[]; className?: string }) {
   if (tags.length === 0) return null;
   return (
-    <ul aria-label="Tags" className={cn("flex flex-wrap gap-1.5", className)}>
+    <ul
+      aria-label="Tags"
+      className={cn("flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-sm", className)}
+    >
       {tags.map((tag) => (
-        <li
-          key={tag}
-          className="rounded-full bg-secondary px-2 font-mono text-[11px] text-text-2 leading-6 shadow-[0_0_0_1px_var(--border)]"
-        >
-          #{tag}
-        </li>
+        <li key={tag}>#{tag}</li>
       ))}
     </ul>
   );
@@ -170,9 +168,9 @@ export function EntrySkeleton() {
       <Skeleton className="h-7 w-28" />
       <div className="flex flex-col gap-2">
         <Skeleton className="h-3 w-48" />
-        <Skeleton className="h-5 w-80 max-w-full" />
+        <Skeleton className="h-7 w-80 max-w-full" />
       </div>
-      <Skeleton className="min-h-[280px] rounded-lg" />
+      <Skeleton className="min-h-70 rounded-xl" />
     </div>
   );
 }

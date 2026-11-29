@@ -97,7 +97,7 @@ export function TranscriptInput({
         spellCheck={false}
         placeholder={"[00:00] First line of the video\n[00:03] Next line…"}
         aria-describedby={[`${id}-status`, describedBy].filter(Boolean).join(" ")}
-        className="max-h-[420px] min-h-40 font-mono text-[12.5px] leading-relaxed"
+        className="max-h-105 min-h-40 font-mono text-xs leading-relaxed"
         onChange={(event) => {
           onChange(event.target.value);
           if (status?.tone === "error") setStatus(null);
@@ -126,7 +126,7 @@ export function TranscriptInput({
         <span className="text-small text-muted-foreground">
           .txt, .srt, .vtt or a .json word list
         </span>
-        <span className="ml-auto font-mono text-[11px] text-muted-foreground tabular-nums">
+        <span className="ml-auto font-mono text-2xs text-muted-foreground tabular-nums">
           {length.toLocaleString("en")} / {MAX_TRANSCRIPT_LENGTH.toLocaleString("en")}
         </span>
       </div>
