@@ -1,3 +1,4 @@
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { CodeBlock } from "./CopyButton";
 
 export const MCP_PATH = "/mcp";
@@ -28,29 +29,19 @@ export function McpConfigSnippet() {
   const config = mcpClientConfig(window.location.origin);
 
   return (
-    <section
-      aria-labelledby="mcp-config-title"
-      className="overflow-hidden rounded-lg bg-card shadow-card"
-    >
-      <div className="flex h-11 items-center border-divider border-b px-3.5">
-        <h2 id="mcp-config-title" className="font-semibold text-[13px]">
-          Connect an MCP client
-        </h2>
-      </div>
-      <div className="grid gap-3 p-3.5">
-        <p className="text-control text-muted-foreground text-pretty">
-          Clients that speak MCP over streamable HTTP need the server URL and a token sent as a
-          bearer header. Key names differ a little between clients; most accept this shape. Replace{" "}
-          <code className="font-mono text-mono text-foreground">{TOKEN_PLACEHOLDER}</code> with a
-          token from the list above.
-        </p>
-        <CodeBlock
-          value={config}
-          copyLabel="Copy MCP configuration"
-          overflow="scroll"
-          codeClassName="leading-[1.6]"
-        />
-      </div>
-    </section>
+    <SectionCard title="Connect an MCP client" contentClassName="flex flex-col gap-3">
+      <p className="text-pretty text-sm text-text-2">
+        Clients that speak MCP over streamable HTTP need the server URL and a token sent as a bearer
+        header. Key names differ a little between clients; most accept this shape. Replace{" "}
+        <code className="font-mono text-foreground text-mono">{TOKEN_PLACEHOLDER}</code> with a
+        token from the list above.
+      </p>
+      <CodeBlock
+        value={config}
+        copyLabel="Copy MCP configuration"
+        overflow="scroll"
+        codeClassName="leading-normal"
+      />
+    </SectionCard>
   );
 }

@@ -15,18 +15,32 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@loomcast/ui/components/sidebar";
+import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, ChevronsUpDownIcon, FolderIcon, LayoutGridIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon, FolderIcon, LayersIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { channelsQueryOptions } from "@/features/channels/queries";
 import { WorkspaceAvatar } from "@/features/workspace/WorkspaceAvatar";
 import { NewWorkspaceDialog } from "@/features/workspaces/NewWorkspaceDialog";
 import { workspacesQueryOptions } from "@/features/workspaces/queries";
 
+function count(value: number, one: string, many: string) {
+  return `${value} ${value === 1 ? one : many}`;
+}
+
+/** The workspace's channel count under its name. Shares the sidebar's channel list cache. */
+function ChannelCount({ workspaceId }: { workspaceId: string }) {
+  const query = useQuery(channelsQueryOptions(workspaceId));
+  if (!query.data) return <Skeleton aria-hidden="true" className="h-3 w-16" />;
+  const total = query.data.items.length;
+  return <>{total === 0 ? "No channels yet" : count(total, "channel", "channels")}</>;
+}
+
 /**
- * The sidebar header: the workspace the app works in, and a menu to switch to another active
- * workspace, see them all or create one. The menu opens like every other dropdown, keyboard
- * included; picking a workspace opens its overview.
+ * The sidebar header: the workspace the app works in, with its logo, and a menu to see every
+ * workspace, switch to another active one or create one. One logo per row, never a stack. The
+ * menu opens like every other dropdown, keyboard included; picking a workspace opens its overview.
  */
 export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }) {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -42,30 +56,36 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              className="h-10 gap-2.5 px-1.5"
+              className="gap-2.5 px-1.5"
               aria-label={
                 workspace ? `Workspace: ${workspace.name}. Switch workspace` : "Choose a workspace"
               }
             >
               {workspace ? (
-                <WorkspaceAvatar
-                  workspace={workspace}
-                  className="size-6 rounded-md text-[11.5px]"
-                />
+                <WorkspaceAvatar workspace={workspace} className="size-8 text-sm" />
               ) : (
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
-                  <FolderIcon aria-hidden="true" className="size-3.5" />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-logo bg-accent text-muted-foreground">
+                  <FolderIcon aria-hidden="true" />
                 </span>
               )}
-              <span className="min-w-0 flex-1 truncate font-semibold text-[13.5px] text-foreground tracking-[-0.01em]">
-                {workspace?.name ?? (list.isPending ? "" : "No workspace")}
+              <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
+                <span className="truncate font-medium text-base text-foreground">
+                  {workspace?.name ?? (list.isPending ? "" : "No workspace")}
+                </span>
+                <span className="flex h-4 items-center truncate text-muted-foreground text-xs">
+                  {workspace ? (
+                    <ChannelCount workspaceId={workspace.id} />
+                  ) : list.isSuccess ? (
+                    count(active.length, "workspace", "workspaces")
+                  ) : null}
+                </span>
               </span>
-              <ChevronsUpDownIcon aria-hidden="true" className="size-3.5! text-muted-foreground" />
+              <ChevronsUpDownIcon aria-hidden="true" className="text-muted-foreground" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-60"
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-64"
           >
             <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
             {active.length === 0 ? (
@@ -80,11 +100,11 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }
                     return (
                       <DropdownMenuItem key={entry.id} asChild>
                         <Link to="/w/$workspace" params={{ workspace: entry.slug }} onClick={close}>
-                          <WorkspaceAvatar workspace={entry} />
+                          <WorkspaceAvatar workspace={entry} className="size-6" />
                           <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                           {current ? (
                             <>
-                              <CheckIcon aria-hidden="true" className="ml-auto text-primary" />
+                              <CheckIcon aria-hidden="true" className="ml-auto text-foreground!" />
                               <span className="sr-only">, open</span>
                             </>
                           ) : null}
@@ -98,12 +118,16 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link to="/workspaces" onClick={close}>
-                <LayoutGridIcon aria-hidden="true" />
+                <span className="flex size-6 items-center justify-center rounded-logo bg-accent">
+                  <LayersIcon aria-hidden="true" />
+                </span>
                 All workspaces
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setCreating(true)}>
-              <PlusIcon aria-hidden="true" />
+              <span className="flex size-6 items-center justify-center">
+                <PlusIcon aria-hidden="true" />
+              </span>
               New workspace…
             </DropdownMenuItem>
           </DropdownMenuContent>

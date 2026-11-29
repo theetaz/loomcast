@@ -1,0 +1,196 @@
+/*
+ * Wiring only: Tailwind variants, base element styles, utilities and the
+ * motion rules. It holds no design values of its own; every colour, size and
+ * duration comes from theme.css. Change the look there, not here.
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Hover styles only where a real pointer can hover; taps never leave them stuck. */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+/* Radix state variants used by the shadcn components (from shadcn/tailwind.css). */
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-checked {
+  &:where([data-state="checked"]),
+  &:where([data-checked]:not([data-checked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-unchecked {
+  &:where([data-state="unchecked"]),
+  &:where([data-unchecked]:not([data-unchecked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-active {
+  &:where([data-state="active"]),
+  &:where([data-active]:not([data-active="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-horizontal {
+  &:where([data-orientation="horizontal"]) {
+    @slot;
+  }
+}
+
+@custom-variant data-vertical {
+  &:where([data-orientation="vertical"]) {
+    @slot;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-body tracking-normal text-foreground;
+    font-feature-settings: "ss01", "cv11";
+  }
+
+  ::selection {
+    background: var(--lc-accent-soft);
+  }
+}
+
+/* Press feedback: scale to 0.97 on :active. Colours keep the gentler 150ms ease. */
+@utility pressable {
+  transition-property: transform, color, background-color, box-shadow, opacity;
+  transition-duration:
+    var(--lc-duration-press), var(--lc-duration-color), var(--lc-duration-color),
+    var(--lc-duration-color), var(--lc-duration-color);
+  transition-timing-function: var(--lc-ease), ease, ease, ease, ease;
+
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled, [aria-disabled="true"]) {
+      transform: none;
+    }
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Figures that line up in columns and do not shift as they change. */
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Sonner injects its own unlayered styles, so these overrides are unlayered and
+ * scoped under the toaster to win on specificity. Toasts enter in 400ms and
+ * leave in 200ms with `ease`, as in the brand kit.
+ */
+[data-sonner-toaster] [data-sonner-toast] {
+  transition-property: transform, opacity, height, box-shadow;
+  transition-duration:
+    var(--lc-duration-toast-in), var(--lc-duration-toast-in), var(--lc-duration-toast-in),
+    var(--lc-duration-toast-out);
+  transition-timing-function: ease;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
+  transition-duration: var(--lc-duration-toast-out);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  gap: calc(var(--spacing) * 2.5);
+  align-items: flex-start;
+  padding: calc(var(--spacing) * 3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--lc-shadow-pop);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] {
+  margin-top: calc(var(--spacing) * 0.25);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/*
+ * Reduced motion keeps fades and removes movement. tw-animate keyframes keep
+ * their opacity but lose scale, slide and rotation: this block is unlayered,
+ * so it wins over the layered utilities that set those values. Toasts still
+ * fade but jump to their stacked position.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    --tw-enter-scale: 1;
+    --tw-exit-scale: 1;
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+    --tw-exit-translate-x: 0;
+    --tw-exit-translate-y: 0;
+    --tw-enter-rotate: 0;
+    --tw-exit-rotate: 0;
+  }
+
+  /* Sonner removes every transition under reduced motion with !important; keep the fade. */
+  [data-sonner-toaster] [data-sonner-toast],
+  [data-sonner-toaster] [data-sonner-toast] > * {
+    /* biome-ignore lint/complexity/noImportantStyles: must beat Sonner's own !important rule. */
+    transition: opacity var(--lc-duration-toast-in) ease !important;
+  }
+
+  [data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
+    /* biome-ignore lint/complexity/noImportantStyles: must beat Sonner's own !important rule. */
+    transition-duration: var(--lc-duration-toast-out) !important;
+  }
+}

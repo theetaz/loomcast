@@ -266,7 +266,7 @@ export function ConversationThread({
         >
           <div ref={contentRef} className="flex flex-1 flex-col">
             {body ?? (
-              <ol className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-4 py-5 md:px-6">
+              <ol className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-5 md:px-6">
                 {timeline.map((item) => (
                   <li key={item.key}>
                     <TimelineEntry item={item} onRetry={resend} />
@@ -283,7 +283,7 @@ export function ConversationThread({
         </ScrollArea>
         <JumpToLatest visible={!pinned && !body} onClick={scrollToBottom} />
       </div>
-      <div className="mx-auto w-full max-w-[760px] px-3 pb-3 md:px-5">
+      <div className="mx-auto w-full max-w-3xl px-3 pb-3 md:px-5">
         <Composer
           draftKey={conversationId || "new"}
           onSend={send}

@@ -103,7 +103,7 @@ export function CodeBlock({
   return (
     <div
       className={cn(
-        "flex min-w-0 items-start gap-1 rounded-md bg-secondary py-1 pr-1 pl-3 shadow-[0_0_0_1px_var(--border)]",
+        "flex min-w-0 items-start gap-1 rounded-md bg-secondary py-1 pr-1 pl-3 ring-1 ring-border",
         className,
       )}
     >
@@ -111,7 +111,7 @@ export function CodeBlock({
         <pre
           className={cn(
             "py-1 font-mono text-mono text-foreground",
-            overflow === "wrap" && "whitespace-pre-wrap [overflow-wrap:anywhere]",
+            overflow === "wrap" && "whitespace-pre-wrap wrap-anywhere",
             codeClassName,
           )}
         >

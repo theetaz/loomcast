@@ -1,3 +1,4 @@
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import type { ReactNode } from "react";
@@ -12,7 +13,10 @@ export interface SettingsCardProps {
   className?: string;
 }
 
-/** The list card used across Settings: a 44px header with the title and the primary action. */
+/**
+ * The list card used across Settings: a section card with the title, the count beside it and the
+ * section's action on the right, its table or list running edge to edge below.
+ */
 export function SettingsCard({
   title,
   count,
@@ -22,49 +26,37 @@ export function SettingsCard({
   className,
 }: SettingsCardProps) {
   return (
-    <section
-      aria-label={title}
+    <SectionCard
+      title={title}
+      note={count !== null && count !== undefined ? <span className="tnum">{count}</span> : null}
+      action={action}
       aria-busy={busy || undefined}
-      className={cn("overflow-hidden rounded-lg bg-card shadow-card", className)}
+      flush
+      className={cn("overflow-hidden", className)}
     >
-      <div className="flex h-11 items-center gap-2 border-divider border-b pr-2 pl-3.5">
-        <h2 className="font-semibold text-[13px]">{title}</h2>
-        {count !== null && count !== undefined ? (
-          <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
-            {count}
-          </span>
-        ) : null}
-        {action ? <div className="ml-auto flex items-center gap-1.5">{action}</div> : null}
-      </div>
       {children}
-    </section>
+    </SectionCard>
   );
 }
 
-/** Header cell classes for the dense settings tables. */
-export function th(className?: string): string {
-  return cn("px-2 align-middle font-medium text-[11.5px] text-muted-foreground", className);
-}
-
-/** Body cell classes: 40px rows, content truncates rather than wraps. */
-export function td(className?: string): string {
-  return cn("overflow-hidden px-2 align-middle", className);
-}
-
-const ROW_KEYS = ["a", "b", "c"] as const;
+const ROWS = [
+  { key: "a", width: "w-1/2" },
+  { key: "b", width: "w-2/5" },
+  { key: "c", width: "w-1/3" },
+] as const;
 
 /** Placeholder rows while a table loads; `columns` are the widths of the trailing cells. */
 export function TableSkeleton({ columns }: { columns: readonly string[] }) {
   return (
     <div aria-hidden="true">
       <div className="h-9 border-divider border-b" />
-      {ROW_KEYS.map((key, row) => (
+      {ROWS.map((row) => (
         <div
-          key={key}
-          className="flex h-10 items-center gap-4 border-divider border-t px-3.5 first:border-t-0"
+          key={row.key}
+          className="flex h-(--row-h) items-center gap-4 border-divider border-t px-(--card-pad) first:border-t-0"
         >
           <div className="flex-1">
-            <Skeleton className="h-3" style={{ width: `${52 - row * 10}%` }} />
+            <Skeleton className={cn("h-3", row.width)} />
           </div>
           {columns.map((width, index) => (
             <Skeleton

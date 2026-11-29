@@ -1,7 +1,15 @@
 import type { CompetitorScan, CompetitorScanVideo, Workspace } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import { ScrollArea } from "@loomcast/ui/components/scroll-area";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -13,7 +21,7 @@ import {
   SearchXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -154,11 +162,11 @@ function ScanHeader({ scan, name }: { scan: CompetitorScan; name: string }) {
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-start">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h1 className="flex flex-wrap items-center gap-2 text-title">
+        <h1 className="flex flex-wrap items-center gap-2 text-display">
           <span className="min-w-0 break-words">Scan of {name}</span>
           <ScanStatusPill status={scan.status} />
         </h1>
-        <p className="text-small text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           {SOURCE_LABELS[scan.source]} · Started{" "}
           <RelativeTime value={scan.createdAt} format="relative" />
           {scan.finishedAt ? (
@@ -175,7 +183,7 @@ function ScanHeader({ scan, name }: { scan: CompetitorScan; name: string }) {
             </p>
             <div
               aria-hidden="true"
-              className="h-1 overflow-hidden rounded-full bg-secondary shadow-[0_0_0_1px_var(--border)]"
+              className="h-1 overflow-hidden rounded-full bg-secondary ring-1 ring-border"
             >
               <div
                 className="h-full origin-left rounded-full bg-status-violet transition-transform duration-300 ease-out motion-reduce:transition-none"
@@ -201,7 +209,7 @@ function ScanError({ scan }: { scan: CompetitorScan }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2.5 rounded-lg bg-status-red/8 px-3.5 py-3 text-control"
+      className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm"
     >
       <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-red" />
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -215,24 +223,24 @@ function ScanError({ scan }: { scan: CompetitorScan }) {
 }
 
 function ReportPreview({ entryId, workspaceParam }: { entryId: string; workspaceParam: string }) {
-  const id = useId();
   const query = useQuery(kbEntryQueryOptions(entryId));
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-2 rounded-lg bg-card px-3.5 py-3 shadow-card"
-    >
-      <div className="flex items-center gap-2">
-        <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <h3 id={`${id}-title`} className="min-w-0 flex-1 truncate font-medium text-body">
-          {query.data?.title ?? "Report"}
-        </h3>
+    <SectionCard
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{query.data?.title ?? "Report"}</span>
+        </span>
+      }
+      action={
         <Button asChild variant="outline" size="sm">
           <Link to="/w/$workspace/kb/$entryId" params={{ workspace: workspaceParam, entryId }}>
             Open report
           </Link>
         </Button>
-      </div>
+      }
+      contentClassName="flex flex-col gap-2"
+    >
       {query.data?.bodyMd ? (
         <div className="relative max-h-56 overflow-hidden">
           <Markdown text={query.data.bodyMd} />
@@ -247,7 +255,7 @@ function ReportPreview({ entryId, workspaceParam }: { entryId: string; workspace
           <Skeleton className="h-3 w-1/2" />
         </div>
       ) : null}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -258,50 +266,43 @@ const linkClass = cn(
 function VideosTable({ scan, workspaceParam }: { scan: CompetitorScan; workspaceParam: string }) {
   const videos = [...scan.videos].sort((a, b) => a.rank - b.rank);
   return (
-    <ScrollArea
-      role="region"
-      aria-label="Videos"
-      orientation="horizontal"
-      className="rounded-lg bg-card shadow-card"
-    >
+    <SectionCard title="Videos" note={<span className="tabular-nums">{videos.length}</span>} flush>
       {videos.length === 0 ? (
         <EmptyState size="compact" icon={SearchXIcon} title="No videos in this scan" />
       ) : (
-        <table className="w-full min-w-[640px] border-collapse text-left">
+        <Table className="min-w-160 text-left">
           <caption className="sr-only">Videos of the scan, most popular first</caption>
-          <thead>
-            <tr className="h-8 border-divider border-b text-small text-muted-foreground">
-              <th scope="col" className="w-10 pl-3.5 font-medium">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead scope="col" className="w-12">
                 #
-              </th>
-              <th scope="col" className="px-2 font-medium">
-                Video
-              </th>
-              <th scope="col" className="w-16 px-2 text-right font-medium">
+              </TableHead>
+              <TableHead scope="col">Video</TableHead>
+              <TableHead scope="col" className="w-20 text-right">
                 Views
-              </th>
-              <th scope="col" className="w-16 px-2 text-right font-medium">
+              </TableHead>
+              <TableHead scope="col" className="w-20 text-right">
                 Likes
-              </th>
-              <th scope="col" className="w-20 px-2 text-right font-medium">
+              </TableHead>
+              <TableHead scope="col" className="w-24 text-right">
                 Comments
-              </th>
-              <th scope="col" className="w-20 px-2 font-medium">
+              </TableHead>
+              <TableHead scope="col" className="w-24">
                 Posted
-              </th>
-              <th scope="col" className="w-28 px-2 pr-3.5 font-medium">
+              </TableHead>
+              <TableHead scope="col" className="w-32">
                 Analysis
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {videos.map((video) => (
               <VideoRow key={video.entryId} video={video} workspaceParam={workspaceParam} />
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
-    </ScrollArea>
+    </SectionCard>
   );
 }
 
@@ -320,11 +321,9 @@ function VideoRow({
 }) {
   const caption = excerpt(video.caption);
   return (
-    <tr className="border-divider border-t text-control first:border-t-0">
-      <td className="py-2 pl-3.5 font-mono text-[12px] text-muted-foreground tabular-nums">
-        {video.rank}
-      </td>
-      <td className="max-w-0 px-2 py-2">
+    <TableRow className="text-sm">
+      <TableCell className="text-muted-foreground tabular-nums">{video.rank}</TableCell>
+      <TableCell className="max-w-0 whitespace-normal py-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <Link
             to="/w/$workspace/kb/$entryId"
@@ -340,7 +339,7 @@ function VideoRow({
             rel="noopener noreferrer"
             className={cn(
               linkClass,
-              "inline-flex w-fit max-w-full items-center gap-1 text-[11.5px] text-muted-foreground",
+              "inline-flex w-fit max-w-full items-center gap-1 text-xs text-muted-foreground",
             )}
           >
             <span className="truncate">Original video</span>
@@ -348,26 +347,26 @@ function VideoRow({
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </div>
-      </td>
-      <td className="px-2 py-2 text-right tabular-nums">
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
         <Count value={video.metrics.views} />
-      </td>
-      <td className="px-2 py-2 text-right tabular-nums">
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
         <Count value={video.metrics.likes} />
-      </td>
-      <td className="px-2 py-2 text-right tabular-nums">
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
         <Count value={video.metrics.comments} />
-      </td>
-      <td className="px-2 py-2 text-muted-foreground">
+      </TableCell>
+      <TableCell className="text-muted-foreground">
         {video.metrics.postedAt ? (
           <RelativeTime value={video.metrics.postedAt} />
         ) : (
           <span title="The platform did not say">—</span>
         )}
-      </td>
-      <td className="px-2 py-2 pr-3.5">
+      </TableCell>
+      <TableCell>
         <AnalysisStatusPill status={video.analysisStatus} />
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }

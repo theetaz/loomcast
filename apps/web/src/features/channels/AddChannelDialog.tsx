@@ -49,7 +49,7 @@ export function AddChannelDialog({
       }}
     >
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="sm:max-w-md">
         <AddChannelForm key={formKey} workspaceId={workspaceId} onCreated={() => setOpen(false)} />
       </DialogContent>
     </Dialog>

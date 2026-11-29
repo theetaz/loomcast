@@ -203,9 +203,7 @@ export function DecisionForm({
         ) : null}
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : entry ? "Save decision" : "Record decision"}
-          <kbd className="font-sans text-[11px] opacity-70 max-sm:hidden">
-            {saveShortcutLabel()}
-          </kbd>
+          <kbd className="font-sans text-2xs opacity-70 max-sm:hidden">{saveShortcutLabel()}</kbd>
         </Button>
       </EntryToolbar>
 
@@ -214,7 +212,7 @@ export function DecisionForm({
       ) : null}
 
       {supersedes ? (
-        <div className="flex gap-3 rounded-lg bg-secondary px-3.5 py-3 shadow-[0_0_0_1px_var(--border)]">
+        <div className="flex gap-3 rounded-lg bg-secondary px-3.5 py-3 ring-1 ring-border">
           <ReplaceIcon
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0 text-muted-foreground"

@@ -72,9 +72,7 @@ function SoonItem({ item }: { item: NavItem }) {
         <Icon aria-hidden="true" />
         <span>{item.label}</span>
       </SidebarMenuButton>
-      <SidebarMenuBadge className="top-1 text-[10.5px] text-muted-foreground">
-        Soon
-      </SidebarMenuBadge>
+      <SidebarMenuBadge className="text-2xs">Soon</SidebarMenuBadge>
     </SidebarMenuItem>
   );
 }

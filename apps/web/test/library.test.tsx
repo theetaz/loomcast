@@ -228,7 +228,7 @@ describe("pipeline board", () => {
     const { user, unmount } = renderLibrary(db);
     await table();
 
-    await user.click(screen.getByRole("tab", { name: "Board" }));
+    await user.click(screen.getByRole("radio", { name: "Board" }));
     const board = await screen.findByRole("region", { name: "Pipeline board" });
     const columns = within(board)
       .getAllByRole("listitem")

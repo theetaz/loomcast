@@ -1,4 +1,6 @@
 import type { Competitor, Workspace } from "@loomcast/contracts";
+import { buttonVariants } from "@loomcast/ui/components/button";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
@@ -6,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { FileTextIcon, TelescopeIcon } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { PlatformTile, platformLabel } from "@/features/channels/platforms";
 import { AddCompetitorForm } from "./AddCompetitorForm";
@@ -24,18 +27,22 @@ export function CompetitorsPage({
   const competitors = query.data?.items ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h1 className="text-title">Competitors</h1>
-        <p className="text-control text-muted-foreground">
-          Profiles worth learning from. A scan analyses their most popular videos and writes a
-          report to the knowledge base.
-        </p>
-      </div>
+    <div className="flex flex-col gap-(--grid-gap)">
+      <PageHeader
+        title="Competitors"
+        description="Profiles worth learning from. A scan analyses their most popular videos and writes a report to the knowledge base."
+      />
 
       {workspace.status === "active" ? <AddCompetitorForm workspaceId={workspace.id} /> : null}
 
-      <section aria-label="Competitors" className="overflow-hidden rounded-lg bg-card shadow-card">
+      <SectionCard
+        title="Following"
+        note={
+          query.isSuccess ? <span className="tabular-nums">{competitors.length}</span> : undefined
+        }
+        aria-busy={query.isPending || undefined}
+        flush
+      >
         {query.isPending ? (
           <CompetitorRowsSkeleton />
         ) : query.isError ? (
@@ -64,7 +71,7 @@ export function CompetitorsPage({
             ))}
           </ul>
         )}
-      </section>
+      </SectionCard>
     </div>
   );
 }
@@ -81,7 +88,7 @@ function CompetitorRow({
   return (
     <li
       aria-label={competitorLabel(competitor)}
-      className="flex items-center gap-3 border-divider border-t px-3.5 py-2.5 first:border-t-0"
+      className="flex items-center gap-3 border-divider border-t px-(--card-pad) py-3"
     >
       <PlatformTile platform={competitor.platform} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -108,7 +115,7 @@ function CompetitorRow({
             <ScanStatusPill status={scan.status} />
             <RelativeTime
               value={scan.createdAt}
-              className="hidden w-12 text-right font-mono text-[11px] text-muted-foreground sm:inline"
+              className="hidden w-14 text-right text-muted-foreground text-sm tabular-nums sm:inline"
             />
           </span>
         ) : (
@@ -119,12 +126,9 @@ function CompetitorRow({
             to="/w/$workspace/kb/$entryId"
             params={{ workspace: workspaceParam, entryId: competitor.latestReportEntryId }}
             aria-label={`Report on ${competitorName(competitor)}`}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-sm text-primary text-small outline-none",
-              "hover:underline focus-visible:ring-2 focus-visible:ring-ring underline-offset-2",
-            )}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
-            <FileTextIcon aria-hidden="true" className="size-3.5" />
+            <FileTextIcon aria-hidden="true" />
             Report
           </Link>
         ) : null}
@@ -133,7 +137,7 @@ function CompetitorRow({
   );
 }
 
-const SKELETON_WIDTHS = ["32%", "44%", "26%"];
+const SKELETON_WIDTHS = ["w-1/3", "w-2/5", "w-1/4"];
 
 function CompetitorRowsSkeleton() {
   return (
@@ -141,14 +145,14 @@ function CompetitorRowsSkeleton() {
       {SKELETON_WIDTHS.map((width) => (
         <div
           key={width}
-          className="flex items-center gap-3 border-divider border-t px-3.5 py-2.5 first:border-t-0"
+          className="flex items-center gap-3 border-divider border-t px-(--card-pad) py-3"
         >
-          <Skeleton className="size-7 rounded-md" />
+          <Skeleton className="size-8 rounded-md" />
           <div className="flex flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3" style={{ width }} />
+            <Skeleton className={cn("h-3", width)} />
             <Skeleton className="h-2.5 w-40" />
           </div>
-          <Skeleton className="h-5 w-16 rounded-full" />
+          <Skeleton className="h-3 w-16" />
         </div>
       ))}
     </div>

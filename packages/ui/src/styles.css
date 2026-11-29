@@ -1,11 +1,15 @@
 /*
- * Loomcast stylesheet: Tailwind, the Geist fonts, the brand tokens and the
- * shadcn theme. Apps import this once and add an `@source` for this package
- * (see README.md).
+ * Loomcast stylesheet: Tailwind, the Geist fonts, the theme and its wiring.
+ * Apps import this once and add an `@source` for this package (see README.md).
+ *
+ * styles/theme.css holds every design value; styles/base.css only wires them
+ * to Tailwind; styles/themes/*.css are alternative themes, each applied with
+ * `data-theme="<name>"` on <html>.
  */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
-@import "./styles/tokens.css";
 @import "./styles/theme.css";
+@import "./styles/themes/compact.css";
+@import "./styles/base.css";

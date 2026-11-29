@@ -22,7 +22,7 @@ sources so the classes used by the components are generated:
 ```
 
 `styles.css` already imports `tailwindcss`, `tw-animate-css`, the Geist and Geist Mono
-variable fonts, the brand tokens and the theme, so the app does not import them again. The
+variable fonts and the theme, so the app does not import them again. The
 `@source` path is relative to the CSS file that contains it.
 
 Then import what you need:
@@ -37,28 +37,29 @@ import { initTheme, useTheme } from "@loomcast/ui/lib/theme";
 
 | Export | Contents |
 |---|---|
-| `./styles.css` | Tailwind, fonts, tokens and theme |
-| `./components/*` | shadcn components (`button`, `dialog`, `sidebar`, …) and `StatusPill` (with `StatusDot`; kinds `pipeline`, `job`, `device`, `post` and `channel`) |
+| `./styles.css` | Tailwind, fonts and the theme |
+| `./components/*` | shadcn components (`button`, `chart`, `table`, `sidebar`, …), page blocks (`section-card`, `stat-tile`, `sparkline`) and `StatusPill` (with `StatusDot`; kinds `pipeline`, `job`, `device`, `post` and `channel`) |
 | `./hooks/*` | `use-mobile`, used by the sidebar |
 | `./lib/*` | `cn`, `theme`, `motion` |
 | `./brand` | `LoomcastMark`, `LoomcastGlyph` |
 
 ## Theme
 
-- `src/styles/tokens.css` holds the raw tokens from `design/brand/loomcast-brand.html`, with
-  an `lc-` prefix: light values on `:root`, dark values on `.dark`. The brand file is the
-  source of truth; `test/tokens.test.ts` fails when the two drift apart.
-- `src/styles/theme.css` maps them onto the shadcn variables (`--background`, `--primary`,
-  `--accent`, …) and adds utilities: colours `ember`, `status-{green,amber,red,blue,violet,gray}`,
-  `text-2`, `text-4`, `divider`, `accent-soft`; radii `sm` 4px, `md` 7px, `lg` 10px, `xl` 14px;
-  type sizes `text-display`, `text-title`, `text-heading`, `text-body`, `text-control`,
-  `text-small`, `text-mono` (pair it with `font-mono`); shadows `shadow-card`, `shadow-pop`,
-  `shadow-focus`.
+See [DESIGN.md](DESIGN.md) for the token list, the components and the page patterns.
+
+- `src/styles/theme.css` is the one file that holds every visual value: the palette for light
+  (`:root`) and dark (`.dark`), the shadcn variables, chart colours, fonts and type scale,
+  radii, the spacing unit, control heights, layout widths, shadows and motion, exposed to
+  Tailwind with `@theme inline`. `test/tokens.test.ts` checks it is complete and that text
+  keeps a 4.5:1 contrast.
+- `src/styles/base.css` wires variants, base styles and motion rules, with no values of its own.
+- `src/styles/themes/*.css` are named themes that override theme.css, applied with
+  `data-theme="<name>"` on `<html>` (`setThemeName` in `lib/theme.ts`). `compact` is the first.
 - Dark mode is the `dark` class on `<html>`. `lib/theme.ts` stores a `system`, `light` or
   `dark` preference in localStorage and applies it with transitions paused, because theme
   changes are never animated. Call `initTheme()` before the first render, read and change the
-  preference with `useTheme()`, and inline `themeInitScript` in `index.html` to avoid a flash
-  of the wrong theme.
+  preference with `useTheme()`, and load `themeInitScript` before the first paint to avoid a
+  flash of the wrong theme.
 
 ## Motion
 

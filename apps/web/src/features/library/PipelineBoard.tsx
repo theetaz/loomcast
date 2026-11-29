@@ -1,11 +1,12 @@
 import type { ContentItem, PipelineState } from "@loomcast/contracts";
-import { StatusPill, statusStyle } from "@loomcast/ui/components/StatusPill";
+import { statusStyle } from "@loomcast/ui/components/StatusPill";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { FormatIcon } from "@/features/post-formats/FormatBadge";
+import { Poster } from "@/features/review-queue/Poster";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
@@ -34,19 +35,23 @@ export function PipelineBoard({ items, states, seriesName, actions }: PipelineBo
       role="region"
       aria-label="Pipeline board"
       orientation="horizontal"
-      viewportClassName="snap-x snap-mandatory scroll-px-3 sm:snap-none"
+      viewportClassName="snap-x snap-mandatory sm:snap-none"
     >
-      <ol className="flex w-max gap-2.5 p-3">
+      <ol className="flex w-max items-start gap-3 pb-3">
         {columns.map((column) => (
           <li
             key={column.state}
             aria-label={`${statusStyle("pipeline", column.state).label}, ${column.items.length} ${column.items.length === 1 ? "item" : "items"}`}
             data-state={column.state}
-            className="flex w-[min(80vw,248px)] shrink-0 snap-start flex-col gap-2 rounded-lg bg-secondary/70 p-1.5"
+            className={cn(
+              "flex shrink-0 snap-start flex-col gap-1.5 rounded-xl border bg-muted/50 p-1.5",
+              // Empty columns stay narrow, so the ones with work in them get the room.
+              column.items.length > 0 ? "w-[min(80vw,--spacing(66))]" : "w-44",
+            )}
           >
-            <h3 className="flex h-7 items-center gap-2 px-1.5">
-              <StatusPill kind="pipeline" status={column.state} />
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+            <h3 className="flex items-baseline gap-2 px-2.5 pt-2 pb-1.5 font-semibold text-sm">
+              {statusStyle("pipeline", column.state).label}
+              <span className="font-normal text-muted-foreground tabular-nums">
                 {column.items.length}
               </span>
             </h3>
@@ -63,7 +68,7 @@ export function PipelineBoard({ items, states, seriesName, actions }: PipelineBo
                 ))}
               </ul>
             ) : (
-              <p className="flex h-14 items-center justify-center rounded-md border border-border border-dashed text-small text-text-4">
+              <p className="flex h-14 items-center justify-center rounded-lg border border-dashed text-muted-foreground text-xs">
                 Nothing here
               </p>
             )}
@@ -96,47 +101,48 @@ function BoardCard({
     <li
       data-item-id={item.id}
       className={cn(
-        "relative flex flex-col gap-1.5 rounded-md bg-card px-2.5 pt-2 pb-2.5 shadow-card",
+        "relative flex gap-2.5 rounded-lg border bg-card p-2.5 shadow-card transition-colors hover:border-input",
         "has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring",
       )}
     >
-      <Link
-        to="/w/$workspace/content/$itemId"
-        params={{ workspace: workspaceParam, itemId: item.id }}
-        className="line-clamp-2 pr-6 font-medium text-[13px] text-foreground leading-snug outline-none after:absolute after:inset-0 after:rounded-md after:content-['']"
-      >
-        {item.title}
-      </Link>
-      <div className="flex min-w-0 items-center gap-1.5 text-small text-muted-foreground">
-        {item.lastError ? (
-          <span title={item.lastError.message} className="inline-flex shrink-0 text-status-red">
-            <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
-            <span className="sr-only">Last step failed: {item.lastError.message}</span>
-          </span>
-        ) : null}
-        <FormatIcon format={item.format} label />
-        <span className="min-w-0 truncate">{series ?? "No series"}</span>
-        <span className="ml-auto shrink-0 font-mono text-[11px]">v{item.versionNo}</span>
-      </div>
-      {item.targetAt || item.durationMs !== null ? (
-        <div className="flex items-center gap-2 text-small">
+      {item.posterAssetId ? (
+        <Poster assetId={item.posterAssetId} format={item.format} className="w-11 self-start" />
+      ) : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Link
+          to="/w/$workspace/content/$itemId"
+          params={{ workspace: workspaceParam, itemId: item.id }}
+          className="line-clamp-3 pr-6 font-medium text-foreground text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
+        >
+          {item.title}
+        </Link>
+        <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
+          {item.lastError ? (
+            <span title={item.lastError.message} className="inline-flex shrink-0 text-status-red">
+              <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
+              <span className="sr-only">Last step failed: {item.lastError.message}</span>
+            </span>
+          ) : null}
+          <FormatIcon format={item.format} label />
+          <span className="min-w-0 truncate">{series ?? "No series"}</span>
+        </div>
+        <div className="mt-auto flex items-center gap-2 pt-2 text-muted-foreground text-xs">
           {item.targetAt ? (
             <time
               dateTime={item.targetAt}
               title={formatDateTime(item.targetAt)}
-              className={cn("tabular-nums", overdue ? "text-status-red" : "text-text-2")}
+              className={cn("tabular-nums", overdue && "text-status-red")}
             >
               {formatTargetDay(item.targetAt, now)}
               {overdue ? <span className="sr-only"> (passed)</span> : null}
             </time>
           ) : null}
-          {item.durationMs !== null ? (
-            <span className="ml-auto font-mono text-[11px] text-muted-foreground">
-              {formatDuration(item.durationMs)}
-            </span>
-          ) : null}
+          <span className="ml-auto shrink-0 tabular-nums">
+            {item.durationMs !== null ? `${formatDuration(item.durationMs)} · ` : ""}v
+            {item.versionNo}
+          </span>
         </div>
-      ) : null}
+      </div>
       {actions ? <div className="absolute top-1.5 right-1.5 z-10">{actions}</div> : null}
     </li>
   );

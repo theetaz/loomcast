@@ -68,7 +68,7 @@ export function GrantsEditor({
     <div aria-describedby={describedBy} className="grid gap-3">
       {groups.map((group) => (
         <div key={group.platform} className="grid gap-1">
-          <p className="font-medium text-[11.5px] text-muted-foreground">
+          <p className="font-medium text-xs text-muted-foreground">
             {platformLabel(group.platform)}
           </p>
           <ul className="overflow-hidden rounded-md bg-card shadow-card">
@@ -98,7 +98,7 @@ export function GrantsEditor({
                   >
                     <SelectTrigger
                       size="sm"
-                      className="w-[118px] shrink-0"
+                      className="w-30 shrink-0"
                       aria-label={`Access to ${channelLabel(channel)}`}
                     >
                       <SelectValue />

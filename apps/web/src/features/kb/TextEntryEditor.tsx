@@ -257,13 +257,11 @@ export function TextEntryEditor({ workspace, workspaceParam, kind, entry }: Text
         {entry ? <DeleteEntryButton entry={entry} workspaceParam={workspaceParam} /> : null}
         <Button type="submit" disabled={pending || (entry !== undefined && !dirty)}>
           {pending ? "Saving…" : entry ? "Save" : `Save ${label.toLowerCase()}`}
-          <kbd className="font-sans text-[11px] opacity-70 max-sm:hidden">
-            {saveShortcutLabel()}
-          </kbd>
+          <kbd className="font-sans text-2xs opacity-70 max-sm:hidden">{saveShortcutLabel()}</kbd>
         </Button>
       </EntryToolbar>
 
-      {entry ? null : <h1 className="text-title">New {label.toLowerCase()}</h1>}
+      {entry ? null : <h1 className="text-display">New {label.toLowerCase()}</h1>}
 
       {conflict || stale ? (
         <ConflictBanner
@@ -311,7 +309,7 @@ export function TextEntryEditor({ workspace, workspaceParam, kind, entry }: Text
           }
           aria-invalid={titleError ? true : undefined}
           aria-describedby={titleError ? `${id}-title-error` : undefined}
-          className="h-9 font-semibold text-[15px]"
+          className="h-9 font-semibold text-lg"
           onChange={(event) => {
             setForm((current) => ({ ...current, title: event.target.value }));
             if (titleError) setTitleError(null);

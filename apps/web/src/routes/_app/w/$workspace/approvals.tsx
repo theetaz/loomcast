@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_app/w/$workspace/approvals")({
 
 function ApprovalsPage() {
   return (
-    <WorkspacePage title="Approvals" className="max-w-[960px]">
+    <WorkspacePage title="Approvals">
       {(workspace) => (
         <>
           <PageHeader

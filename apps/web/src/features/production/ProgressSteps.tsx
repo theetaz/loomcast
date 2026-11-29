@@ -47,9 +47,9 @@ export function StepMark({
     ) : status === "failed" ? (
       <XIcon aria-hidden="true" className={cn(base, "text-status-red")} />
     ) : status === "skipped" ? (
-      <MinusIcon aria-hidden="true" className={cn(base, "text-text-4")} />
+      <MinusIcon aria-hidden="true" className={cn(base, "text-muted-foreground")} />
     ) : (
-      <CircleIcon aria-hidden="true" className={cn(base, "text-text-4")} />
+      <CircleIcon aria-hidden="true" className={cn(base, "text-muted-foreground")} />
     );
   return (
     <>
@@ -62,7 +62,7 @@ export function StepMark({
 /** One dot per step, coloured by status: the compact strip on a board card. */
 export function StepStrip({ steps }: { steps: readonly ProgressStep[] }) {
   return (
-    <ol aria-label="Steps" className="flex items-center gap-[3px]">
+    <ol aria-label="Steps" className="flex items-center gap-0.5">
       {steps.map((step) => (
         <li
           key={step.key}
@@ -89,7 +89,7 @@ export function StepStrip({ steps }: { steps: readonly ProgressStep[] }) {
 export function StepBy({ step, className }: { step: ProgressStep; className?: string }) {
   const workspace = useOptionalWorkspaceParam();
   if (step.skill === null && step.tool === null) return null;
-  const text = "text-[11px] text-muted-foreground";
+  const text = "text-2xs text-muted-foreground";
   return (
     <p className={cn("flex min-w-0 items-baseline gap-1 truncate font-mono", text, className)}>
       {step.skill !== null ? <SkillName name={step.skill} className={text} /> : null}
@@ -188,7 +188,7 @@ export function ProgressDetail({ progress }: { progress: ContentProgress }) {
             Guessed from the files
           </span>
         ) : null}
-        <span className="min-w-0 truncate font-mono text-[11px]" title={progress.path}>
+        <span className="min-w-0 truncate font-mono text-2xs" title={progress.path}>
           {progress.path}
         </span>
         <span className="ml-auto">

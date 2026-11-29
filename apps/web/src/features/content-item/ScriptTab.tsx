@@ -177,7 +177,7 @@ function ScriptView({ script, speed }: { script: Script; speed: number }) {
   return (
     <div className="flex flex-col gap-4 px-4 py-4">
       <div className="rounded-md bg-ember/8 px-3 py-2.5">
-        <p className="font-medium text-[11px] text-ember uppercase tracking-wide">Hook</p>
+        <p className="font-medium text-2xs text-ember uppercase tracking-wide">Hook</p>
         <p className="mt-0.5 text-body text-foreground">{script.hook}</p>
       </div>
       <ol className="flex flex-col" aria-label="Segments">
@@ -190,7 +190,7 @@ function ScriptView({ script, speed }: { script: Script; speed: number }) {
             )}
           >
             <span
-              className="pt-0.5 font-mono text-mono text-text-4 tabular-nums"
+              className="pt-0.5 font-mono text-mono text-muted-foreground tabular-nums"
               title={measured ? "From the voice" : "Estimated from the word count"}
             >
               {measured ? "" : "~"}
@@ -200,7 +200,7 @@ function ScriptView({ script, speed }: { script: Script; speed: number }) {
               <p className="break-words text-body text-foreground">{segment.text}</p>
               {segment.onScreenText ? (
                 <p className="flex items-baseline gap-1.5 text-small text-muted-foreground">
-                  <span className="shrink-0 font-medium text-[11px] uppercase tracking-wide">
+                  <span className="shrink-0 font-medium text-2xs uppercase tracking-wide">
                     On screen
                   </span>
                   <span className="min-w-0 break-words font-mono text-mono text-text-2">

@@ -1,6 +1,14 @@
 import type { ContentItem, Format, Series, Workspace } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -8,6 +16,7 @@ import { ListVideoIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
 import { cadenceSummary, formatSlot, upcomingSlots } from "@/features/formats/cadence";
 import { formatsListQueryOptions } from "@/features/formats/queries";
 import { formatTargetDay } from "@/features/library/format";
@@ -60,25 +69,23 @@ export function SeriesList({
   const canCreate = workspace.status === "active";
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="text-title">Series</h1>
-          <p className="text-control text-muted-foreground">
-            Videos that share a format and a publishing cadence.
-          </p>
-        </div>
-        {canCreate ? (
-          <NewSeriesDialog workspaceId={workspace.id} workspaceParam={workspaceParam}>
-            <Button className="self-start sm:self-auto">
-              <PlusIcon aria-hidden="true" />
-              New series
-            </Button>
-          </NewSeriesDialog>
-        ) : null}
-      </div>
+    <div className="flex flex-col gap-(--grid-gap)">
+      <PageHeader
+        title="Series"
+        description="Videos that share a format and a publishing cadence."
+        actions={
+          canCreate ? (
+            <NewSeriesDialog workspaceId={workspace.id} workspaceParam={workspaceParam}>
+              <Button>
+                <PlusIcon aria-hidden="true" />
+                New series
+              </Button>
+            </NewSeriesDialog>
+          ) : undefined
+        }
+      />
 
-      <section aria-label="Series" className="overflow-hidden rounded-lg bg-card shadow-card">
+      <section aria-label="Series" className="overflow-hidden rounded-xl bg-card shadow-card">
         {series.isPending ? (
           <SeriesTableSkeleton />
         ) : series.isError ? (
@@ -108,28 +115,26 @@ export function SeriesList({
           />
         ) : (
           <>
-            <table className="w-full table-fixed border-collapse text-left">
+            <Table className="table-fixed text-left">
               <caption className="sr-only">Series of {workspace.name}</caption>
-              <thead>
-                <tr className="h-8 border-divider border-b text-small text-muted-foreground">
-                  <th scope="col" className="px-2 pl-3.5 font-medium">
-                    Name
-                  </th>
-                  <th scope="col" className="hidden w-[150px] px-2 font-medium lg:table-cell">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col">Name</TableHead>
+                  <TableHead scope="col" className="hidden w-40 lg:table-cell">
                     Format
-                  </th>
-                  <th scope="col" className="w-[88px] px-2 font-medium">
+                  </TableHead>
+                  <TableHead scope="col" className="w-28">
                     Status
-                  </th>
-                  <th scope="col" className="hidden w-[30%] px-2 font-medium md:table-cell">
+                  </TableHead>
+                  <TableHead scope="col" className="hidden w-3/10 md:table-cell">
                     Cadence
-                  </th>
-                  <th scope="col" className="hidden w-[30%] px-2 pr-3.5 font-medium sm:table-cell">
+                  </TableHead>
+                  <TableHead scope="col" className="hidden w-3/10 sm:table-cell">
                     Upcoming
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {shown.map((entry) => (
                   <SeriesRow
                     key={entry.id}
@@ -142,10 +147,10 @@ export function SeriesList({
                     now={now}
                   />
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             {archivedCount > 0 ? (
-              <div className="flex h-10 items-center border-divider border-t px-3.5">
+              <div className="flex h-11 items-center border-divider border-t px-(--card-pad)">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -185,13 +190,8 @@ function SeriesRow({
     cadence && series.status === "active" ? upcomingSlots(cadence, 1, now)[0] : undefined;
   const next = items[0];
   return (
-    <tr
-      className={cn(
-        "h-[52px] border-divider border-t align-middle text-control first:border-t-0",
-        series.status === "archived" && "text-muted-foreground",
-      )}
-    >
-      <td className="py-1.5 pr-2 pl-3.5">
+    <TableRow className={cn("text-sm", series.status === "archived" && "text-muted-foreground")}>
+      <TableCell className="whitespace-normal py-2">
         <Link
           to="/w/$workspace/series/$seriesId"
           params={{ workspace: workspaceParam, seriesId: series.id }}
@@ -206,20 +206,20 @@ function SeriesRow({
         <span className="hidden truncate text-small text-muted-foreground md:block lg:hidden">
           {format?.name ?? series.slug}
         </span>
-      </td>
-      <td className="hidden truncate px-2 text-text-2 lg:table-cell">
+      </TableCell>
+      <TableCell className="hidden truncate text-text-2 lg:table-cell">
         {format ? format.name : formatsLoading ? <Skeleton className="h-2.5 w-20" /> : "—"}
-      </td>
-      <td className="px-2">
+      </TableCell>
+      <TableCell>
         <SeriesStatusBadge status={series.status} />
-      </td>
-      <td className="hidden px-2 md:table-cell">
+      </TableCell>
+      <TableCell className="hidden whitespace-normal md:table-cell">
         {cadence ? (
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-text-2" title={cadenceSummary(cadence)}>
               {cadenceSummary(cadence)}
             </span>
-            <span className="truncate font-mono text-[11px] text-muted-foreground">
+            <span className="truncate text-muted-foreground text-xs tabular-nums">
               {series.status !== "active"
                 ? "No slots while not active"
                 : nextSlot
@@ -230,10 +230,10 @@ function SeriesRow({
         ) : formatsLoading ? (
           <Skeleton className="h-2.5 w-32" />
         ) : (
-          <span className="text-text-4">—</span>
+          <span className="text-muted-foreground">—</span>
         )}
-      </td>
-      <td className="hidden px-2 pr-3.5 sm:table-cell">
+      </TableCell>
+      <TableCell className="hidden whitespace-normal sm:table-cell">
         {itemsLoading ? (
           <Skeleton className="h-2.5 w-28" />
         ) : next ? (
@@ -257,26 +257,26 @@ function SeriesRow({
             </span>
           </div>
         ) : (
-          <span className="text-text-4">Nothing planned</span>
+          <span className="text-muted-foreground">Nothing planned</span>
         )}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
 function SeriesTableSkeleton() {
   return (
     <div aria-hidden="true">
-      <div className="h-8 border-divider border-b" />
-      {["46%", "38%", "52%"].map((width) => (
+      <div className="h-9 border-divider border-b" />
+      {["w-1/2", "w-2/5", "w-3/5"].map((width) => (
         <div
           key={width}
-          className="flex h-[52px] items-center gap-3 border-divider border-t px-3.5 first:border-t-0"
+          className="flex h-(--row-h) items-center gap-3 border-divider border-t px-(--card-pad) first:border-t-0"
         >
           <div className="flex-1">
-            <Skeleton className="h-3" style={{ width }} />
+            <Skeleton className={cn("h-3", width)} />
           </div>
-          <Skeleton className="h-[18px] w-14 rounded-full" />
+          <Skeleton className="h-3 w-16" />
           <Skeleton className="hidden h-2.5 w-40 md:block" />
           <Skeleton className="hidden h-2.5 w-32 sm:block" />
         </div>

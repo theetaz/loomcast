@@ -25,10 +25,10 @@ export function TranscriptPane({ entry }: { entry: KbEntryDetail }) {
   return (
     <section
       aria-label="Transcript"
-      className="flex min-w-0 flex-col overflow-hidden rounded-lg bg-card shadow-card"
+      className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card"
     >
       <div className="flex h-11 shrink-0 items-center gap-2 border-divider border-b pr-2 pl-3.5">
-        <h3 className="font-semibold text-[13px]">Transcript</h3>
+        <h3 className="font-semibold text-sm">Transcript</h3>
         {transcript && !editing ? (
           <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setEditing(true)}>
             <PencilIcon aria-hidden="true" />
@@ -112,7 +112,7 @@ function TranscriptFind({ transcript }: { transcript: string }) {
         <span
           id={`${id}-count`}
           aria-live="polite"
-          className="w-16 shrink-0 text-right font-mono text-[11px] text-muted-foreground tabular-nums"
+          className="w-16 shrink-0 text-right font-mono text-2xs text-muted-foreground tabular-nums"
         >
           {deferredQuery ? (total === 0 ? "No matches" : `${active + 1} of ${total}`) : ""}
         </span>
@@ -141,9 +141,9 @@ function TranscriptFind({ transcript }: { transcript: string }) {
         viewportRef={bodyRef}
         // A scrollable region must be reachable from the keyboard.
         viewportProps={{ tabIndex: 0 }}
-        viewportClassName="max-h-[560px] min-h-40"
+        viewportClassName="max-h-140 min-h-40"
       >
-        <div className="whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-[12px] text-text-2 leading-relaxed">
+        <div className="whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-xs text-text-2 leading-relaxed">
           {parts.map((part, index) =>
             part.match === null ? (
               <span key={index}>{part.text}</span>

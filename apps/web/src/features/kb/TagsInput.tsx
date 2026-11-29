@@ -81,7 +81,7 @@ export function TagsInput({ id, value, onChange, disabled = false }: TagsInputPr
         className={cn(
           "flex min-h-8 w-full flex-wrap items-center gap-1 rounded-md bg-card px-1.5 py-1 shadow-card transition-shadow",
           "focus-within:shadow-focus",
-          error && "shadow-[0_0_0_1px_var(--destructive)]",
+          error && "ring-1 ring-destructive",
           disabled && "pointer-events-none opacity-50",
         )}
       >
@@ -90,7 +90,7 @@ export function TagsInput({ id, value, onChange, disabled = false }: TagsInputPr
             {value.map((tag) => (
               <li
                 key={tag}
-                className="inline-flex h-6 items-center gap-0.5 rounded-full bg-secondary pr-0.5 pl-2 font-mono text-[11px] text-text-2 shadow-[0_0_0_1px_var(--border)]"
+                className="inline-flex h-6 items-center gap-0.5 rounded-full bg-secondary pr-0.5 pl-2 font-mono text-2xs text-text-2 ring-1 ring-border"
               >
                 #{tag}
                 <button
@@ -119,7 +119,7 @@ export function TagsInput({ id, value, onChange, disabled = false }: TagsInputPr
           placeholder={full ? "Tag limit reached" : value.length ? "Add another" : "Add a tag"}
           aria-invalid={error ? true : undefined}
           aria-describedby={`${inputId}-hint`}
-          className="h-6 min-w-24 flex-1 bg-transparent px-1 text-[13px] text-foreground outline-none placeholder:text-text-4"
+          className="h-6 min-w-24 flex-1 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
           onChange={(event) => {
             const next = event.target.value;
             setError(null);

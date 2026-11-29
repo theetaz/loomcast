@@ -45,7 +45,7 @@ export interface SlotPickerProps {
 export function SlotPicker({ slot, zone, channel, series, onClose }: SlotPickerProps) {
   return (
     <Dialog open={slot !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="sm:max-w-[460px]">
+      <DialogContent className="sm:max-w-115">
         {slot ? (
           <SlotPickerForm
             key={`${slot.seriesId}:${slot.channelId}:${slot.at}`}

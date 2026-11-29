@@ -15,7 +15,7 @@ const linkClass =
 
 /** A skill name, linked to its catalogue page when it can be a registry skill. */
 export function SkillName({ name, className }: { name: string; className?: string }) {
-  const base = cn("font-mono text-[13px] text-foreground", className);
+  const base = cn("font-mono text-sm text-foreground", className);
   if (!isSkillName(name)) {
     return <span className={base}>{name}</span>;
   }
@@ -41,7 +41,7 @@ export function ToolName({
       to="/w/$workspace/skills"
       params={{ workspace }}
       hash={toolAnchor(name)}
-      className={cn("font-mono text-[13px] text-foreground", linkClass, className)}
+      className={cn("font-mono text-sm text-foreground", linkClass, className)}
     >
       {name}
     </Link>

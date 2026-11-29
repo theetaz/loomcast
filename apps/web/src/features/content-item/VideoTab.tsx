@@ -113,7 +113,7 @@ function VideoPreview({ renderId, posterId }: { renderId: string; posterId: stri
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the frame-step keys come from the focused video inside. */}
         <div
           onKeyDown={onKeyDown}
-          className="relative mx-auto aspect-[9/16] w-full max-w-[320px] overflow-hidden rounded-lg bg-[#0b0b10] shadow-card"
+          className="relative mx-auto aspect-reel w-full max-w-80 overflow-hidden rounded-xl bg-media shadow-media"
         >
           {/* biome-ignore lint/a11y/useMediaCaption: renders burn their captions into the picture. */}
           <video
@@ -183,7 +183,7 @@ function VideoPreview({ renderId, posterId }: { renderId: string; posterId: stri
                 aria-pressed={rate === value}
                 onClick={() => changeRate(value)}
                 className={cn(
-                  "h-6 rounded-[5px] px-2 font-medium text-[11.5px] text-muted-foreground tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                  "h-6 rounded-sm px-2 font-medium text-xs text-muted-foreground tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                   rate === value ? "bg-card text-foreground shadow-card" : "hover:text-foreground",
                 )}
               >
@@ -192,7 +192,7 @@ function VideoPreview({ renderId, posterId }: { renderId: string; posterId: stri
             ))}
           </fieldset>
         </div>
-        <p className="text-center text-small text-text-4">
+        <p className="text-center text-small text-muted-foreground">
           Focus the video, then <kbd className="font-mono">,</kbd> and{" "}
           <kbd className="font-mono">.</kbd> step one frame.
         </p>
@@ -200,7 +200,7 @@ function VideoPreview({ renderId, posterId }: { renderId: string; posterId: stri
 
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex items-center gap-2">
-          <h3 className="font-semibold text-[13px]">Details</h3>
+          <h3 className="text-heading">Details</h3>
           <Button
             type="button"
             variant="outline"

@@ -12,8 +12,8 @@ export function Checkbox({ className, ...props }: Omit<ComponentProps<"input">, 
       <input
         type="checkbox"
         className={cn(
-          "peer size-4 cursor-pointer appearance-none rounded-[4px] bg-background outline-none",
-          "shadow-[inset_0_0_0_1px_var(--input)] transition-[background-color,box-shadow]",
+          "peer size-4 cursor-pointer appearance-none rounded-xs bg-background outline-none",
+          "ring-1 ring-inset ring-input transition-[background-color,box-shadow]",
           "checked:bg-primary checked:shadow-none",
           "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           "disabled:cursor-not-allowed disabled:opacity-50",

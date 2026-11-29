@@ -1,7 +1,7 @@
 import type { Me, UserSummary } from "@loomcast/contracts";
 import { Avatar, AvatarFallback } from "@loomcast/ui/components/avatar";
-import { Badge } from "@loomcast/ui/components/badge";
 import { Button } from "@loomcast/ui/components/button";
+import { Card } from "@loomcast/ui/components/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,6 +9,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@loomcast/ui/components/dropdown-menu";
+import { StatusDot, type StatusTone } from "@loomcast/ui/components/StatusPill";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -26,7 +35,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
 import { useMe } from "@/features/auth/queries";
 import { RevokeDialog } from "@/features/settings/RevokeDialog";
-import { SettingsCard, TableSkeleton, td, th } from "@/features/settings/SettingsCard";
+import { SettingsCard, TableSkeleton } from "@/features/settings/SettingsCard";
 import { initials } from "@/lib/format";
 import { InviteDialog } from "./InviteDialog";
 import { type MemberStatus, memberStatus, membersQueryOptions, useDisableMember } from "./queries";
@@ -41,20 +50,20 @@ export function MembersSettings() {
 
 function OwnerOnly() {
   return (
-    <div className="rounded-lg bg-card shadow-card">
+    <Card className="py-0">
       <EmptyState
         icon={ShieldIcon}
         title="Only the owner manages members"
         description="Ask the workspace owner to invite someone or to send a new password link."
       />
-    </div>
+    </Card>
   );
 }
 
 function InviteButton({ size }: { size?: "sm" }) {
   return (
     <InviteDialog>
-      <Button size={size}>
+      <Button size={size} variant={size === "sm" ? "outline" : "default"}>
         <UserPlusIcon aria-hidden="true" />
         Invite member
       </Button>
@@ -82,7 +91,7 @@ function MembersList({ me }: { me: Me }) {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="flex flex-col gap-(--grid-gap)">
       <SettingsCard
         title="Members"
         count={query.isSuccess ? query.data.length : null}
@@ -153,27 +162,19 @@ interface MembersTableProps {
 
 function MembersTable({ members, me, onReset, onDisable }: MembersTableProps) {
   return (
-    <table aria-label="Members" className="w-full table-fixed text-left">
-      <thead>
-        <tr className="h-9 border-divider border-b">
-          <th scope="col" className={th("pl-3.5")}>
-            Member
-          </th>
-          <th scope="col" className={th("hidden w-[84px] sm:table-cell")}>
-            Role
-          </th>
-          <th scope="col" className={th("hidden w-[96px] text-right md:table-cell")}>
-            Last sign-in
-          </th>
-          <th scope="col" className={th("w-[92px]")}>
-            Status
-          </th>
-          <th scope="col" className={th("w-11 pr-2")}>
+    <Table aria-label="Members" className="table-fixed">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead>Member</TableHead>
+          <TableHead className="hidden w-24 sm:table-cell">Role</TableHead>
+          <TableHead className="hidden w-28 text-right md:table-cell">Last sign-in</TableHead>
+          <TableHead className="w-28">Status</TableHead>
+          <TableHead className="w-14">
             <span className="sr-only">Actions</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {members.map((user) => (
           <MemberRow
             key={user.id}
@@ -183,15 +184,15 @@ function MembersTable({ members, me, onReset, onDisable }: MembersTableProps) {
             onDisable={() => onDisable(user)}
           />
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
-const STATUS_META: Record<MemberStatus, { label: string; className: string }> = {
-  active: { label: "Active", className: "bg-status-green/11 text-status-green" },
-  pending: { label: "Invited", className: "bg-status-amber/11 text-status-amber" },
-  disabled: { label: "Disabled", className: "bg-status-gray/11 text-status-gray" },
+const STATUS_META: Record<MemberStatus, { label: string; tone: StatusTone }> = {
+  active: { label: "Active", tone: "green" },
+  pending: { label: "Invited", tone: "amber" },
+  disabled: { label: "Disabled", tone: "gray" },
 };
 
 function StatusLabel({ status }: { status: MemberStatus }) {
@@ -199,12 +200,9 @@ function StatusLabel({ status }: { status: MemberStatus }) {
   return (
     <span
       data-status={status}
-      className={cn(
-        "inline-flex h-[21px] items-center gap-[5px] whitespace-nowrap rounded-full px-[7px] font-medium text-[11.5px]",
-        "before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-['']",
-        meta.className,
-      )}
+      className="inline-flex items-center gap-2 whitespace-nowrap text-sm text-text-2"
     >
+      <StatusDot tone={meta.tone} />
       {meta.label}
     </span>
   );
@@ -225,52 +223,38 @@ function MemberRow({ user, isMe, onReset, onDisable }: MemberRowProps) {
   const disabled = status === "disabled";
 
   return (
-    <tr
-      data-status={status}
-      className="h-12 border-divider border-t first:border-t-0 data-[status=disabled]:text-muted-foreground"
-    >
-      <td className={td("pl-3.5")}>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Avatar className={cn("size-7 shrink-0", disabled && "opacity-60")}>
-            <AvatarFallback className="text-[11px]">{initials(label)}</AvatarFallback>
+    <TableRow data-status={status} className="data-[status=disabled]:text-muted-foreground">
+      <TableCell>
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar className={cn("size-8 shrink-0", disabled && "opacity-60")}>
+            <AvatarFallback className="text-2xs">{initials(label)}</AvatarFallback>
           </Avatar>
-          <div className="grid min-w-0">
+          <div className="grid min-w-0 leading-snug">
             <span className="flex min-w-0 items-center gap-1.5">
               <span
                 className={cn(
-                  "truncate text-body",
+                  "truncate font-medium",
                   disabled ? "text-muted-foreground" : "text-foreground",
                 )}
               >
                 {user.name || user.email}
               </span>
-              {isMe ? (
-                <span className="shrink-0 text-small text-muted-foreground">(you)</span>
-              ) : null}
+              {isMe ? <span className="shrink-0 text-muted-foreground text-xs">(you)</span> : null}
             </span>
-            <span className="truncate text-small text-muted-foreground">{user.email}</span>
+            <span className="truncate text-muted-foreground text-xs">{user.email}</span>
           </div>
         </div>
-      </td>
-      <td className={td("hidden sm:table-cell")}>
-        <Badge variant={user.role === "owner" ? "default" : "secondary"}>
-          {user.role === "owner" ? "Owner" : "Admin"}
-        </Badge>
-      </td>
-      <td className={td("hidden text-right md:table-cell")}>
-        {user.lastLoginAt ? (
-          <RelativeTime
-            value={user.lastLoginAt}
-            className="font-mono text-[11px] text-muted-foreground"
-          />
-        ) : (
-          <span className="text-small text-muted-foreground">Never</span>
-        )}
-      </td>
-      <td className={td()}>
+      </TableCell>
+      <TableCell className="hidden text-text-2 sm:table-cell">
+        {user.role === "owner" ? "Owner" : "Admin"}
+      </TableCell>
+      <TableCell className="hidden text-right text-text-2 tnum md:table-cell">
+        {user.lastLoginAt ? <RelativeTime value={user.lastLoginAt} /> : "Never"}
+      </TableCell>
+      <TableCell>
         <StatusLabel status={status} />
-      </td>
-      <td className={td("pr-2 text-right")}>
+      </TableCell>
+      <TableCell className="text-right">
         {manageable && !disabled ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -291,7 +275,7 @@ function MemberRow({ user, isMe, onReset, onDisable }: MemberRowProps) {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }

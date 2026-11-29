@@ -39,9 +39,9 @@ interface LegalLayoutProps {
 export function LegalLayout({ title, summary, children }: LegalLayoutProps) {
   useTitle(title);
   return (
-    <div className="flex min-h-svh flex-col bg-background">
+    <div className="flex min-h-svh flex-col bg-app">
       <header className="border-divider border-b">
-        <div className="mx-auto flex h-14 w-full max-w-[760px] items-center gap-3 px-5">
+        <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 px-5">
           <Link
             to="/login"
             className="flex items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -55,7 +55,7 @@ export function LegalLayout({ title, summary, children }: LegalLayoutProps) {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-8 px-5 pt-8 pb-16 sm:pt-10">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-5 pt-8 pb-16 sm:pt-10">
         <nav aria-label="Legal pages" className="-mx-2 flex flex-wrap gap-1">
           {LEGAL_PAGES.map((page) => (
             <Link
@@ -78,7 +78,7 @@ export function LegalLayout({ title, summary, children }: LegalLayoutProps) {
             <p className="text-small text-muted-foreground">
               Effective <time dateTime={LEGAL_EFFECTIVE_DATE}>{EFFECTIVE_DATE_LABEL}</time>
             </p>
-            <p className="max-w-[64ch] text-[14px] text-text-2 leading-[1.65] text-pretty">
+            <p className="max-w-prose text-base text-text-2 leading-relaxed text-pretty">
               {summary}
             </p>
           </header>
@@ -87,7 +87,7 @@ export function LegalLayout({ title, summary, children }: LegalLayoutProps) {
       </main>
 
       <footer className="border-divider border-t">
-        <div className="mx-auto flex w-full max-w-[760px] flex-wrap items-center gap-x-4 gap-y-1 px-5 py-5 text-small text-muted-foreground">
+        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 px-5 py-5 text-small text-muted-foreground">
           <span>
             Loomcast is operated by {LEGAL_OPERATOR} at{" "}
             <a className="underline-offset-4 hover:underline" href={LEGAL_SITE_URL}>
@@ -118,9 +118,9 @@ export function LegalSection({
       id={id}
       aria-labelledby={headingId}
       className={cn(
-        "flex max-w-[64ch] scroll-mt-6 flex-col gap-3 text-[14px] text-text-2 leading-[1.65]",
+        "flex max-w-prose scroll-mt-6 flex-col gap-3 text-base text-text-2 leading-relaxed",
         "[&_strong]:font-medium [&_strong]:text-foreground",
-        "[&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-1.5 [&_ul]:pl-5 [&_li]:pl-0.5 [&_li]:marker:text-text-4",
+        "[&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-1.5 [&_ul]:pl-5 [&_li]:pl-0.5 [&_li]:marker:text-muted-foreground",
         "[&_ol]:flex [&_ol]:list-decimal [&_ol]:flex-col [&_ol]:gap-1.5 [&_ol]:pl-5",
       )}
     >

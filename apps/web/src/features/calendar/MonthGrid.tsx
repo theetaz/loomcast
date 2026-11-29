@@ -19,11 +19,11 @@ export function MonthGrid({
 
   return (
     <ScrollArea orientation="horizontal">
-      <div className="grid min-w-[560px] grid-cols-7">
+      <div className="grid min-w-140 grid-cols-7">
         {WEEKDAY_LABELS.map((weekday) => (
           <div
             key={weekday}
-            className="border-divider border-b px-2 py-2 text-small text-muted-foreground [&:not(:first-child)]:border-l"
+            className="flex h-11 items-center border-b px-2.5 text-muted-foreground text-sm not-first:border-l"
           >
             {weekday}
           </div>
@@ -40,17 +40,17 @@ export function MonthGrid({
               label={longDayLabel(day)}
               disabled={day < today}
               className={cn(
-                "flex min-h-[112px] flex-col gap-1 border-divider p-1.5",
+                "flex min-h-28 flex-col gap-0.5 p-1.5",
+                isToday && "bg-accent-soft/40",
                 index % 7 !== 0 && "border-l",
                 index < period.days.length - 7 && "border-b",
               )}
             >
               <span
                 className={cn(
-                  "flex h-5.5 items-center self-start px-1 font-medium text-small tabular-nums",
-                  isToday &&
-                    "min-w-5.5 justify-center rounded-full bg-primary text-primary-foreground",
-                  !isToday && (inMonth ? "text-foreground" : "text-text-4"),
+                  "mb-0.5 flex h-6 min-w-6 items-center justify-center self-start rounded-sm px-1 font-semibold text-sm tabular-nums",
+                  isToday && "bg-primary text-primary-foreground",
+                  !isToday && (inMonth ? "text-foreground" : "text-muted-foreground"),
                 )}
               >
                 <span className="sr-only">{longDayLabel(day)}</span>
@@ -58,7 +58,13 @@ export function MonthGrid({
               </span>
               {shown.map((entry) =>
                 entry.kind === "post" ? (
-                  <PostChip key={entry.key} post={entry.post} day={day} time={entry.time} compact />
+                  <PostChip
+                    key={entry.key}
+                    post={entry.post}
+                    day={day}
+                    time={entry.time}
+                    variant="compact"
+                  />
                 ) : (
                   <OpenSlot key={entry.key} slot={entry.slot} day={day} time={entry.time} compact />
                 ),
@@ -68,7 +74,7 @@ export function MonthGrid({
                   type="button"
                   onClick={() => onShowDay(day)}
                   aria-label={`${hidden} more on ${longDayLabel(day)}. Show the week.`}
-                  className="self-start rounded-sm px-1 font-medium text-[11.5px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="h-6 self-start rounded-sm px-1.5 text-muted-foreground text-xs tabular-nums outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   +{hidden} more
                 </button>

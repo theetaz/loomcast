@@ -1,12 +1,5 @@
 import type { SeriesAnalytics as SeriesData } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@loomcast/ui/components/select";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -19,15 +12,14 @@ import { seriesQueryOptions } from "@/features/series/queries";
 import { useCurrentWorkspace } from "@/features/workspace/current";
 import { isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
-import { ChartFrame, type ChartNotice, Legend } from "./ChartFrame";
+import type { ChartNotice } from "./chart-kit";
 import { formatCount, formatFullCount, formatWatch, plural } from "./format";
 import { type Kpi, KpiTiles, KpiTilesSkeleton } from "./KpiTiles";
-import { PostBarsChart, PostBarsTable } from "./PostBarsChart";
-import { orderPlatforms, PLATFORM_LABELS, platformColor } from "./platforms";
+import { PostBars } from "./PostBars";
 import { seriesAnalyticsQueryOptions, useAnalyticsLive } from "./queries";
+import { RangeToggle } from "./RangeToggle";
 import { SERIES_RANGES, type SeriesRange, seriesRange } from "./range";
-import { postsByDate } from "./scales";
-import "./viz.css";
+import { postBars } from "./shape";
 
 export function seriesKpis(data: SeriesData): Kpi[] {
   const { totals } = data;
@@ -79,7 +71,7 @@ export function barsNotice(data: SeriesData, measure: "views" | "avgWatchMs"): C
 
 /**
  * One series: headline figures, views per post by publish date and average watch time per post,
- * as two aligned charts on their own axes.
+ * as two charts on their own axes.
  */
 export function SeriesAnalyticsPage({
   seriesId,
@@ -95,7 +87,8 @@ export function SeriesAnalyticsPage({
   const series = useQuery(seriesQueryOptions(seriesId));
   const query = useQuery(seriesAnalyticsQueryOptions(seriesId, seriesRange(range)));
   useTitle(series.data ? `${series.data.name} analytics` : "Series analytics");
-  const posts = useMemo(() => postsByDate(query.data?.posts ?? []), [query.data]);
+  const views = useMemo(() => postBars(query.data?.posts ?? [], "views"), [query.data]);
+  const watch = useMemo(() => postBars(query.data?.posts ?? [], "avgWatchMs"), [query.data]);
   const busy = query.isPlaceholderData;
 
   // A series of another workspace is not found here, like any other id.
@@ -122,27 +115,8 @@ export function SeriesAnalyticsPage({
   }
 
   const data = query.data;
-  // The bars carry the platform's colour, so the legend names the platforms that have bars.
-  const legendFor = (measure: "views" | "avgWatchMs") => {
-    const platforms = orderPlatforms(
-      posts
-        .filter((post) => (post.metrics?.[measure] ?? null) !== null)
-        .map((post) => post.platform),
-    );
-    return platforms.length > 0 ? (
-      <Legend
-        mark="square"
-        entries={platforms.map((platform) => ({
-          id: platform,
-          label: PLATFORM_LABELS[platform],
-          color: platformColor(platform),
-        }))}
-      />
-    ) : undefined;
-  };
-
   return (
-    <Page className="max-w-[1240px]">
+    <Page width="wide">
       <PageHeader
         title={
           series.data ? (
@@ -150,53 +124,42 @@ export function SeriesAnalyticsPage({
           ) : (
             <Skeleton
               aria-label="Loading the series"
-              className="inline-block h-5 w-48 align-middle"
+              className="inline-block h-6 w-48 align-middle"
             />
           )
         }
-        description="Views and watch time of every post in the series"
+        description={
+          <span aria-live="polite">
+            Views and watch time of every post in the series
+            {data ? ` · ${plural(data.totals.posts, "post")}` : ""}
+          </span>
+        }
         actions={
-          series.data ? (
-            <Button asChild variant="outline">
-              <Link
-                to="/w/$workspace/series/$seriesId"
-                params={{ workspace: workspace.slug, seriesId: series.data.id }}
-              >
-                Open the series
-              </Link>
-            </Button>
-          ) : null
+          <>
+            <RangeToggle value={range} ranges={SERIES_RANGES} onChange={onRangeChange} />
+            {series.data ? (
+              <Button asChild variant="outline">
+                <Link
+                  to="/w/$workspace/series/$seriesId"
+                  params={{ workspace: workspace.slug, seriesId: series.data.id }}
+                >
+                  Open the series
+                </Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={range} onValueChange={(value) => onRangeChange(value as SeriesRange)}>
-          <SelectTrigger aria-label="Range" className="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(SERIES_RANGES) as SeriesRange[]).map((key) => (
-              <SelectItem key={key} value={key}>
-                {SERIES_RANGES[key].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {data ? (
-          <p className="text-control text-muted-foreground" aria-live="polite">
-            {plural(data.totals.posts, "post")}
-          </p>
-        ) : null}
-      </div>
-
       {query.isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-5">
+        <div aria-busy="true" className="flex flex-col gap-(--grid-gap)">
           <span className="sr-only">Loading the analytics</span>
           <KpiTilesSkeleton />
-          <Skeleton className="h-[280px] w-full rounded-lg" />
+          <Skeleton className="h-(--chart-h) w-full rounded-xl" />
+          <Skeleton className="h-(--chart-h) w-full rounded-xl" />
         </div>
       ) : query.isError || !data ? (
-        <section className="rounded-lg bg-card shadow-card">
+        <section className="rounded-xl bg-card shadow-card">
           <ErrorState
             title="Couldn't load the series analytics"
             error={query.error}
@@ -205,7 +168,7 @@ export function SeriesAnalyticsPage({
           />
         </section>
       ) : data.totals.posts === 0 ? (
-        <section aria-label="Analytics" className="rounded-lg bg-card shadow-card">
+        <section aria-label="Analytics" className="rounded-xl bg-card shadow-card">
           <EmptyState
             icon={ChartColumnBigIcon}
             title={
@@ -226,37 +189,21 @@ export function SeriesAnalyticsPage({
       ) : (
         <>
           <KpiTiles items={seriesKpis(data)} busy={busy} />
-          <ChartFrame
-            kind="bars"
+          <PostBars
             title="Views per post"
-            description="Latest views of each post, by publish date."
-            busy={busy}
+            note="latest views, by publish date"
+            rows={views}
+            measure="views"
             notice={barsNotice(data, "views")}
-            legend={legendFor("views")}
-            chart={<PostBarsChart posts={posts} measure="views" title="Views per post" />}
-            table={<PostBarsTable posts={posts} measure="views" caption="Views per post" />}
-          />
-          <ChartFrame
-            kind="bars"
-            title="Average watch time per post"
-            description="How long a view lasts on average, where the platform reports it."
             busy={busy}
+          />
+          <PostBars
+            title="Average watch time per post"
+            note="per view, where the platform reports it"
+            rows={watch}
+            measure="avgWatchMs"
             notice={barsNotice(data, "avgWatchMs")}
-            legend={legendFor("avgWatchMs")}
-            chart={
-              <PostBarsChart
-                posts={posts}
-                measure="avgWatchMs"
-                title="Average watch time per post"
-              />
-            }
-            table={
-              <PostBarsTable
-                posts={posts}
-                measure="avgWatchMs"
-                caption="Average watch time per post"
-              />
-            }
+            busy={busy}
           />
         </>
       )}

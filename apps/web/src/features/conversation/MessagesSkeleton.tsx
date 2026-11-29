@@ -5,7 +5,7 @@ export function MessagesSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-4 py-5 md:px-6"
+      className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-5 md:px-6"
     >
       <Skeleton className="ml-auto h-9 w-2/5 rounded-lg" />
       <div className="flex flex-col gap-2">

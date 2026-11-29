@@ -19,7 +19,7 @@ function LibraryPage() {
   const navigate = Route.useNavigate();
 
   return (
-    <WorkspacePage title="Library" className="max-w-[1240px]">
+    <WorkspacePage title="Library" className="max-w-(--content-max)">
       {(workspace) => (
         <>
           <PageHeader

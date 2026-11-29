@@ -12,10 +12,6 @@ function tile(label: string) {
   return term.parentElement as HTMLElement;
 }
 
-function points(name: RegExp) {
-  return within(screen.getByRole("list", { name })).getAllByRole("button");
-}
-
 /** The cells of every body row of the table, as text. */
 function tableRows(table: HTMLElement): string[][] {
   return within(table)
@@ -39,17 +35,23 @@ describe("analytics overview", () => {
     // (340 + 84 + 175 + 63) interactions over 8,600 views.
     expect(within(tile("Engagement rate")).getByText("7.7%")).toBeInTheDocument();
 
-    const legend = screen.getByRole("list", { name: "Legend" });
+    // The chart is a picture with a name; its numbers are in a table behind it.
+    const chart = screen.getByRole("region", { name: "Views over time" });
     expect(
-      within(legend)
+      within(chart).getByRole("img", { name: /^Views over time: 8,600 views from 4 posts/ }),
+    ).toBeInTheDocument();
+
+    // Each platform's views and share, most viewed first.
+    const channels = screen.getByRole("region", { name: "By channel" });
+    expect(
+      within(channels)
         .getAllByRole("listitem")
         .map((entry) => entry.textContent),
-    ).toEqual(["Facebook900", "Instagram6.5K", "Threads1.2K"]);
-    // One point per day of the last 30 days, sharing one tab stop.
-    const days = points(/Views over time, by day/);
-    expect(days).toHaveLength(30);
-    expect(days.filter((point) => point.tabIndex === 0)).toHaveLength(1);
-    expect(days.at(-1)).toHaveAccessibleName(/: 900, Facebook · no posts; 6,500, Instagram/);
+    ).toEqual([
+      expect.stringMatching(/^Instagram6,500 views6\.5K2 posts76% of views/),
+      expect.stringMatching(/^Threads1,200 views1\.2K1 post14% of views/),
+      expect.stringMatching(/^Facebook900 views9001 post10% of views/),
+    ]);
 
     const top = screen.getByRole("table", { name: "Top posts by views" });
     const rows = tableRows(top);
@@ -68,76 +70,49 @@ describe("analytics overview", () => {
     ).toHaveAttribute("href", expect.stringMatching(/^https:\/\/www\.facebook\.com\/reel\//));
   });
 
-  it("lists the same values in the table view as the chart's points", async () => {
+  it("lists every day of the range per platform in the chart's table", async () => {
     const { db } = analyticsSetup();
-    const { user } = renderApp(BASE, db);
+    renderApp(BASE, db);
     await screen.findByRole("heading", { name: "Views over time" }, { timeout: 5000 });
-    const labels = points(/Views over time, by day/).map(
-      (point) => point.getAttribute("aria-label") ?? "",
-    );
-
-    await user.click(screen.getByRole("tab", { name: "Table" }));
-    const table = await screen.findByRole("table", { name: "Views over time, per platform" });
+    const table = screen.getByRole("table", { name: "Views over time, per platform" });
     const header = within(table)
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent);
-    expect(header).toEqual([
-      "Day",
-      "Facebook total",
-      "Added",
-      "Posts",
-      "Instagram total",
-      "Added",
-      "Posts",
-      "Threads total",
-      "Added",
-      "Posts",
-    ]);
+    expect(header).toEqual(["Day", "Facebook", "Instagram", "Threads", "Posts"]);
     const rows = tableRows(table);
-    expect(rows).toHaveLength(labels.length);
-    rows.forEach((row, index) => {
-      const label = labels[index] ?? "";
-      const [day, facebook, , , instagram, , , threads] = row;
-      expect(label.startsWith(`${day}: `)).toBe(true);
-      expect(label).toContain(`${facebook}, Facebook`);
-      expect(label).toContain(`${instagram}, Instagram`);
-      expect(label).toContain(`${threads}, Threads`);
-    });
-    expect(rows.at(-1)?.slice(1)).toEqual(["900", "0", "0", "6,500", "0", "0", "1,200", "0", "0"]);
-
-    await user.click(screen.getByRole("tab", { name: "Chart" }));
-    expect(
-      await screen.findByRole("list", { name: /Views over time, by day/ }),
-    ).toBeInTheDocument();
+    expect(rows).toHaveLength(30);
+    // Each post counts on the day it went live: moves 3 days ago, borrowing 10 days ago.
+    expect(rows.at(-4)?.slice(1)).toEqual(["900", "2,500", "0", "2"]);
+    expect(rows.at(-11)?.slice(1)).toEqual(["0", "4,000", "1,200", "2"]);
+    expect(rows.at(-1)?.slice(1)).toEqual(["0", "0", "0", "0"]);
   });
 
-  it("moves between points with the keyboard and shows their tooltip", async () => {
+  it("switches the period with a segmented control", async () => {
     const { db } = analyticsSetup();
     const { user } = renderApp(BASE, db);
     await screen.findByRole("heading", { name: "Views over time" }, { timeout: 5000 });
-    const days = points(/Views over time, by day/);
-
-    act(() => days[0]?.focus());
-    let tooltip = await screen.findByTestId("chart-tooltip");
-    expect(tooltip).toHaveTextContent(days[0]?.getAttribute("aria-label")?.split(":")[0] ?? "");
-
-    await user.keyboard("{ArrowRight}");
-    expect(days[1]).toHaveFocus();
-    expect(days[1]).toHaveAttribute("tabindex", "0");
-    expect(days[0]).toHaveAttribute("tabindex", "-1");
-
-    await user.keyboard("{End}");
-    expect(days.at(-1)).toHaveFocus();
-    tooltip = screen.getByTestId("chart-tooltip");
-    expect(within(tooltip).getByText("6,500")).toBeInTheDocument();
-    expect(within(tooltip).getByText("Instagram · no posts")).toBeInTheDocument();
-
-    await user.keyboard("{Escape}");
-    expect(screen.queryByTestId("chart-tooltip")).not.toBeInTheDocument();
-    await user.keyboard("{Home}");
-    expect(days[0]).toHaveFocus();
-    await user.tab();
-    expect(screen.queryByTestId("chart-tooltip")).not.toBeInTheDocument();
+    const period = screen.getByRole("radiogroup", { name: "Period" });
+    expect(within(period).getByRole("radio", { name: "Last 30 days" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const requests = recordRequests();
+    await user.click(within(period).getByRole("radio", { name: "Last 90 days" }));
+    await waitFor(() =>
+      expect(within(period).getByRole("radio", { name: "Last 90 days" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      ),
+    );
+    await waitFor(() =>
+      expect(requests.some((request) => request.path === "/api/analytics/overview")).toBe(true),
+    );
+    // Weeks in the 90-day range.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("table", { name: "Views over time, per platform" }),
+      ).toHaveTextContent(/Week of/),
+    );
   });
 
   it("says when nothing went live in the range", async () => {
@@ -161,21 +136,22 @@ describe("analytics overview", () => {
     db.livePosts = [
       mockLivePost({ item: items.moves, platform: "instagram", publishedAt: daysAgo(0) }),
     ];
-    const { user } = renderApp(BASE, db);
+    renderApp(BASE, db);
     await screen.findByRole("heading", { name: "Views over time" }, { timeout: 5000 });
     expect(within(tile("Posts published")).getByText("1 waiting for insights")).toBeInTheDocument();
     expect(within(tile("Total views")).getByText("—")).toBeInTheDocument();
     expect(within(tile("Engagement rate")).getByText("—")).toBeInTheDocument();
     const chart = screen.getByRole("region", { name: "Views over time" });
     expect(within(chart).getByText("Not enough data yet")).toBeInTheDocument();
-    expect(within(chart).queryByRole("list", { name: /by day/ })).not.toBeInTheDocument();
+    expect(within(chart).queryByRole("img")).not.toBeInTheDocument();
+    // A platform without views says so instead of showing a zero.
+    expect(screen.getByRole("region", { name: "By channel" })).toHaveTextContent("No view data");
+    expect(screen.getByRole("region", { name: "Best day to post" })).toHaveTextContent(
+      "Not enough data yet",
+    );
     expect(screen.getByRole("table", { name: "Top posts by views" })).toHaveTextContent(
       "Not measured yet",
     );
-
-    // The table view still lists the range.
-    await user.click(within(chart).getByRole("tab", { name: "Table" }));
-    expect(tableRows(within(chart).getByRole("table"))).toHaveLength(30);
   });
 
   it("asks for the open workspace's posts only", async () => {
@@ -203,39 +179,49 @@ describe("series analytics", () => {
     await screen.findByRole("heading", { name: "Views per post" });
     expect(within(tile("Average watch time")).getByText("11.1 s")).toBeInTheDocument();
 
-    const views = points(/Views per post, one bar per post/);
-    expect(views.map((point) => point.getAttribute("aria-label"))).toEqual([
-      expect.stringMatching(/^Borrowing basics: 4,000 views, Instagram/),
-      expect.stringMatching(/^Borrowing basics: 1,200 views, Threads/),
-      expect.stringMatching(/^Moves explained: 2,500 views, Instagram/),
-      expect.stringMatching(/^Moves explained: 900 views, Facebook/),
-    ]);
-    const watch = points(/Average watch time per post, one bar per post/);
-    expect(watch[1]).toHaveAccessibleName(/^Borrowing basics: Not reported, Threads/);
-    expect(watch[0]).toHaveAccessibleName(/^Borrowing basics: 12\.5 s, Instagram/);
-
-    // Threads reports no watch time, so the watch chart's legend leaves it out.
-    const watchChart = screen.getByRole("region", { name: "Average watch time per post" });
+    const views = screen.getByRole("region", { name: "Views per post" });
     expect(
-      within(within(watchChart).getByRole("list", { name: "Legend" }))
-        .getAllByRole("listitem")
-        .map((entry) => entry.textContent),
-    ).toEqual(["Facebook", "Instagram"]);
+      within(views).getByRole("img", { name: /^Views per post: one bar per post, 4 posts/ }),
+    ).toBeInTheDocument();
+    const rows = tableRows(within(views).getByRole("table", { name: "Views per post" }));
+    expect(rows.map(([title, platform, , value]) => `${title}: ${value}, ${platform}`)).toEqual([
+      "Borrowing basics: 4,000 views, Instagram",
+      "Borrowing basics: 1,200 views, Threads",
+      "Moves explained: 2,500 views, Instagram",
+      "Moves explained: 900 views, Facebook",
+    ]);
+
+    const watch = screen.getByRole("region", { name: "Average watch time per post" });
+    // Threads reports no watch time: its post says so rather than drawing a zero.
+    const watchRows = tableRows(
+      within(watch).getByRole("table", { name: "Average watch time per post" }),
+    );
+    expect(watchRows[0]?.slice(1)).toEqual(["Instagram", expect.any(String), "12.5 s"]);
+    expect(watchRows[1]?.slice(1)).toEqual(["Threads", expect.any(String), "Not reported"]);
+    expect(
+      within(watch).getByRole("img", { name: /one bar per post, 3 posts with a value/ }),
+    ).toBeInTheDocument();
   });
 
-  it("keeps the table twin of the bars in step with their labels", async () => {
+  it("switches the series period with a segmented control", async () => {
     const { db, series } = analyticsSetup();
     const { user } = renderApp(`${BASE}/series/${series.id}`, db);
-    const chart = await screen.findByRole("region", { name: "Views per post" }, { timeout: 5000 });
-    const labels = points(/Views per post, one bar per post/).map(
-      (point) => point.getAttribute("aria-label") ?? "",
+    await screen.findByRole("heading", { name: "Views per post" }, { timeout: 5000 });
+    const period = screen.getByRole("radiogroup", { name: "Period" });
+    expect(within(period).getByRole("radio", { name: "All time" })).toHaveAttribute(
+      "aria-checked",
+      "true",
     );
-    await user.click(within(chart).getByRole("tab", { name: "Table" }));
-    const rows = tableRows(within(chart).getByRole("table", { name: "Views per post" }));
-    expect(rows).toHaveLength(labels.length);
-    rows.forEach(([title, platform, published, value], index) => {
-      expect(labels[index]).toBe(`${title}: ${value}, ${platform} · ${published}`);
-    });
+    const requests = recordRequests();
+    await user.click(within(period).getByRole("radio", { name: "Last 90 days" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (request) =>
+            request.path === `/api/analytics/series/${series.id}` && request.query.has("from"),
+        ),
+      ).toBe(true),
+    );
   });
 
   it("shows an empty state for a series that never went live", async () => {
@@ -271,14 +257,16 @@ describe("item analytics card", () => {
     const { user } = renderItem(db, items.borrowing.id);
     const card = await screen.findByRole("region", { name: "Performance" }, { timeout: 5000 });
     expect(within(card).getByText(/^2 live posts · 5\.2K views/)).toBeInTheDocument();
-    const instagram = within(card).getByRole("button", { name: /Instagram/ });
-    expect(instagram).toHaveAttribute("aria-pressed", "true");
+    const instagram = within(card).getByRole("radio", { name: /Instagram/ });
+    expect(instagram).toHaveAttribute("aria-checked", "true");
 
     const metrics = within(card).getByText("Views", { selector: "dt" })
       .parentElement as HTMLElement;
     expect(within(metrics).getByText("4K")).toBeInTheDocument();
-    const spark = within(metrics).getByRole("list", { name: /Views over 4 captures/ });
-    expect(within(spark).getAllByRole("button")).toHaveLength(4);
+    expect(within(metrics).getByRole("img", { name: "Views over 4 captures" })).toBeInTheDocument();
+    expect(
+      tableRows(within(metrics).getByRole("table", { name: "Views by capture" })),
+    ).toHaveLength(4);
     expect(within(card).getByText("Saves", { selector: "dt" }).parentElement).toHaveTextContent(
       "Not enough data yet",
     );
@@ -288,7 +276,7 @@ describe("item analytics card", () => {
       posts.borrowingInstagram.post.permalink,
     );
 
-    await user.click(within(card).getByRole("button", { name: /Threads/ }));
+    await user.click(within(card).getByRole("radio", { name: /Threads/ }));
     expect(within(card).getByRole("link", { name: /Open on Threads/ })).toBeInTheDocument();
     expect(
       within(card).getByText("Avg. watch time", { selector: "dt" }).parentElement,
@@ -316,7 +304,7 @@ describe("item analytics card", () => {
       addMetricsCapture(db, posts.movesInstagram.post.postId, { views: 3_100 });
     });
     await waitFor(() => expect(within(views()).getByText("3.1K")).toBeInTheDocument());
-    expect(within(card).getByRole("button", { name: /Instagram/ })).toHaveTextContent("3.1K");
+    expect(within(card).getByRole("radio", { name: /Instagram/ })).toHaveTextContent("3.1K");
   });
 
   it("explains a published video without live posts", async () => {

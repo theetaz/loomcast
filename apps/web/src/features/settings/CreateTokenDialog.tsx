@@ -42,7 +42,7 @@ export function CreateTokenDialog({ children }: { children: ReactNode }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent
-        className="sm:max-w-[480px]"
+        className="sm:max-w-lg"
         // A stray click outside must not throw away a secret that can't be shown again.
         onInteractOutside={(event) => {
           if (revealing) event.preventDefault();
@@ -179,7 +179,7 @@ function CreateTokenForm({ onCreated }: { onCreated: (revealed: Revealed) => voi
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <Label htmlFor={switchId} className="text-control text-foreground">
                     {SCOPE_LABELS[scope]}
-                    <code className="font-mono font-normal text-[10.5px] text-muted-foreground">
+                    <code className="font-mono font-normal text-2xs text-muted-foreground">
                       {scope}
                     </code>
                   </Label>
@@ -252,7 +252,7 @@ function TokenReveal({ name, secret }: Revealed) {
 
       <code
         data-testid="token-secret"
-        className="block select-all break-all rounded-md bg-secondary px-3 py-2.5 font-mono text-mono text-foreground shadow-[0_0_0_1px_var(--border)]"
+        className="block select-all break-all rounded-md bg-secondary px-3 py-2.5 font-mono text-mono text-foreground ring-1 ring-border"
       >
         {secret}
       </code>

@@ -90,12 +90,12 @@ export function EntryReadView({
       </EntryToolbar>
       <header className="flex flex-col gap-2">
         <EntryMeta entry={entry} />
-        <h1 className="text-title break-words">{entry.title}</h1>
+        <h1 className="text-display break-words">{entry.title}</h1>
         <TagChips tags={entry.tags} />
       </header>
-      <div className="rounded-lg bg-card px-4 py-3.5 shadow-card md:px-5">
+      <div className="rounded-xl bg-card p-(--card-pad) shadow-card">
         {entry.bodyMd.trim() ? (
-          <Markdown text={entry.bodyMd} className="max-w-[72ch]" />
+          <Markdown text={entry.bodyMd} className="max-w-prose" />
         ) : (
           <p className="text-body text-muted-foreground">This entry has no text.</p>
         )}

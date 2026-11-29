@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, ListVideoIcon } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
 import { seriesListQueryOptions } from "@/features/library/queries";
 import { seriesQueryOptions } from "@/features/series/queries";
 import { isApiError } from "@/lib/api";
@@ -69,14 +70,18 @@ export function FormatPage({
 
   if (!series.data || !format.data) {
     return (
-      <div aria-hidden="true" className="flex flex-col gap-4">
-        <Skeleton className="h-5 w-40" />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="flex flex-col gap-4">
-            <Skeleton className="h-40 rounded-lg" />
-            <Skeleton className="h-56 rounded-lg" />
+      <div aria-hidden="true" className="flex flex-col gap-(--grid-gap)">
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-(--control-h-sm) w-28" />
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </div>
+        <div className="grid gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
+          <div className="flex flex-col gap-(--grid-gap)">
+            <Skeleton className="h-48 rounded-xl" />
+            <Skeleton className="h-64 rounded-xl" />
           </div>
-          <Skeleton className="h-40 rounded-lg" />
+          <Skeleton className="h-48 rounded-xl" />
         </div>
       </div>
     );
@@ -87,15 +92,15 @@ export function FormatPage({
   );
 
   return (
-    <div className="flex flex-col gap-3">
-      {back}
-      <div className="flex flex-col gap-0.5">
-        <h1 className="text-title">Format rules</h1>
-        <p className="text-control text-muted-foreground">
-          How every video of {series.data.name} is written, voiced, styled and published.
-        </p>
+    <>
+      <div className="flex flex-col gap-3">
+        {back}
+        <PageHeader
+          title="Format rules"
+          description={`How every video of ${series.data.name} is written, voiced, styled and published.`}
+        />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid items-start gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
         <FormatEditor
           key={format.data.id}
           format={format.data}
@@ -109,6 +114,6 @@ export function FormatPage({
           />
         </div>
       </div>
-    </div>
+    </>
   );
 }

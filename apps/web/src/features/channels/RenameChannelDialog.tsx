@@ -27,7 +27,7 @@ export function RenameChannelDialog({
 }) {
   return (
     <Dialog open={channel !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="sm:max-w-[400px]">
+      <DialogContent className="sm:max-w-md">
         {channel ? <RenameForm key={channel.id} channel={channel} onDone={onClose} /> : null}
       </DialogContent>
     </Dialog>

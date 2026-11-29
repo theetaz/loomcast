@@ -45,16 +45,13 @@ export function MarkdownField({
           maxLength={MAX_KB_BODY_LENGTH}
           placeholder={placeholder}
           spellCheck
-          className="min-h-[280px] font-mono text-[13px] leading-relaxed"
+          className="min-h-70 font-mono text-sm leading-relaxed"
           onChange={(event) => onChange(event.target.value)}
         />
       </TabsContent>
-      <TabsContent
-        value="preview"
-        className="min-h-[280px] rounded-md bg-card px-4 py-3 shadow-card"
-      >
+      <TabsContent value="preview" className="min-h-70 rounded-md bg-card px-4 py-3 shadow-card">
         {value.trim() ? (
-          <Markdown text={value} className="max-w-[72ch]" />
+          <Markdown text={value} className="max-w-prose" />
         ) : (
           <p className="text-body text-muted-foreground">Nothing to preview yet.</p>
         )}

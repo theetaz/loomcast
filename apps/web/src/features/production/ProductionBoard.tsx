@@ -4,7 +4,16 @@ import {
   PROGRESS_STEPS,
   type ProgressStepKey,
 } from "@loomcast/contracts";
+import { StatusDot } from "@loomcast/ui/components/StatusPill";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@loomcast/ui/components/select";
+import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -19,6 +28,8 @@ import { StepBy, StepStrip } from "./ProgressSteps";
 import { progressListQueryOptions, useProgressLive } from "./queries";
 
 const ALL_STYLES = "";
+/** The select can't hold an empty value, so "all" has its own. */
+const ALL_VALUE = "__all";
 
 /** Items in each step's column, in list order (most recently updated first). */
 export function groupByStage(items: readonly ContentProgress[]) {
@@ -69,7 +80,7 @@ export function ProductionBoard({ workspaceId }: { workspaceId: string }) {
     );
   }
   if (query.isPending) {
-    return <div aria-busy="true" className="h-80 rounded-lg bg-secondary/50" />;
+    return <BoardSkeleton />;
   }
   if (items.length === 0) {
     return (
@@ -83,63 +94,72 @@ export function ProductionBoard({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         {styles.length > 0 ? (
-          <fieldset className="flex flex-wrap gap-1.5">
-            <legend className="sr-only">Video style</legend>
-            {[ALL_STYLES, ...styles].map((value) => (
-              <button
-                key={value || "all"}
-                type="button"
-                aria-pressed={style === value}
-                onClick={() => setStyle(value)}
-                className={cn(
-                  "h-7 rounded-full border px-3 text-small transition-colors",
-                  style === value
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border bg-card text-text-2 hover:bg-secondary",
-                )}
-              >
-                {value || "All styles"}
-              </button>
-            ))}
-          </fieldset>
+          <Select
+            value={style || ALL_VALUE}
+            onValueChange={(value) => setStyle(value === ALL_VALUE ? ALL_STYLES : value)}
+          >
+            <SelectTrigger size="sm" aria-label="Video style" className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_VALUE}>All styles</SelectItem>
+              {styles.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {value}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         ) : null}
-        <p className="ml-auto flex gap-3 text-small text-muted-foreground" aria-live="polite">
-          <span>{shown.length} items</span>
-          {active > 0 ? <span className="text-status-blue">{active} in progress</span> : null}
-          {failed > 0 ? <span className="text-status-red">{failed} failed</span> : null}
+        <p className="ml-auto flex gap-4 text-sm text-text-2 tnum" aria-live="polite">
+          <span>
+            {shown.length} {shown.length === 1 ? "item" : "items"}
+          </span>
+          {active > 0 ? (
+            <span className="flex items-center gap-1.5">
+              <StatusDot tone="blue" />
+              {active} in progress
+            </span>
+          ) : null}
+          {failed > 0 ? (
+            <span className="flex items-center gap-1.5">
+              <StatusDot tone="red" />
+              {failed} failed
+            </span>
+          ) : null}
         </p>
       </div>
       <ScrollArea
         role="region"
         aria-label="Production board"
         orientation="horizontal"
-        viewportClassName="snap-x snap-mandatory scroll-px-3 sm:snap-none"
+        className="-mx-4 md:-mx-(--page-pad)"
+        viewportClassName="snap-x snap-mandatory scroll-px-4 sm:snap-none"
       >
-        <ol className="flex w-max gap-2.5 p-3">
+        <ol className="flex w-max items-start gap-3 px-4 pb-3 md:px-(--page-pad)">
           {groupByStage(shown).map((column) => (
             <li
               key={column.key}
               aria-label={`${PROGRESS_STEP_LABELS[column.key]}, ${column.items.length} ${column.items.length === 1 ? "item" : "items"}`}
-              className="flex w-[min(80vw,248px)] shrink-0 snap-start flex-col gap-2 rounded-lg bg-secondary/70 p-1.5"
+              className={cn(
+                "flex shrink-0 snap-start flex-col gap-2 rounded-xl bg-secondary/60 p-2",
+                column.items.length > 0 ? "w-64" : "w-40",
+              )}
             >
-              <h3 className="flex h-7 items-center gap-2 px-1.5 text-small text-foreground">
+              <h3 className="flex h-7 items-center gap-2 px-1.5 font-medium text-foreground text-sm">
                 {PROGRESS_STEP_LABELS[column.key]}
-                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {column.items.length}
-                </span>
+                <span className="text-muted-foreground text-xs tnum">{column.items.length}</span>
               </h3>
               {column.items.length > 0 ? (
-                <ul className="flex flex-col gap-1.5">
+                <ul className="flex flex-col gap-2">
                   {column.items.map((item) => (
                     <ProgressCard key={item.itemId} item={item} />
                   ))}
                 </ul>
               ) : (
-                <p className="flex h-14 items-center justify-center rounded-md border border-border border-dashed text-small text-text-4">
-                  Nothing here
-                </p>
+                <p className="px-1.5 pb-1 text-muted-foreground text-sm">Nothing here</p>
               )}
             </li>
           ))}
@@ -157,13 +177,13 @@ function ProgressCard({ item }: { item: ContentProgress }) {
     <li
       data-item-id={item.itemId}
       className={cn(
-        "relative flex gap-2.5 rounded-md bg-card p-2 shadow-card",
+        "relative flex gap-3 rounded-lg bg-card p-2.5 shadow-card transition-shadow hover:shadow-raised",
         "has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring",
-        item.health === "failed" && "ring-1 ring-status-red/50",
+        item.health === "failed" && "ring-1 ring-destructive/50",
       )}
     >
       {item.previewAssetId ? (
-        <div className="w-11 shrink-0">
+        <div className="w-10 shrink-0">
           <ProgressPreview assetId={item.previewAssetId} title={item.title} />
         </div>
       ) : null}
@@ -171,7 +191,7 @@ function ProgressCard({ item }: { item: ContentProgress }) {
         <Link
           to="/w/$workspace/content/$itemId"
           params={{ workspace: workspaceParam, itemId: item.itemId }}
-          className="line-clamp-2 font-medium text-[13px] text-foreground leading-snug outline-none after:absolute after:inset-0 after:rounded-md after:content-['']"
+          className="line-clamp-2 font-medium text-foreground text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
         >
           {item.title}
         </Link>
@@ -201,10 +221,33 @@ function ProgressCard({ item }: { item: ContentProgress }) {
               <span className="sr-only">Guessed from the files</span>
             </span>
           ) : null}
-          <span className="min-w-0 truncate">{item.style ?? "No style"}</span>
-          <RelativeTime value={item.reportedAt} className="ml-auto shrink-0 text-[11px]" />
+          {item.style ? <span className="min-w-0 truncate">{item.style}</span> : null}
+          <RelativeTime value={item.reportedAt} className="ml-auto shrink-0 text-xs" />
         </div>
       </div>
     </li>
+  );
+}
+
+const SKELETON_COLUMNS = ["a", "b", "c", "d"] as const;
+
+function BoardSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3">
+      <span className="sr-only">Loading production</span>
+      <Skeleton aria-hidden="true" className="ml-auto h-5 w-24" />
+      <div aria-hidden="true" className="flex gap-3 overflow-hidden">
+        {SKELETON_COLUMNS.map((key) => (
+          <div
+            key={key}
+            className="flex w-64 shrink-0 flex-col gap-2 rounded-xl bg-secondary/60 p-2"
+          >
+            <Skeleton className="mx-1.5 my-1.5 h-4 w-20" />
+            <Skeleton className="h-20 w-full rounded-lg" />
+            <Skeleton className="h-20 w-full rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

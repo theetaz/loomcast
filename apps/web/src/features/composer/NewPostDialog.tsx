@@ -124,7 +124,7 @@ export function NewPostDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-[880px]">
+      <DialogContent className="flex max-h-[calc(100dvh-(--spacing(8)))] flex-col sm:max-w-220">
         <Composer
           key={formKey}
           fixedWorkspaceId={workspaceId}
@@ -622,7 +622,7 @@ function Composer({
                     </Button>
                     .
                   </p>
-                  <p className="text-small text-text-4">{mediaHint(format)}</p>
+                  <p className="text-small text-muted-foreground">{mediaHint(format)}</p>
                   <input
                     ref={fileRef}
                     type="file"
@@ -662,7 +662,7 @@ function Composer({
           </div>
 
           <aside aria-label="Preview" className="flex flex-col gap-2 lg:sticky lg:top-0">
-            <h3 className="font-semibold text-[13px]">Preview</h3>
+            <h3 className="text-heading">Preview</h3>
             {format ? (
               <PostPreview
                 format={format}
@@ -796,11 +796,9 @@ function FormatPicker({
             <label
               key={format}
               className={cn(
-                "flex cursor-pointer flex-col gap-0.5 rounded-md px-2.5 py-2 shadow-[0_0_0_1px_var(--border)] transition-colors motion-reduce:transition-none",
+                "flex cursor-pointer flex-col gap-0.5 rounded-md px-2.5 py-2 ring-1 ring-border transition-colors motion-reduce:transition-none",
                 "has-focus-visible:ring-2 has-focus-visible:ring-ring",
-                selected
-                  ? "bg-accent-soft shadow-[0_0_0_1px_var(--primary)]"
-                  : "hover:bg-secondary",
+                selected ? "bg-accent-soft ring-primary" : "hover:bg-secondary",
                 disabled && "cursor-not-allowed opacity-60",
               )}
             >

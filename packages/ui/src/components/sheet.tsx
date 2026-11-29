@@ -32,7 +32,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-[rgb(28_25_20/0.18)] data-open:fade-in-0 data-closed:fade-out-0 dark:bg-black/50",
+        "fixed inset-0 z-50 bg-scrim data-open:fade-in-0 data-closed:fade-out-0",
         sheetTiming,
         className,
       )}

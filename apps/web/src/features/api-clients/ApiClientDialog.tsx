@@ -67,7 +67,7 @@ export function ApiClientDialog({ open, onOpenChange, client, workspace }: ApiCl
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent
-        className="sm:max-w-[560px]"
+        className="sm:max-w-xl"
         // A stray click outside must not throw away a key that can't be shown again.
         onInteractOutside={(event) => {
           if (revealing) event.preventDefault();
@@ -250,7 +250,7 @@ function ClientForm({
             Add a channel in the workspace settings first.
           </p>
         ) : (
-          <ScrollArea viewportClassName="max-h-[320px] pr-3">
+          <ScrollArea viewportClassName="max-h-80 pr-3">
             <GrantsEditor
               channels={channelList}
               value={draft}
@@ -323,7 +323,7 @@ function KeyReveal({ name, secret }: Revealed) {
 
       <code
         data-testid="api-key-secret"
-        className="block select-all break-all rounded-md bg-secondary px-3 py-2.5 font-mono text-mono text-foreground shadow-[0_0_0_1px_var(--border)]"
+        className="block select-all break-all rounded-md bg-secondary px-3 py-2.5 font-mono text-mono text-foreground ring-1 ring-border"
       >
         {secret}
       </code>

@@ -1,6 +1,16 @@
 import type { ApiClient, Workspace } from "@loomcast/contracts";
-import { Badge } from "@loomcast/ui/components/badge";
 import { Button } from "@loomcast/ui/components/button";
+import { Card } from "@loomcast/ui/components/card";
+import { StatusDot } from "@loomcast/ui/components/StatusPill";
+import { SectionCard } from "@loomcast/ui/components/section-card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { PencilIcon, PlusIcon, ServerIcon, ShieldIcon, Trash2Icon } from "lucide-react";
@@ -13,7 +23,7 @@ import { useMe } from "@/features/auth/queries";
 import { channelLabel, PlatformDot } from "@/features/channels/platforms";
 import { CodeBlock } from "@/features/settings/CopyButton";
 import { RevokeDialog } from "@/features/settings/RevokeDialog";
-import { SettingsCard, TableSkeleton, td, th } from "@/features/settings/SettingsCard";
+import { SettingsCard, TableSkeleton } from "@/features/settings/SettingsCard";
 import { API_V1_PATH, ApiClientDialog } from "./ApiClientDialog";
 import {
   ACCESS_LABELS,
@@ -34,13 +44,13 @@ export function ApiClientsSettings({ workspace }: { workspace: Workspace }) {
 
 function OwnerOnly() {
   return (
-    <div className="rounded-lg bg-card shadow-card">
+    <Card className="py-0">
       <EmptyState
         icon={ShieldIcon}
         title="Only the owner manages API clients"
         description="Ask the workspace owner to connect a backend or to change what it may do."
       />
-    </div>
+    </Card>
   );
 }
 
@@ -69,14 +79,14 @@ function ApiClientsList({ workspace }: { workspace: Workspace }) {
   };
 
   const newButton = (size?: "sm") => (
-    <Button size={size} onClick={openCreate}>
+    <Button size={size} variant={size === "sm" ? "outline" : "default"} onClick={openCreate}>
       <PlusIcon aria-hidden="true" />
       New client
     </Button>
   );
 
   return (
-    <div className="grid gap-4">
+    <div className="flex flex-col gap-(--grid-gap)">
       <SettingsCard
         title="API clients"
         count={query.isSuccess ? query.data.length : null}
@@ -101,27 +111,19 @@ function ApiClientsList({ workspace }: { workspace: Workspace }) {
             action={newButton()}
           />
         ) : (
-          <table aria-label="API clients" className="w-full table-fixed text-left">
-            <thead>
-              <tr className="h-9 border-divider border-b">
-                <th scope="col" className={th("pl-3.5")}>
-                  Name
-                </th>
-                <th scope="col" className={th("hidden w-[40%] sm:table-cell")}>
-                  Channels
-                </th>
-                <th scope="col" className={th("w-[84px] text-right")}>
-                  Last used
-                </th>
-                <th scope="col" className={th("hidden w-[96px] md:table-cell")}>
-                  Status
-                </th>
-                <th scope="col" className={th("w-[76px] pr-2")}>
+          <Table aria-label="API clients" className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Name</TableHead>
+                <TableHead className="hidden w-2/5 sm:table-cell">Channels</TableHead>
+                <TableHead className="w-24 text-right">Last used</TableHead>
+                <TableHead className="hidden w-28 md:table-cell">Status</TableHead>
+                <TableHead className="w-24">
                   <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {query.data.map((client) => (
                 <ClientRow
                   key={client.id}
@@ -137,8 +139,8 @@ function ApiClientsList({ workspace }: { workspace: Workspace }) {
                   }}
                 />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </SettingsCard>
 
@@ -184,58 +186,52 @@ function ClientRow({
   const status = clientStatus(client);
   const working = status === "active";
   return (
-    <tr
-      className={cn(
-        "h-12 border-divider border-t first:border-t-0",
-        !working && "text-muted-foreground",
-      )}
-    >
-      <td className={td("pl-3.5")}>
-        <span className="block truncate text-body text-foreground">{client.name}</span>
-        <span className="block truncate font-mono text-[11px] text-muted-foreground">
+    <TableRow className={cn(!working && "text-muted-foreground")}>
+      <TableCell className="py-2">
+        <span className="block truncate font-medium text-foreground">{client.name}</span>
+        <span className="block truncate font-mono text-muted-foreground text-xs">
           {client.prefix}…
         </span>
-      </td>
-      <td className={td("hidden sm:table-cell")}>
-        <ul aria-label={`Channels of ${client.name}`} className="flex flex-wrap gap-1 py-1">
+      </TableCell>
+      <TableCell className="hidden whitespace-normal py-2 sm:table-cell">
+        <ul aria-label={`Channels of ${client.name}`} className="flex flex-col gap-0.5">
           {client.grants.map((grant) => (
-            <li key={grant.channelId}>
-              <Badge
-                variant={grant.access === "publish" ? "default" : "secondary"}
-                title={`${channelLabel({ displayName: grant.channelName, platform: grant.platform })}: ${ACCESS_LABELS[grant.access]}`}
-                className="max-w-[180px] gap-1"
+            <li
+              key={grant.channelId}
+              title={`${channelLabel({ displayName: grant.channelName, platform: grant.platform })}: ${ACCESS_LABELS[grant.access]}`}
+              className="flex min-w-0 items-center gap-2 text-sm"
+            >
+              <PlatformDot platform={grant.platform} />
+              <span className="truncate text-text-2">{grant.channelName}</span>
+              <span
+                className={cn(
+                  "shrink-0",
+                  grant.access === "publish" ? "text-foreground" : "text-muted-foreground",
+                )}
               >
-                <PlatformDot platform={grant.platform} />
-                <span className="truncate">{grant.channelName}</span>
-                <span className="opacity-70">· {ACCESS_LABELS[grant.access]}</span>
-              </Badge>
+                · {ACCESS_LABELS[grant.access]}
+              </span>
             </li>
           ))}
         </ul>
-      </td>
-      <td className={td("text-right")}>
-        {client.lastUsedAt ? (
-          <RelativeTime
-            value={client.lastUsedAt}
-            className="font-mono text-[11px] text-muted-foreground"
-          />
-        ) : (
-          <span className="text-small text-muted-foreground">Never</span>
-        )}
-      </td>
-      <td className={td("hidden md:table-cell")}>
-        <span className="grid">
-          <span className={cn("text-small", working ? "text-status-green" : undefined)}>
+      </TableCell>
+      <TableCell className="text-right text-text-2 tnum">
+        {client.lastUsedAt ? <RelativeTime value={client.lastUsedAt} /> : "Never"}
+      </TableCell>
+      <TableCell className="hidden md:table-cell">
+        <span className="grid leading-snug">
+          <span className="inline-flex items-center gap-2 text-sm text-text-2">
+            <StatusDot tone={working ? "green" : "gray"} />
             {STATUS_LABELS[status]}
           </span>
           {working && client.expiresAt ? (
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-muted-foreground text-xs">
               Expires <RelativeTime value={client.expiresAt} />
             </span>
           ) : null}
         </span>
-      </td>
-      <td className={td("pr-2 text-right")}>
+      </TableCell>
+      <TableCell className="text-right">
         {status === "revoked" ? null : (
           <span className="inline-flex gap-0.5">
             <Button
@@ -258,8 +254,8 @@ function ClientRow({
             </Button>
           </span>
         )}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -273,32 +269,25 @@ export function apiUsageExample(origin: string): string {
 
 function ApiUsageSnippet() {
   return (
-    <section
-      aria-labelledby="api-usage-title"
-      className="overflow-hidden rounded-lg bg-card shadow-card"
-    >
-      <div className="flex h-11 items-center border-divider border-b px-3.5">
-        <h2 id="api-usage-title" className="font-semibold text-[13px]">
-          Connect a backend
-        </h2>
-      </div>
-      <div className="grid gap-3 p-3.5">
-        <p className="text-control text-muted-foreground text-pretty">
-          Backends call the REST API under{" "}
-          <code className="font-mono text-mono text-foreground">{API_V1_PATH}</code> with the
-          client's key as a bearer header. The full reference for people and language models is at{" "}
-          <a className="text-foreground underline underline-offset-2" href="/llms.txt">
-            /llms.txt
-          </a>
-          .
-        </p>
-        <CodeBlock
-          value={apiUsageExample(window.location.origin)}
-          copyLabel="Copy example request"
-          overflow="scroll"
-          codeClassName="leading-[1.6]"
-        />
-      </div>
-    </section>
+    <SectionCard title="Connect a backend" contentClassName="flex flex-col gap-3">
+      <p className="text-pretty text-sm text-text-2">
+        Backends call the REST API under{" "}
+        <code className="font-mono text-foreground text-mono">{API_V1_PATH}</code> with the client's
+        key as a bearer header. The full reference for people and language models is at{" "}
+        <a
+          className="rounded-xs text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          href="/llms.txt"
+        >
+          /llms.txt
+        </a>
+        .
+      </p>
+      <CodeBlock
+        value={apiUsageExample(window.location.origin)}
+        copyLabel="Copy example request"
+        overflow="scroll"
+        codeClassName="leading-normal"
+      />
+    </SectionCard>
   );
 }

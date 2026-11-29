@@ -178,7 +178,7 @@ export function ScriptEditor({
           speed={rules?.voiceSpeed ?? 1}
           target={rules?.lengthSec ?? null}
         />
-        <p className="ml-auto text-small text-text-4 max-md:hidden">
+        <p className="ml-auto text-small text-muted-foreground max-md:hidden">
           {ALT}↑ {ALT}↓ move · {ALT}Enter add · {isMac ? "⌘S" : "Ctrl+S"} save
         </p>
       </div>
@@ -227,7 +227,7 @@ export function ScriptEditor({
                   <span className="font-medium text-small text-muted-foreground">
                     Segment {index + 1}
                   </span>
-                  <span className="font-mono text-mono text-text-4">{segment.id}</span>
+                  <span className="font-mono text-mono text-muted-foreground">{segment.id}</span>
                   <div className="ml-auto flex items-center gap-0.5">
                     <Button
                       type="button"

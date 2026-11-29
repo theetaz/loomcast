@@ -1,4 +1,6 @@
 import { Button } from "@loomcast/ui/components/button";
+import { Kbd } from "@loomcast/ui/components/kbd";
+import { cn } from "@loomcast/ui/lib/cn";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -19,8 +21,11 @@ function warmPalette() {
  * itself is a separate chunk, loaded on idle or when the pointer or focus
  * reaches this button. Asked to open before the chunk is there, the palette
  * appears as soon as it arrives, without a spinner.
+ *
+ * Render exactly one: the full field in the sidebar on wide screens, the icon
+ * in the top bar on phones, where the sidebar is a sheet.
  */
-export function SearchButton() {
+export function SearchButton({ compact = false }: { compact?: boolean }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false);
   const palette = usePaletteModule();
@@ -44,20 +49,28 @@ export function SearchButton() {
   return (
     <>
       <Button
-        variant="outline"
-        size="sm"
+        variant={compact ? "ghost" : "outline"}
+        size={compact ? "icon-sm" : "default"}
         onClick={() => request(true)}
         onPointerEnter={warmPalette}
         onFocus={warmPalette}
         aria-keyshortcuts={IS_MAC ? "Meta+K" : "Control+K"}
         aria-haspopup="dialog"
-        className="justify-start gap-2 pr-1.5 font-normal text-muted-foreground max-md:size-6.5 max-md:justify-center max-md:p-0 md:w-[200px]"
+        aria-label={compact ? "Search or jump to…" : undefined}
+        className={cn(
+          !compact &&
+            "w-full justify-start gap-2 pr-1.5 pl-2.5 font-normal text-muted-foreground dark:bg-transparent",
+        )}
       >
         <SearchIcon aria-hidden="true" />
-        <span className="max-md:sr-only">Search or jump to…</span>
-        <kbd className="ml-auto rounded-sm bg-secondary px-[5px] py-px font-mono text-[10.5px] text-muted-foreground shadow-[0_0_0_1px_var(--border)] max-md:hidden">
-          {IS_MAC ? "⌘K" : "Ctrl K"}
-        </kbd>
+        {compact ? null : (
+          <>
+            <span>Search or jump to…</span>
+            <Kbd aria-hidden="true" className="ml-auto">
+              {IS_MAC ? "⌘K" : "Ctrl K"}
+            </Kbd>
+          </>
+        )}
       </Button>
       {palette ? (
         <palette.CommandPalette

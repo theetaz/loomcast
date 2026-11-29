@@ -116,7 +116,7 @@ function FormatFacts({
       <dt className="text-muted-foreground">Voice</dt>
       <dd className="min-w-0">
         {rules.voiceId ? (
-          <span className="block truncate font-mono text-[11.5px]">{rules.voiceId}</span>
+          <span className="block truncate font-mono text-xs">{rules.voiceId}</span>
         ) : (
           <span className="inline-flex items-center gap-1 text-status-amber">
             <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />

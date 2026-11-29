@@ -53,7 +53,7 @@ export function NewSeriesDialog({
       }}
     >
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="sm:max-w-md">
         <NewSeriesForm
           key={formKey}
           workspaceId={workspaceId}

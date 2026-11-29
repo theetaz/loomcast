@@ -1,4 +1,5 @@
 import type { Workspace } from "@loomcast/contracts";
+import { PageHeader } from "@/components/PageHeader";
 import { DecisionLog } from "./DecisionLog";
 import { KbList, type KbListState } from "./KbList";
 import type { KbFilter } from "./kinds";
@@ -41,16 +42,12 @@ export function KnowledgePage({
   onStateChange,
 }: KnowledgePageProps) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="text-title">Knowledge</h1>
-          <p className="text-control text-muted-foreground">
-            Ideas, references, decisions and notes. The studio agent reads them when it writes.
-          </p>
-        </div>
-        <NewEntryMenu workspaceParam={workspaceParam} />
-      </div>
+    <div className="flex flex-col gap-(--grid-gap)">
+      <PageHeader
+        title="Knowledge"
+        description="Ideas, references, decisions and notes. The studio agent reads them when it writes."
+        actions={<NewEntryMenu workspaceParam={workspaceParam} />}
+      />
       <KbList
         workspace={workspace}
         workspaceParam={workspaceParam}

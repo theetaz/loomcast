@@ -139,10 +139,10 @@ describe("scheduler admin", () => {
     const { user, router } = renderApp("/settings/scheduler", db);
     await screen.findByRole("table", { name: "Dead tasks" }, { timeout: 5000 });
 
-    await user.click(screen.getByRole("button", { name: "Failed" }));
+    await user.click(screen.getByRole("radio", { name: "Failed" }));
     await screen.findByRole("table", { name: "Failed tasks" });
     expect(taskRows()).toEqual([tasks.plan.id]);
-    expect(screen.getByRole("button", { name: "Failed" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Failed" })).toHaveAttribute("aria-checked", "true");
     expect(router.state.location.search).toEqual({ status: "failed" });
 
     await user.click(screen.getByRole("button", { name: "Retry Plan cadence slots" }));

@@ -35,7 +35,7 @@ export function PublishModeField() {
                   htmlFor={inputId}
                   className={cn(
                     "flex cursor-pointer gap-2.5 rounded-md bg-card px-3 py-2.5 shadow-card transition-shadow has-[input:focus-visible]:shadow-focus",
-                    checked && "shadow-[0_0_0_1px_var(--primary)]",
+                    checked && "ring-1 ring-foreground/30",
                   )}
                 >
                   <input
@@ -48,7 +48,7 @@ export function PublishModeField() {
                     onChange={() => field.onChange(mode)}
                     onBlur={field.onBlur}
                     aria-describedby={`${inputId}-text`}
-                    className="mt-0.5 size-3.5 shrink-0 accent-[var(--primary)]"
+                    className="mt-0.5 size-3.5 shrink-0 accent-primary"
                   />
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-medium text-control text-foreground">

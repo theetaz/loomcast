@@ -1,5 +1,6 @@
 import type { ContentItem } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
+import { Kbd } from "@loomcast/ui/components/kbd";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -22,11 +23,12 @@ import { useQueueKeys } from "./use-queue-keys";
 
 const ROW_LINK = "a[data-queue-link]";
 
+/** Only a passed or near date takes a colour; the rest stays quiet. */
 const TONES: Record<DeadlineTone, string> = {
-  red: "bg-status-red/11 text-status-red",
-  amber: "bg-status-amber/11 text-status-amber",
-  blue: "bg-status-blue/11 text-status-blue",
-  gray: "bg-status-gray/11 text-status-gray",
+  red: "text-destructive",
+  amber: "text-warning",
+  blue: "text-text-2",
+  gray: "text-muted-foreground",
 };
 
 /**
@@ -58,30 +60,21 @@ export function ReviewQueue({ workspaceId }: { workspaceId: string }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {query.data ? (
-          <p className="text-control text-muted-foreground" aria-live="polite">
+          <p className="text-muted-foreground text-sm" aria-live="polite">
             {items.length === 1 ? "1 video" : `${items.length} videos`}
             {query.hasNextPage ? " loaded" : ""}
             {overdue > 0 ? (
-              <span className="text-status-red"> · {overdue} past their date</span>
+              <span className="text-destructive"> · {overdue} past their date</span>
             ) : null}
           </p>
         ) : null}
-        <p className="ml-auto hidden text-small text-muted-foreground md:block">
-          <kbd className="rounded-[4px] bg-secondary px-1 font-mono text-[11px] shadow-[0_0_0_1px_var(--border)]">
-            j
-          </kbd>{" "}
-          <kbd className="rounded-[4px] bg-secondary px-1 font-mono text-[11px] shadow-[0_0_0_1px_var(--border)]">
-            k
-          </kbd>{" "}
-          to move,{" "}
-          <kbd className="rounded-[4px] bg-secondary px-1 font-mono text-[11px] shadow-[0_0_0_1px_var(--border)]">
-            Enter
-          </kbd>{" "}
-          to open
+        <p className="ml-auto hidden items-center gap-1 text-muted-foreground text-xs md:flex">
+          <Kbd>j</Kbd>
+          <Kbd>k</Kbd> to move, <Kbd>Enter</Kbd> to open
         </p>
       </div>
 
-      <section aria-label="Review queue" className="overflow-hidden rounded-lg bg-card shadow-card">
+      <section aria-label="Review queue" className="overflow-hidden rounded-xl bg-card shadow-card">
         {query.isPending ? (
           <QueueSkeleton />
         ) : query.isError ? (
@@ -121,7 +114,7 @@ export function ReviewQueue({ workspaceId }: { workspaceId: string }) {
           </ol>
         )}
         {query.hasNextPage ? (
-          <div className="flex justify-center border-divider border-t px-3.5 py-2">
+          <div className="flex justify-center border-t px-3.5 py-2">
             <Button
               variant="ghost"
               size="sm"
@@ -162,31 +155,34 @@ function QueueRow({
         tabIndex={tabbable ? 0 : -1}
         onFocus={onFocus}
         className={cn(
-          "flex min-h-[68px] items-center gap-3 px-3.5 py-2 outline-none transition-colors",
-          "hover:bg-secondary focus-visible:bg-secondary focus-visible:shadow-[inset_2px_0_0_var(--ring)]",
+          "flex items-center gap-4 px-(--card-pad) py-3 outline-none transition-colors",
+          "hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         )}
       >
-        <Poster assetId={item.posterAssetId} format={item.format} className="w-[30px]" />
+        <Poster assetId={item.posterAssetId} format={item.format} className="w-10" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-medium text-body text-foreground">{item.title}</span>
+            <span className="truncate font-medium text-base text-foreground">{item.title}</span>
             {item.lastError ? (
-              <span title={item.lastError.message} className="inline-flex shrink-0 text-status-red">
+              <span
+                title={item.lastError.message}
+                className="inline-flex shrink-0 text-destructive"
+              >
                 <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
                 <span className="sr-only">Last step failed: {item.lastError.message}</span>
               </span>
             ) : null}
           </span>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-small text-muted-foreground">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm">
             {context ? <span className="min-w-0 truncate">{context}</span> : null}
             {context ? <span aria-hidden="true">·</span> : null}
             <span data-format={item.format}>{formatLabel(item.format)}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[11px]">v{item.versionNo}</span>
+            <span className="tabular-nums">v{item.versionNo}</span>
             {item.durationMs !== null ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-[11px]">{formatDuration(item.durationMs)}</span>
+                <span className="tabular-nums">{formatDuration(item.durationMs)}</span>
               </>
             ) : null}
             <span aria-hidden="true" className="hidden sm:inline">
@@ -201,7 +197,7 @@ function QueueRow({
           data-tone={deadline.tone}
           title={item.targetAt ? formatDateTime(item.targetAt) : undefined}
           className={cn(
-            "inline-flex h-[21px] shrink-0 items-center whitespace-nowrap rounded-full px-[7px] font-medium text-[11.5px] tabular-nums",
+            "inline-flex shrink-0 items-center whitespace-nowrap text-sm tabular-nums",
             TONES[deadline.tone],
           )}
         >
@@ -216,17 +212,17 @@ function QueueRow({
 function QueueSkeleton() {
   return (
     <div aria-hidden="true">
-      {["54%", "41%", "63%"].map((width) => (
+      {["w-1/2", "w-2/5", "w-3/5"].map((width) => (
         <div
           key={width}
-          className="flex h-[68px] items-center gap-3 border-divider border-t px-3.5 first:border-t-0"
+          className="flex items-center gap-4 border-divider border-t px-(--card-pad) py-3 first:border-t-0"
         >
-          <Skeleton className="h-[53px] w-[30px] rounded-[5px]" />
+          <Skeleton className="aspect-reel w-10 rounded-sm" />
           <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-3" style={{ width }} />
-            <Skeleton className="h-2.5 w-32" />
+            <Skeleton className={cn("h-3.5", width)} />
+            <Skeleton className="h-3 w-40" />
           </div>
-          <Skeleton className="h-[18px] w-16 rounded-full" />
+          <Skeleton className="h-3.5 w-16" />
         </div>
       ))}
     </div>

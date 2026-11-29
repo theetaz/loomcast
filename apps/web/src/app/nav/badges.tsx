@@ -7,7 +7,7 @@ import type { NavBadgeProps } from "./registry";
 function Count({ count, more = false, label }: { count: number; more?: boolean; label: string }) {
   if (!count) return null;
   return (
-    <SidebarMenuBadge className="top-1">
+    <SidebarMenuBadge>
       <span className="sr-only">, </span>
       {count}
       {more ? "+" : ""}

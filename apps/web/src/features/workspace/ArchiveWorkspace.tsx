@@ -26,7 +26,7 @@ export function ArchiveWorkspace({ workspace }: { workspace: Workspace }) {
     return (
       <section
         aria-label="Archive"
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-card px-3.5 py-3 shadow-card"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card p-(--card-pad) shadow-card"
       >
         <ArchiveIcon aria-hidden="true" className="size-4 text-muted-foreground" />
         <p className="text-body text-text-2">
@@ -46,11 +46,11 @@ export function ArchiveWorkspace({ workspace }: { workspace: Workspace }) {
   return (
     <section
       aria-label="Archive"
-      className="flex flex-col gap-3 rounded-lg bg-card px-3.5 py-3 shadow-card sm:flex-row sm:items-center"
+      className="flex flex-col gap-3 rounded-xl bg-card p-(--card-pad) shadow-card sm:flex-row sm:items-center"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h2 className="font-semibold text-[13px]">Archive this workspace</h2>
-        <p className="text-small text-muted-foreground">
+        <h2 className="text-heading text-foreground">Archive this workspace</h2>
+        <p className="text-sm text-text-2">
           Conversations and knowledge stay readable, but no new conversations can start.
         </p>
       </div>

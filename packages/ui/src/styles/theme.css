@@ -1,89 +1,131 @@
 /*
- * Loomcast theme for Tailwind v4 and shadcn/ui.
+ * LOOMCAST THEME: the one file that controls the whole look.
  *
- * Maps the raw brand tokens (tokens.css) onto the shadcn variable contract,
- * exposes them as utilities, and sets the motion rules from the brand kit:
- * custom ease-out curves, short durations, hover only on fine pointers, and
- * fades without movement under reduced motion.
+ * Every visual value of the web app lives here as a CSS custom property:
+ * colours for light and dark, chart colours, fonts, the type scale, radii,
+ * the spacing unit, control heights, shadows, layout widths and motion.
+ * Components never hard-code a colour or a size; they use Tailwind utilities,
+ * and the `@theme inline` block at the end of this file wires those utilities
+ * to the variables above it. Change a value here and every screen follows.
+ *
+ * A second theme only redeclares what it changes, for example
+ * `themes/compact.css`, applied with `data-theme="compact"` on <html>.
+ *
+ *   1  Raw palette, light              --lc-*  (on :root)
+ *   2  Raw palette, dark               --lc-*  (on .dark)
+ *   3  shadcn contract                 --background, --primary, --chart-1 … --sidebar-*
+ *   4  Fonts and type scale            --lc-font-*, --lc-text-*
+ *   5  Shape                           --radius, --lc-radius-logo
+ *   6  Density                         --lc-spacing-unit, --control-h*, --row-h …
+ *   7  Layout widths                   --sidebar-w, --content-max …
+ *   8  Motion                          --lc-ease*, --lc-duration-*
+ *   9  Tailwind wiring                 @theme inline
+ *
+ * Contrast: every text colour clears 4.5:1 on every surface it sits on, in
+ * both modes (test/contrast.test.ts checks it). `--lc-text-4` is decoration
+ * only (rules, disabled glyphs, chart crosshairs) and never text.
  */
 
-@custom-variant dark (&:where(.dark, .dark *));
-
-/* Hover styles only where a real pointer can hover; taps never leave them stuck. */
-@custom-variant hover {
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      @slot;
-    }
-  }
+/* 1 · RAW PALETTE, LIGHT ------------------------------------------------------ */
+:root {
+  color-scheme: light;
+  --lc-bg: #f1f1f3; /* app frame behind the main sheet */
+  --lc-side: #f1f1f3; /* sidebar */
+  --lc-panel: #fafafb; /* main sheet, page background */
+  --lc-surface: #ffffff; /* cards */
+  --lc-surface-2: #f3f3f5; /* wells, muted fills */
+  --lc-surface-3: #ebebee; /* hover and selected fills */
+  --lc-popover: #ffffff; /* menus, popovers, the command palette */
+  --lc-border: #e6e6ea;
+  --lc-border-strong: #d6d6dc;
+  --lc-divider: #ededf0;
+  --lc-text: #17171a; /* primary text */
+  --lc-text-2: #55555f; /* secondary text */
+  --lc-text-3: #676772; /* muted text */
+  --lc-text-4: #a9a9b2; /* decoration only, never text */
+  --lc-accent: #4f57db;
+  --lc-on-accent: #ffffff;
+  --lc-ember: #a94a22;
+  --lc-green: #0f7652;
+  --lc-amber: #8c5c08;
+  --lc-red: #c2363c;
+  --lc-blue: #1f66bb;
+  --lc-violet: #6a52cc;
+  --lc-gray: #696974;
+  --lc-media: #101014; /* behind thumbnails and video */
+  --lc-on-media: #ffffff;
+  --lc-scrim: rgb(30 30 40 / 0.3);
+  --lc-shadow-card: 0 0 0 1px var(--lc-border), 0 1px 2px rgb(15 15 30 / 0.05);
+  --lc-shadow-pop:
+    0 0 0 1px rgb(10 10 20 / 0.08), 0 24px 60px -12px rgb(15 15 40 / 0.26),
+    0 8px 20px -8px rgb(15 15 40 / 0.12);
+  --lc-shadow-raised: 0 1px 2px rgb(15 15 30 / 0.08);
+  --lc-shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(0 0 0 / 0.12);
+  --lc-shadow-media: 0 14px 28px -14px rgb(15 15 40 / 0.4);
+  --lc-channel-facebook: #1877f2;
+  --lc-channel-instagram: #e1306c;
+  --lc-channel-threads: #101012;
+  --lc-channel-x: #101012;
+  --lc-on-channel: #ffffff;
 }
 
-/* Radix state variants used by the shadcn components (from shadcn/tailwind.css). */
-@custom-variant data-open {
-  &:where([data-state="open"]),
-  &:where([data-open]:not([data-open="false"])) {
-    @slot;
-  }
+/* 2 · RAW PALETTE, DARK --------------------------------------------------------- */
+.dark {
+  color-scheme: dark;
+  --lc-bg: #08080a;
+  --lc-side: #08080a;
+  --lc-panel: #0f0f12;
+  --lc-surface: #151518;
+  --lc-surface-2: #1b1b20;
+  --lc-surface-3: #232329;
+  --lc-popover: #1b1b20;
+  --lc-border: #222227;
+  --lc-border-strong: #2e2e35;
+  --lc-divider: #1c1c21;
+  --lc-text: #eeeef0;
+  --lc-text-2: #a6a6b0;
+  --lc-text-3: #8e8e99;
+  --lc-text-4: #4c4c56;
+  /* Light enough to read as text on every dark surface, so buttons carry dark ink. */
+  --lc-accent: #7880f3;
+  --lc-on-accent: #0b0b14;
+  --lc-ember: #ec8a5e;
+  --lc-green: #3dd68c;
+  --lc-amber: #f2b34b;
+  --lc-red: #f26d71;
+  --lc-blue: #62abff;
+  --lc-violet: #a996f5;
+  --lc-gray: #8e8e99;
+  --lc-media: #101014;
+  --lc-on-media: #ffffff;
+  --lc-scrim: rgb(4 4 6 / 0.6);
+  --lc-shadow-card: 0 0 0 1px var(--lc-border), 0 1px 2px rgb(0 0 0 / 0.35);
+  --lc-shadow-pop:
+    0 0 0 1px rgb(255 255 255 / 0.09), 0 24px 60px -12px rgb(0 0 0 / 0.75),
+    0 8px 20px -8px rgb(0 0 0 / 0.6);
+  --lc-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4);
+  --lc-shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.4);
+  --lc-shadow-media: 0 14px 28px -14px rgb(0 0 0 / 0.75);
+  --lc-channel-facebook: #2d86f5;
+  --lc-channel-instagram: #e1306c;
+  --lc-channel-threads: #2a2a30;
+  --lc-channel-x: #2a2a30;
+  --lc-on-channel: #ffffff;
 }
 
-@custom-variant data-closed {
-  &:where([data-state="closed"]),
-  &:where([data-closed]:not([data-closed="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-checked {
-  &:where([data-state="checked"]),
-  &:where([data-checked]:not([data-checked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-unchecked {
-  &:where([data-state="unchecked"]),
-  &:where([data-unchecked]:not([data-unchecked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-disabled {
-  &:where([data-disabled="true"]),
-  &:where([data-disabled]:not([data-disabled="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-active {
-  &:where([data-state="active"]),
-  &:where([data-active]:not([data-active="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-horizontal {
-  &:where([data-orientation="horizontal"]) {
-    @slot;
-  }
-}
-
-@custom-variant data-vertical {
-  &:where([data-orientation="vertical"]) {
-    @slot;
-  }
-}
-
-/*
- * shadcn variables. Declared on `.dark` as well as :root so a dark subtree
- * resolves them against its own tokens.
+/* 3 · SHADCN CONTRACT --------------------------------------------------------------
+ * Declared on `.dark` as well as :root so a dark subtree resolves against its own palette.
  */
 :root,
 .dark {
-  --background: var(--lc-bg);
+  --lc-accent-soft: color-mix(in srgb, var(--lc-accent) 14%, transparent);
+  --lc-accent-line: color-mix(in srgb, var(--lc-accent) 55%, transparent);
+
+  --background: var(--lc-panel);
   --foreground: var(--lc-text);
   --card: var(--lc-surface);
   --card-foreground: var(--lc-text);
-  --popover: var(--lc-surface);
+  --popover: var(--lc-popover);
   --popover-foreground: var(--lc-text);
   --primary: var(--lc-accent);
   --primary-foreground: var(--lc-on-accent);
@@ -97,23 +139,88 @@
   --border: var(--lc-border);
   --input: var(--lc-border-strong);
   --ring: var(--lc-accent-line);
-  --radius: 10px;
+
+  /* Status colours: only where they carry meaning. */
+  --success: var(--lc-green);
+  --warning: var(--lc-amber);
+  --info: var(--lc-blue);
+
+  /* Charts: 1 is the lead series, 5 the quietest. Grid and axes stay neutral. */
+  --chart-1: var(--lc-accent);
+  --chart-2: var(--lc-blue);
+  --chart-3: var(--lc-green);
+  --chart-4: var(--lc-amber);
+  --chart-5: var(--lc-gray);
+  --chart-grid: var(--lc-divider);
+  --chart-axis: var(--lc-text-3);
 
   --sidebar: var(--lc-side);
   --sidebar-foreground: var(--lc-text-2);
   --sidebar-primary: var(--lc-accent);
   --sidebar-primary-foreground: var(--lc-on-accent);
-  --sidebar-accent: color-mix(in srgb, var(--lc-text) 5%, transparent);
+  --sidebar-accent: color-mix(in srgb, var(--lc-text) 7%, transparent);
   --sidebar-accent-foreground: var(--lc-text);
   --sidebar-border: var(--lc-border);
   --sidebar-ring: var(--lc-accent-line);
+
+  --app-background: var(--lc-bg);
 }
 
-/*
- * Motion durations from the brand kit's motion table. Colour changes use the
- * 150ms `ease` of the kit's component samples.
- */
 :root {
+  /* 4 · FONTS AND TYPE SCALE -------------------------------------------------------- */
+  --lc-font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --lc-font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --lc-text-2xs: 0.6875rem; /* 11  chart axes, keyboard hints */
+  --lc-text-xs: 0.75rem; /* 12  meta, table heads, badges */
+  --lc-text-sm: 0.8125rem; /* 13  controls, secondary text */
+  --lc-text-base: 0.875rem; /* 14  body, navigation, row titles */
+  --lc-text-lg: 0.9375rem; /* 15  card titles */
+  --lc-text-xl: 1.25rem; /* 20  section titles */
+  --lc-text-2xl: 1.625rem; /* 26  page titles, key figures */
+  --lc-leading-tight: 1.2;
+  --lc-leading-snug: 1.4;
+  --lc-leading-normal: 1.5;
+  --lc-tracking-tight: -0.02em;
+  --lc-tracking-normal: -0.006em;
+  --lc-weight-regular: 400;
+  --lc-weight-medium: 500;
+  --lc-weight-strong: 600;
+
+  /* 5 · SHAPE ------------------------------------------------------------------------ */
+  --radius: 0.625rem; /* cards use it; controls 0.8×, chips 0.6× */
+  --lc-radius-logo: 27%; /* workspace and channel logos */
+  --lc-ring-width: 2px; /* focus rings */
+
+  /* 6 · DENSITY ------------------------------------------------------------------------ */
+  --lc-spacing-unit: 0.25rem; /* every gap, padding and size is a multiple of this */
+  --control-h: 2rem; /* buttons, inputs, selects, toggles */
+  --control-h-sm: 1.75rem;
+  --control-h-lg: 2.25rem;
+  --control-px: 0.75rem;
+  --nav-item-h: 2rem; /* sidebar rows */
+  --menu-item-h: 2rem; /* dropdown, select and command rows */
+  --row-h: 3.25rem; /* table rows */
+  --topbar-h: 3.25rem;
+  --card-pad: 1.25rem; /* inner padding of every card */
+  --page-pad: 1.75rem;
+  --grid-gap: 1.25rem; /* gap between cards */
+
+  /* 7 · LAYOUT WIDTHS ------------------------------------------------------------------ */
+  --sidebar-w: 15.25rem;
+  --sidebar-w-mobile: 18rem;
+  --sidebar-w-icon: 3rem;
+  --content-max: 85rem;
+  --content-narrow: 67.5rem; /* forms and settings */
+  --rail-w: 21.25rem; /* right-hand column beside a main column */
+  --chart-h: 15.5rem;
+  --chart-h-sm: 11rem;
+  --chart-h-lg: 18rem;
+  --spark-h: 2rem;
+
+  /* 8 · MOTION ---------------------------------------------------------------------------- */
+  --lc-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --lc-ease-io: cubic-bezier(0.77, 0, 0.175, 1);
+  --lc-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --lc-duration-press: 140ms;
   --lc-duration-menu-in: 160ms;
   --lc-duration-menu-out: 100ms;
@@ -123,43 +230,89 @@
   --lc-duration-color: 150ms;
 }
 
-/* Plain values, emitted as variables so the Sonner overrides below can use them. */
+/* 9 · TAILWIND WIRING -------------------------------------------------------------------- */
+
+/* Breakpoints cannot be runtime variables, so they are fixed here. */
 @theme {
-  --radius-sm: 4px;
-  --radius-md: 7px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
-
-  --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
-
-  /* Type scale (size/weight). `control` is the 12.5px the kit uses for buttons and menu items. */
-  --text-display: 23px;
-  --text-display--line-height: 1.25;
-  --text-display--letter-spacing: -0.025em;
-  --text-display--font-weight: 600;
-  --text-title: 19px;
-  --text-title--line-height: 1.3;
-  --text-title--letter-spacing: -0.02em;
-  --text-title--font-weight: 600;
-  --text-heading: 14.5px;
-  --text-heading--line-height: 1.4;
-  --text-heading--letter-spacing: -0.01em;
-  --text-heading--font-weight: 600;
-  --text-body: 13.5px;
-  --text-body--line-height: 1.5;
-  --text-body--font-weight: 400;
-  --text-control: 12.5px;
-  --text-control--line-height: 1.4;
-  --text-small: 12px;
-  --text-small--line-height: 1.45;
-  --text-small--font-weight: 400;
-  --text-mono: 11.5px;
-  --text-mono--line-height: 1.45;
-  --text-mono--font-weight: 400;
+  --breakpoint-wide: 87.5rem;
 }
 
 @theme inline {
+  --font-sans: var(--lc-font-sans);
+  --font-heading: var(--lc-font-sans);
+  --font-mono: var(--lc-font-mono);
+
+  --spacing: var(--lc-spacing-unit);
+
+  /* Size scale (shadcn components use these). */
+  --text-2xs: var(--lc-text-2xs);
+  --text-2xs--line-height: var(--lc-leading-snug);
+  --text-xs: var(--lc-text-xs);
+  --text-xs--line-height: var(--lc-leading-snug);
+  --text-sm: var(--lc-text-sm);
+  --text-sm--line-height: var(--lc-leading-snug);
+  --text-base: var(--lc-text-base);
+  --text-base--line-height: var(--lc-leading-normal);
+  --text-lg: var(--lc-text-lg);
+  --text-lg--line-height: var(--lc-leading-snug);
+  --text-xl: var(--lc-text-xl);
+  --text-xl--line-height: var(--lc-leading-tight);
+  --text-2xl: var(--lc-text-2xl);
+  --text-2xl--line-height: var(--lc-leading-tight);
+
+  /* Role scale (the app's pages use these): size, line height, tracking and weight together. */
+  --text-display: var(--lc-text-2xl);
+  --text-display--line-height: var(--lc-leading-tight);
+  --text-display--letter-spacing: var(--lc-tracking-tight);
+  --text-display--font-weight: var(--lc-weight-strong);
+  --text-title: var(--lc-text-xl);
+  --text-title--line-height: var(--lc-leading-tight);
+  --text-title--letter-spacing: var(--lc-tracking-tight);
+  --text-title--font-weight: var(--lc-weight-strong);
+  --text-heading: var(--lc-text-lg);
+  --text-heading--line-height: var(--lc-leading-snug);
+  --text-heading--letter-spacing: var(--lc-tracking-normal);
+  --text-heading--font-weight: var(--lc-weight-strong);
+  --text-body: var(--lc-text-base);
+  --text-body--line-height: var(--lc-leading-normal);
+  --text-body--font-weight: var(--lc-weight-regular);
+  --text-control: var(--lc-text-sm);
+  --text-control--line-height: var(--lc-leading-snug);
+  --text-small: var(--lc-text-xs);
+  --text-small--line-height: var(--lc-leading-snug);
+  --text-small--font-weight: var(--lc-weight-regular);
+  --text-mono: var(--lc-text-xs);
+  --text-mono--line-height: var(--lc-leading-snug);
+  --text-mono--font-weight: var(--lc-weight-regular);
+
+  --font-weight-normal: var(--lc-weight-regular);
+  --font-weight-medium: var(--lc-weight-medium);
+  --font-weight-semibold: var(--lc-weight-strong);
+  --tracking-tight: var(--lc-tracking-tight);
+  --tracking-normal: var(--lc-tracking-normal);
+  --leading-tight: var(--lc-leading-tight);
+  --leading-snug: var(--lc-leading-snug);
+  --leading-normal: var(--lc-leading-normal);
+
+  --radius-xs: calc(var(--radius) * 0.4);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.2);
+  --radius-2xl: calc(var(--radius) * 1.6);
+  --radius-logo: var(--lc-radius-logo);
+
+  --shadow-card: var(--lc-shadow-card);
+  --shadow-pop: var(--lc-shadow-pop);
+  --shadow-raised: var(--lc-shadow-raised);
+  --shadow-button: var(--lc-shadow-button);
+  --shadow-media: var(--lc-shadow-media);
+  --shadow-focus: 0 0 0 1px var(--lc-accent), 0 0 0 4px var(--lc-accent-soft);
+  --shadow-xs: var(--lc-shadow-raised);
+  --shadow-sm: var(--lc-shadow-raised);
+  --shadow-md: var(--lc-shadow-pop);
+  --shadow-lg: var(--lc-shadow-pop);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -178,6 +331,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -187,6 +350,7 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
+  --color-app: var(--app-background);
   --color-text-2: var(--lc-text-2);
   --color-text-4: var(--lc-text-4);
   --color-divider: var(--lc-divider);
@@ -198,10 +362,16 @@
   --color-status-blue: var(--lc-blue);
   --color-status-violet: var(--lc-violet);
   --color-status-gray: var(--lc-gray);
+  --color-scrim: var(--lc-scrim);
+  --color-media: var(--lc-media);
+  --color-media-foreground: var(--lc-on-media);
+  --color-channel-facebook: var(--lc-channel-facebook);
+  --color-channel-instagram: var(--lc-channel-instagram);
+  --color-channel-threads: var(--lc-channel-threads);
+  --color-channel-x: var(--lc-channel-x);
+  --color-channel-foreground: var(--lc-on-channel);
 
-  --shadow-card: var(--lc-shadow-card);
-  --shadow-pop: var(--lc-shadow-pop);
-  --shadow-focus: 0 0 0 1px var(--lc-accent), 0 0 0 4px var(--lc-accent-soft);
+  --aspect-reel: 9 / 16;
 
   /* `ease-out` and `ease-in-out` become the brand curves; nothing uses ease-in. */
   --ease-out: var(--lc-ease);
@@ -227,119 +397,4 @@
     var(--tw-ease, var(--lc-ease)) var(--tw-animation-delay, 0s)
     var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal)
     var(--tw-animation-fill-mode, none);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring;
-  }
-
-  html {
-    @apply font-sans;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-
-  body {
-    @apply bg-background text-body text-foreground;
-  }
-}
-
-/* Press feedback: scale to 0.97 on :active. Colours keep the gentler 150ms ease. */
-@utility pressable {
-  transition-property: transform, color, background-color, box-shadow, opacity;
-  transition-duration:
-    var(--lc-duration-press), var(--lc-duration-color), var(--lc-duration-color),
-    var(--lc-duration-color), var(--lc-duration-color);
-  transition-timing-function: var(--lc-ease), ease, ease, ease, ease;
-
-  &:active:not(:disabled, [aria-disabled="true"]) {
-    transform: scale(0.97);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &:active:not(:disabled, [aria-disabled="true"]) {
-      transform: none;
-    }
-  }
-}
-
-@utility no-scrollbar {
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-/*
- * Sonner injects its own unlayered styles, so these overrides are unlayered and
- * scoped under the toaster to win on specificity. Toasts enter in 400ms and
- * leave in 200ms with `ease`, as in the brand kit.
- */
-[data-sonner-toaster] [data-sonner-toast] {
-  transition-property: transform, opacity, height, box-shadow;
-  transition-duration:
-    var(--lc-duration-toast-in), var(--lc-duration-toast-in), var(--lc-duration-toast-in),
-    var(--lc-duration-toast-out);
-  transition-timing-function: ease;
-}
-
-[data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
-  transition-duration: var(--lc-duration-toast-out);
-}
-
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
-  gap: 10px;
-  align-items: flex-start;
-  padding: 11px 12px;
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: var(--lc-shadow-pop);
-  font-family: var(--font-sans);
-  font-size: var(--text-control);
-}
-
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] {
-  margin-top: 1px;
-}
-
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
-  color: var(--muted-foreground);
-  font-size: var(--text-small);
-}
-
-/*
- * Reduced motion keeps fades and removes movement. tw-animate keyframes keep
- * their opacity but lose scale, slide and rotation: this block is unlayered,
- * so it wins over the layered utilities that set those values. Toasts still
- * fade but jump to their stacked position.
- */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    --tw-enter-scale: 1;
-    --tw-exit-scale: 1;
-    --tw-enter-translate-x: 0;
-    --tw-enter-translate-y: 0;
-    --tw-exit-translate-x: 0;
-    --tw-exit-translate-y: 0;
-    --tw-enter-rotate: 0;
-    --tw-exit-rotate: 0;
-  }
-
-  /* Sonner removes every transition under reduced motion with !important; keep the fade. */
-  [data-sonner-toaster] [data-sonner-toast],
-  [data-sonner-toaster] [data-sonner-toast] > * {
-    /* biome-ignore lint/complexity/noImportantStyles: must beat Sonner's own !important rule. */
-    transition: opacity var(--lc-duration-toast-in) ease !important;
-  }
-
-  [data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
-    /* biome-ignore lint/complexity/noImportantStyles: must beat Sonner's own !important rule. */
-    transition-duration: var(--lc-duration-toast-out) !important;
-  }
 }

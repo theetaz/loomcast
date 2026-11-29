@@ -27,7 +27,7 @@ export function ScheduleDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-[520px]">
+      <DialogContent className="flex max-h-[calc(100dvh-(--spacing(8)))] flex-col sm:max-w-130">
         <DialogHeader>
           <DialogTitle className="break-words">Schedule “{item.title}”</DialogTitle>
           <DialogDescription>

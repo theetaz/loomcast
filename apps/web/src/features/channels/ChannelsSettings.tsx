@@ -76,7 +76,7 @@ export function ChannelsSettings({ workspace }: { workspace: Workspace }) {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-(--grid-gap)">
       <PublisherBanner />
       <SettingsCard
         title="Channels"
@@ -86,7 +86,7 @@ export function ChannelsSettings({ workspace }: { workspace: Workspace }) {
           <>
             <ConnectButton workspace={workspace} />
             <AddChannelDialog workspaceId={workspace.id}>
-              <Button size="sm" aria-label="Add planning channel">
+              <Button size="sm" variant="outline" aria-label="Add planning channel">
                 <PlusIcon aria-hidden="true" />
                 Add<span className="max-sm:hidden"> planning channel</span>
               </Button>
@@ -145,7 +145,7 @@ export function ChannelsSettings({ workspace }: { workspace: Workspace }) {
           </ul>
         )}
       </SettingsCard>
-      <p className="px-1 text-small text-muted-foreground text-pretty">
+      <p className="-mt-2 px-1 text-pretty text-muted-foreground text-xs">
         Dry run records the exact request a post would send without publishing it. Approval makes
         every post on the channel wait for a person, whatever the series' publish mode.
       </p>

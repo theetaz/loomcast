@@ -57,14 +57,14 @@ export function VersionTimeline({
   const viewed = versions.find((version) => version.id === viewedVersionId);
 
   return (
-    <section aria-labelledby="versions-heading" className="rounded-lg bg-card shadow-card">
-      <div className="flex h-11 items-center justify-between border-divider border-b px-4">
-        <h2 id="versions-heading" className="font-semibold text-[13px]">
+    <section aria-labelledby="versions-heading" className="rounded-xl bg-card shadow-card">
+      <div className="flex items-center justify-between px-(--card-pad) pt-(--card-pad) pb-2">
+        <h2 id="versions-heading" className="text-heading">
           Versions
         </h2>
         <span className="text-small text-muted-foreground">{versions.length}</span>
       </div>
-      <ScrollArea viewportClassName="max-h-[360px] overscroll-contain">
+      <ScrollArea viewportClassName="max-h-90 overscroll-contain">
         <ol className="flex flex-col py-1">
           {versions.map((version) => {
             const current = version.id === currentVersionId;
@@ -75,7 +75,7 @@ export function VersionTimeline({
               <li key={version.id} className="group/version relative">
                 <div
                   className={cn(
-                    "flex items-start gap-2.5 px-4 py-2",
+                    "flex items-start gap-2.5 px-(--card-pad) py-2",
                     shown && "bg-accent-soft/60 dark:bg-accent-soft/30",
                   )}
                 >
@@ -92,9 +92,9 @@ export function VersionTimeline({
                       </span>
                       <StatusPill kind="pipeline" status={version.stage} />
                       {current ? (
-                        <span className="text-[11px] font-medium text-primary">Current</span>
+                        <span className="text-2xs font-medium text-primary">Current</span>
                       ) : null}
-                      <span className="ml-auto flex items-center gap-1 text-text-4">
+                      <span className="ml-auto flex items-center gap-1 text-muted-foreground">
                         {artifactsOf(version).map(({ icon: Icon, label }) => (
                           <Icon key={label} aria-label={label} className="size-3" />
                         ))}
@@ -130,7 +130,7 @@ export function VersionTimeline({
                       onClick={() => onCompare(version.id)}
                       aria-label={`Compare the script of version ${version.versionNo}`}
                       title="Compare scripts"
-                      className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-sm text-text-4 outline-none transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <GitCompareArrowsIcon aria-hidden="true" className="size-3.5" />
                     </button>

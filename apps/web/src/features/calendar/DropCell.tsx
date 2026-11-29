@@ -43,9 +43,12 @@ export function DropCell({
       data-over={isTarget || undefined}
       className={cn(
         "relative min-w-0",
-        disabled && "bg-secondary/45",
-        isTarget && (allowed ? "bg-accent-soft" : "bg-destructive/8"),
         className,
+        disabled && "bg-muted/40",
+        isTarget &&
+          (allowed
+            ? "bg-accent-soft ring-1 ring-primary/40 ring-inset"
+            : "bg-destructive/10 ring-1 ring-destructive/40 ring-inset"),
       )}
     >
       {children}
@@ -53,7 +56,7 @@ export function DropCell({
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none mt-1 flex items-center gap-1 rounded-md border border-dashed px-1.5 py-0.5 font-mono text-[11px] tabular-nums",
+            "pointer-events-none flex h-6 items-center gap-1 rounded-sm border border-dashed px-1.5 text-2xs tabular-nums",
             allowed ? "border-primary/60 text-primary" : "border-destructive/60 text-destructive",
           )}
         >

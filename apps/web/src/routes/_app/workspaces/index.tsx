@@ -23,7 +23,7 @@ function WorkspacesPage() {
   const navigate = Route.useNavigate();
 
   return (
-    <Page>
+    <Page width="wide">
       <PageHeader
         title="Workspaces"
         description="Each workspace has its own channels, calendar, library and research. Everyone signed in sees every workspace."

@@ -35,7 +35,7 @@ export function EmptyState({
       <div className="flex max-w-sm flex-col gap-1">
         <p className="text-heading text-foreground">{title}</p>
         {description ? (
-          <p className="text-control text-muted-foreground text-pretty">{description}</p>
+          <p className="text-pretty text-muted-foreground text-sm">{description}</p>
         ) : null}
       </div>
       {action ? <div className="mt-1 flex flex-wrap justify-center gap-2">{action}</div> : null}

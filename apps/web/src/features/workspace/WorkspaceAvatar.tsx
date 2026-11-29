@@ -24,7 +24,7 @@ export function WorkspaceAvatar({
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-[18px] shrink-0 select-none items-center justify-center overflow-hidden rounded-[5px] font-semibold text-[10px]",
+        "flex size-5 shrink-0 select-none items-center justify-center overflow-hidden rounded-logo font-semibold text-2xs ring-1 ring-foreground/10 ring-inset",
         icon ? "bg-secondary" : tone.soft,
         className,
       )}

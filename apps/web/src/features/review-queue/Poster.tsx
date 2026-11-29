@@ -7,10 +7,10 @@ import { FORMAT_ICONS } from "@/features/post-formats/FormatBadge";
 import { assetUrlQueryOptions } from "./queries";
 
 /**
- * A video's poster as a small 9:16 thumbnail, from a presigned URL that is refreshed before it
- * expires. Without a poster, or while it loads, a quiet placeholder keeps the row's shape; a
- * composed post (which has no poster) shows its format's icon there. The image is decorative: the
- * row names the video.
+ * A video's poster, from a presigned URL that is refreshed before it expires. It is 9:16 unless
+ * `className` sets another aspect ratio, and the image covers the box. Without a poster, or while
+ * it loads, a quiet placeholder keeps the shape; a composed post (which has no poster) shows its
+ * format's icon there. The image is decorative: the row or card around it names the video.
  */
 export function Poster({
   assetId,
@@ -29,8 +29,9 @@ export function Poster({
 
   return (
     <span
+      data-slot="poster"
       className={cn(
-        "relative flex aspect-[9/16] shrink-0 items-center justify-center overflow-hidden rounded-[5px] bg-secondary shadow-[0_0_0_1px_var(--border)]",
+        "relative flex aspect-reel shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted ring-1 ring-border",
         className,
       )}
     >
@@ -41,10 +42,10 @@ export function Poster({
           loading="lazy"
           decoding="async"
           onError={() => setFailed(src)}
-          className="size-full object-cover"
+          className="absolute inset-0 size-full object-cover"
         />
       ) : (
-        <Placeholder aria-hidden="true" className="size-3.5 text-text-4" />
+        <Placeholder aria-hidden="true" className="size-3.5 text-muted-foreground" />
       )}
     </span>
   );

@@ -85,7 +85,7 @@ export function AddCompetitorForm({ workspaceId }: { workspaceId: string }) {
       noValidate
       onSubmit={submit}
       aria-label="Add competitor"
-      className="flex flex-col gap-2 rounded-lg bg-card px-3.5 py-3 shadow-card"
+      className="flex flex-col gap-2 rounded-xl bg-card p-(--card-pad) shadow-card"
     >
       <Label htmlFor={`${id}-url`}>Profile link or @handle</Label>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -123,9 +123,7 @@ export function AddCompetitorForm({ workspaceId }: { workspaceId: string }) {
               <PlatformDot platform={previewProfile.platform} />
               <span className="shrink-0">{platformLabel(previewProfile.platform)}</span>
               <span aria-hidden="true">·</span>
-              <span className="truncate font-mono text-[11px]">
-                {competitorName(previewProfile)}
-              </span>
+              <span className="truncate font-mono text-2xs">{competitorName(previewProfile)}</span>
             </span>
           ) : (
             "Instagram, Facebook or Threads. A handle on its own is read as Instagram."

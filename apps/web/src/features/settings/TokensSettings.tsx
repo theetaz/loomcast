@@ -1,6 +1,13 @@
 import type { AccessToken } from "@loomcast/contracts";
-import { Badge } from "@loomcast/ui/components/badge";
 import { Button } from "@loomcast/ui/components/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -12,7 +19,7 @@ import { CreateTokenDialog } from "./CreateTokenDialog";
 import { McpConfigSnippet } from "./McpConfigSnippet";
 import { SCOPE_LABELS, tokensQueryOptions, useRevokeToken } from "./queries";
 import { RevokeDialog } from "./RevokeDialog";
-import { SettingsCard, TableSkeleton, td, th } from "./SettingsCard";
+import { SettingsCard, TableSkeleton } from "./SettingsCard";
 
 /** MCP access tokens: list, create with a one-time reveal, revoke, and a client config example. */
 export function TokensSettings() {
@@ -33,14 +40,14 @@ export function TokensSettings() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="flex flex-col gap-(--grid-gap)">
       <SettingsCard
         title="Access tokens"
         count={query.isSuccess ? query.data.length : null}
         busy={query.isPending}
         action={
           <CreateTokenDialog>
-            <Button size="sm">
+            <Button variant="outline" size="sm">
               <PlusIcon aria-hidden="true" />
               New token
             </Button>
@@ -72,30 +79,20 @@ export function TokensSettings() {
             }
           />
         ) : (
-          <table aria-label="Access tokens" className="w-full table-fixed text-left">
-            <thead>
-              <tr className="h-9 border-divider border-b">
-                <th scope="col" className={th("pl-3.5")}>
-                  Name
-                </th>
-                <th scope="col" className={th("hidden w-[19%] md:table-cell")}>
-                  Token
-                </th>
-                <th scope="col" className={th("hidden w-[24%] sm:table-cell")}>
-                  Scopes
-                </th>
-                <th scope="col" className={th("w-[76px] text-right sm:w-[84px]")}>
-                  Last used
-                </th>
-                <th scope="col" className={th("hidden w-[76px] text-right md:table-cell")}>
-                  Created
-                </th>
-                <th scope="col" className={th("w-11 pr-2")}>
+          <Table aria-label="Access tokens" className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Name</TableHead>
+                <TableHead className="hidden w-1/5 md:table-cell">Token</TableHead>
+                <TableHead className="hidden w-1/4 sm:table-cell">Scopes</TableHead>
+                <TableHead className="w-24 text-right">Last used</TableHead>
+                <TableHead className="hidden w-24 text-right md:table-cell">Created</TableHead>
+                <TableHead className="w-14">
                   <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {query.data.map((token) => (
                 <TokenRow
                   key={token.id}
@@ -107,8 +104,8 @@ export function TokensSettings() {
                   }}
                 />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </SettingsCard>
 
@@ -131,45 +128,38 @@ export function TokensSettings() {
 
 function TokenRow({ token, onRevoke }: { token: AccessToken; onRevoke: () => void }) {
   return (
-    <tr className="h-10 border-divider border-t first:border-t-0">
-      <td className={td("pl-3.5")}>
-        <span className="block truncate text-body text-foreground">{token.name}</span>
-      </td>
-      <td className={td("hidden md:table-cell")}>
+    <TableRow>
+      <TableCell>
+        <span className="block truncate font-medium text-foreground">{token.name}</span>
+      </TableCell>
+      <TableCell className="hidden md:table-cell">
         <span className="block truncate font-mono text-mono text-muted-foreground">
           {token.prefix}…
         </span>
-      </td>
-      <td className={td("hidden sm:table-cell")}>
-        <span className="flex gap-1 overflow-hidden">
-          {token.scopes.map((scope) => (
-            <Badge
-              key={scope}
-              variant={scope === "mcp:admin" ? "default" : "secondary"}
-              title={scope}
-            >
-              {SCOPE_LABELS[scope]}
-            </Badge>
+      </TableCell>
+      <TableCell className="hidden sm:table-cell">
+        <span className="flex items-center gap-1.5 overflow-hidden text-text-2">
+          {token.scopes.map((scope, index) => (
+            <span key={scope} title={scope} className="flex items-center gap-1.5">
+              {index > 0 ? (
+                <span aria-hidden="true" className="text-muted-foreground">
+                  ·
+                </span>
+              ) : null}
+              <span className={scope === "mcp:admin" ? "font-medium text-foreground" : undefined}>
+                {SCOPE_LABELS[scope]}
+              </span>
+            </span>
           ))}
         </span>
-      </td>
-      <td className={td("text-right")}>
-        {token.lastUsedAt ? (
-          <RelativeTime
-            value={token.lastUsedAt}
-            className="font-mono text-[11px] text-muted-foreground"
-          />
-        ) : (
-          <span className="text-small text-muted-foreground">Never</span>
-        )}
-      </td>
-      <td className={td("hidden text-right md:table-cell")}>
-        <RelativeTime
-          value={token.createdAt}
-          className="font-mono text-[11px] text-muted-foreground"
-        />
-      </td>
-      <td className={td("pr-2 text-right")}>
+      </TableCell>
+      <TableCell className="text-right text-text-2 tnum">
+        {token.lastUsedAt ? <RelativeTime value={token.lastUsedAt} /> : "Never"}
+      </TableCell>
+      <TableCell className="hidden text-right text-text-2 tnum md:table-cell">
+        <RelativeTime value={token.createdAt} />
+      </TableCell>
+      <TableCell className="text-right">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -179,7 +169,7 @@ function TokenRow({ token, onRevoke }: { token: AccessToken; onRevoke: () => voi
         >
           <Trash2Icon aria-hidden="true" />
         </Button>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }

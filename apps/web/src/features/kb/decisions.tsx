@@ -9,8 +9,8 @@ export function decisionOf(entry: KbEntry): DecisionData {
 }
 
 const PILL_STYLES = {
-  active: { label: "Active", className: "bg-status-green/11 text-status-green" },
-  superseded: { label: "Superseded", className: "bg-status-gray/11 text-status-gray" },
+  active: { label: "Active", className: "before:bg-status-green" },
+  superseded: { label: "Superseded", className: "before:bg-status-gray" },
 } as const;
 
 /** The status of a decision, styled like the other status pills. */
@@ -27,8 +27,8 @@ export function DecisionPill({
       data-slot="status-pill"
       data-status={status}
       className={cn(
-        "inline-flex h-[21px] shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full px-[7px] font-medium text-[11.5px]",
-        "before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-['']",
+        "inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-text-2",
+        "before:size-1.5 before:shrink-0 before:rounded-full before:content-['']",
         style.className,
         className,
       )}

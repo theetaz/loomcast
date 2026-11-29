@@ -27,7 +27,7 @@ export function PostTab({ version }: ItemTabProps) {
     <div className="grid gap-5 px-4 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,240px)]">
       <PostPreview format={version.format} media={media} caption={version.caption} />
       <div className="flex min-w-0 flex-col gap-3">
-        <h3 className="font-semibold text-[13px]">Details</h3>
+        <h3 className="text-heading">Details</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 text-small">
           <dt className="text-muted-foreground">Format</dt>
           <dd>
@@ -68,7 +68,7 @@ export function PostTab({ version }: ItemTabProps) {
           </div>
         ) : null}
         {photos.length > missingAlt ? (
-          <p className="text-small text-text-4">
+          <p className="text-small text-muted-foreground">
             Hover over or focus a photo to read its alt text.
           </p>
         ) : null}

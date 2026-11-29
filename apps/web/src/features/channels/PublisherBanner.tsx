@@ -4,8 +4,9 @@ import { FlaskConicalIcon, PauseCircleIcon } from "lucide-react";
 import { publisherStatusQueryOptions } from "./queries";
 
 /**
- * The server's publishing switches, from `publisher.status`: a banner while the server only
- * dry-runs or while publishing is paused. Live and running says nothing.
+ * The server's publishing switches, from `publisher.status`: a quiet note while the server only
+ * dry-runs or while publishing is paused, its icon in the state's tone. Live and running says
+ * nothing.
  */
 export function PublisherBanner({ className }: { className?: string }) {
   const { data } = useQuery(publisherStatusQueryOptions());
@@ -20,8 +21,7 @@ export function PublisherBanner({ className }: { className?: string }) {
       role="status"
       data-publisher={paused ? "paused" : "dry-run"}
       className={cn(
-        "flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-control",
-        paused ? "bg-status-amber/11 text-foreground" : "bg-status-violet/11 text-foreground",
+        "flex items-start gap-2.5 rounded-lg border border-border bg-card px-4 py-3 text-sm text-text-2",
         className,
       )}
     >
@@ -35,15 +35,15 @@ export function PublisherBanner({ className }: { className?: string }) {
       <p className="min-w-0 text-pretty">
         {paused ? (
           <>
-            <span className="font-medium">Publishing is paused.</span> Posts that come due wait
-            until it is switched back on
+            <span className="font-medium text-foreground">Publishing is paused.</span> Posts that
+            come due wait until it is switched back on
             {dryRun ? ", and the server only dry-runs." : "."}
           </>
         ) : (
           <>
-            <span className="font-medium">Dry-run mode.</span> Every channel records the exact
-            request it would send and nothing is published. Channels can go live once the server
-            publishes live.
+            <span className="font-medium text-foreground">Dry-run mode.</span> Every channel records
+            the exact request it would send and nothing is published. Channels can go live once the
+            server publishes live.
           </>
         )}
       </p>

@@ -11,11 +11,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@loomcast/ui/components/dropdown-menu";
-import { TabsList, TabsTrigger } from "@loomcast/ui/components/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
 import {
-  CalendarDaysIcon,
-  CalendarRangeIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -24,6 +22,7 @@ import {
   RadioTowerIcon,
   XIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { PlatformDot, platformLabel } from "@/features/channels/platforms";
 import type { SeriesOption } from "@/features/library/queries";
 import type { CalendarView, CalendarZoneMode } from "./search";
@@ -33,36 +32,38 @@ export interface CalendarToolbarProps {
   label: string;
   /** Whether the period shown contains today. */
   showsToday: boolean;
+  onViewChange: (view: CalendarView) => void;
   onPrevious: () => void;
   onNext: () => void;
   onToday: () => void;
+  /** Filters, on the right. */
+  children?: ReactNode;
+  /** The page's action, last. */
+  action?: ReactNode;
 }
 
-/** Today, previous and next, the period and the week or month switch. */
+/** Today, previous and next, the period, then the filters and the week or month switch. */
 export function CalendarToolbar({
   view,
   label,
   showsToday,
+  onViewChange,
   onPrevious,
   onNext,
   onToday,
+  children,
+  action,
 }: CalendarToolbarProps) {
   const unit = view === "week" ? "week" : "month";
   return (
-    <div className="flex flex-wrap items-center gap-2 border-divider border-b px-3 py-2.5">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onToday}
-        disabled={showsToday}
-        aria-keyshortcuts="T"
-      >
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+      <Button variant="outline" onClick={onToday} disabled={showsToday} aria-keyshortcuts="T">
         Today
       </Button>
       <div className="flex items-center">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           onClick={onPrevious}
           aria-label={`Previous ${unit}`}
           aria-keyshortcuts="ArrowLeft"
@@ -71,7 +72,7 @@ export function CalendarToolbar({
         </Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           onClick={onNext}
           aria-label={`Next ${unit}`}
           aria-keyshortcuts="ArrowRight"
@@ -79,19 +80,24 @@ export function CalendarToolbar({
           <ChevronRightIcon aria-hidden="true" />
         </Button>
       </div>
-      <h2 aria-live="polite" className="min-w-0 truncate text-heading text-foreground">
+      <h2 aria-live="polite" className="mr-auto min-w-0 truncate text-title text-foreground">
         {label}
       </h2>
-      <TabsList aria-label="View" className="ml-auto">
-        <TabsTrigger value="week" className="flex-none">
-          <CalendarRangeIcon aria-hidden="true" />
-          Week
-        </TabsTrigger>
-        <TabsTrigger value="month" className="flex-none">
-          <CalendarDaysIcon aria-hidden="true" />
-          Month
-        </TabsTrigger>
-      </TabsList>
+      <div className="flex flex-wrap items-center gap-2">
+        {children}
+        <ToggleGroup
+          type="single"
+          value={view}
+          onValueChange={(next) => {
+            if (next) onViewChange(next === "month" ? "month" : "week");
+          }}
+          aria-label="View"
+        >
+          <ToggleGroupItem value="week">Week</ToggleGroupItem>
+          <ToggleGroupItem value="month">Month</ToggleGroupItem>
+        </ToggleGroup>
+        {action}
+      </div>
     </div>
   );
 }
@@ -154,20 +160,17 @@ export function CalendarFilters({
     mode === "series" && seriesZone ? seriesZone : mode === "local" ? localZone : workspaceZone;
 
   return (
-    <search
-      aria-label="Filter the calendar"
-      className="flex flex-wrap items-center gap-2 border-divider border-b px-3 py-2"
-    >
+    <search aria-label="Filter the calendar" className="flex flex-wrap items-center gap-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
-            className={cn("h-8 max-w-60", channelIds.length > 0 && "text-primary")}
+            className={cn("max-w-52", channelIds.length > 0 && "text-foreground")}
             aria-label={`Channels: ${channelSummary}`}
           >
             <RadioTowerIcon aria-hidden="true" />
             <span className="truncate">{channelSummary}</span>
-            <ChevronDownIcon aria-hidden="true" className="text-text-4" />
+            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-60">
@@ -205,12 +208,12 @@ export function CalendarFilters({
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
-            className={cn("h-8 max-w-60", seriesIds.length > 0 && "text-primary")}
+            className={cn("max-w-52", seriesIds.length > 0 && "text-foreground")}
             aria-label={`Series: ${seriesSummary}`}
           >
             <LayersIcon aria-hidden="true" />
             <span className="truncate">{seriesSummary}</span>
-            <ChevronDownIcon aria-hidden="true" className="text-text-4" />
+            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-60">
@@ -237,7 +240,7 @@ export function CalendarFilters({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="h-8 max-w-72" aria-label={`Time zone: ${zone}`}>
+          <Button variant="ghost" className="max-w-64" aria-label={`Time zone: ${zone}`}>
             <GlobeIcon aria-hidden="true" />
             <span className="truncate">
               {mode === "series"
@@ -247,7 +250,7 @@ export function CalendarFilters({
                   : "Workspace time"}
               <span className="text-muted-foreground"> · {zone.replaceAll("_", " ")}</span>
             </span>
-            <ChevronDownIcon aria-hidden="true" className="text-text-4" />
+            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-64">
@@ -277,7 +280,7 @@ export function CalendarFilters({
       </DropdownMenu>
 
       {channelIds.length > 0 || seriesIds.length > 0 ? (
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={onClear}>
+        <Button variant="ghost" onClick={onClear}>
           <XIcon aria-hidden="true" />
           Clear filters
         </Button>

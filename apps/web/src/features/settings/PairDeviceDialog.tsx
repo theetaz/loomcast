@@ -51,7 +51,7 @@ export function PairDeviceDialog({ children }: { children: ReactNode }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="sm:max-w-lg">
         <PairDevicePanel key={session} onPaired={onPaired} />
       </DialogContent>
     </Dialog>
@@ -131,23 +131,23 @@ function PairDevicePanel({ onPaired }: { onPaired: () => void }) {
         />
       ) : (
         <div className="grid min-w-0 gap-4">
-          <div className="flex flex-col items-center gap-1.5 rounded-lg bg-secondary px-4 pt-5 pb-4 shadow-[0_0_0_1px_var(--border)]">
+          <div className="flex flex-col items-center gap-1.5 rounded-lg bg-secondary px-4 pt-5 pb-4 ring-1 ring-border">
             <span className="text-small text-muted-foreground">Pairing code</span>
             {pairing ? (
               <output
                 data-testid="pairing-code"
                 aria-label={`Pairing code ${pairing.code}`}
                 className={cn(
-                  "font-medium font-mono text-[30px] leading-[38px] tracking-[0.12em] tabular-nums transition-opacity duration-200 ease-out sm:text-[34px]",
+                  "font-medium font-mono text-2xl tracking-widest tabular-nums transition-opacity duration-200 ease-out sm:text-display",
                   expired && "text-muted-foreground line-through opacity-50",
                 )}
               >
                 {pairing.code}
               </output>
             ) : (
-              <Skeleton aria-hidden="true" className="h-[38px] w-[220px] rounded-md" />
+              <Skeleton aria-hidden="true" className="h-9 w-56 rounded-md" />
             )}
-            <p className="h-[18px] text-small text-muted-foreground">
+            <p className="min-h-4 text-small text-muted-foreground">
               {pairing && remaining !== null ? (
                 expired ? (
                   <span role="status">This code expired.</span>
@@ -186,7 +186,7 @@ function PairDevicePanel({ onPaired }: { onPaired: () => void }) {
                   <span className="whitespace-nowrap">{pairing.code}</span>
                 </CodeBlock>
               ) : (
-                <Skeleton aria-hidden="true" className="h-[34px] w-full rounded-md" />
+                <Skeleton aria-hidden="true" className="h-(--control-h-lg) w-full rounded-md" />
               )}
               <p className="text-small text-muted-foreground text-pretty">
                 From the Loomcast repository. With the agent installed, run{" "}

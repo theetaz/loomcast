@@ -106,7 +106,7 @@ export function Composer({
       {status}
       <form
         onSubmit={(event) => event.preventDefault()}
-        className="flex flex-col rounded-lg bg-card shadow-card transition-shadow focus-within:shadow-focus"
+        className="flex flex-col rounded-xl bg-card shadow-card transition-shadow focus-within:shadow-focus"
       >
         <Textarea
           ref={setRefs}
@@ -121,7 +121,7 @@ export function Composer({
           className="field-sizing-fixed min-h-0 resize-none bg-transparent px-3 pt-2.5 pb-1 text-body shadow-none focus-visible:shadow-none"
         />
         <div className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-3">
-          <p id={hintId} className="min-w-0 truncate text-small text-text-4">
+          <p id={hintId} className="min-w-0 truncate text-small text-muted-foreground">
             {text.length >= SHOW_COUNT_FROM ? (
               <span className={cn(remaining <= 0 && "text-destructive")}>
                 {remaining.toLocaleString("en")} characters left

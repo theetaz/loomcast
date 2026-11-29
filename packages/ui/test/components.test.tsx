@@ -30,7 +30,7 @@ describe("Button", () => {
     render(<Button className="h-10">Tall</Button>);
     const button = screen.getByRole("button", { name: "Tall" });
     expect(button.className).toContain("h-10");
-    expect(button.className).not.toContain("h-7.5");
+    expect(button.className).not.toContain("h-(--control-h)");
   });
 });
 
@@ -69,12 +69,12 @@ describe("StatusPill", () => {
     expect(statusStyle("device", "online").tone).toBe("green");
   });
 
-  it("renders the label in the tone colour", () => {
+  it("renders the label beside a dot in the tone colour", () => {
     render(<StatusPill kind="job" status="succeeded" />);
     const pill = screen.getByText("Succeeded");
     expect(pill.dataset.tone).toBe("green");
-    expect(pill.className).toContain("text-status-green");
-    expect(pill.className).toContain("bg-status-green/11");
+    expect(pill.className).toContain("before:bg-status-green");
+    expect(pill.className).toContain("text-text-2");
   });
 
   it("maps post statuses: waiting gray, queued blue, publishing violet, missed and failed red", () => {
@@ -90,7 +90,7 @@ describe("StatusPill", () => {
     render(<StatusPill kind="post" status="missed" />);
     const pill = screen.getByText("Missed");
     expect(pill.dataset.kind).toBe("post");
-    expect(pill.className).toContain("text-status-red");
+    expect(pill.className).toContain("before:bg-status-red");
   });
 
   it("maps channel statuses: active green, reconnect amber, the rest gray", () => {
@@ -110,6 +110,13 @@ describe("StatusPill", () => {
     expect(dot?.getAttribute("aria-hidden")).toBe("true");
     expect(dot?.dataset.tone).toBe("blue");
     expect(dot?.className).toContain("bg-status-blue");
+  });
+
+  it("draws a dot for a tone of the caller's own", () => {
+    const { container } = render(<StatusDot tone="amber" />);
+    const dot = container.querySelector<HTMLElement>("[data-slot=status-dot]");
+    expect(dot?.dataset.tone).toBe("amber");
+    expect(dot?.className).toContain("bg-status-amber");
   });
 
   it("falls back to a neutral pill for a status it does not know", () => {

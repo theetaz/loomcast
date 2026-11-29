@@ -93,7 +93,7 @@ export function TimeZoneSelect({
       <div
         className={cn(
           "flex h-8 items-center rounded-md bg-card shadow-card transition-shadow focus-within:shadow-focus",
-          hasError && "shadow-[0_0_0_1px_var(--destructive)]",
+          hasError && "ring-1 ring-destructive",
         )}
       >
         <input
@@ -126,9 +126,12 @@ export function TimeZoneSelect({
             close();
             onBlur?.();
           }}
-          className="h-full min-w-0 flex-1 bg-transparent pl-2.5 text-[13px] text-foreground outline-none placeholder:text-text-4"
+          className="h-full min-w-0 flex-1 bg-transparent pl-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground"
         />
-        <ChevronDownIcon aria-hidden="true" className="mr-2 size-3.5 shrink-0 text-text-4" />
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="mr-2 size-3.5 shrink-0 text-muted-foreground"
+        />
       </div>
       <div
         hidden={!open}
@@ -149,7 +152,7 @@ export function TimeZoneSelect({
                 onPointerDown={(event) => event.preventDefault()}
                 onPointerMove={() => setActive(index)}
                 onClick={() => pick(zone)}
-                className="flex h-7 cursor-default items-center gap-2 rounded-[6px] px-2 text-control text-foreground data-active:bg-accent"
+                className="flex h-7 cursor-default items-center gap-2 rounded-sm px-2 text-control text-foreground data-active:bg-accent"
               >
                 <span className="min-w-0 flex-1 truncate">{zone.replace(/_/g, " ")}</span>
                 {zone === value ? (

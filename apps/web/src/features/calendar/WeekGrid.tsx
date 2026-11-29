@@ -2,10 +2,9 @@ import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import { useBoard } from "./board-context";
+import { CellEntries } from "./CellEntries";
 import { DropCell } from "./DropCell";
 import { type CalendarEntry, earlyLaneId, hasEarlyEntries } from "./layout";
-import { OpenSlot } from "./OpenSlot";
-import { PostChip } from "./PostChip";
 import {
   type CalendarPeriod,
   cellInstant,
@@ -20,7 +19,8 @@ import {
 
 const ROWS = Array.from({ length: WEEK_ROWS }, (_, row) => row);
 const SLOT_MS = SLOT_MINUTES * 60_000;
-const COLUMNS = { gridTemplateColumns: "52px repeat(7, minmax(0, 1fr))" };
+/** A narrow column of hours, then seven equal days. */
+const COLUMNS = "grid-cols-[--spacing(12)_repeat(7,minmax(0,1fr))]";
 /** The row a week without entries opens at: 08:00. */
 const FIRST_VISIBLE_ROW = 4;
 
@@ -32,6 +32,17 @@ function firstEntryRow(cells: Map<string, CalendarEntry[]>, fallback: number): n
     if (key.startsWith("cell:") && row < first) first = row;
   }
   return Number.isFinite(first) ? Math.max(0, first - 1) : fallback;
+}
+
+/** Posts per day of the period, for the column heads. */
+function postsPerDay(cells: Map<string, CalendarEntry[]>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const [key, entries] of cells) {
+    const day = key.split(":")[1] ?? "";
+    const posts = entries.filter((entry) => entry.kind === "post").length;
+    counts.set(day, (counts.get(day) ?? 0) + posts);
+  }
+  return counts;
 }
 
 /** Seven days from 06:00 to midnight in half-hour rows; posts before 06:00 get a lane on top. */
@@ -47,6 +58,7 @@ export function WeekGrid({
 }) {
   const { zone, now, today, earliestMs } = useBoard();
   const early = hasEarlyEntries(cells);
+  const counts = useMemo(() => postsPerDay(cells), [cells]);
 
   // Each cell's start, once per period and zone: the grid re-renders on every drag step.
   const starts = useMemo(() => {
@@ -82,51 +94,65 @@ export function WeekGrid({
     <ScrollArea
       orientation="both"
       viewportRef={scroller}
-      viewportClassName="max-h-[calc(100dvh-232px)] min-h-[420px]"
+      viewportClassName="max-h-[calc(100dvh-(--spacing(44)))] min-h-105"
     >
-      <div className="grid min-w-[760px]" style={COLUMNS}>
-        <div
-          data-week-header
-          className="sticky top-0 left-0 z-30 border-divider border-b bg-card"
-        />
+      <div className={cn("grid min-w-190", COLUMNS)}>
+        <div data-week-header className="sticky top-0 left-0 z-30 border-b bg-card" />
         {period.days.map((day) => {
           const label = shortDayLabel(day);
           const isToday = day === today;
+          const count = counts.get(day) ?? 0;
           return (
             <div
               key={day}
-              className="sticky top-0 z-20 flex items-baseline gap-1.5 border-divider border-b border-l bg-card px-2 py-2"
+              className={cn(
+                "sticky top-0 z-20 flex h-11 items-center gap-1.5 border-b border-l bg-card px-2.5",
+              )}
             >
               <span className="sr-only">{longDayLabel(day)}</span>
-              <span aria-hidden="true" className="text-small text-muted-foreground">
+              <span
+                aria-hidden="true"
+                className={cn("text-sm", isToday ? "text-foreground" : "text-muted-foreground")}
+              >
                 {label.weekday}
               </span>
               <span
                 aria-hidden="true"
                 className={cn(
-                  "font-medium text-control tabular-nums",
-                  isToday
-                    ? "flex size-5.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                    : "text-foreground",
+                  "flex h-6 min-w-6 items-center justify-center rounded-sm px-1 font-semibold text-base tabular-nums",
+                  isToday ? "bg-primary text-primary-foreground" : "text-foreground",
                 )}
               >
                 {label.date}
               </span>
+              {count > 0 ? (
+                <span className="ml-auto text-muted-foreground text-xs tabular-nums">
+                  {count}
+                  <span className="sr-only">{count === 1 ? " post" : " posts"}</span>
+                </span>
+              ) : null}
             </div>
           );
         })}
 
         {early ? (
           <>
-            <div className="sticky left-0 z-10 border-divider border-b bg-card px-1.5 py-1.5 text-right text-[10.5px] text-muted-foreground leading-tight">
+            <div className="sticky left-0 z-10 border-b bg-card px-1 py-2 text-right text-2xs text-muted-foreground leading-tight">
               Before 6:00
             </div>
             {period.days.map((day) => (
               <div
                 key={day}
-                className="flex min-w-0 flex-col gap-1 border-divider border-b border-l bg-secondary/30 p-1"
+                className={cn(
+                  "flex min-w-0 flex-col gap-1.5 border-b border-l p-1.5",
+                  day === today && "bg-accent-soft/40",
+                )}
               >
-                <Entries day={day} entries={cells.get(earlyLaneId(day))} />
+                <CellEntries
+                  id={earlyLaneId(day)}
+                  day={day}
+                  entries={cells.get(earlyLaneId(day))}
+                />
               </div>
             ))}
           </>
@@ -138,12 +164,9 @@ export function WeekGrid({
             <Fragment key={row}>
               <div
                 data-row={row}
-                className={cn(
-                  "sticky left-0 z-10 bg-card pr-2 text-right font-mono text-[10.5px] text-muted-foreground tabular-nums",
-                  onHour ? "border-transparent" : "border-divider border-b",
-                )}
+                className="sticky left-0 z-10 bg-card pr-2 text-right text-2xs text-muted-foreground tabular-nums"
               >
-                {onHour ? <span className="relative -top-[7px]">{rowTime(row)}</span> : null}
+                {onHour ? <span className="relative -top-2">{rowTime(row)}</span> : null}
               </div>
               {period.days.map((day) => {
                 const target = { day, row };
@@ -157,18 +180,20 @@ export function WeekGrid({
                     label={`${longDayLabel(day)}, ${rowTime(row)}`}
                     disabled={start + SLOT_MS <= earliestMs}
                     className={cn(
-                      "flex min-h-8 flex-col gap-1 border-divider border-b border-l p-1",
-                      onHour && "[border-bottom-style:dashed]",
+                      "flex min-h-8 flex-col gap-1.5 border-l p-1.5",
+                      onHour ? "border-b border-b-transparent" : "border-b border-divider",
+                      day === today && "bg-accent-soft/40",
                     )}
                   >
                     {showsNow ? (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute right-0 left-0 z-[1] h-0.5 bg-ember"
+                        className="pointer-events-none absolute right-0 left-0 z-1 h-0.5 bg-ember"
+                        // The line sits at the current minute inside the half hour.
                         style={{ top: `${nowMinuteFraction * 100}%` }}
                       />
                     ) : null}
-                    <Entries day={day} entries={cells.get(id)} />
+                    <CellEntries key={id} id={id} day={day} entries={cells.get(id)} />
                   </DropCell>
                 );
               })}
@@ -177,20 +202,5 @@ export function WeekGrid({
         })}
       </div>
     </ScrollArea>
-  );
-}
-
-function Entries({ day, entries }: { day: string; entries: CalendarEntry[] | undefined }) {
-  if (!entries) return null;
-  return (
-    <>
-      {entries.map((entry) =>
-        entry.kind === "post" ? (
-          <PostChip key={entry.key} post={entry.post} day={day} time={entry.time} />
-        ) : (
-          <OpenSlot key={entry.key} slot={entry.slot} day={day} time={entry.time} />
-        ),
-      )}
-    </>
   );
 }

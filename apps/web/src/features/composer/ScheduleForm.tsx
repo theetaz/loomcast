@@ -391,7 +391,7 @@ function ChannelOption({
         <span
           aria-hidden="true"
           className={cn(
-            "flex size-4 shrink-0 items-center justify-center rounded-[4px] border",
+            "flex size-4 shrink-0 items-center justify-center rounded-xs border",
             checked ? "border-primary bg-primary text-primary-foreground" : "border-input",
           )}
         >

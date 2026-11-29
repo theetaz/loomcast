@@ -1,7 +1,9 @@
 import type { ContentItem, Series, Workspace } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArchiveIcon, FilmIcon, ListVideoIcon, PauseIcon, PlusIcon } from "lucide-react";
@@ -39,7 +41,7 @@ export function SeriesDetail({
     return (
       <div aria-hidden="true" className="flex flex-col gap-4">
         <Skeleton className="h-6 w-64 max-w-full" />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
           <Skeleton className="h-64 rounded-lg" />
           <Skeleton className="h-48 rounded-lg" />
         </div>
@@ -87,14 +89,14 @@ function SeriesBody({
   const canPlan = writable && series.status !== "archived";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--grid-gap)">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="text-title min-w-0 break-words">{series.name}</h1>
+            <h1 className="text-display min-w-0 break-words">{series.name}</h1>
             <SeriesStatusBadge status={series.status} />
           </div>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-muted-foreground">
             <code className="max-w-full truncate font-mono text-mono">{series.slug}</code>
             <span aria-hidden="true">·</span>
             <span>
@@ -118,7 +120,7 @@ function SeriesBody({
       {series.status !== "active" ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-lg bg-card px-3.5 py-2.5 text-control text-text-2 shadow-card"
+          className="flex items-start gap-3 rounded-xl bg-card p-(--card-pad) text-sm text-text-2 shadow-card"
         >
           {series.status === "paused" ? (
             <PauseIcon aria-hidden="true" className="mt-px size-4 shrink-0 text-status-amber" />
@@ -136,9 +138,9 @@ function SeriesBody({
         </div>
       ) : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid items-start gap-(--grid-gap) xl:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
         <UpcomingVideos series={series} workspace={workspace} workspaceParam={workspaceParam} />
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-(--grid-gap)">
           {seriesCards.map(({ id, Card }) => (
             <Card
               key={id}
@@ -170,18 +172,11 @@ function UpcomingVideos({
     .sort(compareUpcoming);
 
   return (
-    <section
-      aria-labelledby="series-upcoming"
-      className="overflow-hidden rounded-lg bg-card shadow-card"
-    >
-      <div className="flex h-11 items-center gap-2 border-divider border-b px-3.5">
-        <h3 id="series-upcoming" className="font-semibold text-[13px]">
-          Upcoming videos
-        </h3>
-        {query.data ? (
-          <span className="text-small text-muted-foreground tabular-nums">{items.length}</span>
-        ) : null}
-        <Button asChild variant="ghost" size="sm" className="ml-auto">
+    <SectionCard
+      title="Upcoming videos"
+      note={query.data ? <span className="tabular-nums">{items.length}</span> : undefined}
+      action={
+        <Button asChild variant="ghost" size="sm">
           <Link
             to="/w/$workspace/library"
             params={{ workspace: workspaceParam }}
@@ -190,16 +185,18 @@ function UpcomingVideos({
             Open in library
           </Link>
         </Button>
-      </div>
+      }
+      flush
+    >
       {query.isPending ? (
         <div aria-hidden="true" className="flex flex-col">
-          {["52%", "40%", "61%"].map((width) => (
+          {["w-1/2", "w-2/5", "w-3/5"].map((width) => (
             <div
               key={width}
-              className="flex h-10 items-center gap-3 border-divider border-t px-3.5 first:border-t-0"
+              className="flex h-12 items-center gap-3 border-divider border-t px-(--card-pad)"
             >
-              <Skeleton className="h-3" style={{ width }} />
-              <Skeleton className="ml-auto h-[18px] w-16 rounded-full" />
+              <Skeleton className={cn("h-3", width)} />
+              <Skeleton className="ml-auto h-3 w-16" />
             </div>
           ))}
         </div>
@@ -227,7 +224,7 @@ function UpcomingVideos({
           {items.map((item) => (
             <li
               key={item.id}
-              className="flex h-10 items-center gap-3 border-divider border-t px-3.5 text-control first:border-t-0 hover:bg-secondary"
+              className="flex h-12 items-center gap-3 border-divider border-t px-(--card-pad) text-sm transition-colors hover:bg-muted/50"
             >
               <Link
                 to="/w/$workspace/content/$itemId"
@@ -243,13 +240,13 @@ function UpcomingVideos({
                     {formatTargetDay(item.targetAt, now)}
                   </time>
                 ) : (
-                  <span className="text-text-4">—</span>
+                  <span className="text-muted-foreground">—</span>
                 )}
               </span>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </SectionCard>
   );
 }

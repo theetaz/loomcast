@@ -20,7 +20,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   return (
     <div
       role="alert"
-      className="flex min-h-[calc(100svh-44px)] flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center"
+      className="flex min-h-[calc(100svh-var(--topbar-h)-1rem)] flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center"
     >
       <span className="flex size-10 items-center justify-center rounded-lg bg-status-red/11 text-status-red">
         <TriangleAlertIcon aria-hidden="true" className="size-[18px]" />

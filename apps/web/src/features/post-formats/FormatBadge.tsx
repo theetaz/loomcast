@@ -60,7 +60,7 @@ export function FormatBadge({ format, className }: { format: PostFormat; classNa
     <span
       data-format={format}
       className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 font-medium text-[11.5px] text-text-2 shadow-[0_0_0_1px_var(--border)]",
+        "inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 font-medium text-xs text-text-2 ring-1 ring-border",
         className,
       )}
     >

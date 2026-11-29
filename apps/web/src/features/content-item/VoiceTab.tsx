@@ -59,7 +59,7 @@ export function VoiceTab({
             ? `${takes.data.length} ${takes.data.length === 1 ? "take" : "takes"}`
             : "Takes"}
           {!canEdit && editBlocked && viewingCurrent ? (
-            <span className="text-text-4"> · {editBlocked}</span>
+            <span className="text-muted-foreground"> · {editBlocked}</span>
           ) : null}
         </p>
         {regenerate ? (
@@ -146,7 +146,7 @@ function TakeRow({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 truncate font-medium text-body">{take.filename}</span>
         {inUse ? (
-          <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
             <CheckIcon aria-hidden="true" className="size-3" />
             In use
           </span>
@@ -171,7 +171,7 @@ function TakeRow({
       {take.status === "ready" ? (
         <TakePlayer assetId={take.id} label={take.filename} />
       ) : (
-        <p className="text-small text-text-4">
+        <p className="text-small text-muted-foreground">
           {take.status === "pending" ? "Still uploading." : "The upload failed its checks."}
         </p>
       )}

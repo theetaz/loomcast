@@ -1,3 +1,11 @@
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@loomcast/ui/components/breadcrumb";
 import { Link, useMatches } from "@tanstack/react-router";
 import { Fragment } from "react";
 import "./breadcrumb-types";
@@ -23,38 +31,28 @@ export function Breadcrumbs() {
   });
 
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
-      <ol className="flex min-w-0 items-center gap-1.5 text-control text-muted-foreground">
+    <Breadcrumb className="min-w-0 flex-1">
+      <BreadcrumbList className="flex-nowrap">
         {crumbs.map((crumb, index) => {
-          const isLast = index === crumbs.length - 1;
-          if (isLast) {
+          if (index === crumbs.length - 1) {
             return (
-              <li
-                key={crumb.id}
-                aria-current="page"
-                className="min-w-0 truncate font-medium text-foreground"
-              >
-                {crumb.label}
-              </li>
+              <BreadcrumbItem key={crumb.id} className="min-w-0">
+                <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+              </BreadcrumbItem>
             );
           }
           return (
             <Fragment key={crumb.id}>
-              <li className="hidden shrink-0 sm:block">
-                <Link
-                  to={crumb.pathname}
-                  className="rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {crumb.label}
-                </Link>
-              </li>
-              <li aria-hidden="true" className="hidden text-text-4 sm:block">
-                /
-              </li>
+              <BreadcrumbItem className="hidden shrink-0 sm:inline-flex">
+                <BreadcrumbLink asChild>
+                  <Link to={crumb.pathname}>{crumb.label}</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator className="hidden sm:block" />
             </Fragment>
           );
         })}
-      </ol>
-    </nav>
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }

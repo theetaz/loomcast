@@ -140,7 +140,7 @@ export function CadenceFields() {
                         field.onChange(copy);
                       }}
                       onBlur={field.onBlur}
-                      className="h-7.5 w-[6.75rem] font-mono text-[12px] tabular-nums"
+                      className="h-(--control-h-sm) w-27 font-mono text-xs tabular-nums"
                     />
                     <Button
                       type="button"
@@ -158,7 +158,7 @@ export function CadenceFields() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7.5"
+                    className="h-(--control-h-sm)"
                     disabled={slots.length >= FORMAT_MAX_SLOTS}
                     onClick={() => field.onChange([...slots, next || "12:00"])}
                   >
@@ -218,7 +218,7 @@ export function CadenceFields() {
         </Field>
       </div>
 
-      <div className="flex flex-col gap-1.5 rounded-md bg-secondary px-3 py-2.5 shadow-[0_0_0_1px_var(--border)]">
+      <div className="flex flex-col gap-1.5 rounded-md bg-secondary px-3 py-2.5 ring-1 ring-border">
         <p className="font-medium text-small text-text-2">
           Next slots
           {perWeek > 0 ? (
@@ -230,7 +230,7 @@ export function CadenceFields() {
             {preview.map((slot) => (
               <li
                 key={slot.toISOString()}
-                className="flex flex-wrap items-baseline gap-x-2 font-mono text-[12px] tabular-nums"
+                className="flex flex-wrap items-baseline gap-x-2 font-mono text-xs tabular-nums"
               >
                 <time dateTime={slot.toISOString()} className="text-foreground">
                   {formatSlot(slot, cadence.tz)}

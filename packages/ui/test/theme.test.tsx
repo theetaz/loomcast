@@ -4,7 +4,9 @@ import {
   initTheme,
   readThemePreference,
   resolveTheme,
+  setThemeName,
   setThemePreference,
+  THEME_NAME_STORAGE_KEY,
   THEME_STORAGE_KEY,
   themeInitScript,
   useTheme,
@@ -22,6 +24,7 @@ beforeEach(() => {
   window.localStorage.clear();
   root.className = "";
   root.removeAttribute("style");
+  root.removeAttribute("data-theme");
   media = installMatchMedia({ [DARK]: false });
   initTheme();
   for (const pause of document.head.querySelectorAll("style[data-theme-switch]")) pause.remove();
@@ -114,5 +117,28 @@ describe("themeInitScript", () => {
     new Function(themeInitScript)();
     expect(root.classList.contains("dark")).toBe(true);
     expect(root.style.colorScheme).toBe("dark");
+  });
+
+  it("applies a stored named theme and ignores unknown names", () => {
+    window.localStorage.setItem(THEME_NAME_STORAGE_KEY, "compact");
+    new Function(themeInitScript)();
+    expect(root.dataset.theme).toBe("compact");
+
+    root.removeAttribute("data-theme");
+    window.localStorage.setItem(THEME_NAME_STORAGE_KEY, "sepia");
+    new Function(themeInitScript)();
+    expect(root.dataset.theme).toBeUndefined();
+  });
+});
+
+describe("named themes", () => {
+  it("sets data-theme on the root, and clears it for the default theme", () => {
+    setThemeName("compact");
+    expect(root.dataset.theme).toBe("compact");
+    expect(window.localStorage.getItem(THEME_NAME_STORAGE_KEY)).toBe("compact");
+
+    setThemeName("default");
+    expect(root.dataset.theme).toBeUndefined();
+    expect(window.localStorage.getItem(THEME_NAME_STORAGE_KEY)).toBeNull();
   });
 });

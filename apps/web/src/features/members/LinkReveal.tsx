@@ -60,7 +60,7 @@ export function LinkReveal({ link }: { link: PasswordLinkView }) {
       <div className="grid gap-1.5">
         <code
           data-testid="password-link"
-          className="block select-all rounded-md bg-secondary px-3 py-2.5 font-mono text-mono text-foreground shadow-[0_0_0_1px_var(--border)] [overflow-wrap:anywhere]"
+          className="block select-all rounded-md bg-secondary px-3 py-2.5 font-mono text-mono text-foreground ring-1 ring-border [overflow-wrap:anywhere]"
         >
           {link.url}
         </code>

@@ -48,10 +48,10 @@ export function ConnectButton({
               onSelect={() => startOAuth(provider, workspace)}
               className="h-auto items-start gap-2.5 py-2"
             >
-              <PlatformTile platform={meta.platform} className="size-6 text-[10.5px]" />
+              <PlatformTile platform={meta.platform} className="size-6 text-2xs" />
               <span className="flex min-w-0 flex-col">
                 <span className="text-foreground">{meta.label}</span>
-                <span className="text-[11.5px] text-muted-foreground">{meta.hint}</span>
+                <span className="text-xs text-muted-foreground">{meta.hint}</span>
               </span>
             </DropdownMenuItem>
           );

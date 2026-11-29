@@ -1,4 +1,4 @@
-import type { AnalyticsOverview, PostPerformance } from "@loomcast/contracts";
+import type { AnalyticsAggregate, AnalyticsOverview, PostPerformance } from "@loomcast/contracts";
 import { describe, expect, it } from "vitest";
 import {
   engagementRate,
@@ -10,38 +10,79 @@ import {
   NO_VALUE,
 } from "@/features/analytics/format";
 import { orderPlatforms, platformColor } from "@/features/analytics/platforms";
-import { OverviewSearchSchema, rangeOfDays, seriesRange } from "@/features/analytics/range";
-import { canSpark } from "@/features/analytics/Sparkline";
 import {
-  barLayout,
-  barPath,
+  OverviewSearchSchema,
+  previousRange,
+  rangeOfDays,
+  seriesRange,
+} from "@/features/analytics/range";
+import {
+  barPlatforms,
   bucketStart,
   bucketsBetween,
+  canSpark,
+  channelShares,
   granularityFor,
-  nearestIndex,
-  tickIndices,
-  valueScale,
+  interactionShares,
+  percentChange,
+  pointChange,
+  postBars,
+  topPostShares,
+  trendSparks,
   viewsTrend,
-} from "@/features/analytics/scales";
-import {
-  captureTooltip,
-  postMeasure,
-  postTooltip,
-  tooltipText,
-  trendTooltip,
-} from "@/features/analytics/tooltips";
+  weekdayViews,
+} from "@/features/analytics/shape";
 import { mockLivePost, overviewOf } from "@/mocks/analytics";
 import { capture } from "./support/analytics";
 
 const DAY_MS = 24 * 60 * 60_000;
 const utc = (iso: string) => Date.parse(iso);
 
+function totals(views: number, overrides: Partial<AnalyticsAggregate> = {}): AnalyticsAggregate {
+  return {
+    posts: 1,
+    measuredPosts: 1,
+    views,
+    likes: 0,
+    comments: 0,
+    shares: 0,
+    saves: 0,
+    reach: 0,
+    medianViews: views,
+    engagementRate: views > 0 ? 0.05 : null,
+    avgWatchMs: null,
+    ...overrides,
+  };
+}
+
 function overview(
   from: string,
   to: string,
   daily: AnalyticsOverview["daily"],
+  platforms: AnalyticsOverview["platforms"] = [],
 ): Pick<AnalyticsOverview, "from" | "to" | "daily" | "platforms"> {
-  return { from, to, daily, platforms: [] };
+  return { from, to, daily, platforms };
+}
+
+function post(
+  id: string,
+  platform: PostPerformance["platform"],
+  publishedAt: string,
+  views: number | null,
+  avgWatchMs: number | null = null,
+): PostPerformance {
+  return {
+    ...mockLivePost({
+      item: { id: `item-${id}`, workspaceId: "p", seriesId: null, title: `Post ${id}` },
+      platform,
+      publishedAt,
+    }).post,
+    postId: id,
+    metrics:
+      views === null && avgWatchMs === null
+        ? null
+        : capture(publishedAt, 24, views ?? 0, { views, avgWatchMs }),
+  };
 }
 
 describe("analytics scales", () => {
@@ -79,7 +120,7 @@ describe("analytics scales", () => {
     expect(months[0]).toMatchObject({ label: "Oct 2025", tick: "Oct" });
   });
 
-  it("zero-fills the trend, keeps a running total and fixes the platform order", () => {
+  it("zero-fills the trend per bucket and fixes the platform order", () => {
     const trend = viewsTrend(
       overview("2026-10-01T00:00:00.000Z", "2026-10-08T00:00:00.000Z", [
         { date: "2026-10-02", platform: "threads", posts: 1, views: 300 },
@@ -90,15 +131,13 @@ describe("analytics scales", () => {
       ]),
     );
     expect(trend.granularity).toBe("day");
-    expect(trend.buckets).toHaveLength(7);
-    expect(trend.lines.map((line) => line.platform)).toEqual(["instagram", "threads"]);
-    const instagram = trend.lines[0]?.values ?? [];
-    expect(instagram.map((value) => value.views)).toEqual([0, 1_000, 0, 0, 500, 0, 0]);
-    expect(instagram.map((value) => value.total)).toEqual([
-      0, 1_000, 1_000, 1_000, 1_500, 1_500, 1_500,
-    ]);
-    expect(trend.lines[1]?.values.at(-1)?.total).toBe(300);
+    expect(trend.rows).toHaveLength(7);
+    expect(trend.platforms).toEqual(["instagram", "threads"]);
+    expect(trend.rows.map((row) => row.instagram)).toEqual([0, 1_000, 0, 0, 500, 0, 0]);
+    expect(trend.rows.map((row) => row.views)).toEqual([0, 1_300, 0, 0, 500, 0, 0]);
+    expect(trend.rows[1]).toMatchObject({ label: "Oct 2", threads: 300, posts: 3 });
     expect(trend.activeBuckets).toBe(2);
+    expect(trendSparks(trend).posts).toEqual([0, 3, 0, 0, 1, 0, 0]);
   });
 
   it("adds days into weeks", () => {
@@ -109,52 +148,144 @@ describe("analytics scales", () => {
       ]),
     );
     expect(trend.granularity).toBe("week");
-    expect(trend.lines[0]?.values.at(-1)).toEqual({ views: 150, posts: 3, total: 150 });
+    expect(trend.rows.at(-1)).toMatchObject({ facebook: 150, posts: 3, views: 150 });
     expect(trend.activeBuckets).toBe(1);
   });
 
-  it("rounds the value axis up to clean ticks from zero", () => {
-    const y = valueScale(8_600, 200);
-    expect(y.domain()).toEqual([0, 10_000]);
-    expect(y(0)).toBe(200);
-    expect(y(10_000)).toBe(0);
-    expect(y.ticks(4)).toContain(0);
-    // Nothing to show still draws an axis.
-    expect(valueScale(0, 200).domain()).toEqual([0, 1]);
-  });
-
-  it("finds the nearest point and spaces tick labels", () => {
-    expect(nearestIndex(0, 30, 290)).toBe(0);
-    expect(nearestIndex(14, 30, 290)).toBe(1);
-    expect(nearestIndex(1_000, 30, 290)).toBe(29);
-    expect(nearestIndex(50, 1, 290)).toBe(0);
-    expect(tickIndices(5, 600)).toEqual([0, 1, 2, 3, 4]);
-    const many = tickIndices(30, 290, 64);
-    expect(many[0]).toBe(0);
-    expect(many.length).toBeLessThanOrEqual(5);
-    expect(tickIndices(0, 300)).toEqual([]);
-  });
-
-  it("keeps bars thin with a gap between neighbours", () => {
-    const few = barLayout(["a", "b", "c"], 600);
-    expect(few.barWidth).toBe(24);
-    const many = barLayout(
-      Array.from({ length: 120 }, (_, index) => String(index)),
-      600,
+  it("leaves platforms that report no views out of the trend instead of drawing zeros", () => {
+    const trend = viewsTrend(
+      overview(
+        "2026-10-01T00:00:00.000Z",
+        "2026-10-04T00:00:00.000Z",
+        [
+          { date: "2026-10-02", platform: "facebook", posts: 3, views: 0 },
+          { date: "2026-10-02", platform: "instagram", posts: 1, views: 800 },
+        ],
+        [
+          { platform: "facebook", totals: totals(0, { posts: 3, medianViews: null }) },
+          { platform: "instagram", totals: totals(800) },
+        ],
+      ),
     );
-    expect(many.barWidth).toBeLessThanOrEqual(many.step - 2);
-    expect(many.x("1") - (many.x("0") + many.barWidth)).toBeGreaterThanOrEqual(2);
-    expect(few.center("b") - few.x("b")).toBeCloseTo(12);
+    expect(trend.platforms).toEqual(["instagram"]);
+    expect(trend.silent).toEqual(["facebook"]);
+    expect(trend.rows[1]).not.toHaveProperty("facebook");
+    // Its posts still count.
+    expect(trend.rows[1]).toMatchObject({ posts: 4, views: 800 });
+  });
+});
+
+describe("analytics breakdowns", () => {
+  it("shares views per channel, most first, with no share for a platform without views", () => {
+    const shares = channelShares({
+      platforms: [
+        { platform: "facebook", totals: totals(0, { posts: 5, medianViews: null }) },
+        { platform: "instagram", totals: totals(750, { engagementRate: 0.04 }) },
+        { platform: "threads", totals: totals(250) },
+      ],
+    });
+    expect(shares).toEqual([
+      { platform: "instagram", posts: 1, views: 750, share: 0.75, engagementRate: 0.04 },
+      { platform: "threads", posts: 1, views: 250, share: 0.25, engagementRate: 0.05 },
+      { platform: "facebook", posts: 5, views: null, share: null, engagementRate: null },
+    ]);
   });
 
-  it("rounds the data end of a bar and leaves the base square", () => {
-    const path = barPath(10, 20, 24, 100);
-    expect(path.startsWith("M10,120V24A4,4")).toBe(true);
-    expect(path).toContain("H30");
-    expect(path.endsWith("V120Z")).toBe(true);
-    // Short bars shrink the radius to fit; empty bars draw nothing.
-    expect(barPath(0, 0, 24, 2)).toContain("A2,2");
-    expect(barPath(0, 0, 24, 0)).toBe("");
+  it("names the best publish day by the median of each date, not by one breakout", () => {
+    const daily: AnalyticsOverview["daily"] = [
+      // Saturdays: one breakout among quiet days.
+      { date: "2026-10-03", platform: "instagram", posts: 1, views: 90_000 },
+      { date: "2026-10-10", platform: "instagram", posts: 1, views: 100 },
+      { date: "2026-10-17", platform: "instagram", posts: 1, views: 120 },
+      // Tuesdays: steady.
+      { date: "2026-10-06", platform: "instagram", posts: 2, views: 1_000 },
+      { date: "2026-10-13", platform: "instagram", posts: 2, views: 1_200 },
+      { date: "2026-10-20", platform: "instagram", posts: 1, views: 400 },
+      // Thursdays.
+      { date: "2026-10-08", platform: "instagram", posts: 2, views: 600 },
+      { date: "2026-10-15", platform: "instagram", posts: 1, views: 200 },
+      { date: "2026-10-22", platform: "instagram", posts: 1, views: 350 },
+      // Fridays: too few dates for a median.
+      { date: "2026-10-16", platform: "instagram", posts: 1, views: 5_000 },
+      // A platform without views is left out.
+      { date: "2026-10-09", platform: "facebook", posts: 9, views: 0 },
+    ];
+    const result = weekdayViews({
+      daily,
+      platforms: [
+        { platform: "instagram", totals: totals(93_420) },
+        { platform: "facebook", totals: totals(0, { medianViews: null }) },
+      ],
+    });
+    const byDay = Object.fromEntries(result.rows.map((row) => [row.day, row]));
+    expect(byDay.Sat).toMatchObject({ posts: 3, dates: 3, perPost: 120 });
+    expect(byDay.Tue).toMatchObject({ posts: 5, dates: 3, perPost: 500 });
+    expect(byDay.Thu).toMatchObject({ posts: 4, dates: 3, perPost: 300 });
+    expect(byDay.Fri).toMatchObject({ posts: 1, dates: 1, perPost: null });
+    expect(byDay.Mon).toMatchObject({ posts: 0, perPost: null });
+    expect(result.best?.name).toBe("Tuesday");
+    // Dates' views per post: 100, 120, 200, 300, 350, 400, 500, 600, 5,000, 90,000 → median 375.
+    expect(result.lift).toBeCloseTo(500 / 375);
+  });
+
+  it("needs enough posts over enough weekdays before naming a best day", () => {
+    const result = weekdayViews({
+      daily: [
+        { date: "2026-10-05", platform: "instagram", posts: 4, views: 5_000 },
+        { date: "2026-10-06", platform: "instagram", posts: 4, views: 5_000 },
+        { date: "2026-10-13", platform: "instagram", posts: 4, views: 5_000 },
+      ],
+      platforms: [{ platform: "instagram", totals: totals(5_000) }],
+    });
+    expect(result.best).toBeNull();
+    expect(result.lift).toBeNull();
+  });
+
+  it("states changes as percentages and rate changes as points", () => {
+    expect(percentChange(61_400, 52_000)).toEqual({ direction: "up", text: "18.1%" });
+    expect(percentChange(50, 100)).toEqual({ direction: "down", text: "50%" });
+    expect(percentChange(100, 100)).toEqual({ direction: "flat", text: "0%" });
+    // Nothing to compare with: no change at all, never an invented one.
+    expect(percentChange(100, 0)).toBeNull();
+    expect(percentChange(null, 100)).toBeNull();
+    expect(pointChange(0.042, 0.036)).toEqual({ direction: "up", text: "0.6 pt" });
+    expect(pointChange(0.04, null)).toBeNull();
+  });
+
+  it("orders posts into bars under their platform, keeping slots without a value empty", () => {
+    const rows = postBars(
+      [
+        post("b", "threads", "2026-10-05T12:00:00.000Z", 1_200, null),
+        post("a", "instagram", "2026-10-02T12:00:00.000Z", 4_000, 12_500),
+      ],
+      "avgWatchMs",
+    );
+    expect(rows.map((row) => [row.key, row.value, row.tick])).toEqual([
+      ["a", 12_500, "Oct 2"],
+      ["b", null, "Oct 5"],
+    ]);
+    expect(rows[0]?.instagram).toBe(12_500);
+    expect(rows[1]).not.toHaveProperty("threads");
+    expect(barPlatforms(rows)).toEqual(["instagram"]);
+  });
+
+  it("splits interactions by kind and leaves out kinds at zero", () => {
+    expect(interactionShares({ likes: 60, comments: 0, shares: 30, saves: 10 })).toEqual([
+      { key: "likes", label: "Likes", count: 60, share: 0.6 },
+      { key: "shares", label: "Shares", count: 30, share: 0.3 },
+      { key: "saves", label: "Saves", count: 10, share: 0.1 },
+    ]);
+    expect(interactionShares({ likes: 0, comments: 0, shares: 0, saves: 0 })).toEqual([]);
+  });
+
+  it("measures top posts against the most viewed one", () => {
+    expect(
+      topPostShares([
+        post("a", "instagram", "2026-10-02T12:00:00.000Z", 4_000),
+        post("b", "threads", "2026-10-02T12:00:00.000Z", 1_000),
+        post("c", "facebook", "2026-10-02T12:00:00.000Z", null),
+      ]),
+    ).toEqual([1, 0.25, null]);
   });
 });
 
@@ -182,48 +313,13 @@ describe("analytics formatting", () => {
   });
 
   it("keeps platform colours fixed whatever is on screen", () => {
-    expect(platformColor("instagram")).toBe("var(--viz-2)");
+    expect(platformColor("instagram")).toBe("var(--chart-1)");
+    expect(platformColor("facebook")).toBe("var(--chart-2)");
     expect(orderPlatforms(["threads", "facebook", "threads"])).toEqual(["facebook", "threads"]);
   });
 
-  it("writes tooltips with the value first and the same words as the table", () => {
-    const trend = viewsTrend(
-      overview("2026-10-01T00:00:00.000Z", "2026-10-04T00:00:00.000Z", [
-        { date: "2026-10-02", platform: "instagram", posts: 2, views: 1_204 },
-      ]),
-    );
-    const content = trendTooltip(trend, 1);
-    expect(content).toEqual({
-      title: "Oct 2",
-      rows: [
-        {
-          id: "instagram",
-          color: "var(--viz-2)",
-          value: "1,204",
-          label: "Instagram · +1,204 from 2 posts",
-        },
-      ],
-    });
-    expect(tooltipText(trendTooltip(trend, 2))).toBe("Oct 3: 1,204, Instagram · no posts");
-    expect(tooltipText({ title: "Empty", rows: [] })).toBe("Empty");
-
-    const post: PostPerformance = {
-      ...mockLivePost({
-        item: { id: "i", workspaceId: "p", seriesId: null, title: "Moves" },
-        platform: "threads",
-        publishedAt: "2026-10-02T12:00:00.000Z",
-      }).post,
-      metrics: capture("2026-10-02T12:00:00.000Z", 24, 1_500),
-    };
-    expect(tooltipText(postTooltip(post, "views"))).toBe(
-      "Moves: 1,500 views, Threads · Oct 2, 2026",
-    );
-    expect(postMeasure(post, "avgWatchMs")).toBe("Not reported");
-    expect(postMeasure({ ...post, metrics: null }, "views")).toBe("Not measured yet");
-
+  it("draws a capture trend only from two captures that report the metric", () => {
     const first = capture("2026-10-02T12:00:00.000Z", 1, 120);
-    expect(captureTooltip(first, "views", "Views", "red").rows[0]?.value).toBe("120");
-    expect(captureTooltip(first, "saves", "Saves", "red").rows[0]?.value).toBe("Not reported");
     expect(canSpark([first], "views")).toBe(false);
     expect(canSpark([first, capture("2026-10-02T12:00:00.000Z", 6, 400)], "views")).toBe(true);
     expect(canSpark([first, capture("2026-10-02T12:00:00.000Z", 6, 400)], "saves")).toBe(false);
@@ -239,6 +335,11 @@ describe("analytics ranges", () => {
     });
     expect(seriesRange("all", now)).toEqual({});
     expect(seriesRange("90d", now)).toEqual(rangeOfDays(90, now));
+    // The period before ends where the range starts and is as long.
+    expect(previousRange("30d", now)).toEqual({
+      from: "2026-08-15T00:00:00.000Z",
+      to: "2026-09-14T00:00:00.000Z",
+    });
   });
 
   it("drops unknown search values instead of failing", () => {

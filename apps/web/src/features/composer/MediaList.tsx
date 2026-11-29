@@ -107,13 +107,13 @@ export function MediaList({
               className={cn(
                 "flex items-start gap-2.5 rounded-md bg-card p-2 shadow-card transition-[opacity,box-shadow] motion-reduce:transition-none",
                 dragging === index && "opacity-50",
-                over === index && dragging !== index && "shadow-[0_0_0_2px_var(--ring)]",
+                over === index && dragging !== index && "ring-2 ring-ring",
               )}
             >
               {ordered ? (
                 <GripVerticalIcon
                   aria-hidden="true"
-                  className="mt-3.5 size-4 shrink-0 cursor-grab text-text-4"
+                  className="mt-3.5 size-4 shrink-0 cursor-grab text-muted-foreground"
                 />
               ) : null}
               <Thumb entry={entry} />
@@ -123,7 +123,7 @@ export function MediaList({
                   <span className="min-w-0 truncate text-muted-foreground" title={entry.file.name}>
                     {entry.file.name}
                   </span>
-                  <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
+                  <span className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums">
                     {formatBytes(entry.file.size)}
                   </span>
                 </div>
@@ -198,11 +198,11 @@ export function MediaList({
 function Thumb({ entry }: { entry: MediaDraft }) {
   const Icon = entry.type === "image" ? ImageIcon : VideoIcon;
   return (
-    <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[5px] bg-secondary shadow-[0_0_0_1px_var(--border)]">
+    <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-secondary ring-1 ring-border">
       {entry.type === "image" ? (
         <img src={entry.url} alt="" draggable={false} className="size-full object-cover" />
       ) : (
-        <Icon aria-hidden="true" className="size-4 text-text-4" />
+        <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
       )}
     </span>
   );

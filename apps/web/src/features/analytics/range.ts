@@ -4,19 +4,19 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /** Ranges the overview offers, in days, ending with today (UTC). */
 export const OVERVIEW_RANGES = {
-  "7d": { days: 7, label: "Last 7 days" },
-  "30d": { days: 30, label: "Last 30 days" },
-  "90d": { days: 90, label: "Last 90 days" },
-  "12m": { days: 365, label: "Last 12 months" },
+  "7d": { days: 7, label: "Last 7 days", short: "7 days" },
+  "30d": { days: 30, label: "Last 30 days", short: "30 days" },
+  "90d": { days: 90, label: "Last 90 days", short: "90 days" },
+  "12m": { days: 365, label: "Last 12 months", short: "12 months" },
 } as const;
 export type OverviewRange = keyof typeof OVERVIEW_RANGES;
 export const DEFAULT_OVERVIEW_RANGE: OverviewRange = "30d";
 
 /** The series page adds everything since the series started. */
 export const SERIES_RANGES = {
-  all: { days: null, label: "All time" },
-  "90d": { days: 90, label: "Last 90 days" },
-  "12m": { days: 365, label: "Last 12 months" },
+  all: { days: null, label: "All time", short: "All time" },
+  "90d": { days: 90, label: "Last 90 days", short: "90 days" },
+  "12m": { days: 365, label: "Last 12 months", short: "12 months" },
 } as const;
 export type SeriesRange = keyof typeof SERIES_RANGES;
 export const DEFAULT_SERIES_RANGE: SeriesRange = "all";
@@ -53,6 +53,14 @@ export function rangeOfDays(days: number, now: number = Date.now()): { from: str
 
 export function overviewRange(range: OverviewRange, now: number = Date.now()) {
   return rangeOfDays(OVERVIEW_RANGES[range].days, now);
+}
+
+/** The period of the same length just before `range`, for the tiles' changes. */
+export function previousRange(range: OverviewRange, now: number = Date.now()) {
+  const { from } = overviewRange(range, now);
+  const to = Date.parse(from);
+  const days = OVERVIEW_RANGES[range].days;
+  return { from: new Date(to - days * DAY_MS).toISOString(), to: from };
 }
 
 /** The series query for a range; `all` sends no bounds. */

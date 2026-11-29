@@ -6,6 +6,7 @@ import {
 } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -42,11 +43,12 @@ import { RescheduleDialog } from "./RescheduleDialog";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
+/** Only a passed or near slot takes a colour; the rest stays quiet. */
 const TONES: Record<CountdownTone, string> = {
-  red: "bg-status-red/11 text-status-red",
-  amber: "bg-status-amber/11 text-status-amber",
-  blue: "bg-status-blue/11 text-status-blue",
-  gray: "bg-status-gray/11 text-status-gray",
+  red: "text-destructive",
+  amber: "text-warning",
+  blue: "text-text-2",
+  gray: "text-muted-foreground",
 };
 
 /**
@@ -73,13 +75,11 @@ export function ApprovalsInbox({ workspaceId }: { workspaceId: string }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {query.data ? (
-          <p className="text-control text-muted-foreground" aria-live="polite">
+          <p className="text-muted-foreground text-sm" aria-live="polite">
             {items.length === 1 ? "1 video waiting" : `${items.length} videos waiting`}
-            {urgent > 0 ? (
-              <span className="text-status-amber"> · {urgent} due within a day</span>
-            ) : null}
+            {urgent > 0 ? <span className="text-warning"> · {urgent} due within a day</span> : null}
             {missed.length > 0 ? (
-              <span className="text-status-red">
+              <span className="text-destructive">
                 {" "}
                 · {missed.length === 1 ? "1 missed post" : `${missed.length} missed posts`}
               </span>
@@ -168,17 +168,15 @@ function InboxSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="overflow-hidden rounded-lg bg-card shadow-card">
-      <div className="flex h-11 items-center gap-2 border-divider border-b px-3.5">
-        <h2 className="font-semibold text-[13px]">{title}</h2>
-        {count !== null ? (
-          <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
-            {count}
-          </span>
-        ) : null}
-      </div>
+    <SectionCard
+      title={title}
+      note={count !== null ? <span className="tabular-nums">{count}</span> : undefined}
+      flush
+      className="overflow-hidden"
+      contentClassName="border-t"
+    >
       {children}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -229,30 +227,33 @@ function ApprovalRow({
       data-item-id={item.id}
       aria-label={item.title}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
-        <Poster assetId={item.posterAssetId} format={item.format} className="w-[30px]" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-(--card-pad) py-3">
+        <Poster assetId={item.posterAssetId} format={item.format} className="w-10" />
         <div className="flex min-w-0 flex-1 basis-52 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
             <Link
               to="/w/$workspace/content/$itemId"
               params={{ workspace: workspaceParam, itemId: item.id }}
-              className="truncate rounded-sm font-medium text-body text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="truncate rounded-sm font-medium text-base text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               {item.title}
             </Link>
             {item.lastError ? (
-              <span title={item.lastError.message} className="inline-flex shrink-0 text-status-red">
+              <span
+                title={item.lastError.message}
+                className="inline-flex shrink-0 text-destructive"
+              >
                 <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
                 <span className="sr-only">Last step failed: {item.lastError.message}</span>
               </span>
             ) : null}
           </span>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-small text-muted-foreground">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm">
             {context ? <span className="min-w-0 truncate">{context}</span> : null}
             {context ? <span aria-hidden="true">·</span> : null}
             <span data-format={item.format}>{formatLabel(item.format)}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[11px]">v{item.versionNo}</span>
+            <span className="tabular-nums">v{item.versionNo}</span>
             {posts.length > 0 ? <span aria-hidden="true">·</span> : null}
             {posts.length > 0 ? <PostChannels posts={posts} channelById={channelById} /> : null}
           </span>
@@ -262,16 +263,17 @@ function ApprovalRow({
           data-countdown=""
           title={deadlineAt ? formatDateTime(deadlineAt) : undefined}
           className={cn(
-            "inline-flex h-[21px] shrink-0 items-center whitespace-nowrap rounded-full px-[7px] font-medium text-[11.5px] tabular-nums",
+            "inline-flex shrink-0 items-center whitespace-nowrap text-sm tabular-nums max-sm:basis-full max-sm:pl-14",
             TONES[countdown.tone],
           )}
         >
           <span aria-hidden="true">{countdown.label}</span>
           <span className="sr-only">{countdown.description}</span>
         </span>
-        <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:pl-[42px]">
+        <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:pl-14">
           <Button
             size="sm"
+            variant="outline"
             disabled={busy}
             onClick={() => onDecide({ item, decision: "approve" })}
             aria-label={`Approve ${item.title}`}
@@ -281,7 +283,7 @@ function ApprovalRow({
           </Button>
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={busy}
             aria-expanded={requesting}
             aria-label={`Request changes to ${item.title}`}
@@ -299,7 +301,7 @@ function ApprovalRow({
       {requesting ? (
         <form
           aria-label={`Request changes to ${item.title}`}
-          className="flex flex-col gap-2 px-3.5 pb-3 sm:pl-[56px]"
+          className="flex flex-col gap-2 px-(--card-pad) pb-4 sm:pl-19"
           onSubmit={(event) => {
             event.preventDefault();
             sendChanges();
@@ -347,7 +349,7 @@ function ApprovalRow({
               Ask the producer to revise
             </label>
             <span className="ml-auto flex items-center gap-1.5">
-              <span className="text-small text-text-4 max-sm:hidden">
+              <span className="text-small text-muted-foreground max-sm:hidden">
                 {isMac ? "⌘Enter" : "Ctrl+Enter"}
               </span>
               <Button type="button" variant="ghost" size="sm" onClick={() => setRequesting(false)}>
@@ -402,7 +404,7 @@ function MissedRow({
   const where = channel ? channelLabel(channel) : platformLabel(post.platform);
   return (
     <li
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-divider border-t px-3.5 py-2.5 first:border-t-0"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-divider border-t px-(--card-pad) py-3 first:border-t-0"
       data-post-id={post.id}
       aria-label={`${post.item.title} on ${where}`}
     >
@@ -413,12 +415,12 @@ function MissedRow({
           <Link
             to="/w/$workspace/content/$itemId"
             params={{ workspace: workspaceParam, itemId: post.itemId }}
-            className="truncate rounded-sm font-medium text-body text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="truncate rounded-sm font-medium text-base text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             {post.item.title}
           </Link>
         </span>
-        <span className="truncate text-small text-muted-foreground">
+        <span className="truncate text-muted-foreground text-sm">
           {where} · was due{" "}
           <time dateTime={post.scheduledAt} className="tabular-nums">
             {formatDateTime(post.scheduledAt)}
@@ -442,18 +444,18 @@ function MissedRow({
 function RowsSkeleton() {
   return (
     <div aria-hidden="true">
-      {["54%", "41%", "63%"].map((width) => (
+      {["w-1/2", "w-2/5", "w-3/5"].map((width) => (
         <div
           key={width}
-          className="flex h-[74px] items-center gap-3 border-divider border-t px-3.5 first:border-t-0"
+          className="flex items-center gap-4 border-divider border-t px-(--card-pad) py-3 first:border-t-0"
         >
-          <Skeleton className="h-[53px] w-[30px] rounded-[5px]" />
+          <Skeleton className="aspect-reel w-10 rounded-sm" />
           <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-3" style={{ width }} />
-            <Skeleton className="h-2.5 w-32" />
+            <Skeleton className={cn("h-3.5", width)} />
+            <Skeleton className="h-3 w-40" />
           </div>
-          <Skeleton className="h-[18px] w-14 rounded-full" />
-          <Skeleton className="h-7 w-40 rounded-md max-sm:hidden" />
+          <Skeleton className="h-3.5 w-14" />
+          <Skeleton className="h-(--control-h-sm) w-40 rounded-md max-sm:hidden" />
         </div>
       ))}
     </div>

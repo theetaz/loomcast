@@ -121,3 +121,58 @@ export function startTarget(
     ? { day: place.day, row: null }
     : { day: place.day, row: Math.max(0, place.row) };
 }
+
+/** What a week cell draws: posts of one item at one time share a card; open slots stand alone. */
+export type CellBlock =
+  | { kind: "posts"; key: string; time: string; posts: ScheduledPost[] }
+  | { kind: "slot"; key: string; entry: Extract<CalendarEntry, { kind: "slot" }> };
+
+/**
+ * Groups a cell's entries into cards: the posts of one item at the same instant (the same video on
+ * several channels) become one card, in the cell's order. Each post keeps its own chip, so it
+ * still moves on its own.
+ */
+export function groupEntries(entries: readonly CalendarEntry[]): CellBlock[] {
+  const blocks: CellBlock[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "slot") {
+      blocks.push({ kind: "slot", key: entry.key, entry });
+      continue;
+    }
+    const last = blocks.at(-1);
+    const first = last?.kind === "posts" ? last.posts[0] : undefined;
+    if (
+      last?.kind === "posts" &&
+      first &&
+      first.itemId === entry.post.itemId &&
+      Date.parse(first.scheduledAt) === entry.at
+    ) {
+      last.posts.push(entry.post);
+    } else {
+      blocks.push({ kind: "posts", key: entry.key, time: entry.time, posts: [entry.post] });
+    }
+  }
+  return blocks;
+}
+
+/** A week cell shows this many cards before folding the rest behind "+n more". */
+export const WEEK_VISIBLE_BLOCKS = 3;
+
+/**
+ * What a week cell draws before it is opened: every card when there are few, otherwise the first
+ * ones (one fewer than the limit, to leave room for the "+n more" line). Cards holding a post in
+ * `keep` (being dragged, saving, or waiting for focus) stay in view.
+ */
+export function foldBlocks(
+  blocks: readonly CellBlock[],
+  keep: (postId: string) => boolean,
+  visible = WEEK_VISIBLE_BLOCKS,
+): { shown: CellBlock[]; hidden: number } {
+  if (blocks.length <= visible) return { shown: [...blocks], hidden: 0 };
+  const head = visible - 1;
+  const shown = blocks.filter(
+    (block, index) =>
+      index < head || (block.kind === "posts" && block.posts.some((post) => keep(post.id))),
+  );
+  return { shown, hidden: blocks.length - shown.length };
+}

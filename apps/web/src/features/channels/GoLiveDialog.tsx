@@ -113,7 +113,7 @@ function GoLiveForm({
 
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-phrase`}>
-          Type <span className="font-mono text-[12px]">{GO_LIVE_PHRASE}</span> to confirm
+          Type <span className="font-mono text-xs">{GO_LIVE_PHRASE}</span> to confirm
         </Label>
         <Input
           ref={inputRef}

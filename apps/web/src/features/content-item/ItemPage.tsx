@@ -195,7 +195,7 @@ function ItemView({
   const railCards = itemCards("rail");
 
   return (
-    <Page className="max-w-[1240px]">
+    <Page className="max-w-(--content-max)">
       <ItemHeader
         item={item}
         series={format.series}
@@ -209,12 +209,12 @@ function ItemView({
         <LastErrorBanner error={item.lastError} />
       ) : null}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className="grid items-start gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
+        <div className="flex min-w-0 flex-col gap-(--grid-gap)">
           {!viewingCurrent ? (
             <div
               role="status"
-              className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary px-3.5 py-2.5 text-body"
+              className="flex flex-wrap items-center gap-2 rounded-xl bg-card px-(--card-pad) py-3 text-body shadow-card"
             >
               <HistoryIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
@@ -238,10 +238,13 @@ function ItemView({
             onValueChange={(value) =>
               onSearchChange((previous) => ({ ...previous, tab: value as ItemTab }))
             }
-            className="gap-0 rounded-lg bg-card shadow-card"
+            className="gap-0 rounded-xl bg-card shadow-card"
           >
-            <div className="flex h-11 items-center border-divider border-b px-3">
-              <TabsList aria-label={isComposed(shown) ? "The post" : "Parts of the video"}>
+            <div className="flex items-center border-b px-(--card-pad) pt-2">
+              <TabsList
+                variant="line"
+                aria-label={isComposed(shown) ? "The post" : "Parts of the video"}
+              >
                 {tabs.map((key) => (
                   <TabsTrigger key={key} value={key}>
                     {TAB_LABELS[key]}
@@ -283,7 +286,10 @@ function ItemView({
           ))}
         </div>
 
-        <aside aria-label="Review, versions and chat" className="flex min-w-0 flex-col gap-5">
+        <aside
+          aria-label="Review, versions and chat"
+          className="flex min-w-0 flex-col gap-(--grid-gap)"
+        >
           <ReviewPanel
             item={item}
             versionNo={currentVersion.versionNo}
@@ -348,14 +354,14 @@ function ItemTabs({
 
 function ItemPageSkeleton() {
   return (
-    <Page className="max-w-[1240px]">
+    <Page className="max-w-(--content-max)">
       <div aria-hidden="true" className="flex flex-col gap-2">
         <Skeleton className="h-6 w-80 max-w-full" />
         <Skeleton className="h-4 w-56" />
       </div>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Skeleton aria-hidden="true" className="h-96 rounded-lg" />
-        <Skeleton aria-hidden="true" className="h-64 rounded-lg" />
+      <div className="grid gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
+        <Skeleton aria-hidden="true" className="h-96 rounded-xl" />
+        <Skeleton aria-hidden="true" className="h-64 rounded-xl" />
       </div>
     </Page>
   );

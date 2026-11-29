@@ -25,8 +25,8 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         default:
-          "rounded-[8px] bg-secondary p-0.5 shadow-[0_0_0_1px_var(--border)] group-data-horizontal/tabs:h-7",
-        line: "gap-1 group-data-horizontal/tabs:h-8",
+          "rounded-md bg-secondary p-0.5 shadow-[0_0_0_1px_var(--border)] group-data-horizontal/tabs:h-(--control-h-sm)",
+        line: "gap-1 group-data-horizontal/tabs:h-(--control-h)",
       },
     },
     defaultVariants: {
@@ -132,7 +132,7 @@ function TabsList({
           ref={indicatorRef}
           aria-hidden="true"
           data-slot="tabs-indicator"
-          className="pointer-events-none absolute top-0 left-0 rounded-[6px] bg-card opacity-0 shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-[transform,width,height] duration-tabs ease-out data-ready:opacity-100 motion-reduce:transition-none dark:shadow-[0_1px_2px_rgb(0_0_0/0.4)]"
+          className="pointer-events-none absolute top-0 left-0 rounded-sm bg-card opacity-0 shadow-raised transition-[transform,width,height] duration-tabs ease-out data-ready:opacity-100 motion-reduce:transition-none"
         />
       )}
       {children}
@@ -145,7 +145,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex h-full flex-1 items-center justify-center gap-[5px] whitespace-nowrap rounded-[6px] px-[9px] font-medium text-small text-muted-foreground outline-none transition-colors duration-tabs ease-out",
+        "relative inline-flex h-full flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 font-medium text-sm text-muted-foreground outline-none transition-colors duration-tabs ease-out",
         "hover:text-foreground data-active:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:pointer-events-none disabled:opacity-50 group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start group-data-vertical/tabs:py-1",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",

@@ -126,7 +126,7 @@ export function ChipsInput({
       <div
         className={cn(
           "flex min-h-8 flex-wrap items-center gap-1 rounded-md bg-card px-1.5 py-1 shadow-card transition-shadow focus-within:shadow-focus",
-          hasError && "shadow-[0_0_0_1px_var(--destructive)]",
+          hasError && "ring-1 ring-destructive",
         )}
       >
         {value.length > 0 ? (
@@ -140,9 +140,8 @@ export function ChipsInput({
                 <li
                   key={`${entry}-${index}`}
                   className={cn(
-                    "inline-flex h-6 max-w-full items-center gap-0.5 rounded-[6px] bg-secondary pr-0.5 pl-2 text-control shadow-[0_0_0_1px_var(--border)]",
-                    bad &&
-                      "bg-destructive/8 text-destructive shadow-[0_0_0_1px_var(--destructive)]",
+                    "inline-flex h-6 max-w-full items-center gap-0.5 rounded-sm bg-secondary pr-0.5 pl-2 text-control ring-1 ring-border",
+                    bad && "bg-destructive/8 text-destructive ring-1 ring-destructive",
                   )}
                 >
                   <span className="truncate">
@@ -154,7 +153,7 @@ export function ChipsInput({
                     type="button"
                     aria-label={`Remove ${noun} ${prefix}${entry}`}
                     onClick={() => remove(index)}
-                    className="inline-flex size-5 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground outline-none transition-colors hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex size-5 shrink-0 items-center justify-center rounded-xs text-muted-foreground outline-none transition-colors hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <XIcon aria-hidden="true" className="size-3" />
                   </button>
@@ -179,7 +178,7 @@ export function ChipsInput({
             commitDraft();
             onBlur?.();
           }}
-          className="h-6 min-w-[8rem] flex-1 bg-transparent px-1 text-control text-foreground outline-none placeholder:text-text-4"
+          className="h-6 min-w-32 flex-1 bg-transparent px-1 text-control text-foreground outline-none placeholder:text-muted-foreground"
         />
       </div>
       <div className="flex items-center gap-2">
@@ -212,7 +211,7 @@ export function ChipsInput({
             value={bulk}
             rows={4}
             placeholder="One per line"
-            className="max-h-48 font-mono text-[12px]"
+            className="max-h-48 font-mono text-xs"
             onChange={(event) => setBulk(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {

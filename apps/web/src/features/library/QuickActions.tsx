@@ -111,7 +111,7 @@ export function QuickActions({ item }: { item: ContentItem }) {
           {archive.isError ? (
             <p
               role="alert"
-              className="rounded-md bg-destructive/8 px-2.5 py-2 text-small text-destructive"
+              className="rounded-md bg-destructive/10 px-2.5 py-2 text-small text-destructive"
             >
               {errorMessage(archive.error, "Couldn't archive it. Try again.")}
             </p>
