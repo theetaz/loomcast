@@ -263,7 +263,7 @@ function ApprovalRow({
           data-countdown=""
           title={deadlineAt ? formatDateTime(deadlineAt) : undefined}
           className={cn(
-            "inline-flex shrink-0 items-center whitespace-nowrap text-sm tabular-nums",
+            "inline-flex shrink-0 items-center whitespace-nowrap text-sm tabular-nums max-sm:basis-full max-sm:pl-14",
             TONES[countdown.tone],
           )}
         >
