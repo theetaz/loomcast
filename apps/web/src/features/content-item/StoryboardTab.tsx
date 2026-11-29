@@ -133,7 +133,7 @@ function FrameRow({
           {frame.cardId}
         </span>
         {card.tier ? (
-          <span className="rounded-sm bg-secondary px-1.5 py-px text-[11px] font-medium text-text-2">
+          <span className="rounded-sm bg-secondary px-1.5 py-px text-2xs font-medium text-text-2">
             {card.tier}
           </span>
         ) : null}

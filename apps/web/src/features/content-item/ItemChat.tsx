@@ -33,10 +33,10 @@ export function ItemChat({ item }: { item: ContentItem }) {
   return (
     <section
       aria-labelledby="item-chat-heading"
-      className="flex h-[520px] flex-col overflow-hidden rounded-lg bg-card shadow-card max-lg:h-[480px]"
+      className="flex h-130 flex-col overflow-hidden rounded-xl bg-card shadow-card max-lg:h-120"
     >
-      <div className="flex h-11 shrink-0 items-center border-divider border-b px-4">
-        <h2 id="item-chat-heading" className="font-semibold text-[13px]">
+      <div className="flex shrink-0 items-center border-divider border-b px-(--card-pad) py-3.5">
+        <h2 id="item-chat-heading" className="text-heading">
           Producer chat
         </h2>
         <span className="ml-auto truncate pl-3 text-small text-muted-foreground">

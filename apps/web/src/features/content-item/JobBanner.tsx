@@ -26,7 +26,7 @@ export function JobBanner({ job, activity }: { job: JobSummary; activity: JobPro
   return (
     <section
       aria-label="Production job"
-      className="flex flex-col gap-2.5 rounded-lg bg-status-violet/8 px-3.5 py-3"
+      className="flex flex-col gap-2.5 rounded-xl bg-card px-(--card-pad) py-4 shadow-card"
     >
       <div className="flex items-start gap-2.5">
         <LoaderCircleIcon
@@ -79,7 +79,7 @@ export function LastErrorBanner({ error }: { error: ContentItemError }) {
   return (
     <section
       aria-label="Last production error"
-      className="flex items-start gap-2.5 rounded-lg bg-status-red/8 px-3.5 py-3"
+      className="flex items-start gap-2.5 rounded-xl bg-card px-(--card-pad) py-4 shadow-card"
     >
       <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-red" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">

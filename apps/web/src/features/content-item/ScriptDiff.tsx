@@ -25,7 +25,7 @@ export function ScriptDiff({
   return (
     <section aria-label={`Changes from ${beforeLabel} to ${afterLabel}`} className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-divider border-b px-4 py-2.5">
-        <p className="font-medium text-[13px]">
+        <p className="font-medium text-sm">
           {beforeLabel} → {afterLabel}
         </p>
         <p className="text-small text-muted-foreground">
@@ -54,7 +54,7 @@ export function ScriptDiff({
             return (
               <ins
                 key={key}
-                className="rounded-[3px] bg-status-green/15 text-foreground no-underline [box-decoration-break:clone]"
+                className="rounded-xs bg-status-green/15 text-foreground no-underline [box-decoration-break:clone]"
               >
                 {part.text}
               </ins>
@@ -64,7 +64,7 @@ export function ScriptDiff({
             return (
               <del
                 key={key}
-                className="mr-1 rounded-[3px] bg-status-red/12 text-muted-foreground decoration-status-red/60 [box-decoration-break:clone]"
+                className="mr-1 rounded-xs bg-status-red/12 text-muted-foreground decoration-status-red/60 [box-decoration-break:clone]"
               >
                 {part.text}
               </del>

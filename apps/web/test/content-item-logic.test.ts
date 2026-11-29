@@ -8,6 +8,7 @@ import {
 import { diffStats, scriptText, wordDiff } from "@/features/content-item/diff";
 import { defaultTab } from "@/features/content-item/ItemPage";
 import { formatBitRate, formatBytes } from "@/features/content-item/media-format";
+import { queuePlace } from "@/features/content-item/ReviewNav";
 import {
   draftFromScript,
   insertSegment,
@@ -28,6 +29,7 @@ import {
 } from "@/features/content-item/timing";
 import { stepFrame } from "@/features/content-item/VideoTab";
 import { mockScript, mockStoryboard } from "@/mocks/artifacts";
+import { mockContentItem } from "@/mocks/content";
 
 describe("timecodes", () => {
   it("formats positions as mm:ss.t and spans in brackets", () => {
@@ -168,5 +170,25 @@ describe("media", () => {
     expect(StoryboardSchema.safeParse(mockStoryboard(mockScript(3, { timed: true }))).success).toBe(
       true,
     );
+  });
+});
+
+describe("review queue place", () => {
+  it("finds an item's place in the queue's order and its neighbours", () => {
+    const at = (day: number) => `2026-10-${String(day).padStart(2, "0")}T09:00:00.000Z`;
+    const item = (title: string, targetAt: string | null) =>
+      mockContentItem({ workspaceId: "w", title, state: "review", targetAt }).item;
+    const later = item("Later", at(20));
+    const sooner = item("Sooner", at(10));
+    const undated = item("Undated", null);
+    const items = [undated, later, sooner];
+    expect(queuePlace(items, later.id)).toEqual({
+      position: 2,
+      total: 3,
+      previous: sooner.id,
+      next: undated.id,
+    });
+    expect(queuePlace(items, sooner.id)).toMatchObject({ position: 1, previous: null });
+    expect(queuePlace(items, "missing")).toBeNull();
   });
 });

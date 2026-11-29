@@ -12,7 +12,7 @@ function ProductionCard({ detail }: { detail: ContentItemDetail }) {
   return (
     <section
       aria-labelledby="item-production-title"
-      className="flex flex-col gap-2 rounded-lg bg-card p-4 shadow-card"
+      className="flex flex-col gap-3 rounded-xl bg-card p-(--card-pad) shadow-card"
     >
       <h2 id="item-production-title" className="text-heading text-foreground">
         Production

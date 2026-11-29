@@ -63,9 +63,9 @@ export function ReviewPanel({
   if (!inReview && reviews.length === 0) return null;
 
   return (
-    <section aria-labelledby="review-heading" className="rounded-lg bg-card shadow-card">
-      <div className="flex h-11 items-center border-divider border-b px-4">
-        <h2 id="review-heading" className="font-semibold text-[13px]">
+    <section aria-labelledby="review-heading" className="rounded-xl bg-card shadow-card">
+      <div className="flex items-center px-(--card-pad) pt-(--card-pad) pb-2">
+        <h2 id="review-heading" className="text-heading">
           Review
         </h2>
         {inReview ? (
@@ -73,10 +73,11 @@ export function ReviewPanel({
         ) : null}
       </div>
       {inReview ? (
-        <div className="flex flex-col gap-3 px-4 py-3">
+        <div className="flex flex-col gap-3 px-(--card-pad) pt-2 pb-(--card-pad)">
           <div className="flex flex-col gap-1">
             <Button
               type="button"
+              variant="outline"
               className="w-full"
               disabled={!decisions.can("approve") || decisions.busy || decisions.hasActiveJob}
               aria-describedby={hint ? ids.hint : undefined}
@@ -167,7 +168,10 @@ export function ReviewPanel({
       {reviews.length > 0 ? (
         <ol
           aria-label="Earlier decisions"
-          className={cn("flex flex-col px-4 py-2", inReview && "border-divider border-t")}
+          className={cn(
+            "flex flex-col px-(--card-pad) pt-1 pb-4",
+            inReview && "border-divider border-t pt-3",
+          )}
         >
           {reviews.map((review) => (
             <li key={review.id} className="flex flex-col gap-0.5 py-1.5">

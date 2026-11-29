@@ -16,12 +16,14 @@ import {
 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
-import { FormatBadge } from "@/features/post-formats/FormatBadge";
+import { FormatIcon, formatLabel } from "@/features/post-formats/FormatBadge";
+import { useCurrentWorkspace } from "@/features/workspace/current";
 import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import type { ItemDecisions } from "./decisions";
 import { useRenameItem } from "./queries";
+import { ReviewNav } from "./ReviewNav";
 
 /** States after which a missed target no longer matters. */
 const DONE_STATES = new Set(["published", "archived"]);
@@ -47,44 +49,51 @@ export function ItemHeader({
   onSchedule: () => void;
 }) {
   const now = useNow();
+  const workspace = useCurrentWorkspace();
   const overdue =
     item.targetAt !== null && Date.parse(item.targetAt) < now && !DONE_STATES.has(item.state);
 
   return (
-    <header className="flex flex-col gap-3 lg:flex-row lg:items-start">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <EditableTitle item={item} />
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted-foreground">
-          <StatusPill kind="pipeline" status={item.state} />
-          <FormatBadge format={item.format} />
-          <span className="font-mono text-mono">v{item.versionNo}</span>
-          {series ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="min-w-0 truncate">{series.name}</span>
-            </>
-          ) : null}
-          {item.targetAt ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className={cn(overdue && "text-status-red")}>
+    <header className="flex flex-col gap-3">
+      {item.state === "review" ? (
+        <ReviewNav itemId={item.id} workspaceId={workspace.id} workspaceSlug={workspace.slug} />
+      ) : null}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-sm">
+            {series ? (
+              <>
+                <span className="min-w-0 truncate">{series.name}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
+            <FormatIcon format={item.format} />
+            <span>{formatLabel(item.format)}</span>
+          </p>
+          <EditableTitle item={item} />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
+            <StatusPill kind="pipeline" status={item.state} />
+            <span className="tabular-nums">Version {item.versionNo}</span>
+            {item.targetAt ? (
+              <span className={cn(overdue && "text-destructive")}>
                 {overdue ? "Was due" : "Due"}{" "}
                 <time dateTime={item.targetAt}>{formatDateTime(item.targetAt)}</time>
               </span>
-            </>
+            ) : null}
+            <span>
+              Updated <RelativeTime value={item.updatedAt} format="relative" />
+            </span>
+          </div>
+          {item.pitch ? (
+            <p className="mt-1 max-w-prose text-pretty text-base text-text-2">{item.pitch}</p>
           ) : null}
-          <span aria-hidden="true">·</span>
-          <span>
-            Updated <RelativeTime value={item.updatedAt} format="relative" />
-          </span>
         </div>
-        {item.pitch ? <p className="max-w-prose text-body text-text-2">{item.pitch}</p> : null}
+        <HeaderActions
+          decisions={decisions}
+          onRequestChanges={onRequestChanges}
+          onSchedule={SCHEDULABLE_STATES.has(item.state) ? onSchedule : null}
+        />
       </div>
-      <HeaderActions
-        decisions={decisions}
-        onRequestChanges={onRequestChanges}
-        onSchedule={SCHEDULABLE_STATES.has(item.state) ? onSchedule : null}
-      />
     </header>
   );
 }
@@ -223,7 +232,7 @@ function EditableTitle({ item }: { item: ContentItem }) {
                 setDraft(null);
               }
             }}
-            className="h-9 min-w-0 flex-1 text-[17px] font-semibold"
+            className="h-(--control-h-lg) min-w-0 flex-1 text-xl font-semibold"
           />
           <Button type="submit" size="sm" disabled={invalid || rename.isPending}>
             {rename.isPending ? "Saving…" : "Save"}
@@ -251,14 +260,14 @@ function EditableTitle({ item }: { item: ContentItem }) {
 
   return (
     <div className="group/title flex min-w-0 items-start gap-1">
-      <h1 className="min-w-0 break-words text-title">{item.title}</h1>
+      <h1 className="min-w-0 break-words text-display">{item.title}</h1>
       {editable ? (
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           aria-label="Rename"
-          className="mt-0.5 shrink-0"
+          className="mt-1.5 shrink-0"
           onClick={() => {
             rename.reset();
             setDraft(item.title);

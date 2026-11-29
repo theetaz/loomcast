@@ -146,7 +146,7 @@ function TakeRow({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 truncate font-medium text-body">{take.filename}</span>
         {inUse ? (
-          <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
             <CheckIcon aria-hidden="true" className="size-3" />
             In use
           </span>
