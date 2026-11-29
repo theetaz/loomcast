@@ -1,15 +1,27 @@
 import type { ScheduledTask } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import { cn } from "@loomcast/ui/lib/cn";
+import { StatusDot, type StatusTone } from "@loomcast/ui/components/StatusPill";
+import { Skeleton } from "@loomcast/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
+import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CircleCheckIcon, RotateCcwIcon } from "lucide-react";
+import { CircleCheckIcon, ClockIcon, RotateCcwIcon } from "lucide-react";
+import { useId } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
 import { PublisherBanner } from "@/features/channels/PublisherBanner";
 import { publisherStatusQueryOptions } from "@/features/channels/queries";
-import { SettingsCard, TableSkeleton, td, th } from "@/features/settings/SettingsCard";
+import { SettingsCard, TableSkeleton } from "@/features/settings/SettingsCard";
+import { Fact, Facts, IconTile } from "@/features/settings/SettingsSection";
 import { errorMessage } from "@/lib/api";
 import { useNow } from "@/lib/use-now";
 import {
@@ -21,6 +33,9 @@ import {
   useSchedulerLive,
 } from "./queries";
 import { TASK_VIEWS, type TaskView } from "./search";
+
+const isTaskView = (value: string): value is TaskView =>
+  (TASK_VIEWS as readonly string[]).includes(value);
 
 const VIEW_LABELS: Record<TaskView, string> = { dead: "Dead", failed: "Failed" };
 
@@ -54,33 +69,27 @@ export function SchedulerSettings({
   const tasks = query.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
-    <div className="flex flex-col gap-3">
-      <PublisherBanner />
+    <div className="flex flex-col gap-(--grid-gap)">
       <SchedulerHealth />
       <SettingsCard
         title="Tasks needing attention"
         count={query.isSuccess ? tasks.length : null}
         busy={query.isPending}
         action={
-          // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a fieldset
-          <div role="group" aria-label="Task status" className="flex rounded-md bg-secondary p-0.5">
+          <ToggleGroup
+            type="single"
+            aria-label="Task status"
+            value={view}
+            onValueChange={(value) => {
+              if (isTaskView(value)) onViewChange(value);
+            }}
+          >
             {TASK_VIEWS.map((entry) => (
-              <button
-                key={entry}
-                type="button"
-                aria-pressed={view === entry}
-                onClick={() => onViewChange(entry)}
-                className={cn(
-                  "h-6 rounded-[5px] px-2.5 font-medium text-[12px] outline-none transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(.23,1,.32,1)] focus-visible:ring-2 focus-visible:ring-ring",
-                  view === entry
-                    ? "bg-card text-foreground shadow-card"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
+              <ToggleGroupItem key={entry} value={entry} className="px-3">
                 {VIEW_LABELS[entry]}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         }
       >
         {query.isPending ? (
@@ -101,38 +110,28 @@ export function SchedulerSettings({
             description={EMPTY[view].description}
           />
         ) : (
-          <table aria-label={`${VIEW_LABELS[view]} tasks`} className="w-full table-fixed text-left">
-            <thead>
-              <tr className="h-9 border-divider border-b">
-                <th scope="col" className={th("w-[34%] pl-3.5 md:w-[24%]")}>
-                  Task
-                </th>
-                <th scope="col" className={th("hidden w-[16%] md:table-cell")}>
-                  For
-                </th>
-                <th scope="col" className={th("hidden w-[72px] sm:table-cell")}>
-                  Attempts
-                </th>
-                <th scope="col" className={th()}>
-                  Last error
-                </th>
-                <th scope="col" className={th("hidden w-[64px] text-right sm:table-cell")}>
-                  When
-                </th>
-                <th scope="col" className={th("w-[84px] pr-3")}>
+          <Table aria-label={`${VIEW_LABELS[view]} tasks`} className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-1/3 md:w-1/4">Task</TableHead>
+                <TableHead className="hidden w-1/6 md:table-cell">For</TableHead>
+                <TableHead className="hidden w-20 sm:table-cell">Attempts</TableHead>
+                <TableHead>Last error</TableHead>
+                <TableHead className="hidden w-20 text-right sm:table-cell">When</TableHead>
+                <TableHead className="w-28">
                   <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {tasks.map((task) => (
                 <TaskRow key={task.id} task={task} />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
         {query.hasNextPage ? (
-          <div className="flex justify-center border-divider border-t px-3.5 py-2">
+          <div className="flex justify-center border-divider border-t px-(--card-pad) py-2">
             <Button
               variant="ghost"
               size="sm"
@@ -151,21 +150,52 @@ export function SchedulerSettings({
 function SchedulerHealth() {
   const now = useNow();
   const { data } = useQuery(publisherStatusQueryOptions());
-  if (!data) return null;
-  const stale = data.lastTickAt !== null && now - Date.parse(data.lastTickAt) > STALE_TICK_MS;
+  const headingId = useId();
+  const stale = data?.lastTickAt != null && now - Date.parse(data.lastTickAt) > STALE_TICK_MS;
+  const tone: StatusTone = !data
+    ? "gray"
+    : data.lastTickAt === null || stale || !data.enabled
+      ? "amber"
+      : "green";
+
   return (
-    <p className="px-1 text-control text-muted-foreground">
-      {data.lastTickAt === null ? (
-        <span className="text-status-amber">The scheduler hasn't run yet.</span>
-      ) : (
-        <span className={stale ? "text-status-amber" : undefined}>
-          The scheduler last ran <RelativeTime value={data.lastTickAt} format="relative" />
-          {stale ? ". Check that the server is running." : "."}
-        </span>
-      )}{" "}
-      Publishing is {data.mode === "live" ? "live" : "dry-run"}
-      {data.enabled ? "" : " and paused"}.
-    </p>
+    <section
+      aria-labelledby={headingId}
+      aria-busy={data ? undefined : true}
+      className="flex flex-col overflow-hidden rounded-xl bg-card shadow-card"
+    >
+      <div className="flex items-center gap-4 p-(--card-pad)">
+        <IconTile icon={ClockIcon} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 id={headingId} className="text-heading text-foreground">
+            Scheduler
+          </h2>
+          {data ? (
+            <p className="flex items-center gap-2 text-sm text-text-2">
+              <StatusDot tone={tone} />
+              {data.lastTickAt === null ? (
+                <span>The scheduler hasn't run yet.</span>
+              ) : (
+                <span>
+                  The scheduler last ran <RelativeTime value={data.lastTickAt} format="relative" />
+                  {stale ? ". Check that the server is running." : "."}
+                </span>
+              )}
+            </p>
+          ) : (
+            <Skeleton className="h-4 w-56" />
+          )}
+        </div>
+      </div>
+      <Facts>
+        <Fact label="Mode">{data ? (data.mode === "live" ? "Live" : "Dry run") : "—"}</Fact>
+        <Fact label="Publishing">{data ? (data.enabled ? "On" : "Paused") : "—"}</Fact>
+        <Fact label="Last run">
+          {data?.lastTickAt ? <RelativeTime value={data.lastTickAt} format="relative" /> : "—"}
+        </Fact>
+      </Facts>
+      <PublisherBanner className="rounded-none border-0 border-divider border-t bg-transparent px-(--card-pad)" />
+    </section>
   );
 }
 
@@ -185,39 +215,38 @@ function TaskRow({ task }: { task: ScheduledTask }) {
     });
 
   return (
-    <tr className="border-divider border-t align-top first:border-t-0" data-task-id={task.id}>
-      <td className={td("py-2 pl-3.5")}>
-        <span className="block truncate text-body text-foreground">{label}</span>
-        <span className="block truncate font-mono text-[11px] text-muted-foreground">
-          {task.kind}
-        </span>
-      </td>
-      <td className={td("hidden py-2 md:table-cell")}>
-        <span className="block truncate font-mono text-[11.5px] text-text-2">
-          {taskTarget(task)}
-        </span>
-      </td>
-      <td className={td("hidden py-2 sm:table-cell")}>
-        <span className="font-mono text-[11.5px] text-text-2 tabular-nums">
+    <TableRow className="align-top" data-task-id={task.id}>
+      <TableCell className="h-auto py-3">
+        <span className="block truncate font-medium text-foreground">{label}</span>
+        <span className="block truncate font-mono text-muted-foreground text-xs">{task.kind}</span>
+      </TableCell>
+      <TableCell className="hidden h-auto py-3 md:table-cell">
+        <span className="block truncate font-mono text-text-2 text-xs">{taskTarget(task)}</span>
+      </TableCell>
+      <TableCell className="hidden h-auto py-3 sm:table-cell">
+        <span className="text-text-2 tnum">
           {task.attempts}/{task.maxAttempts}
         </span>
-      </td>
-      <td className={td("py-2")}>
+      </TableCell>
+      <TableCell className="h-auto whitespace-normal py-3">
         {task.lastError ? (
           <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="font-mono text-[11px] text-status-red">{task.lastError.code}</span>
-            <span className="line-clamp-2 break-words text-small text-text-2">
+            <span className="inline-flex items-center gap-2 font-mono text-foreground text-xs">
+              <StatusDot tone="red" />
+              {task.lastError.code}
+            </span>
+            <span className="line-clamp-2 break-words text-sm text-text-2">
               {task.lastError.message}
             </span>
           </span>
         ) : (
-          <span className="text-small text-muted-foreground">No error recorded</span>
+          <span className="text-muted-foreground text-sm">No error recorded</span>
         )}
-      </td>
-      <td className={td("hidden py-2 text-right sm:table-cell")}>
-        <RelativeTime value={when} className="font-mono text-[11px] text-muted-foreground" />
-      </td>
-      <td className={td("py-1.5 pr-3 text-right")}>
+      </TableCell>
+      <TableCell className="hidden h-auto py-3 text-right text-text-2 tnum sm:table-cell">
+        <RelativeTime value={when} />
+      </TableCell>
+      <TableCell className="h-auto py-2 text-right">
         <Button
           size="sm"
           variant="outline"
@@ -228,7 +257,7 @@ function TaskRow({ task }: { task: ScheduledTask }) {
           <RotateCcwIcon aria-hidden="true" />
           {retry.isPending ? "Retrying…" : "Retry"}
         </Button>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
