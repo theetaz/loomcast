@@ -73,7 +73,7 @@ const components: Components = {
           src={url}
           alt={alt ?? ""}
           loading="lazy"
-          className="w-full rounded-md shadow-[0_0_0_1px_var(--border)]"
+          className="w-full rounded-md ring-1 ring-border"
         />
       </a>
     );

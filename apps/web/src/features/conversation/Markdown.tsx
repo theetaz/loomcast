@@ -68,7 +68,7 @@ function codeOf(children: ReactNode): { text: string; language?: string } {
 function CodeBlock({ children }: ComponentProps<"pre">) {
   const { text, language } = codeOf(children);
   return (
-    <div className="my-3 overflow-hidden rounded-md bg-secondary shadow-[0_0_0_1px_var(--border)] first:mt-0 last:mb-0">
+    <div className="my-3 overflow-hidden rounded-md bg-secondary ring-1 ring-border first:mt-0 last:mb-0">
       <div className="flex h-8 items-center justify-between gap-2 border-divider border-b pr-1 pl-3">
         <span className="truncate font-mono text-mono text-muted-foreground">
           {language ?? "code"}
@@ -76,7 +76,7 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
         <CopyButton text={text} />
       </div>
       <ScrollArea orientation="horizontal">
-        <pre className="p-3 font-mono text-[12.5px] text-foreground leading-relaxed">
+        <pre className="p-3 font-mono text-xs text-foreground leading-relaxed">
           <code>{text}</code>
         </pre>
       </ScrollArea>
@@ -90,7 +90,7 @@ export const markdownComponents: Components = {
   code: ({ className, children }) => (
     <code
       className={cn(
-        "rounded-sm bg-secondary px-1 py-px font-mono text-[0.88em] text-foreground",
+        "rounded-sm bg-secondary px-1 py-px font-mono text-mono text-foreground",
         className,
       )}
     >
@@ -151,7 +151,7 @@ export const markdownComponents: Components = {
   table: ({ children }) => (
     <ScrollArea
       orientation="horizontal"
-      className="my-3 rounded-md shadow-[0_0_0_1px_var(--border)] first:mt-0 last:mb-0"
+      className="my-3 rounded-md ring-1 ring-border first:mt-0 last:mb-0"
     >
       <table className="w-full border-collapse text-small">{children}</table>
     </ScrollArea>

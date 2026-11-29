@@ -106,7 +106,7 @@ export function Composer({
       {status}
       <form
         onSubmit={(event) => event.preventDefault()}
-        className="flex flex-col rounded-lg bg-card shadow-card transition-shadow focus-within:shadow-focus"
+        className="flex flex-col rounded-xl bg-card shadow-card transition-shadow focus-within:shadow-focus"
       >
         <Textarea
           ref={setRefs}

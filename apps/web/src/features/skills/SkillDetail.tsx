@@ -7,6 +7,7 @@ import {
 } from "@loomcast/contracts";
 import { Badge } from "@loomcast/ui/components/badge";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
@@ -100,9 +101,9 @@ export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps)
         }
       />
       {detail.isPending ? (
-        <Skeleton aria-busy="true" className="h-80 rounded-lg" />
+        <Skeleton aria-busy="true" className="h-80 rounded-xl" />
       ) : !shown ? null : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid items-start gap-(--grid-gap) xl:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
           <FileViewer
             detail={shown}
             file={file}
@@ -162,20 +163,20 @@ function FileViewer({
   return (
     <section
       aria-labelledby="skill-files-title"
-      className="flex min-w-0 flex-col overflow-hidden rounded-lg bg-card shadow-card"
+      className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card"
     >
-      <div className="flex items-center gap-2 border-divider border-b px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-divider border-b px-(--card-pad) py-3.5">
         <h2 id="skill-files-title" className="text-heading text-foreground">
           Files
         </h2>
-        <span className="text-small text-muted-foreground">
+        <span className="text-muted-foreground text-sm">
           v{detail.version}
           {isLatest ? ", latest" : ""} · {detail.fileCount}{" "}
           {detail.fileCount === 1 ? "file" : "files"} · {formatBytes(detail.bytes)}
         </span>
       </div>
       <ScrollArea orientation="horizontal" className="border-divider border-b">
-        <div role="tablist" aria-label="Files" className="flex w-max gap-1 px-3 py-2">
+        <div role="tablist" aria-label="Files" className="flex w-max gap-1 px-4 py-2">
           {files.map((entry) => (
             <button
               key={entry.path}
@@ -184,10 +185,10 @@ function FileViewer({
               aria-selected={entry.path === current?.path}
               onClick={() => onFile(entry.path)}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-mono text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-mono text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                 entry.path === current?.path
                   ? "bg-secondary text-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
               <FileTextIcon aria-hidden="true" className="size-3.5" />
@@ -197,11 +198,11 @@ function FileViewer({
         </div>
       </ScrollArea>
       {current ? (
-        <div role="tabpanel" aria-label={current.path} className="min-w-0 px-4 py-3">
+        <div role="tabpanel" aria-label={current.path} className="min-w-0 p-(--card-pad)">
           {isMarkdownPath(current.path) ? (
             <Markdown text={current.content} className="leading-relaxed" />
           ) : (
-            <pre className="whitespace-pre-wrap break-words font-mono text-[12px] text-text-2">
+            <pre className="whitespace-pre-wrap break-words font-mono text-xs text-text-2">
               {current.content}
             </pre>
           )}
@@ -226,38 +227,39 @@ function VersionHistory({
 }) {
   const me = useMe();
   return (
-    <section aria-labelledby="skill-versions-title" className="flex flex-col gap-2">
-      <h2 id="skill-versions-title" className="text-heading text-foreground">
-        Versions
-      </h2>
+    <SectionCard
+      title="Versions"
+      note={versions ? <span className="tabular-nums">{versions.length}</span> : undefined}
+      flush
+    >
       {loading ? (
-        <Skeleton className="h-32 rounded-lg" />
+        <Skeleton className="mx-(--card-pad) mb-(--card-pad) h-32" />
       ) : (
-        <ol className="overflow-hidden rounded-lg bg-card shadow-card">
+        <ol>
           {(versions ?? []).map((entry) => (
-            <li key={entry.version} className="border-divider border-b last:border-b-0">
+            <li key={entry.version} className="border-divider border-t">
               <button
                 type="button"
                 aria-current={entry.version === selected ? "true" : undefined}
                 onClick={() => onVersion(entry.version)}
                 className={cn(
-                  "flex w-full flex-col gap-0.5 px-3.5 py-2.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent",
-                  entry.version === selected && "bg-secondary/70",
+                  "flex w-full flex-col gap-0.5 px-(--card-pad) py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50",
+                  entry.version === selected && "bg-muted",
                 )}
               >
                 <span className="flex items-baseline gap-2">
-                  <span className="font-medium font-mono text-[13px] text-foreground">
+                  <span className="font-medium text-base text-foreground tabular-nums">
                     v{entry.version}
                   </span>
                   {entry.version === latest ? (
-                    <span className="text-small text-status-green">Latest</span>
+                    <span className="text-muted-foreground text-xs">Latest</span>
                   ) : null}
                   <RelativeTime
                     value={entry.publishedAt}
                     className="ml-auto text-small text-muted-foreground"
                   />
                 </span>
-                <span className="text-control text-text-2">
+                <span className="text-sm text-text-2">
                   {entry.changelog ?? <span className="text-muted-foreground">No changelog</span>}
                 </span>
                 <span className="text-small text-muted-foreground">
@@ -269,7 +271,7 @@ function VersionHistory({
           ))}
         </ol>
       )}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -285,18 +287,10 @@ function UsedIn({
   onRetry: () => void;
 }) {
   return (
-    <section aria-labelledby="skill-used-title" className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-2">
-        <h2 id="skill-used-title" className="text-heading text-foreground">
-          Used in
-        </h2>
-        {items ? (
-          <span className="text-small text-muted-foreground">{itemCount(items.length)}</span>
-        ) : null}
-      </div>
-      <div className="overflow-hidden rounded-lg bg-card shadow-card">
+    <SectionCard title="Used in" note={items ? itemCount(items.length) : undefined} flush>
+      <div>
         {loading ? (
-          <Skeleton className="h-24" />
+          <Skeleton className="mx-(--card-pad) mb-(--card-pad) h-24" />
         ) : error ? (
           <ErrorState
             size="compact"
@@ -316,7 +310,7 @@ function UsedIn({
             {(items ?? []).map((item) => (
               <li
                 key={item.itemId}
-                className="relative flex items-center gap-3 border-divider border-b px-3.5 py-2.5 transition-colors last:border-b-0 hover:bg-accent has-[a:focus-visible]:bg-accent"
+                className="relative flex min-h-14 items-center gap-3 border-divider border-t px-(--card-pad) py-2.5 transition-colors hover:bg-muted/50 has-[a:focus-visible]:bg-muted/50"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <Link
@@ -331,7 +325,7 @@ function UsedIn({
                     {item.steps.map((key) => PROGRESS_STEP_LABELS[key]).join(", ")}
                   </span>
                 </div>
-                <span className="flex shrink-0 items-center gap-1.5 text-small text-text-2">
+                <span className="flex shrink-0 items-center gap-1.5 text-sm text-text-2">
                   {item.health === "failed" ? (
                     <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-status-red" />
                   ) : item.health === "active" ? (
@@ -345,13 +339,13 @@ function UsedIn({
                 </span>
                 <RelativeTime
                   value={item.lastUsedAt}
-                  className="hidden w-12 shrink-0 text-right text-small text-muted-foreground sm:block"
+                  className="hidden w-14 shrink-0 text-right text-muted-foreground text-sm sm:block"
                 />
               </li>
             ))}
           </ul>
         )}
       </div>
-    </section>
+    </SectionCard>
   );
 }

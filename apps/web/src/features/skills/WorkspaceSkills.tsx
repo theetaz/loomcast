@@ -5,7 +5,16 @@ import {
   type SkillUsage,
 } from "@loomcast/contracts";
 import { Badge } from "@loomcast/ui/components/badge";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
 import { useQuery } from "@tanstack/react-query";
 import { PuzzleIcon, WrenchIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -37,12 +46,12 @@ export function WorkspaceSkills({ workspaceId }: { workspaceId: string }) {
     );
   }
   if (query.isPending) {
-    return <Skeleton aria-busy="true" className="h-80 rounded-lg" />;
+    return <Skeleton aria-busy="true" className="h-80 rounded-xl" />;
   }
   const { skills, tools, recipes } = query.data;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--grid-gap)">
       <UsageSection
         id="workspace-skills"
         title="Skills"
@@ -72,9 +81,7 @@ export function WorkspaceSkills({ workspaceId }: { workspaceId: string }) {
             description="Tools show up here once a producer reports the commands behind its steps."
           />
         }
-        renderName={(entry) => (
-          <span className="font-mono text-[13px] text-foreground">{entry.name}</span>
-        )}
+        renderName={(entry) => <span className="text-base text-foreground">{entry.name}</span>}
         rowId={(entry) => toolAnchor(entry.name)}
       />
       {recipes.length > 0 ? <Recipes recipes={recipes} /> : null}
@@ -114,89 +121,73 @@ function UsageSection({
   rowId?: (entry: ProgressNameUsage) => string;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <div className="flex flex-col gap-0.5">
-        <h2 id={id} className="text-heading text-foreground">
-          {title}
-        </h2>
-        <p className="text-control text-muted-foreground">{description}</p>
-      </div>
-      <div className="overflow-hidden rounded-lg bg-card shadow-card">
-        {usage.length === 0 ? (
-          empty
-        ) : (
-          <table className="w-full table-fixed border-collapse text-left">
-            <caption className="sr-only">{title} used in this workspace</caption>
-            <thead>
-              <tr className="h-8 border-divider border-b text-small text-muted-foreground">
-                <th scope="col" className="px-2 pl-3.5 font-medium">
-                  Name
-                </th>
-                <th scope="col" className="hidden w-[34%] px-2 font-medium md:table-cell">
-                  Steps
-                </th>
-                <th scope="col" className="w-[84px] px-2 text-right font-medium">
-                  Items
-                </th>
-                <th
-                  scope="col"
-                  className="hidden w-[84px] px-2 pr-3.5 text-right font-medium sm:table-cell"
-                >
-                  Last used
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {usage.map((entry) => (
-                <tr
-                  key={entry.name}
-                  id={rowId?.(entry)}
-                  className="scroll-mt-16 border-divider border-b last:border-b-0 target:bg-accent-soft"
-                >
-                  <td className="px-2 py-2.5 pl-3.5">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      {renderName(entry)}
-                      {renderExtra?.(entry)}
-                    </div>
-                  </td>
-                  <td className="hidden px-2 py-2.5 text-small text-text-2 md:table-cell">
-                    {entry.steps.map((key) => PROGRESS_STEP_LABELS[key]).join(", ")}
-                  </td>
-                  <td className="px-2 py-2.5 text-right text-small text-foreground tabular-nums">
-                    {itemCount(entry.items)}
-                  </td>
-                  <td className="hidden px-2 py-2.5 pr-3.5 text-right text-small text-muted-foreground sm:table-cell">
-                    <RelativeTime value={entry.lastUsedAt} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </section>
+    <SectionCard id={id} title={title} note={description} flush={usage.length > 0}>
+      {usage.length === 0 ? (
+        empty
+      ) : (
+        <Table className="table-fixed text-left">
+          <caption className="sr-only">{title} used in this workspace</caption>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead scope="col">Name</TableHead>
+              <TableHead scope="col" className="hidden w-1/3 md:table-cell">
+                Steps
+              </TableHead>
+              <TableHead scope="col" className="w-24 text-right">
+                Items
+              </TableHead>
+              <TableHead scope="col" className="hidden w-28 text-right sm:table-cell">
+                Last used
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {usage.map((entry) => (
+              <TableRow
+                key={entry.name}
+                id={rowId?.(entry)}
+                className="scroll-mt-16 target:bg-accent-soft"
+              >
+                <TableCell className="whitespace-normal py-2.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {renderName(entry)}
+                    {renderExtra?.(entry)}
+                  </div>
+                </TableCell>
+                <TableCell className="hidden whitespace-normal text-sm text-text-2 md:table-cell">
+                  {entry.steps.map((key) => PROGRESS_STEP_LABELS[key]).join(", ")}
+                </TableCell>
+                <TableCell className="text-right text-foreground text-sm tabular-nums">
+                  {itemCount(entry.items)}
+                </TableCell>
+                <TableCell className="hidden text-right text-muted-foreground text-sm sm:table-cell">
+                  <RelativeTime value={entry.lastUsedAt} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </SectionCard>
   );
 }
 
 function Recipes({ recipes }: { recipes: readonly FormatRecipeUsage[] }) {
   return (
-    <section aria-labelledby="workspace-recipes" className="flex flex-col gap-2">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="workspace-recipes" className="text-heading text-foreground">
-          Format recipes
-        </h2>
-        <p className="text-control text-muted-foreground">
-          The recipes this workspace's formats name to guide their producer steps.
-        </p>
-      </div>
-      <ul className="overflow-hidden rounded-lg bg-card shadow-card">
+    <SectionCard
+      id="workspace-recipes"
+      title="Format recipes"
+      note="The recipes this workspace's formats name to guide their producer steps."
+      flush
+    >
+      <ul>
         {recipes.map((recipe) => (
           <li
             key={recipe.formatId}
-            className="flex flex-wrap items-center gap-2 border-divider border-b px-3.5 py-2.5 last:border-b-0"
+            className="flex min-h-12 flex-wrap items-center gap-2 border-divider border-t px-(--card-pad) py-2.5"
           >
             <SkillName name={recipe.name} />
-            <span className="text-small text-muted-foreground">
+            <span className="text-muted-foreground text-sm">
               {recipe.version === null ? "latest version" : `pinned to v${recipe.version}`}
             </span>
             {recipe.registry === null ? (
@@ -204,10 +195,10 @@ function Recipes({ recipes }: { recipes: readonly FormatRecipeUsage[] }) {
             ) : recipe.version !== null && recipe.version < recipe.registry.latestVersion ? (
               <Badge variant="secondary">v{recipe.registry.latestVersion} available</Badge>
             ) : null}
-            <span className="ml-auto text-small text-text-2">{recipe.formatName}</span>
+            <span className="ml-auto text-sm text-text-2">{recipe.formatName}</span>
           </li>
         ))}
       </ul>
-    </section>
+    </SectionCard>
   );
 }

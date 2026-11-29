@@ -80,7 +80,7 @@ export function ConversationPanel({ workspace }: ConversationPanelProps) {
   return (
     <section
       aria-label={`Conversations in ${workspace.name}`}
-      className="flex min-h-[440px] flex-1 overflow-hidden rounded-lg bg-card shadow-card max-md:min-h-[calc(100svh-7rem)]"
+      className="flex min-h-110 flex-1 overflow-hidden rounded-xl bg-card shadow-card max-md:min-h-[calc(100svh-var(--topbar-h)-var(--page-pad)*2)]"
     >
       {query.isError ? (
         <ErrorState
@@ -95,11 +95,11 @@ export function ConversationPanel({ workspace }: ConversationPanelProps) {
           <ConversationColumn {...listProps} />
           <div className="flex min-w-0 flex-1 flex-col">
             <ConversationPicker {...listProps} />
-            <div className="flex h-11 shrink-0 items-center border-divider border-b px-4 max-md:hidden md:px-6">
+            <div className="flex h-14 shrink-0 items-center border-divider border-b px-(--card-pad) max-md:hidden md:px-6">
               {query.isPending ? (
                 <Skeleton aria-hidden="true" className="h-3 w-48" />
               ) : (
-                <h2 className="min-w-0 truncate font-semibold text-[13px]">
+                <h2 className="min-w-0 truncate text-heading">
                   {selected ? conversationTitle(selected) : "New conversation"}
                 </h2>
               )}

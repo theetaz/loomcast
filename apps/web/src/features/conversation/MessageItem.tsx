@@ -45,10 +45,9 @@ export const UserBubble = memo(function UserBubble({
       <div
         title={formatDateTime(createdAt)}
         className={cn(
-          "max-w-full whitespace-pre-wrap break-words rounded-lg bg-secondary px-3 py-2 text-body text-foreground shadow-[0_0_0_1px_var(--border)]",
+          "max-w-full whitespace-pre-wrap break-words rounded-lg bg-secondary px-3 py-2 text-body text-foreground ring-1 ring-border",
           status === "sending" && "text-text-2",
-          status === "failed" &&
-            "shadow-[0_0_0_1px_color-mix(in_srgb,var(--destructive)_45%,transparent)]",
+          status === "failed" && "ring-1 ring-destructive/45",
         )}
       >
         {text}
@@ -115,7 +114,7 @@ export function DraftMessage({ text, stopped }: { text: string; stopped: boolean
 /** System notes and job events, as a quiet centred line. */
 export const EventMessage = memo(function EventMessage({ message }: { message: Message }) {
   return (
-    <p className="mx-auto max-w-[60ch] text-center text-small text-muted-foreground">
+    <p className="mx-auto max-w-prose text-center text-small text-muted-foreground">
       {message.content.text}
     </p>
   );

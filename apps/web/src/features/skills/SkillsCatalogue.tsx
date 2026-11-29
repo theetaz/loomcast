@@ -1,6 +1,14 @@
 import type { SkillUsage } from "@loomcast/contracts";
-import { Badge } from "@loomcast/ui/components/badge";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PuzzleIcon } from "lucide-react";
@@ -41,7 +49,11 @@ export function SkillsCatalogue() {
         title="Skills"
         description="The skills and recipes producers load, their versions, and the content they helped make."
       />
-      <section aria-label="Skills" className="overflow-hidden rounded-lg bg-card shadow-card">
+      <SectionCard
+        title="Registry"
+        note={skills.isSuccess ? <span className="tabular-nums">{rows.length}</span> : undefined}
+        flush
+      >
         {skills.isPending ? (
           <CatalogueSkeleton />
         ) : skills.isError ? (
@@ -60,35 +72,33 @@ export function SkillsCatalogue() {
             description="Skills appear here once they are published with skill.publish or skills:seed. For Content Machine, run cm skills sync."
           />
         ) : (
-          <table className="w-full table-fixed border-collapse text-left">
+          <Table className="table-fixed text-left">
             <caption className="sr-only">Skills in the registry</caption>
-            <thead>
-              <tr className="h-8 border-divider border-b text-small text-muted-foreground">
-                <th scope="col" className="px-2 pl-3.5 font-medium">
-                  Name
-                </th>
-                <th scope="col" className="w-[84px] px-2 font-medium">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead scope="col">Name</TableHead>
+                <TableHead scope="col" className="hidden w-24 sm:table-cell">
                   Kind
-                </th>
-                <th scope="col" className="hidden w-[72px] px-2 font-medium sm:table-cell">
+                </TableHead>
+                <TableHead scope="col" className="hidden w-24 md:table-cell">
                   Version
-                </th>
-                <th scope="col" className="hidden w-[96px] px-2 font-medium md:table-cell">
+                </TableHead>
+                <TableHead scope="col" className="hidden w-28 lg:table-cell">
                   Updated
-                </th>
-                <th scope="col" className="w-[96px] px-2 pr-3.5 text-right font-medium">
+                </TableHead>
+                <TableHead scope="col" className="w-28 text-right">
                   Used in
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((row) => (
                 <CatalogueRowView key={row.skill.id} row={row} usageLoading={usage.isPending} />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </section>
+      </SectionCard>
       {unregistered.length > 0 ? <Unregistered usage={unregistered} /> : null}
     </Page>
   );
@@ -97,29 +107,29 @@ export function SkillsCatalogue() {
 function CatalogueRowView({ row, usageLoading }: { row: CatalogueRow; usageLoading: boolean }) {
   const { skill } = row;
   return (
-    <tr className="relative border-divider border-b transition-colors last:border-b-0 hover:bg-accent has-[a:focus-visible]:bg-accent">
-      <td className="px-2 py-2.5 pl-3.5">
+    <TableRow className="relative has-[a:focus-visible]:bg-muted/50">
+      <TableCell className="whitespace-normal py-3">
         <Link
           to="/skills/$name"
           params={{ name: skill.name }}
-          className="font-medium font-mono text-[13px] text-foreground outline-none after:absolute after:inset-0 after:content-['']"
+          className="font-medium text-base text-foreground outline-none after:absolute after:inset-0 after:content-['']"
         >
           {skill.name}
         </Link>
         {skill.description ? (
-          <p className="line-clamp-2 text-control text-muted-foreground">{skill.description}</p>
+          <p className="line-clamp-2 text-muted-foreground text-sm">{skill.description}</p>
         ) : null}
-      </td>
-      <td className="px-2 py-2.5">
-        <Badge variant={skill.kind === "recipe" ? "default" : "secondary"}>{skill.kind}</Badge>
-      </td>
-      <td className="hidden px-2 py-2.5 font-mono text-small text-text-2 tabular-nums sm:table-cell">
+      </TableCell>
+      <TableCell className="hidden text-sm text-text-2 capitalize sm:table-cell">
+        {skill.kind}
+      </TableCell>
+      <TableCell className="hidden text-sm text-text-2 tabular-nums md:table-cell">
         v{skill.latestVersion}
-      </td>
-      <td className="hidden px-2 py-2.5 text-small text-muted-foreground md:table-cell">
+      </TableCell>
+      <TableCell className="hidden text-muted-foreground text-sm lg:table-cell">
         <RelativeTime value={skill.updatedAt} />
-      </td>
-      <td className="px-2 py-2.5 pr-3.5 text-right text-small tabular-nums">
+      </TableCell>
+      <TableCell className="text-right text-sm tabular-nums">
         {usageLoading ? (
           <Skeleton className="ml-auto h-3.5 w-12" />
         ) : row.items > 0 ? (
@@ -127,49 +137,43 @@ function CatalogueRowView({ row, usageLoading }: { row: CatalogueRow; usageLoadi
         ) : (
           <span className="text-muted-foreground">Unused</span>
         )}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
 /** Names producers reported as skills that no registry skill has. */
 function Unregistered({ usage }: { usage: readonly SkillUsage[] }) {
   return (
-    <section aria-labelledby="skills-unregistered" className="flex flex-col gap-2">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="skills-unregistered" className="text-heading text-foreground">
-          Not in the registry
-        </h2>
-        <p className="text-control text-muted-foreground">
-          Producers reported these skills, but no version of them has been published.
-        </p>
-      </div>
-      <ul className="overflow-hidden rounded-lg bg-card shadow-card">
+    <SectionCard
+      title="Not in the registry"
+      note="Producers reported these skills, but no version of them has been published."
+      flush
+    >
+      <ul>
         {usage.map((entry) => (
           <li
             key={entry.name}
-            className="flex items-center gap-3 border-divider border-b px-3.5 py-2.5 last:border-b-0"
+            className="flex min-h-12 items-center gap-3 border-divider border-t px-(--card-pad) py-2.5"
           >
             {isSkillName(entry.name) ? (
               <Link
                 to="/skills/$name"
                 params={{ name: entry.name }}
-                className="min-w-0 truncate rounded-sm font-mono text-[13px] text-foreground underline decoration-border underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-w-0 truncate rounded-sm text-base text-foreground underline decoration-border underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {entry.name}
               </Link>
             ) : (
-              <span className="min-w-0 truncate font-mono text-[13px] text-foreground">
-                {entry.name}
-              </span>
+              <span className="min-w-0 truncate text-base text-foreground">{entry.name}</span>
             )}
-            <span className="ml-auto shrink-0 text-small text-muted-foreground tabular-nums">
+            <span className="ml-auto shrink-0 text-muted-foreground text-sm tabular-nums">
               {itemCount(entry.items)}, last <RelativeTime value={entry.lastUsedAt} />
             </span>
           </li>
         ))}
       </ul>
-    </section>
+    </SectionCard>
   );
 }
 
@@ -177,7 +181,10 @@ function CatalogueSkeleton() {
   return (
     <div aria-busy="true" className="flex flex-col">
       {[0, 1, 2, 3].map((row) => (
-        <div key={row} className="flex h-14 items-center gap-3 border-divider border-b px-3.5">
+        <div
+          key={row}
+          className="flex h-16 items-center gap-3 border-divider border-t px-(--card-pad)"
+        >
           <Skeleton className="h-3.5 w-40" />
           <Skeleton className="ml-auto h-3.5 w-16" />
         </div>

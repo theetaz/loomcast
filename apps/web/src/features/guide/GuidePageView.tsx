@@ -51,10 +51,10 @@ export function GuidePageView({ slug }: { slug: string }) {
   const next = guidePages[index + 1];
 
   return (
-    <Page className="max-w-[1180px]">
+    <Page>
       <PageHeader title={page.title} description={page.summary} />
       <div className="flex items-start gap-10">
-        <article className="min-w-0 max-w-[820px] flex-1">
+        <article className="min-w-0 max-w-3xl flex-1">
           <GuideMarkdown markdown={body} />
           <nav
             aria-label="More guide pages"
@@ -85,12 +85,12 @@ export function GuidePageView({ slug }: { slug: string }) {
             aria-label="On this page"
             className="sticky top-16 hidden w-52 shrink-0 flex-col gap-1.5 xl:flex"
           >
-            <p className="font-medium text-control text-foreground">On this page</p>
+            <p className="font-medium text-foreground text-sm">On this page</p>
             {sections.map((section) => (
               <a
                 key={section.id}
                 href={`#${section.id}`}
-                className="rounded-sm text-control text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-sm text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {section.title}
               </a>
