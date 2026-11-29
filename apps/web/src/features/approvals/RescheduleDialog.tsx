@@ -50,7 +50,7 @@ export function RescheduleDialog({
 }) {
   return (
     <Dialog open={post !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="sm:max-w-[420px]">
+      <DialogContent className="sm:max-w-105">
         {post ? (
           <RescheduleForm key={post.id} post={post} channelName={channelName} onDone={onClose} />
         ) : null}
@@ -137,7 +137,7 @@ function RescheduleForm({
       {reschedule.error ? (
         <p
           role="alert"
-          className="rounded-md bg-destructive/8 px-2.5 py-2 text-small text-destructive"
+          className="rounded-md bg-destructive/10 px-2.5 py-2 text-small text-destructive"
         >
           {errorMessage(reschedule.error, "Couldn't reschedule the post. Try again.")}
         </p>
