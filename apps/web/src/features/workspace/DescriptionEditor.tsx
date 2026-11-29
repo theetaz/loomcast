@@ -1,17 +1,28 @@
 import { WORKSPACE_DESCRIPTION_MAX_LENGTH, type Workspace } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { PencilIcon } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
 import { useUpdateWorkspace } from "./queries";
 
 /**
- * The workspace description with an inline editor. ⌘Enter or Ctrl+Enter saves, Escape cancels, and
+ * The About card: the workspace description with an inline editor, and whatever the Overview
+ * adds below it. ⌘Enter or Ctrl+Enter saves, Escape cancels, and
  * an empty description clears it.
  */
-export function DescriptionEditor({ workspace }: { workspace: Workspace }) {
+export function DescriptionEditor({
+  workspace,
+  className,
+  children,
+}: {
+  workspace: Workspace;
+  className?: string;
+  /** More about the workspace, under the description. */
+  children?: ReactNode;
+}) {
   const id = useId();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
@@ -57,27 +68,27 @@ export function DescriptionEditor({ workspace }: { workspace: Workspace }) {
   };
 
   return (
-    <section aria-labelledby={`${id}-title`} className="rounded-lg bg-card shadow-card">
-      <div className="flex h-11 items-center gap-3 border-divider border-b pr-2 pl-3.5">
-        <h2 id={`${id}-title`} className="font-semibold text-[13px]">
-          About
-        </h2>
-        {editing ? null : (
+    <SectionCard
+      title="About"
+      className={className}
+      action={
+        editing ? null : (
           <Button
             ref={editButtonRef}
             variant="ghost"
             size="sm"
-            className="ml-auto"
             onClick={open}
             aria-label="Edit description"
           >
             <PencilIcon aria-hidden="true" />
             <span aria-hidden="true">Edit</span>
           </Button>
-        )}
-      </div>
+        )
+      }
+      contentClassName="flex flex-col gap-4"
+    >
       {editing ? (
-        <form noValidate onSubmit={save} className="flex flex-col gap-2 p-3.5">
+        <form noValidate onSubmit={save} className="flex flex-col gap-2">
           <label htmlFor={`${id}-input`} className="sr-only">
             Description
           </label>
@@ -124,14 +135,15 @@ export function DescriptionEditor({ workspace }: { workspace: Workspace }) {
           </div>
         </form>
       ) : workspace.description ? (
-        <p className="max-w-[72ch] whitespace-pre-line break-words px-3.5 py-3 text-body text-text-2">
+        <p className="max-w-prose whitespace-pre-line break-words text-body text-text-2">
           {workspace.description}
         </p>
       ) : (
-        <p className="px-3.5 py-3 text-body text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           No description yet. Say what the videos are about and who they are for.
         </p>
       )}
-    </section>
+      {children}
+    </SectionCard>
   );
 }

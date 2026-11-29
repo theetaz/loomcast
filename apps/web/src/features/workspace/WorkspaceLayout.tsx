@@ -3,7 +3,7 @@ import { Button } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { Link, Outlet, useLocation, useRouter } from "@tanstack/react-router";
 import { FolderXIcon } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ComponentProps, type ReactNode, useEffect } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { Page } from "@/components/PageHeader";
@@ -42,7 +42,7 @@ export function WorkspaceLayout({ param }: { param: string }) {
             <Skeleton className="h-3 w-40" />
           </div>
         </div>
-        <Skeleton aria-hidden="true" className="min-h-[320px] flex-1 rounded-lg" />
+        <Skeleton aria-hidden="true" className="min-h-80 flex-1 rounded-xl" />
       </Page>
     );
   }
@@ -112,16 +112,18 @@ function WorkspaceTitle({ page }: { page: string }) {
  */
 export function WorkspacePage({
   title,
+  width,
   className,
   children,
 }: {
   title?: string | null;
+  width?: ComponentProps<typeof Page>["width"];
   className?: string;
   children: (workspace: Workspace) => ReactNode;
 }) {
   const workspace = useCurrentWorkspace();
   return (
-    <Page className={className}>
+    <Page width={width} className={className}>
       {title === null ? null : (
         <WorkspaceTitle page={title ? `${title} · ${workspace.name}` : workspace.name} />
       )}
