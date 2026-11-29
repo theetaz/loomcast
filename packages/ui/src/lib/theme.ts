@@ -127,6 +127,7 @@ export function setThemePreference(preference: ThemePreference) {
 /** Applies the stored preference. Call once before the first render. */
 export function initTheme() {
   refresh();
+  applyThemeName(readThemeName());
 }
 
 export function useTheme() {
@@ -140,11 +141,52 @@ export function useTheme() {
 }
 
 /**
- * Inline this in a `<script>` in index.html <head> so the right theme is set
+ * Named themes. `default` is theme.css alone; any other name is a file in `styles/themes/`
+ * that overrides it, applied as `data-theme="<name>"` on <html>. Independent of light and dark.
+ */
+export const THEME_NAMES = ["default", "compact"] as const;
+export type ThemeName = (typeof THEME_NAMES)[number];
+
+export const THEME_NAME_STORAGE_KEY = "loomcast-theme-name";
+
+function isThemeName(value: unknown): value is ThemeName {
+  return typeof value === "string" && (THEME_NAMES as readonly string[]).includes(value);
+}
+
+export function readThemeName(): ThemeName {
+  try {
+    const stored = storage()?.getItem(THEME_NAME_STORAGE_KEY);
+    return isThemeName(stored) ? stored : "default";
+  } catch {
+    return "default";
+  }
+}
+
+/** Sets or clears `data-theme` on the root. */
+export function applyThemeName(name: ThemeName, root: HTMLElement = document.documentElement) {
+  if (name === "default") delete root.dataset.theme;
+  else root.dataset.theme = name;
+}
+
+/** Stores the named theme and applies it. */
+export function setThemeName(name: ThemeName) {
+  try {
+    if (name === "default") storage()?.removeItem(THEME_NAME_STORAGE_KEY);
+    else storage()?.setItem(THEME_NAME_STORAGE_KEY, name);
+  } catch {
+    // Without storage the theme still applies for this page.
+  }
+  applyThemeName(name);
+}
+
+/**
+ * Inline this in a `<script>` in index.html <head> so the right theme (mode and name) is set
  * before the first paint. It mirrors `initTheme` without importing anything.
  */
 export const themeInitScript = `(()=>{try{var p=localStorage.getItem(${JSON.stringify(
   THEME_STORAGE_KEY,
 )});var d=p==="dark"||(p!=="light"&&matchMedia(${JSON.stringify(
   DARK_QUERY,
-)}).matches);var r=document.documentElement;r.classList.toggle("dark",d);r.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+)}).matches);var r=document.documentElement;r.classList.toggle("dark",d);r.style.colorScheme=d?"dark":"light";var n=localStorage.getItem(${JSON.stringify(
+  THEME_NAME_STORAGE_KEY,
+)});if(n&&${JSON.stringify(THEME_NAMES.filter((name) => name !== "default"))}.indexOf(n)>=0)r.dataset.theme=n}catch(e){}})()`;
