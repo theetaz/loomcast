@@ -1,8 +1,7 @@
-import { ScrollArea } from "@loomcast/ui/components/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@loomcast/ui/components/tabs";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useMe } from "@/features/auth/queries";
+import { SettingsTabs } from "@/features/settings-nav/SettingsTabs";
 import { useWorkspaceParam } from "@/features/workspace/current";
 
 const SECTIONS = [
@@ -36,24 +35,16 @@ export function WorkspaceSettingsTabs({ children }: { children: ReactNode }) {
     "general";
 
   return (
-    <Tabs
+    <SettingsTabs
+      label="Workspace settings sections"
+      tabs={sections.map((section) => ({ value: section.id, label: section.label }))}
       value={active}
       onValueChange={(id) => {
         const section = SECTIONS.find((entry) => entry.id === id);
         if (section) void navigate({ to: section.to, params: { workspace } });
       }}
-      className="gap-4"
     >
-      <ScrollArea orientation="horizontal" className="max-w-full shrink-0">
-        <TabsList aria-label="Workspace settings sections" className="justify-start">
-          {sections.map((section) => (
-            <TabsTrigger key={section.id} value={section.id}>
-              {section.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </ScrollArea>
-      <TabsContent value={active}>{children}</TabsContent>
-    </Tabs>
+      {children}
+    </SettingsTabs>
   );
 }
