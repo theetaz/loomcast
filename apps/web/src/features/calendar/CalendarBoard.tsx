@@ -31,7 +31,7 @@ import type { DropData } from "./DropCell";
 import { forgetPostFocus, restorePostFocus, returnFocusTo } from "./focus-return";
 import { layoutEntries, startTarget } from "./layout";
 import { MonthGrid } from "./MonthGrid";
-import { LiftedChip } from "./PostChip";
+import { type ChipVariant, LiftedChip } from "./PostChip";
 import { useReschedulePost } from "./queries";
 import {
   type CalendarPeriod,
@@ -82,6 +82,10 @@ export interface CalendarBoardProps extends Omit<BoardContextValue, "drag" | "sa
 function postOf(data: unknown): ScheduledPost | null {
   const post = (data as { post?: ScheduledPost } | undefined)?.post;
   return post ?? null;
+}
+
+function variantOf(data: unknown): ChipVariant | undefined {
+  return (data as { variant?: ChipVariant } | undefined)?.variant;
 }
 
 function dropOf(data: unknown): DropData | null {
@@ -218,6 +222,7 @@ export function CalendarBoard({ period, data, onDraggingChange, ...context }: Ca
     keyboardStart.current = keyboard;
     setDrag({
       post,
+      variant: variantOf(active.data.current),
       mode: keyboard ? "keyboard" : "pointer",
       target: keyboard ? startTarget(view, post, period.days, zone) : null,
     });
@@ -314,7 +319,7 @@ export function CalendarBoard({ period, data, onDraggingChange, ...context }: Ca
             <LiftedChip
               post={overlayPost}
               time={placeInstant(overlayPost.scheduledAt, zone).time}
-              compact={view === "month"}
+              variant={view === "month" ? "compact" : (drag?.variant ?? "card")}
             />
           ) : null}
         </DragOverlay>

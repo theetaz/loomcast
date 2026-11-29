@@ -76,10 +76,12 @@ describe("calendar week view", () => {
       `${MOVES}. @rustin60 (Instagram), Friday 16 October, 09:00. Queued.`,
     );
     expect(cellOf(moves)).toBe("cell:2026-10-16:6");
-    expect(within(moves).getByText("Queued")).toHaveAttribute("data-tone", "blue");
+    // The usual states stay quiet on the chip; its name says them.
+    expect(moves).toHaveAttribute("data-status", "queued");
 
     const published = chip("What to log when it fails");
-    expect(within(published).getByText("Published")).toHaveAttribute("data-tone", "green");
+    expect(published).toHaveAccessibleName(/\. Published\.$/);
+    expect(published).toHaveAttribute("data-status", "published");
     // Published posts open their video but can't be dragged.
     expect(published).not.toHaveAttribute("aria-roledescription");
     expect(moves).toHaveAttribute("aria-roledescription", "draggable");
@@ -599,7 +601,7 @@ describe("calendar month view", () => {
 
     await user.click(more);
     expect(await screen.findByRole("heading", { name: "19 – 25 Oct 2026" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Week" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("radio", { name: "Week" })).toHaveAttribute("aria-checked", "true");
     await waitFor(() =>
       expect(
         document.querySelectorAll('[data-cell^="cell:2026-10-24"] [data-post-chip]'),

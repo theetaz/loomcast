@@ -1,6 +1,13 @@
 import { type CalendarResponse, generateSlots, type ScheduledPost } from "@loomcast/contracts";
 import { describe, expect, it } from "vitest";
-import { layoutEntries, monthOverflow, startTarget } from "@/features/calendar/layout";
+import { periodSummary } from "@/features/calendar/CalendarRail";
+import {
+  foldBlocks,
+  groupEntries,
+  layoutEntries,
+  monthOverflow,
+  startTarget,
+} from "@/features/calendar/layout";
 import {
   type CalendarQueryKey,
   linkSlots,
@@ -249,6 +256,73 @@ describe("month overflow", () => {
     const period = calendarPeriod("month", "2026-10-01", "Europe/London");
     const cells = layoutEntries("month", period.days, data, "Europe/London");
     expect([...cells.values()].flat().map((entry) => entry.key)).toEqual([posts.moves.id]);
+  });
+});
+
+describe("week cards", () => {
+  function weekCell(posts: ScheduledPost[], cell: string) {
+    const period = calendarPeriod("week", "2026-10-16", "Europe/London");
+    return layoutEntries("week", period.days, response(posts), "Europe/London").get(cell) ?? [];
+  }
+
+  it("puts the posts of one video at one time on one card, one chip per channel", () => {
+    const { posts } = calendarSetup();
+    const twin = { ...posts.moves, id: `${posts.moves.id.slice(0, -2)}99`, platform: "threads" };
+    const later = {
+      ...posts.moves,
+      id: `${posts.moves.id.slice(0, -2)}98`,
+      scheduledAt: "2026-10-16T08:10:00.000Z",
+    };
+    const blocks = groupEntries(
+      weekCell([posts.moves, twin, later] as ScheduledPost[], "cell:2026-10-16:6"),
+    );
+    expect(blocks.map((block) => (block.kind === "posts" ? block.posts.length : 0))).toEqual([
+      2, 1,
+    ]);
+  });
+
+  it("folds a busy cell after two cards, keeping the dragged one in view", () => {
+    const { posts } = calendarSetup();
+    const many = Array.from({ length: 5 }, (_, index) => ({
+      ...posts.moves,
+      id: `${posts.moves.id.slice(0, -2)}0${index}`,
+      itemId: `${posts.moves.itemId.slice(0, -2)}0${index}`,
+      scheduledAt: `2026-10-16T08:0${index}:00.000Z`,
+    }));
+    const blocks = groupEntries(weekCell(many, "cell:2026-10-16:6"));
+    expect(blocks).toHaveLength(5);
+    expect(foldBlocks(blocks, () => false)).toMatchObject({ hidden: 3 });
+    const last = many[4]?.id;
+    const kept = foldBlocks(blocks, (id) => id === last);
+    expect(kept.hidden).toBe(2);
+    expect(kept.shown.at(-1)).toMatchObject({ kind: "posts", posts: [{ id: last }] });
+    expect(foldBlocks(blocks.slice(0, 3), () => false)).toMatchObject({ hidden: 0 });
+  });
+
+  it("sums the period's posts by state and the open slots still to fill", () => {
+    const { posts, series, channels } = calendarSetup();
+    const failed = { ...posts.logging, status: "failed" as const };
+    const data = response(
+      [posts.moves, failed],
+      [
+        {
+          at: "2026-10-17T08:00:00.000Z",
+          seriesId: series.ownership.id,
+          channelId: channels.instagram.id,
+        },
+        {
+          at: "2026-10-01T08:00:00.000Z",
+          seriesId: series.ownership.id,
+          channelId: channels.instagram.id,
+        },
+      ],
+    );
+    expect(periodSummary(data, Date.parse("2026-10-10T00:00:00.000Z"))).toEqual([
+      { key: "queued", status: "queued", label: "Queued", count: 1 },
+      { key: "failed", status: "failed", label: "Failed", count: 1 },
+      { key: "open", label: "Open slots", count: 1 },
+    ]);
+    expect(periodSummary(undefined, 0)).toEqual([]);
   });
 });
 

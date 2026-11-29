@@ -5,19 +5,20 @@ import {
   type Workspace,
 } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import { Tabs, TabsContent } from "@loomcast/ui/components/tabs";
+import { cn } from "@loomcast/ui/lib/cn";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ImagePlusIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ErrorState } from "@/components/ErrorState";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { Page } from "@/components/PageHeader";
 import { channelsQueryOptions } from "@/features/channels/queries";
 import { NewPostDialog } from "@/features/composer/NewPostDialog";
 import { type SeriesOption, useSeriesOptions } from "@/features/library/queries";
 import { useNow } from "@/lib/use-now";
 import { useTitle } from "@/lib/use-title";
 import { CalendarBoard } from "./CalendarBoard";
+import { PeriodSummary, ReadyToSchedule } from "./CalendarRail";
 import { CalendarFilters, CalendarToolbar } from "./CalendarToolbar";
 import { isVisiblePost } from "./model";
 import { calendarQueryKey, calendarQueryOptions, useFormatZones } from "./queries";
@@ -139,12 +140,27 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
     !data.posts.some(isVisiblePost) &&
     !data.slots.some((entry) => !entry.postId);
 
+  const notice =
+    channels.isSuccess && channelList.length === 0
+      ? "This workspace has no channels yet. Posts and cadence slots appear here once a series is linked to a channel."
+      : empty
+        ? `Nothing is planned for this ${view}. Series with a cadence and linked channels add their slots here as they are planned.`
+        : null;
+
   return (
-    <Page className="max-w-[1320px]">
-      <PageHeader
-        title="Calendar"
-        description="Every post on this workspace's channels. Drag a post to move it, or fill an open slot."
-        actions={
+    <Page width="wide">
+      <h1 className="sr-only">Calendar</h1>
+      <CalendarToolbar
+        view={view}
+        label={periodLabel(period)}
+        showsToday={
+          view === "week" ? period.days.includes(today) : period.month === today.slice(0, 7)
+        }
+        onViewChange={(next) => update({ view: next === "month" ? "month" : undefined })}
+        onPrevious={() => goTo(-1)}
+        onNext={() => goTo(1)}
+        onToday={goToday}
+        action={
           <NewPostDialog workspaceId={workspace.id}>
             <Button>
               <ImagePlusIcon aria-hidden="true" />
@@ -152,22 +168,7 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
             </Button>
           </NewPostDialog>
         }
-      />
-      <Tabs
-        value={view}
-        onValueChange={(next) => update({ view: next === "month" ? "month" : undefined })}
-        className="gap-0 overflow-hidden rounded-lg bg-card shadow-card"
       >
-        <CalendarToolbar
-          view={view}
-          label={periodLabel(period)}
-          showsToday={
-            view === "week" ? period.days.includes(today) : period.month === today.slice(0, 7)
-          }
-          onPrevious={() => goTo(-1)}
-          onNext={() => goTo(1)}
-          onToday={goToday}
-        />
         <CalendarFilters
           channels={channelList}
           channelIds={channelIds}
@@ -182,18 +183,20 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
           onZoneChange={(mode) => update({ zone: mode === "workspace" ? undefined : mode })}
           onClear={() => update({ channels: undefined, series: undefined })}
         />
-        {channels.isSuccess && channelList.length === 0 ? (
-          <Notice>
-            This workspace has no channels yet. Posts and cadence slots appear here once a series is
-            linked to a channel.
-          </Notice>
-        ) : empty ? (
-          <Notice>
-            Nothing is planned for this {view}. Series with a cadence and linked channels add their
-            slots here as they are planned.
-          </Notice>
-        ) : null}
-        <TabsContent value={view} tabIndex={-1} aria-busy={calendar.isPending || undefined}>
+      </CalendarToolbar>
+      {/* The rail sits beside a week; a month takes the whole width, with the rail under it. */}
+      <div
+        className={cn(
+          "grid items-start gap-(--grid-gap)",
+          view === "week" && "wide:grid-cols-[minmax(0,1fr)_var(--rail-w)]",
+        )}
+      >
+        <section
+          aria-label={view === "week" ? "Week" : "Month"}
+          aria-busy={calendar.isPending || undefined}
+          className="min-w-0 overflow-hidden rounded-xl bg-card shadow-card"
+        >
+          {notice ? <Notice>{notice}</Notice> : null}
           {calendar.isError && !data ? (
             <ErrorState
               title="Couldn't load the calendar"
@@ -217,8 +220,23 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
               onDraggingChange={onDraggingChange}
             />
           )}
-        </TabsContent>
-      </Tabs>
+        </section>
+        <aside
+          aria-label="Planning"
+          className={cn(
+            "grid content-start gap-(--grid-gap) md:grid-cols-2",
+            view === "week" && "wide:grid-cols-1",
+          )}
+        >
+          <PeriodSummary
+            title={view === "week" ? "This week" : "This month"}
+            data={calendar.isPlaceholderData ? undefined : data}
+            earliestMs={now + MIN_SCHEDULE_LEAD_MS}
+            zone={zone}
+          />
+          <ReadyToSchedule workspaceId={workspace.id} workspaceSlug={workspace.slug} />
+        </aside>
+      </div>
       <SlotPicker
         slot={slot}
         zone={zone}
@@ -232,7 +250,7 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
 
 function Notice({ children }: { children: ReactNode }) {
   return (
-    <p className="flex items-start gap-2 border-divider border-b bg-secondary/40 px-3 py-2 text-control text-muted-foreground">
+    <p className="flex items-start gap-2 border-b px-4 py-3 text-muted-foreground text-sm">
       <InfoIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
       <span>{children}</span>
     </p>

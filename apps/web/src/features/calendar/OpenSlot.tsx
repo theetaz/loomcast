@@ -36,20 +36,18 @@ export function OpenSlot({
       aria-label={`Open slot, ${longDayLabel(day)} at ${time}: ${series?.name ?? "a series"} on ${where}. Schedule an approved video.`}
       onClick={() => board.onPickSlot(slot)}
       className={cn(
-        "flex w-full min-w-0 items-center gap-1.5 rounded-md border border-input border-dashed text-left text-muted-foreground outline-none",
-        "transition-[background-color,color,border-color] hover:border-primary/50 hover:bg-accent-soft hover:text-foreground",
+        "flex w-full min-w-0 items-center gap-1.5 rounded-sm border border-input border-dashed px-1.5 text-left text-text-2 outline-none",
+        "transition-[background-color,color] hover:bg-muted hover:text-foreground",
         "focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-        compact ? "px-1.5 py-[2px]" : "px-1.5 py-1",
+        compact ? "h-6" : "h-7",
       )}
     >
       {channel ? <PlatformDot platform={channel.platform} /> : null}
-      <span
-        className={cn("shrink-0 font-mono text-[11px] tabular-nums", compact && "max-sm:hidden")}
-      >
+      <span className={cn("shrink-0 text-2xs tabular-nums", compact && "max-sm:hidden")}>
         {time}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[11.5px]">{series?.name ?? "Open slot"}</span>
-      <PlusIcon aria-hidden="true" className="size-3 shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-2xs">{series?.name ?? "Open slot"}</span>
+      <PlusIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
     </button>
   );
 }

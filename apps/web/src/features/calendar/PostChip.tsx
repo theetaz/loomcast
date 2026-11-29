@@ -1,7 +1,8 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { Channel, ScheduledPost } from "@loomcast/contracts";
-import { StatusDot, StatusPill, statusStyle } from "@loomcast/ui/components/StatusPill";
+import { StatusDot, statusStyle } from "@loomcast/ui/components/StatusPill";
 import { cn } from "@loomcast/ui/lib/cn";
+import { ClockIcon, FlaskConicalIcon, TriangleAlertIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent,
@@ -10,7 +11,8 @@ import {
   useLayoutEffect,
 } from "react";
 import { PlatformDot, platformLabel } from "@/features/channels/platforms";
-import { FormatIcon, formatLabel } from "@/features/post-formats/FormatBadge";
+import { formatLabel } from "@/features/post-formats/FormatBadge";
+import { Poster } from "@/features/review-queue/Poster";
 import { useBoard } from "./board-context";
 import { isPendingFocus, restorePostFocus } from "./focus-return";
 import { isReschedulable } from "./model";
@@ -18,7 +20,7 @@ import { longDayLabel } from "./time";
 
 /**
  * What a screen reader hears for a chip: title, channel, day and time, and state. A post other than
- * a Reel (the studio's videos) also names its format, as its chip shows the format's icon.
+ * a Reel (the studio's videos) also names its format.
  */
 export function postSummary(post: ScheduledPost, when: string, channel: Channel | undefined) {
   const where = channel
@@ -28,20 +30,25 @@ export function postSummary(post: ScheduledPost, when: string, channel: Channel 
   return `${post.item.title}. ${format}${where}, ${when}. ${statusStyle("post", post.status).label}.`;
 }
 
+/**
+ * How a chip draws. `card` is a whole post in a week cell (poster, time, title and channel); `row`
+ * is one channel of a card that several posts of the same video share; `compact` is a month line.
+ */
+export type ChipVariant = "card" | "row" | "compact";
+
 export interface PostChipProps {
   post: ScheduledPost;
   /** The local day and `HH:mm` in the board's zone. */
   day: string;
   time: string;
-  /** One line, for month days. */
-  compact?: boolean;
+  variant?: ChipVariant;
 }
 
 /**
  * A post on the board. Posts that can move are draggable; the rest (and posts whose move is still
  * saving) only open their video. One element either way, so focus survives the switch.
  */
-export function PostChip({ post, day, time, compact }: PostChipProps) {
+export function PostChip({ post, day, time, variant = "card" }: PostChipProps) {
   const board = useBoard();
   const busy = board.saving.has(post.id);
   const draggable = isReschedulable(post) && !busy;
@@ -51,7 +58,7 @@ export function PostChip({ post, day, time, compact }: PostChipProps) {
   }, [post.id]);
   const { attributes, listeners, setNodeRef } = useDraggable({
     id: post.id,
-    data: { post },
+    data: { post, variant },
     disabled: !draggable,
   });
 
@@ -61,7 +68,7 @@ export function PostChip({ post, day, time, compact }: PostChipProps) {
       post={post}
       day={day}
       time={time}
-      compact={compact}
+      variant={variant}
       channel={board.channels.get(post.channelId)}
       draggable={draggable}
       dimmed={board.drag?.post.id === post.id}
@@ -87,7 +94,7 @@ interface ChipButtonProps extends Omit<ComponentProps<"button">, "children"> {
   day: string;
   time: string;
   channel: Channel | undefined;
-  compact?: boolean;
+  variant: ChipVariant;
   draggable?: boolean;
   /** The original stays in place, faded, while its copy is dragged. */
   dimmed?: boolean;
@@ -97,12 +104,18 @@ interface ChipButtonProps extends Omit<ComponentProps<"button">, "children"> {
   onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
+const SHAPES: Record<ChipVariant, string> = {
+  card: "flex-col overflow-hidden rounded-md bg-card shadow-card hover:bg-muted",
+  row: "h-7 items-center gap-1.5 rounded-sm px-1.5 hover:bg-muted",
+  compact: "h-6 items-center gap-1.5 rounded-sm px-1.5 hover:bg-muted",
+};
+
 function ChipButton({
   post,
   day,
   time,
   channel,
-  compact = false,
+  variant,
   draggable = false,
   dimmed = false,
   busy = false,
@@ -117,90 +130,152 @@ function ChipButton({
       aria-label={postSummary(post, `${longDayLabel(day)}, ${time}`, channel)}
       aria-busy={busy || undefined}
       className={cn(
-        "relative flex w-full min-w-0 select-none rounded-md bg-card text-left shadow-card outline-none",
+        "relative flex w-full min-w-0 select-none text-left outline-none",
         "transition-[background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring",
-        "hover:bg-secondary",
         draggable ? "cursor-grab touch-manipulation" : "cursor-pointer",
         dimmed && "opacity-40",
         busy && "opacity-70",
-        compact ? "items-center gap-1.5 px-1.5 py-[3px]" : "flex-col gap-1 px-1.5 py-1",
+        SHAPES[variant],
         className,
       )}
       {...props}
     >
-      <ChipBody post={post} time={time} compact={compact} />
+      <ChipBody post={post} time={time} variant={variant} />
     </button>
   );
 }
 
-export function ChipBody({
+/**
+ * The poster with the time over its corner, and the title under it; a post without a poster (a
+ * composed one) shows the time above its title instead. Decorative for readers: the chips say it.
+ */
+export function CardHead({ post, time }: { post: ScheduledPost; time: string }) {
+  const poster = post.item.posterAssetId;
+  return (
+    <span aria-hidden="true" className="flex w-full flex-col">
+      {poster ? (
+        <span className="relative block w-full">
+          <Poster
+            assetId={poster}
+            format={post.item.format}
+            className="aspect-video w-full rounded-none ring-0"
+          />
+          <span className="absolute top-1 left-1 rounded-xs bg-media/75 px-1 font-medium text-2xs text-media-foreground tabular-nums">
+            {time}
+          </span>
+        </span>
+      ) : (
+        <span className="px-2 pt-1.5 font-medium text-2xs text-text-2 tabular-nums">{time}</span>
+      )}
+      <span
+        className={cn(
+          "line-clamp-2 px-2 font-medium text-foreground text-xs leading-snug",
+          poster ? "pt-1.5" : "pt-0.5",
+        )}
+      >
+        {post.item.title}
+      </span>
+    </span>
+  );
+}
+
+function ChipBody({
   post,
   time,
-  compact,
+  variant,
 }: {
   post: ScheduledPost;
   time: string;
-  compact?: boolean;
+  variant: ChipVariant;
 }) {
-  if (compact) {
+  if (variant === "compact") {
     return (
       <>
         <PlatformDot platform={post.platform} />
         {/* Phones leave room for the title rather than the time. */}
-        <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums max-sm:hidden">
+        <span className="shrink-0 text-2xs text-muted-foreground tabular-nums max-sm:hidden">
           {time}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">
-          {post.item.title}
-        </span>
-        {post.item.format !== "reel" ? (
-          <FormatIcon format={post.item.format} className="[&>svg]:size-3" />
-        ) : null}
-        <StatusDot kind="post" status={post.status} />
+        <span className="min-w-0 flex-1 truncate text-foreground text-xs">{post.item.title}</span>
+        <PostState post={post} iconOnly />
       </>
     );
   }
+  if (variant === "row") return <ChannelLine post={post} />;
   return (
     <>
-      <span className="flex min-w-0 items-center gap-1.5">
-        <PlatformDot platform={post.platform} />
-        <span className="min-w-0 truncate font-medium text-[12px] text-foreground leading-4">
-          {post.item.title}
-        </span>
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{time}</span>
-        {post.item.format !== "reel" ? (
-          <FormatIcon format={post.item.format} className="[&>svg]:size-3" />
-        ) : null}
-        <StatusPill
-          kind="post"
-          status={post.status}
-          // Denser than the default pill, to fit a half-hour row.
-          className="h-[18px] min-w-0 shrink gap-1 overflow-hidden text-ellipsis px-1.5 text-[11px]"
-        />
+      <CardHead post={post} time={time} />
+      <span className="flex h-7 w-full items-center gap-1.5 px-2">
+        <ChannelLine post={post} />
       </span>
     </>
   );
 }
 
+/** The channel's platform and, when it is not the usual one, the post's state. */
+function ChannelLine({ post }: { post: ScheduledPost }) {
+  return (
+    <>
+      <PlatformDot platform={post.platform} />
+      <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
+        {platformLabel(post.platform)}
+      </span>
+      <PostState post={post} />
+    </>
+  );
+}
+
 /**
- * The copy that follows the pointer. It lifts (scale 1.02 and a deeper shadow over 160 ms) when the
- * drag starts; under reduced motion only the shadow changes.
+ * A post's state, quietly: a published post shows nothing (or a flask for a dry run), a queued one
+ * a small clock, and only states that need a look (publishing, planned, failed, missed) say so in
+ * words. The chip's accessible name always says the state.
  */
-export function LiftedChip({ post, time, compact }: Omit<PostChipProps, "day">) {
+export function PostState({ post, iconOnly = false }: { post: ScheduledPost; iconOnly?: boolean }) {
+  const { label } = statusStyle("post", post.status);
+  if (post.status === "published") {
+    return post.dryRun ? (
+      <FlaskConicalIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+    ) : null;
+  }
+  if (post.status === "queued") {
+    return <ClockIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />;
+  }
+  const alarming = post.status === "failed" || post.status === "missed";
+  return (
+    <span
+      data-state={post.status}
+      className={cn(
+        "flex shrink-0 items-center gap-1 text-2xs",
+        alarming ? "text-status-red" : "text-text-2",
+      )}
+    >
+      {alarming ? (
+        <TriangleAlertIcon aria-hidden="true" className="size-3" />
+      ) : (
+        <StatusDot kind="post" status={post.status} />
+      )}
+      {iconOnly ? null : label}
+    </span>
+  );
+}
+
+/**
+ * The copy that follows the pointer. It lifts (scale 1.02 and a deeper shadow) when the drag
+ * starts; under reduced motion only the shadow changes.
+ */
+export function LiftedChip({ post, time, variant = "card" }: Omit<PostChipProps, "day">) {
   return (
     <div
       aria-hidden="true"
       data-drag-overlay=""
       className={cn(
-        "flex w-full min-w-0 cursor-grabbing select-none rounded-md bg-card",
-        "scale-[1.02] shadow-pop transition-[scale,box-shadow] duration-160 ease-out",
+        "flex w-full min-w-0 cursor-grabbing select-none bg-card",
+        "scale-102 shadow-pop transition-[scale,box-shadow] duration-menu-in ease-out",
         "starting:scale-100 starting:shadow-card motion-reduce:scale-100",
-        compact ? "items-center gap-1.5 px-1.5 py-[3px]" : "flex-col gap-1 px-1.5 py-1",
+        SHAPES[variant],
       )}
     >
-      <ChipBody post={post} time={time} compact={compact} />
+      <ChipBody post={post} time={time} variant={variant} />
     </div>
   );
 }

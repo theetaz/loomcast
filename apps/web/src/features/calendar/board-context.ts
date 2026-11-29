@@ -1,5 +1,6 @@
 import type { CalendarSlot, Channel, ScheduledPost, Series } from "@loomcast/contracts";
 import { createContext, useContext } from "react";
+import type { ChipVariant } from "./PostChip";
 import type { CalendarView } from "./search";
 import type { CellTarget } from "./time";
 
@@ -9,6 +10,8 @@ export type DragMode = "pointer" | "keyboard";
 export interface DragState {
   post: ScheduledPost;
   mode: DragMode;
+  /** How the dragged chip was drawn, so its lifted copy matches. */
+  variant?: ChipVariant;
   /** The cell the post would land in; null while over nothing. */
   target: CellTarget | null;
 }
