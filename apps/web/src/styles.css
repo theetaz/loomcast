@@ -12,4 +12,10 @@
   #root {
     min-height: 100svh;
   }
+
+  /* The scrollbar's space is kept on every page, so the content column ends at the same place
+     whether or not the page is tall enough to scroll. */
+  html {
+    scrollbar-gutter: stable;
+  }
 }
