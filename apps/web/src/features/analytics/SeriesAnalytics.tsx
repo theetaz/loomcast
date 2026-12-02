@@ -7,7 +7,8 @@ import { ChartColumnBigIcon, FileQuestionIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageState } from "@/components/layout/PageColumn";
+import { PageHeader } from "@/components/PageHeader";
 import { seriesQueryOptions } from "@/features/series/queries";
 import { useCurrentWorkspace } from "@/features/workspace/current";
 import { isApiError } from "@/lib/api";
@@ -97,7 +98,7 @@ export function SeriesAnalyticsPage({
     (series.data && series.data.workspaceId !== workspace.id)
   ) {
     return (
-      <Page className="flex-1 justify-center">
+      <PageState>
         <EmptyState
           icon={FileQuestionIcon}
           title="Series not found"
@@ -110,13 +111,13 @@ export function SeriesAnalyticsPage({
             </Button>
           }
         />
-      </Page>
+      </PageState>
     );
   }
 
   const data = query.data;
   return (
-    <Page width="wide">
+    <>
       <PageHeader
         title={
           series.data ? (
@@ -207,6 +208,6 @@ export function SeriesAnalyticsPage({
           />
         </>
       )}
-    </Page>
+    </>
   );
 }

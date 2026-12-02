@@ -11,7 +11,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { ImagePlusIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ErrorState } from "@/components/ErrorState";
-import { Page } from "@/components/PageHeader";
 import { channelsQueryOptions } from "@/features/channels/queries";
 import { NewPostDialog } from "@/features/composer/NewPostDialog";
 import { type SeriesOption, useSeriesOptions } from "@/features/library/queries";
@@ -148,7 +147,7 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
         : null;
 
   return (
-    <Page width="wide">
+    <>
       <h1 className="sr-only">Calendar</h1>
       <CalendarToolbar
         view={view}
@@ -244,7 +243,7 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
         series={slot ? seriesById.get(slot.seriesId) : undefined}
         onClose={() => setSlot(null)}
       />
-    </Page>
+    </>
   );
 }
 
