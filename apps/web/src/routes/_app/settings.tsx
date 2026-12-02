@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { useMe } from "@/features/auth/queries";
 import { type SettingsPath, visibleSettingsItems } from "@/features/settings-nav/registry";
 import { SettingsTabs } from "@/features/settings-nav/SettingsTabs";
@@ -25,7 +25,7 @@ function SettingsLayout() {
   const ownsMembers = items.some((item) => item.id === "members");
 
   return (
-    <Page>
+    <>
       <PageHeader
         title="Account settings"
         description={
@@ -44,6 +44,6 @@ function SettingsLayout() {
       >
         <Outlet />
       </SettingsTabs>
-    </Page>
+    </>
   );
 }

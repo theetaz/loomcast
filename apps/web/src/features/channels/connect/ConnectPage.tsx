@@ -24,7 +24,7 @@ import { CheckIcon, ClockIcon, type LucideIcon, TriangleAlertIcon } from "lucide
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/ErrorState";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { pickHomeWorkspace } from "@/features/workspace/home";
@@ -57,7 +57,7 @@ export function ConnectPage({ search }: { search: OAuthConnectSearch }) {
     active.find((entry) => entry.id === chosenId) ?? pickHomeWorkspace(active) ?? null;
 
   return (
-    <Page className="max-w-3xl">
+    <>
       <PageHeader
         title="Connect channels"
         description="Choose the accounts Loomcast may publish as, and the workspace they belong to."
@@ -77,7 +77,7 @@ export function ConnectPage({ search }: { search: OAuthConnectSearch }) {
       ) : (
         <ChooseProvider workspace={workspace} />
       )}
-    </Page>
+    </>
   );
 }
 

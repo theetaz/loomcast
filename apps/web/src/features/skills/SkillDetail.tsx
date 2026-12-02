@@ -16,7 +16,8 @@ import { FileTextIcon, LoaderCircleIcon, PuzzleIcon, TriangleAlertIcon } from "l
 import { useMemo } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageState } from "@/components/layout/PageColumn";
+import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { useMe } from "@/features/auth/queries";
 import { Markdown } from "@/features/conversation/Markdown";
@@ -64,14 +65,14 @@ export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps)
 
   if (detail.isError) {
     return (
-      <Page>
+      <PageState>
         <ErrorState
           title="Couldn't load the skill"
           error={detail.error}
           onRetry={() => void detail.refetch()}
           retrying={detail.isFetching}
         />
-      </Page>
+      </PageState>
     );
   }
 
@@ -79,7 +80,7 @@ export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps)
   const description = latest.data ? descriptionOf(latest.data) : null;
 
   return (
-    <Page>
+    <>
       <PageHeader
         title={<span className="font-mono">{name}</span>}
         description={
@@ -127,7 +128,7 @@ export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps)
         error={usage.isError ? usage.error : null}
         onRetry={() => void usage.refetch()}
       />
-    </Page>
+    </>
   );
 }
 

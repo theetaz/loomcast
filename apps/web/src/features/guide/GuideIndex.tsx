@@ -1,13 +1,13 @@
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { GUIDE_GROUPS, guidePages } from "./pages";
 
 /** Every guide page, by group. */
 export function GuideIndex() {
   return (
-    <Page className="max-w-4xl">
+    <>
       <PageHeader
         title="Guide"
         description="How to use Loomcast, keep the studio agent running, and fix things when they break."
@@ -37,6 +37,6 @@ export function GuideIndex() {
           </SectionCard>
         );
       })}
-    </Page>
+    </>
   );
 }

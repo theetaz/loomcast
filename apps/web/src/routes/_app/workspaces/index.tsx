@@ -2,7 +2,7 @@ import { Button } from "@loomcast/ui/components/button";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { z } from "zod";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { NewWorkspaceDialog } from "@/features/workspaces/NewWorkspaceDialog";
 import { WorkspaceList } from "@/features/workspaces/WorkspaceList";
 import { useTitle } from "@/lib/use-title";
@@ -23,7 +23,7 @@ function WorkspacesPage() {
   const navigate = Route.useNavigate();
 
   return (
-    <Page width="wide">
+    <>
       <PageHeader
         title="Workspaces"
         description="Each workspace has its own channels, calendar, library and research. Everyone signed in sees every workspace."
@@ -42,6 +42,6 @@ function WorkspacesPage() {
           void navigate({ search: show ? { archived: true } : {}, replace: true })
         }
       />
-    </Page>
+    </>
   );
 }

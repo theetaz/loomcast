@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/EmptyState";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageState } from "@/components/layout/PageColumn";
+import { PageHeader } from "@/components/PageHeader";
 import { useTitle } from "@/lib/use-title";
 import { GuideMarkdown } from "./GuideMarkdown";
 import { guideBody, guidePage, guidePages, headingId } from "./pages";
@@ -31,7 +32,7 @@ export function GuidePageView({ slug }: { slug: string }) {
 
   if (!page) {
     return (
-      <Page>
+      <PageState>
         <EmptyState
           icon={BookOpenIcon}
           title="No such guide page"
@@ -42,7 +43,7 @@ export function GuidePageView({ slug }: { slug: string }) {
             </Button>
           }
         />
-      </Page>
+      </PageState>
     );
   }
 
@@ -51,7 +52,7 @@ export function GuidePageView({ slug }: { slug: string }) {
   const next = guidePages[index + 1];
 
   return (
-    <Page>
+    <>
       <PageHeader title={page.title} description={page.summary} />
       <div className="flex items-start gap-10">
         <article className="min-w-0 max-w-3xl flex-1">
@@ -98,6 +99,6 @@ export function GuidePageView({ slug }: { slug: string }) {
           </nav>
         ) : null}
       </div>
-    </Page>
+    </>
   );
 }
