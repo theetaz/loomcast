@@ -183,11 +183,9 @@ function ProgressCard({ item }: { item: ContentProgress }) {
         item.health === "failed" && "ring-1 ring-destructive/50",
       )}
     >
-      {item.previewAssetId ? (
-        <div className="w-10 shrink-0">
-          <ProgressPreview assetId={item.previewAssetId} title={item.title} />
-        </div>
-      ) : null}
+      <div className="w-10 shrink-0">
+        <ProgressPreview assetId={item.previewAssetId} title={item.title} />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <Link
           to="/w/$workspace/content/$itemId"
