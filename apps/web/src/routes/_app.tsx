@@ -1,5 +1,6 @@
 import { SidebarInset, SidebarProvider } from "@loomcast/ui/components/sidebar";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { PageColumn } from "@/components/layout/PageColumn";
 import { meQueryOptions } from "@/features/auth/queries";
 import { AppSidebar } from "@/features/shell/AppSidebar";
 import { Topbar } from "@/features/shell/Topbar";
@@ -37,7 +38,9 @@ function AppLayout() {
       <SidebarInset className="min-w-0">
         <Topbar />
         <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
-          <Outlet />
+          <PageColumn>
+            <Outlet />
+          </PageColumn>
         </div>
       </SidebarInset>
     </SidebarProvider>
