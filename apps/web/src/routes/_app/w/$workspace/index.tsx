@@ -19,8 +19,6 @@ export const Route = createFileRoute("/_app/w/$workspace/")({
 
 function OverviewPage() {
   return (
-    <WorkspacePage width="wide">
-      {(workspace) => <WorkspaceOverview workspace={workspace} />}
-    </WorkspacePage>
+    <WorkspacePage>{(workspace) => <WorkspaceOverview workspace={workspace} />}</WorkspacePage>
   );
 }

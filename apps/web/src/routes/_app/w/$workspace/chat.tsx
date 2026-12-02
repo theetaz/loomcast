@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_app/w/$workspace/chat")({
 
 function ChatPage() {
   return (
-    <WorkspacePage title="Chat" className="flex-1">
+    <WorkspacePage title="Chat">
       {(workspace) => (
         <>
           <PageHeader
