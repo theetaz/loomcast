@@ -21,6 +21,7 @@ import { CircleDashedIcon, FactoryIcon, LoaderCircleIcon, TriangleAlertIcon } fr
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { columnBleed } from "@/components/layout/PageColumn";
 import { RelativeTime } from "@/components/RelativeTime";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { ProgressPreview } from "./ProgressPreview";
@@ -135,10 +136,10 @@ export function ProductionBoard({ workspaceId }: { workspaceId: string }) {
         role="region"
         aria-label="Production board"
         orientation="horizontal"
-        className="-mx-4 md:-mx-(--page-pad)"
-        viewportClassName="snap-x snap-mandatory scroll-px-4 sm:snap-none"
+        className={columnBleed.outer}
+        viewportClassName={cn("snap-x snap-mandatory sm:snap-none", columnBleed.scrollPadding)}
       >
-        <ol className="flex w-max items-start gap-3 px-4 pb-3 md:px-(--page-pad)">
+        <ol className={cn("flex w-max items-start gap-3 pb-3", columnBleed.inner)}>
           {groupByStage(shown).map((column) => (
             <li
               key={column.key}

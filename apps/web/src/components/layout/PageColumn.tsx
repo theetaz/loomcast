@@ -16,6 +16,17 @@ export function PageColumn({ children }: { children: ReactNode }) {
 }
 
 /**
+ * For a strip that scrolls sideways to the column's edges (a board, say): `outer` cancels the
+ * column's side padding, `inner` puts it back inside the scroller so the first item lines up with
+ * the page.
+ */
+export const columnBleed = {
+  outer: "-mx-4 md:-mx-(--page-pad)",
+  inner: "px-4 md:px-(--page-pad)",
+  scrollPadding: "scroll-px-4",
+} as const;
+
+/**
  * A page whose whole content is one state (loading, empty, not found, an error): it fills the
  * column's height and centres the state in it.
  */
