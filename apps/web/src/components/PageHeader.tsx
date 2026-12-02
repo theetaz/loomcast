@@ -25,21 +25,3 @@ export function PageHeader({ title, description, actions, className }: PageHeade
     </header>
   );
 }
-
-/**
- * A page's sections, spaced like the column they sit in. The column itself (width and padding)
- * is `PageColumn`, rendered once by the app layout.
- *
- * @deprecated Pages render their sections straight into the column; this wrapper goes once every
- * page has moved. `width` is ignored: every page has the column's one width.
- */
-export function Page({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-  width?: "narrow" | "wide";
-}) {
-  return <div className={cn("flex min-w-0 flex-col gap-(--grid-gap)", className)}>{children}</div>;
-}

@@ -209,8 +209,7 @@
   --sidebar-w: 15.25rem;
   --sidebar-w-mobile: 18rem;
   --sidebar-w-icon: 3rem;
-  --content-max: 85rem;
-  --content-narrow: 67.5rem; /* forms and settings */
+  --content-max: 85rem; /* the one content column every page sits in (apps/web PageColumn) */
   --rail-w: 21.25rem; /* right-hand column beside a main column */
   --chart-h: 15.5rem;
   --chart-h-sm: 11rem;

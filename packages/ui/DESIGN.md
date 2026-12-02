@@ -21,7 +21,7 @@ motion rules and holds no values (a test checks this).
 | Fonts and type | `--lc-font-sans/mono`, `--lc-text-2xs` 11 · `xs` 12 · `sm` 13 · `base` 14 · `lg` 15 · `xl` 20 · `2xl` 26 | `text-xs` … `text-2xl`; roles `text-display` (page title), `text-title`, `text-heading` (card title), `text-body`, `text-control`, `text-small`, `text-mono` |
 | Shape | `--radius` (cards); `rounded-md` = 0.8×, `rounded-sm` = 0.6×, `rounded-xl` = 1.2×; `--lc-radius-logo` | `rounded-*`, `rounded-logo` |
 | Density | `--lc-spacing-unit` (every `p-*`, `gap-*`, `size-*`), `--control-h(-sm/-lg)`, `--control-px`, `--nav-item-h`, `--menu-item-h`, `--row-h`, `--topbar-h`, `--card-pad`, `--page-pad`, `--grid-gap` | `h-(--control-h)`, `p-(--card-pad)`, `gap-(--grid-gap)` |
-| Layout | `--sidebar-w(-mobile/-icon)`, `--content-max`, `--content-narrow`, `--rail-w`, `--chart-h(-sm/-lg)`, `--spark-h` | `max-w-(--content-max)`, `h-(--chart-h)` |
+| Layout | `--sidebar-w(-mobile/-icon)`, `--content-max`, `--rail-w`, `--chart-h(-sm/-lg)`, `--spark-h` | `max-w-(--content-max)`, `h-(--chart-h)` |
 | Shadows | `--lc-shadow-card` (includes the hairline), `-pop`, `-raised`, `-button`, `-media` | `shadow-card`, `shadow-pop`, … |
 | Motion | `--lc-ease*`, `--lc-duration-*` | `duration-menu-in`, `ease-out`, `pressable` |
 
