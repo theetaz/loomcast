@@ -157,8 +157,9 @@ export const ContentFilterQuerySchema = z.object(contentFilterFields).refine(...
 export type ContentFilterQuery = z.infer<typeof ContentFilterQuerySchema>;
 
 /** `GET /api/content`: most recently updated first, cursor-paginated. */
-export const ListContentQuerySchema =
-  CursorPageQuerySchema.extend(contentFilterFields).refine(...rangeInOrder);
+export const ListContentQuerySchema = CursorPageQuerySchema.extend(contentFilterFields).refine(
+  ...rangeInOrder,
+);
 export type ListContentQuery = z.infer<typeof ListContentQuerySchema>;
 
 /** Columns a content page sorts by. */

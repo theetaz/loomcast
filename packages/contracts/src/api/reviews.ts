@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
 import { ActorKindSchema, ReviewDecisionSchema } from "../enums";
-import { CursorPageQuerySchema } from "./common";
+import { CursorPageQuerySchema, OffsetPageQuerySchema } from "./common";
 import { ContentItemSchema } from "./content";
 
 export const REVIEW_COMMENT_MAX_LENGTH = 5_000;
@@ -62,3 +62,9 @@ export const ReviewQueueQuerySchema = CursorPageQuerySchema.extend({
   workspaceId: IdSchema.optional(),
 });
 export type ReviewQueueQuery = z.infer<typeof ReviewQueueQuerySchema>;
+
+/** The review queue in numbered pages with a total, in the queue's order. */
+export const ReviewQueuePageQuerySchema = OffsetPageQuerySchema.extend({
+  workspaceId: IdSchema.optional(),
+});
+export type ReviewQueuePageQuery = z.infer<typeof ReviewQueuePageQuerySchema>;
