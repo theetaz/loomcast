@@ -183,6 +183,7 @@ export function contentItem(overrides: Partial<ContentItem> = {}): ContentItem {
     format: "reel",
     durationMs: null,
     posterAssetId: null,
+    preview: null,
     targetAt: null,
     autopilotTarget: null,
     lastError: null,
