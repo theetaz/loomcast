@@ -18,9 +18,10 @@ export type NavPath = Exclude<RoutePath, `${string}$${string}`> | WorkspaceNavPa
 
 /**
  * `main` is the workspace's own pages under the switcher, `studio` its production tools, and
- * `footer` sits above the user menu.
+ * `footer` sits above the user menu. `portfolio` takes the place of `main` and `studio` when the
+ * sidebar shows all workspaces at once.
  */
-export type NavSection = "main" | "studio" | "footer";
+export type NavSection = "main" | "studio" | "portfolio" | "footer";
 
 /** What a badge sees: the workspace the sidebar works in. */
 export interface NavBadgeProps {

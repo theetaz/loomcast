@@ -69,7 +69,8 @@ describe("guide pages", () => {
   it("opens the guide from the sidebar and moves between pages", async () => {
     const { user, router } = renderApp("/", signedInDb());
 
-    const nav = await screen.findByRole("navigation", { name: "Workspace" });
+    // Without a workspace the app opens "All workspaces", and the sidebar is named after it.
+    const nav = await screen.findByRole("navigation", { name: "All workspaces" });
     await user.click(within(nav).getByRole("link", { name: "Guide" }));
     expect(await screen.findByRole("heading", { name: "Guide", level: 1 })).toBeInTheDocument();
 

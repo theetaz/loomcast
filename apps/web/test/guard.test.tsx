@@ -16,7 +16,7 @@ describe("auth guard", () => {
     const db = createMockDb({ signedIn: true });
     const { router } = renderApp("/workspaces", db);
     expect(
-      await screen.findByRole("heading", { name: "Workspaces", level: 1 }),
+      await screen.findByRole("heading", { name: "All workspaces", level: 1 }),
     ).toBeInTheDocument();
 
     // The session expires; the next request answers 401.
@@ -31,7 +31,7 @@ describe("auth guard", () => {
     const { router } = renderApp("/", createMockDb({ signedIn: true }));
 
     expect(await screen.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
-      "Workspaces",
+      "All workspaces",
     );
     expect(screen.getByText("owner@loomcast.test")).toBeInTheDocument();
     expect(currentPath(router)).toBe("/workspaces");

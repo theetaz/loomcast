@@ -4,7 +4,7 @@ import { FileIcon } from "lucide-react";
 import { describe, expect, it } from "vitest";
 import { NavMenu } from "@/app/nav/NavMenu";
 import { type NavItem, navItems, navSection } from "@/app/nav/registry";
-import { LAST_WORKSPACE_KEY } from "@/features/workspace/home";
+import { LAST_SCOPE_KEY, LAST_WORKSPACE_KEY } from "@/features/workspace/home";
 import { mockChannel } from "@/mocks/calendar";
 import { mockContentItem } from "@/mocks/content";
 import { createMockDb, mockWorkspace } from "@/mocks/db";
@@ -279,9 +279,9 @@ describe("workspace switcher", () => {
     const menu = await screen.findByRole("menu");
     const items = within(menu).getAllByRole("menuitem");
     expect(items.map((item) => item.textContent)).toEqual([
+      "All workspaces",
       "RRust in 60 seconds, open",
       "AAgents for small teams",
-      "All workspaces",
       "New workspace…",
     ]);
     expect(within(menu).queryByText("Shell one-liners")).not.toBeInTheDocument();
@@ -306,6 +306,70 @@ describe("workspace switcher", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "New workspace…" }));
 
     expect(await screen.findByRole("dialog", { name: "New workspace" })).toBeInTheDocument();
+  });
+});
+
+describe("all workspaces sidebar", () => {
+  it("lists the portfolio's pages and every active workspace instead of one workspace", async () => {
+    const { db } = workspacesDb();
+    renderApp("/workspaces", db);
+    const nav = await screen.findByRole("navigation", { name: "All workspaces" });
+
+    expect(
+      await within(nav).findByRole("button", { name: "All workspaces. Switch workspace" }),
+    ).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "href",
+      "/workspaces",
+    );
+    const list = await within(nav).findByRole("list", { name: "Workspaces" });
+    const links = await within(list).findAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/w/agents-for-small-teams",
+      `/w/${RUST}`,
+    ]);
+    expect(within(nav).queryByText("Shell one-liners")).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("list", { name: "Channels" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Calendar" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Workspace settings" })).not.toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Guide" })).toBeInTheDocument();
+  });
+
+  it("marks a workspace that needs attention", async () => {
+    const { db, agents } = workspacesDb();
+    db.channels.push(
+      mockChannel({
+        workspaceId: agents.id,
+        platform: "instagram",
+        displayName: "Agents",
+        status: "active",
+      }),
+    );
+    const waiting = mockContentItem({ workspaceId: agents.id, title: "Waiting", state: "review" });
+    db.contentItems.push(waiting.item);
+    db.contentVersions.push(...waiting.versions);
+    renderApp("/workspaces", db);
+    const nav = await screen.findByRole("navigation", { name: "All workspaces" });
+
+    expect(
+      await within(nav).findByRole("link", { name: /Agents for small teams, needs attention/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("goes back to all workspaces from the app's home, and into one from the list", async () => {
+    const { db } = workspacesDb();
+    const { user, router } = renderApp("/workspaces", db);
+    const nav = await screen.findByRole("navigation", { name: "All workspaces" });
+    await waitFor(() => expect(window.localStorage.getItem(LAST_SCOPE_KEY)).toBe("all"));
+
+    await user.click(await within(nav).findByRole("link", { name: "Agents for small teams" }));
+    await screen.findByRole("heading", { name: "Agents for small teams", level: 1 });
+    expect(await sidebar()).toBeInTheDocument();
+    expect(window.localStorage.getItem(LAST_SCOPE_KEY)).toBe("workspace");
+
+    window.localStorage.setItem(LAST_SCOPE_KEY, "all");
+    await router.navigate({ to: "/" });
+    await waitFor(() => expect(currentPath(router)).toBe("/workspaces"));
   });
 });
 

@@ -1,8 +1,10 @@
 import { Button } from "@loomcast/ui/components/button";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
+import { useEffect } from "react";
 import { z } from "zod";
 import { PageHeader } from "@/components/PageHeader";
+import { rememberAllWorkspaces } from "@/features/workspace/home";
 import { NewWorkspaceDialog } from "@/features/workspaces/NewWorkspaceDialog";
 import { WorkspaceList } from "@/features/workspaces/WorkspaceList";
 import { useTitle } from "@/lib/use-title";
@@ -18,14 +20,15 @@ export const Route = createFileRoute("/_app/workspaces/")({
 });
 
 function WorkspacesPage() {
-  useTitle("Workspaces");
+  useTitle("All workspaces");
+  useEffect(() => rememberAllWorkspaces(), []);
   const { archived = false } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   return (
     <>
       <PageHeader
-        title="Workspaces"
+        title="All workspaces"
         description="Each workspace has its own channels, calendar, library and research. Everyone signed in sees every workspace."
         actions={
           <NewWorkspaceDialog>
