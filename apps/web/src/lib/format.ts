@@ -1,3 +1,5 @@
+import { toLocalDateTime } from "@loomcast/contracts";
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -52,4 +54,24 @@ export function initials(name: string, fallback = "?"): string {
     .join("")
     .toUpperCase();
   return result || fallback;
+}
+
+/** "Today 07:00", "Tomorrow 13:00", else "Tue 1 Dec, 07:00", in the workspace's zone. */
+export function formatWhen(iso: string, zone: string, now: number = Date.now()): string {
+  try {
+    const at = toLocalDateTime(iso, zone);
+    const today = toLocalDateTime(new Date(now), zone).date;
+    const tomorrow = toLocalDateTime(new Date(now + DAY), zone).date;
+    if (at.date === today) return `Today ${at.time}`;
+    if (at.date === tomorrow) return `Tomorrow ${at.time}`;
+    const day = new Intl.DateTimeFormat("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: zone,
+    }).format(Date.parse(iso));
+    return `${day}, ${at.time}`;
+  } catch {
+    return "";
+  }
 }
