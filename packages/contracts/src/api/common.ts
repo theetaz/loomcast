@@ -72,7 +72,7 @@ export interface CursorPage<T> {
 }
 
 /** Page sizes the web app offers for numbered pages. */
-export const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
+export const PAGE_SIZE_OPTIONS = [10, 15, 20, 25, 50, 100] as const;
 export const DEFAULT_PAGE_SIZE = DEFAULT_PAGE_LIMIT;
 export const MAX_PAGE_SIZE = MAX_PAGE_LIMIT;
 export const MAX_PAGE_NUMBER = 10_000;
