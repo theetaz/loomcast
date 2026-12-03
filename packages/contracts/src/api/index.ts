@@ -14,6 +14,7 @@ export * from "./formats";
 export * from "./jobs";
 export * from "./kb";
 export * from "./oauth";
+export * from "./portfolio";
 export * from "./publisher";
 export * from "./reviews";
 export * from "./routes";

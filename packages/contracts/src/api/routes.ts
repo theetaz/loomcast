@@ -112,6 +112,7 @@ import {
   type OAuthStartQuery,
   OAuthStartQuerySchema,
 } from "./oauth";
+import { PortfolioQuerySchema, PortfolioSchema } from "./portfolio";
 import { PublishAttemptSchema, PublisherStatusSchema } from "./publisher";
 import {
   CreateReviewRequestSchema,
@@ -1120,6 +1121,15 @@ export const routes = {
     auth: "session",
     query: AnalyticsOverviewQuerySchema,
     response: AnalyticsOverviewSchema,
+    status: 200,
+  }),
+  /** Every workspace side by side for a range of at most 92 days: output, schedule, pipeline, health and tasks. */
+  "portfolio.get": route({
+    method: "GET",
+    path: "/api/portfolio",
+    auth: "session",
+    query: PortfolioQuerySchema,
+    response: PortfolioSchema,
     status: 200,
   }),
   "system.features": route({
