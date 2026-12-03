@@ -9,8 +9,10 @@ import {
   IdSchema,
   isProducedFormat,
   isPublishable,
+  type OffsetPage,
   REVIEW_DECISION_STATES,
   type Review,
+  type ReviewQueuePageQuery,
   type ReviewQueueQuery,
   type TransitionVia,
 } from "@loomcast/contracts";
@@ -20,9 +22,10 @@ import { audit } from "../../lib/audit";
 import type { EventBus } from "../../lib/bus";
 import { afterCommit, type Executor, type Transaction } from "../../lib/db";
 import { notFound, validationFailed } from "../../lib/errors";
+import { paginate } from "../../lib/pagination";
 import { auditActor, type PipelineActor } from "../content/actor";
 import { toContentItem } from "../content/mappers";
-import { findItem, findVersion, lockItem, selectItemsWith } from "../content/queries";
+import { countItems, findItem, findVersion, lockItem, selectItemsWith } from "../content/queries";
 import {
   decodeCursor,
   encodeCursor,
@@ -67,6 +70,8 @@ export interface ReviewsService {
    * Null when `workspaceId` names no workspace.
    */
   queue(query?: ReviewQueueQuery): Promise<CursorPage<ContentItem> | null>;
+  /** The same queue in numbered pages with a total. Null when the workspace is unknown. */
+  queuePage(query?: ReviewQueuePageQuery): Promise<OffsetPage<ContentItem> | null>;
 }
 
 export interface ReviewsServiceDeps {
@@ -207,12 +212,7 @@ export function createReviewsService(deps: ReviewsServiceDeps): ReviewsService {
         return null;
       }
       const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
-      const conditions: (SQL | undefined)[] = [
-        eq(contentItems.state, "review"),
-        query.workspaceId === undefined
-          ? undefined
-          : eq(contentItems.workspaceId, query.workspaceId),
-      ];
+      const conditions = queueConditions(query.workspaceId);
       if (query.cursor !== undefined) {
         conditions.push(afterCursor(decodeCursor(query.cursor, ["t", "u", "id"], ["t"])));
       }
@@ -228,7 +228,31 @@ export function createReviewsService(deps: ReviewsServiceDeps): ReviewsService {
         nextCursor,
       };
     },
+
+    async queuePage(query = {}) {
+      if (query.workspaceId !== undefined && !(await workspaceExists(db, query.workspaceId))) {
+        return null;
+      }
+      const conditions = queueConditions(query.workspaceId);
+      return paginate(
+        db,
+        query,
+        (tx) => countItems(tx, and(...conditions)),
+        async (tx, { limit, offset }) => {
+          const rows = await queueRows(tx, conditions, limit).offset(offset);
+          return rows.map(({ cursorTarget: _t, cursorUpdated: _u, ...row }) => toContentItem(row));
+        },
+      );
+    },
   };
+}
+
+/** Items waiting in review, of one workspace or of all. */
+function queueConditions(workspaceId: string | undefined): (SQL | undefined)[] {
+  return [
+    eq(contentItems.state, "review"),
+    workspaceId === undefined ? undefined : eq(contentItems.workspaceId, workspaceId),
+  ];
 }
 
 function queueRows(executor: Executor, conditions: (SQL | undefined)[], limit: number) {

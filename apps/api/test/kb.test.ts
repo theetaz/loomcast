@@ -10,6 +10,7 @@ import {
   KbTagCountSchema,
   type LiveEvent,
   listSchema,
+  offsetPageSchema,
 } from "@loomcast/contracts";
 import {
   auditLog,
@@ -29,6 +30,7 @@ import { insertAsset, sampleAnalysis } from "./kb-support";
 import { createTestApp, errorCode, insertUser, login, send, type TestApp } from "./support";
 
 const EntryPageSchema = cursorPageSchema(KbEntrySchema);
+const NumberedEntryPageSchema = offsetPageSchema(KbEntrySchema);
 const TagListSchema = listSchema(KbTagCountSchema);
 const SearchResultSchema = listSchema(KbSearchHitSchema);
 
@@ -406,6 +408,32 @@ describe("listing", () => {
       cookie,
     });
     expect(badCursor.status).toBe(400);
+
+    // Numbered pages walk the same order, with a total, and keep the filters.
+    const numbered = async (query: string) => {
+      const response = await send(
+        t.app,
+        "GET",
+        `/api/workspaces/${workspace.id}/kb/pages?${query}`,
+        { cookie },
+      );
+      expect(response.status, await response.clone().text()).toBe(200);
+      return NumberedEntryPageSchema.parse(await response.json());
+    };
+    const walked: string[] = [];
+    for (let page = 1; page <= 3; page += 1) {
+      const numberedPage = await numbered(`pageSize=2&page=${page}`);
+      expect(numberedPage).toMatchObject({ total: 5, pageCount: 3, page });
+      walked.push(...numberedPage.items.map((item) => item.id));
+    }
+    expect(walked).toEqual(seen);
+    expect(await numbered("pageSize=2&page=7")).toMatchObject({ page: 3 });
+    expect(await numbered("kinds=note&kinds=brainstorm&tag=late")).toMatchObject({ total: 2 });
+    const newest = await numbered("sort=-created&pageSize=1");
+    expect(newest.items[0]?.id).toBe(ids[4]);
+    expect(
+      (await send(t.app, "GET", `/api/workspaces/${randomUUID()}/kb/pages`, { cookie })).status,
+    ).toBe(404);
   });
 
   it("counts tags of live entries, most used first", async () => {

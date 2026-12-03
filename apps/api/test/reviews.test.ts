@@ -5,6 +5,7 @@ import {
   CreateReviewResponseSchema,
   cursorPageSchema,
   listSchema,
+  offsetPageSchema,
   ReviewSchema,
 } from "@loomcast/contracts";
 import { contentItems, contentVersions, reviews } from "@loomcast/db";
@@ -264,5 +265,24 @@ describe("review queue", () => {
       404,
     );
     expect((await call(h, "GET", "/api/reviews/queue?cursor=bm9wZQ")).status).toBe(400);
+
+    // Numbered pages keep the queue's order and count only items in review.
+    const NumberedPage = offsetPageSchema(ContentItemSchema);
+    const titles: string[] = [];
+    for (let page = 1; page <= 3; page += 1) {
+      const response = await call(
+        h,
+        "GET",
+        `/api/reviews/queue/pages?workspaceId=${workspace}&pageSize=2&page=${page}`,
+      );
+      expect(response.status).toBe(200);
+      const numbered = NumberedPage.parse(await response.json());
+      expect(numbered).toMatchObject({ total: 5, pageCount: 3, page });
+      titles.push(...numbered.items.map((item) => item.title));
+    }
+    expect(titles).toEqual(seen.map((item) => item.title));
+    expect(
+      (await call(h, "GET", `/api/reviews/queue/pages?workspaceId=${randomUUID()}`)).status,
+    ).toBe(404);
   });
 });

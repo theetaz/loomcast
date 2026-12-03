@@ -659,6 +659,31 @@ describe("admin endpoints", () => {
     expect(await errorCode(bad)).toBe("validation_failed");
     const badCursor = await send(app, "GET", "/api/scheduler/tasks?cursor=nope", { cookie });
     expect(await errorCode(badCursor)).toBe("validation_failed");
+
+    // Numbered pages: the same order with a total, the filters, and the last page past the end.
+    expect((await send(app, "GET", "/api/scheduler/tasks/pages")).status).toBe(401);
+    const numbered = async (query: string) => {
+      const response = await send(app, "GET", `/api/scheduler/tasks/pages?${query}`, { cookie });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      return (await response.json()) as {
+        items: ScheduledTask[];
+        total: number;
+        page: number;
+        pageCount: number;
+      };
+    };
+    const pageOne = await numbered("pageSize=2");
+    expect(pageOne).toMatchObject({ total: 3, page: 1, pageCount: 2 });
+    expect(pageOne.items.map((task) => task.id)).toEqual(firstBody.items.map((task) => task.id));
+    const pageTwo = await numbered("pageSize=2&page=5");
+    expect(pageTwo).toMatchObject({ page: 2 });
+    expect(pageTwo.items.map((task) => task.id)).toEqual(secondBody.items.map((task) => task.id));
+    const deadPage = await numbered("status=dead");
+    expect(deadPage).toMatchObject({ total: 1, pageCount: 1 });
+    expect(deadPage.items.map((task) => task.id)).toEqual([tasks.dead.id]);
+    const badPage = await send(app, "GET", "/api/scheduler/tasks/pages?page=0", { cookie });
+    expect(await errorCode(badPage)).toBe("validation_failed");
   });
 
   it("retries failed and dead tasks, and refuses the rest", async () => {

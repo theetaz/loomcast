@@ -1,17 +1,19 @@
 import {
   DEFAULT_PAGE_LIMIT,
   ListScheduledTasksQuerySchema,
+  PageScheduledTasksQuerySchema,
   routes,
   type ScheduledTask,
 } from "@loomcast/contracts";
 import { retryTask, scheduledTasks } from "@loomcast/db";
-import { and, desc, eq, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, type SQL, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import type { ModuleDeps } from "../../deps";
 import { audit } from "../../lib/audit";
 import { isUniqueViolation, transaction } from "../../lib/db";
 import { conflict, forbidden, notFound, validationFailed } from "../../lib/errors";
 import { clientIp, idParam, issueDetails } from "../../lib/http";
+import { paginate } from "../../lib/pagination";
 import type { AppEnv, AuthUser } from "../../types";
 import { currentUser } from "../auth/guards";
 import { toScheduledTask } from "./mappers";
@@ -114,6 +116,40 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
       },
       200,
     );
+  });
+
+  // Registered before the `/api/scheduler/tasks/:id` routes.
+  router.get(routes["scheduler.tasksPage"].path, async (c) => {
+    currentAdmin(c);
+    const parsed = PageScheduledTasksQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw validationFailed(issueDetails(parsed.error));
+    }
+    const query = parsed.data;
+    const where = and(
+      query.status === undefined ? undefined : eq(scheduledTasks.status, query.status),
+      query.kind === undefined ? undefined : eq(scheduledTasks.kind, query.kind),
+    );
+    const page = await paginate(
+      db,
+      query,
+      async (tx) => {
+        const [row] = await tx.select({ total: count() }).from(scheduledTasks).where(where);
+        return row?.total ?? 0;
+      },
+      async (tx, { limit, offset }) => {
+        const rows = await tx
+          .select()
+          .from(scheduledTasks)
+          .where(where)
+          .orderBy(desc(scheduledTasks.runAt), desc(scheduledTasks.id))
+          .limit(limit)
+          .offset(offset);
+        return rows.map(toScheduledTask);
+      },
+    );
+    c.header("Cache-Control", "no-store");
+    return c.json(page, 200);
   });
 
   router.post(routes["scheduler.retryTask"].path, async (c) => {

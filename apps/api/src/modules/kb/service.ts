@@ -17,6 +17,8 @@ import {
   type ListKbQuery,
   MAX_KB_BODY_LENGTH,
   normalizeReferenceUrl,
+  type OffsetPage,
+  type PageKbQuery,
   parseKbEntryData,
   type ReferenceAnalysis,
   type ReferencePlatform,
@@ -35,12 +37,24 @@ import {
   type NewKbEntryRow,
   workspaces,
 } from "@loomcast/db";
-import { and, arrayContains, asc, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  arrayContains,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { audit } from "../../lib/audit";
 import type { EventBus } from "../../lib/bus";
 import { sha256Hex } from "../../lib/crypto";
 import { afterCommit, type Executor, type Transaction, transaction } from "../../lib/db";
 import { conflict, notFound, validationFailed } from "../../lib/errors";
+import { paginate } from "../../lib/pagination";
 import type { JobsService } from "../jobs/service";
 import { type EntryRow, entryColumns, toKbEntry, toKbEntryDetail } from "./mappers";
 import {
@@ -157,6 +171,11 @@ export interface KbService {
   get(id: string, executor?: Executor): Promise<KbEntryDetail | null>;
   /** Entries of a workspace, most recently updated first. Null when the workspace is unknown. */
   list(workspaceId: string, query?: ListKbQuery): Promise<CursorPage<KbEntry> | null>;
+  /**
+   * The same entries in numbered pages with a total: most recently updated first, or newest first
+   * with `sort: "-created"`. Null when the workspace is unknown.
+   */
+  page(workspaceId: string, query?: PageKbQuery): Promise<OffsetPage<KbEntry> | null>;
   /** Tags in use in a workspace with their entry counts, most used first. Null for no workspace. */
   tags(workspaceId: string): Promise<KbTagCount[] | null>;
   /**
@@ -434,6 +453,24 @@ export async function lockEntry(tx: Transaction, id: string): Promise<EntryRow |
     .limit(1)
     .for("update");
   return row ?? null;
+}
+
+/** The conditions of a workspace's entry list, shared by its cursor and numbered pages. */
+function kbConditions(
+  workspaceId: string,
+  query: { kinds?: readonly KbEntry["kind"][] | undefined; tag?: string | undefined },
+): (SQL | undefined)[] {
+  const conditions: (SQL | undefined)[] = [
+    eq(kbEntries.workspaceId, workspaceId),
+    isNull(kbEntries.deletedAt),
+  ];
+  if (query.kinds !== undefined) {
+    conditions.push(inArray(kbEntries.kind, [...query.kinds]));
+  }
+  if (query.tag !== undefined) {
+    conditions.push(arrayContains(kbEntries.tags, [query.tag]));
+  }
+  return conditions;
 }
 
 export function createKbService(deps: KbServiceDeps): KbService {
@@ -979,16 +1016,7 @@ export function createKbService(deps: KbServiceDeps): KbService {
         return null;
       }
       const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
-      const conditions: (SQL | undefined)[] = [
-        eq(kbEntries.workspaceId, workspaceId),
-        isNull(kbEntries.deletedAt),
-      ];
-      if (query.kinds !== undefined) {
-        conditions.push(inArray(kbEntries.kind, query.kinds));
-      }
-      if (query.tag !== undefined) {
-        conditions.push(arrayContains(kbEntries.tags, [query.tag]));
-      }
+      const conditions = kbConditions(workspaceId, query);
       if (query.cursor !== undefined) {
         const cursor = decodeKbCursor(query.cursor);
         conditions.push(
@@ -1009,6 +1037,32 @@ export function createKbService(deps: KbServiceDeps): KbService {
         items: page.map(({ cursorAt: _cursorAt, ...row }) => toKbEntry(row)),
         nextCursor,
       };
+    },
+
+    async page(workspaceId, query = {}) {
+      if (!(await workspaceExists(db, workspaceId))) {
+        return null;
+      }
+      const where = and(...kbConditions(workspaceId, query));
+      const order = query.sort === "-created" ? kbEntries.createdAt : kbEntries.updatedAt;
+      return paginate(
+        db,
+        query,
+        async (tx) => {
+          const [row] = await tx.select({ total: count() }).from(kbEntries).where(where);
+          return row?.total ?? 0;
+        },
+        async (tx, { limit, offset }) => {
+          const rows = await tx
+            .select(entryColumns)
+            .from(kbEntries)
+            .where(where)
+            .orderBy(desc(order), desc(kbEntries.id))
+            .limit(limit)
+            .offset(offset);
+          return rows.map(toKbEntry);
+        },
+      );
     },
 
     async tags(workspaceId) {
