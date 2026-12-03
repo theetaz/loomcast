@@ -37,6 +37,7 @@ import {
 import { createFormatHandlers } from "./formats";
 import { createKbHandlers } from "./kb";
 import { createOAuthHandlers } from "./oauth";
+import { createPortfolioHandlers } from "./portfolio";
 import { createProgressHandlers } from "./progress";
 import { createReviewQueueHandlers } from "./review-queue";
 import { createSchedulerHandlers } from "./scheduler";
@@ -290,6 +291,7 @@ export function createHandlers(db: MockDb) {
     ...createUploadHandlers(db),
     ...createCalendarHandlers(db),
     ...createAnalyticsHandlers(db),
+    ...createPortfolioHandlers(db),
     ...createChannelHandlers(db),
     ...createApprovalHandlers(db),
     ...createSchedulerHandlers(db),
