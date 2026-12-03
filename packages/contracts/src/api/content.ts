@@ -11,7 +11,7 @@ import {
 } from "../enums";
 import { CAPTION_MAX_LENGTH, ScriptSchema, StoryboardSchema } from "../pipeline/artifacts";
 import { ProduceTargetSchema } from "../pipeline/transitions";
-import { PostMediaSchema } from "../publishing/formats";
+import { MediaTypeSchema, PostMediaSchema } from "../publishing/formats";
 import { CursorPageQuerySchema, csvEnumQuerySchema } from "./common";
 import { JobSummarySchema } from "./jobs";
 
@@ -36,6 +36,15 @@ export const ContentItemErrorSchema = z.object({
 });
 export type ContentItemError = z.infer<typeof ContentItemErrorSchema>;
 
+/**
+ * The picture lists show for an item: an image, or a video whose opening frame stands in for one.
+ */
+export const ItemPreviewSchema = z.object({
+  assetId: IdSchema,
+  type: MediaTypeSchema,
+});
+export type ItemPreview = z.infer<typeof ItemPreviewSchema>;
+
 /** A content item as listed and sent in live events. */
 export const ContentItemSchema = z.object({
   id: IdSchema,
@@ -50,10 +59,15 @@ export const ContentItemSchema = z.object({
   versionNo: z.number().int().min(1),
   /** The current version's post format. */
   format: PostFormatSchema,
-  /** The current version's render length, when it has one. */
+  /** The current version's render length, else its composed video's, when it has one. */
   durationMs: z.number().int().min(0).nullable(),
   /** The current version's poster, when it has one. */
   posterAssetId: IdSchema.nullable(),
+  /**
+   * What lists show for the item: the poster, else the first photo of a composed post, else the
+   * newest production preview, else the composed video or the render. Null when it has none.
+   */
+  preview: ItemPreviewSchema.nullable(),
   /** When the item should be published. */
   targetAt: TimestampSchema.nullable(),
   /** Where autopilot stops; null when autopilot is off. */
