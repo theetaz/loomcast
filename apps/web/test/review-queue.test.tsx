@@ -150,14 +150,18 @@ describe("review queue", () => {
   it("follows items into and out of review as they change", async () => {
     const { db, queue, items } = queueSetup();
     const stream = fakeStream(db);
-    renderApp(RUST_REVIEW, db, [], { createEventSource: stream.factory });
+    const { user } = renderApp(RUST_REVIEW, db, [], { createEventSource: stream.factory });
     await screen.findByRole("list", { name: "Videos in review" }, { timeout: 5000 });
 
+    // A decision taken elsewhere shows on its row, which stays until the reader refreshes.
     act(() => {
       updateContentItem(db, queue.moves.id, (item) => {
         item.state = "approved";
       });
     });
+    const changed = await screen.findByRole("button", { name: "List changed · Refresh" });
+    expect(rowTitles()).toContain(queue.moves.title);
+    await user.click(changed);
     await waitFor(() => expect(rowTitles()).not.toContain(queue.moves.title));
 
     act(() => {
@@ -165,6 +169,7 @@ describe("review queue", () => {
         item.state = "review";
       });
     });
+    await user.click(await screen.findByRole("button", { name: "1 new · Refresh" }));
     // Lifetimes targets 2026-10-18: after "Due first", before the undated items.
     await waitFor(() =>
       expect(rowTitles()).toEqual([

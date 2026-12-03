@@ -3,22 +3,25 @@ import { Button } from "@loomcast/ui/components/button";
 import { Kbd } from "@loomcast/ui/components/kbd";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheckIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
+import { StaleListPill } from "@/components/StaleListPill";
+import { TablePagination } from "@/components/TablePagination";
 import { formatDuration } from "@/features/library/format";
 import { useSeriesOptions } from "@/features/library/queries";
 import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
+import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
+import { clearListStale } from "@/lib/stale-lists";
 import { useNow } from "@/lib/use-now";
 import { type DeadlineTone, deadlineOf } from "./deadline";
 import { Poster } from "./Poster";
-import { compareQueue, reviewQueueQueryOptions, useReviewQueueLive } from "./queries";
+import { reviewQueueListKey, reviewQueuePageQueryOptions, useReviewQueueLive } from "./queries";
 import { useQueueKeys } from "./use-queue-keys";
 
 const ROW_LINK = "a[data-queue-link]";
@@ -31,50 +34,77 @@ const TONES: Record<DeadlineTone, string> = {
   gray: "text-muted-foreground",
 };
 
+const NOUN = ["video", "videos"] as const;
+const countFormat = new Intl.NumberFormat();
+
 /**
- * The workspace's videos waiting for a decision, the nearest publishing date first. `j` and `k`
- * move between them and Enter opens one; the item page holds the review actions.
+ * The workspace's videos waiting for a decision, the nearest publishing date first, in numbered
+ * pages whose page and size live in the address. `j` and `k` move between them and Enter opens
+ * one; the item page holds the review actions. A decision taken elsewhere shows on its row, and
+ * the queue offers a refresh instead of moving rows.
  */
-export function ReviewQueue({ workspaceId }: { workspaceId: string }) {
+export function ReviewQueue({ workspaceId, search }: { workspaceId: string; search: PageSearch }) {
   useReviewQueueLive();
   const workspaceParam = useWorkspaceParam();
   const now = useNow();
-  const query = useInfiniteQuery(reviewQueueQueryOptions(workspaceId));
+  const { page, pageSize } = pageOf(search);
+  const query = usePagedQuery(
+    (target) => reviewQueuePageQueryOptions(workspaceId, target, pageSize),
+    page,
+  );
   const { byId: seriesById } = useSeriesOptions(workspaceId);
   const listRef = useRef<HTMLOListElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const listKey = reviewQueueListKey(workspaceId);
 
-  const items = useMemo(
-    () => (query.data?.pages.flatMap((page) => page.items) ?? []).slice().sort(compareQueue),
-    [query.data],
-  );
+  const items = query.data?.items ?? [];
   const activeIndex = Math.max(
     0,
     items.findIndex((item) => item.id === activeId),
   );
   useQueueKeys(listRef, ROW_LINK, activeIndex);
 
-  const overdue = items.filter((item) => item.targetAt && Date.parse(item.targetAt) <= now).length;
+  const readAt = query.isPlaceholderData ? 0 : query.dataUpdatedAt;
+  useEffect(() => {
+    if (readAt > 0) clearListStale(listKey);
+  }, [readAt, listKey]);
+
+  const total = query.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  // With one page every overdue item is on screen; with more, they lead page 1 anyway.
+  const overdue =
+    pageCount === 1
+      ? items.filter((item) => item.targetAt && Date.parse(item.targetAt) <= now).length
+      : 0;
+  const pending = query.isPlaceholderData;
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {query.data ? (
-          <p className="text-muted-foreground text-sm" aria-live="polite">
-            {items.length === 1 ? "1 video" : `${items.length} videos`}
-            {query.hasNextPage ? " loaded" : ""}
+          <p className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
+            {`${countFormat.format(total)} ${total === 1 ? NOUN[0] : NOUN[1]}`}
             {overdue > 0 ? (
               <span className="text-destructive"> · {overdue} past their date</span>
             ) : null}
           </p>
         ) : null}
+        <StaleListPill
+          listKey={listKey}
+          onRefresh={() => void query.refetch()}
+          refreshing={query.isRefetching}
+        />
         <p className="ml-auto hidden items-center gap-1 text-muted-foreground text-xs md:flex">
           <Kbd>j</Kbd>
           <Kbd>k</Kbd> to move, <Kbd>Enter</Kbd> to open
         </p>
       </div>
 
-      <section aria-label="Review queue" className="overflow-hidden rounded-xl bg-card shadow-card">
+      <section
+        aria-label="Review queue"
+        aria-busy={query.isPending || pending || undefined}
+        className="overflow-hidden rounded-xl bg-card shadow-card"
+      >
         {query.isPending ? (
           <QueueSkeleton />
         ) : query.isError ? (
@@ -100,7 +130,14 @@ export function ReviewQueue({ workspaceId }: { workspaceId: string }) {
             }
           />
         ) : (
-          <ol ref={listRef} aria-label="Videos in review">
+          <ol
+            ref={listRef}
+            aria-label="Videos in review"
+            className={cn(
+              "transition-opacity duration-150 motion-reduce:transition-none",
+              pending && "pointer-events-none opacity-60",
+            )}
+          >
             {items.map((item, index) => (
               <QueueRow
                 key={item.id}
@@ -113,17 +150,15 @@ export function ReviewQueue({ workspaceId }: { workspaceId: string }) {
             ))}
           </ol>
         )}
-        {query.hasNextPage ? (
-          <div className="flex justify-center border-t px-3.5 py-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {query.isFetchingNextPage ? "Loading…" : "Load more"}
-            </Button>
-          </div>
+        {query.data && items.length > 0 ? (
+          <TablePagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            pageCount={pageCount}
+            noun={NOUN}
+            pending={pending}
+          />
         ) : null}
       </section>
     </div>
