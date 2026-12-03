@@ -1,29 +1,27 @@
 import {
   CONTENT_SEARCH_MAX_LENGTH,
+  CONTENT_SORT_KEYS,
+  CONTENT_SORTS,
+  type ContentSort,
+  type ContentSortKey,
+  DEFAULT_CONTENT_SORT,
   IdSchema,
   PIPELINE_STATES,
   type PipelineState,
 } from "@loomcast/contracts";
 import { z } from "zod";
+import { pageParam, sizeParam } from "@/lib/page-search";
 
-/** Columns the table sorts by. */
-export const LIBRARY_SORT_KEYS = [
-  "title",
-  "series",
-  "state",
-  "version",
-  "target",
-  "duration",
-  "updated",
-] as const;
-export type LibrarySortKey = (typeof LIBRARY_SORT_KEYS)[number];
+/** Columns the table sorts by; the server sorts by the same ones. */
+export const LIBRARY_SORT_KEYS = CONTENT_SORT_KEYS;
+export type LibrarySortKey = ContentSortKey;
 
 /** `title` sorts ascending, `-title` descending. */
-const LIBRARY_SORTS = LIBRARY_SORT_KEYS.flatMap((key) => [key, `-${key}`] as const);
-export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+const LIBRARY_SORTS = CONTENT_SORTS;
+export type LibrarySort = ContentSort;
 
 /** Newest change first, like the API returns them. */
-export const DEFAULT_LIBRARY_SORT: LibrarySort = "-updated";
+export const DEFAULT_LIBRARY_SORT: LibrarySort = DEFAULT_CONTENT_SORT;
 
 /**
  * Pipeline states from a comma-separated value (`states=script,voice`), in pipeline order without
@@ -72,6 +70,9 @@ export const LibrarySearchSchema = z
     to: dayParam.optional().catch(undefined),
     q: textParam.optional().catch(undefined),
     sort: z.enum(LIBRARY_SORTS).optional().catch(undefined),
+    /** The table's page and rows per page; the board ignores them. */
+    page: pageParam,
+    size: sizeParam,
   })
   // A range that ends before it starts keeps only its start.
   .transform((search) =>
@@ -101,9 +102,17 @@ export function filterFromSearch(search: LibrarySearch, workspaceId: string | nu
   };
 }
 
-/** The address for a filter and sort; defaults are left out so plain links stay plain. */
-export function searchFromFilter(filter: LibraryFilter, sort: LibrarySort): LibrarySearch {
+/**
+ * The address for a filter and sort; defaults are left out so plain links stay plain. A new filter
+ * or sort starts again on the first page, so `page` is never carried over; `size` is.
+ */
+export function searchFromFilter(
+  filter: LibraryFilter,
+  sort: LibrarySort,
+  size?: LibrarySearch["size"],
+): LibrarySearch {
   return {
+    ...(size ? { size } : {}),
     ...(filter.states.length > 0 ? { states: filter.states.join(",") } : {}),
     ...(filter.seriesId ? { series: filter.seriesId } : {}),
     ...(filter.from ? { from: filter.from } : {}),

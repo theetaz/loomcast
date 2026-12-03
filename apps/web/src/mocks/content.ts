@@ -2,6 +2,8 @@ import {
   type ApiError,
   allowedActions,
   ContentActionRequestSchema,
+  type ContentFilterQuery,
+  ContentFilterQuerySchema,
   type ContentItem,
   type ContentItemDetail,
   type ContentVersion,
@@ -14,6 +16,7 @@ import {
   ListContentQuerySchema,
   MAX_PAGE_LIMIT,
   nextProductionStep,
+  PageContentQuerySchema,
   type PipelineState,
   type PostMediaEntry,
   PRODUCTION_STATES,
@@ -28,6 +31,7 @@ import {
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
+import { sortItems } from "@/features/library/items";
 import { mockScript, mockStoryboard } from "./artifacts";
 import { mockJob, updateJob } from "./conversations";
 import { type MockDb, mockId, publish } from "./db";
@@ -445,6 +449,21 @@ export function createContentHandlers(db: MockDb) {
   const findWorkspace = (id: string): Workspace | undefined =>
     db.workspaces.find((workspace) => workspace.id === id);
 
+  /** Items matching a content list's filters, in no particular order. */
+  function filtered(query: ContentFilterQuery): ContentItem[] {
+    const q = query.q?.toLowerCase();
+    return db.contentItems.filter(
+      (item) =>
+        (!query.workspaceId || item.workspaceId === query.workspaceId) &&
+        (query.states ? query.states.includes(item.state) : item.state !== "archived") &&
+        (!query.seriesId || item.seriesId === query.seriesId) &&
+        (!q ||
+          item.title.toLowerCase().includes(q) ||
+          (item.pitch ?? "").toLowerCase().includes(q)) &&
+        inRange(item.targetAt, query.targetFrom, query.targetTo),
+    );
+  }
+
   return [
     http.get(path("series.list"), ({ params, request }) => {
       if (!db.signedIn) return unauthorized();
@@ -481,24 +500,41 @@ export function createContentHandlers(db: MockDb) {
       const parsed = ListContentQuerySchema.safeParse(Object.fromEntries(url.searchParams));
       if (!parsed.success) return invalid(parsed.error);
       const query = parsed.data;
-      const q = query.q?.toLowerCase();
-      const all = db.contentItems
-        .filter(
-          (item) =>
-            (!query.workspaceId || item.workspaceId === query.workspaceId) &&
-            (query.states ? query.states.includes(item.state) : item.state !== "archived") &&
-            (!query.seriesId || item.seriesId === query.seriesId) &&
-            (!q ||
-              item.title.toLowerCase().includes(q) ||
-              (item.pitch ?? "").toLowerCase().includes(q)) &&
-            inRange(item.targetAt, query.targetFrom, query.targetTo),
-        )
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
+      const all = filtered(query).sort(
+        (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
+      );
       const offset = Number(query.cursor ?? 0) || 0;
       const limit = Math.min(MAX_PAGE_LIMIT, query.limit ?? DEFAULT_PAGE_LIMIT);
       const items = all.slice(offset, offset + limit).map((item) => ({ ...item }));
       const next = offset + limit;
       return HttpResponse.json({ items, nextCursor: next < all.length ? String(next) : null });
+    }),
+
+    // Before `content.get`, whose `/api/content/:id` would match these paths too.
+    http.get(path("content.page"), ({ request }) => {
+      if (!db.signedIn) return unauthorized();
+      const url = new URL(request.url);
+      const parsed = PageContentQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) return invalid(parsed.error);
+      const query = parsed.data;
+      const seriesName = (id: string) => db.series.find((entry) => entry.id === id)?.name;
+      const all = sortItems(filtered(query), query.sort ?? "-updated", seriesName);
+      const pageSize = query.pageSize ?? DEFAULT_PAGE_LIMIT;
+      const pageCount = Math.max(1, Math.ceil(all.length / pageSize));
+      const page = Math.min(query.page ?? 1, pageCount);
+      const items = all.slice((page - 1) * pageSize, page * pageSize).map((item) => ({ ...item }));
+      return HttpResponse.json({ items, total: all.length, page, pageSize, pageCount });
+    }),
+
+    http.get(path("content.counts"), ({ request }) => {
+      if (!db.signedIn) return unauthorized();
+      const url = new URL(request.url);
+      const parsed = ContentFilterQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) return invalid(parsed.error);
+      const all = filtered(parsed.data);
+      const byState: Partial<Record<string, number>> = {};
+      for (const item of all) byState[item.state] = (byState[item.state] ?? 0) + 1;
+      return HttpResponse.json({ total: all.length, byState });
     }),
 
     http.post(path("content.create"), async ({ params, request }) => {

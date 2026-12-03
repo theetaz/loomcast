@@ -1,23 +1,29 @@
-import type { ContentItem, CursorPage } from "@loomcast/contracts";
+import type { ContentItem } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
-import {
-  type InfiniteData,
-  type UseInfiniteQueryResult,
-  useInfiniteQuery,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { FilterXIcon, KanbanIcon, LibraryBigIcon, PlusIcon, Rows3Icon } from "lucide-react";
-import { type ReactNode, useCallback, useMemo } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { StaleListPill } from "@/components/StaleListPill";
+import { TablePagination } from "@/components/TablePagination";
+import { pageOf, usePagedQuery } from "@/lib/page-search";
+import { clearListStale } from "@/lib/stale-lists";
 import { nextSort, sortItems } from "./items";
 import { LibraryFilters } from "./LibraryFilters";
 import { LibraryTable, LibraryTableSkeleton } from "./LibraryTable";
 import { NewIdeaDialog } from "./NewIdeaDialog";
 import { PipelineBoard } from "./PipelineBoard";
 import { QuickActions } from "./QuickActions";
-import { contentListQueryOptions, useSeriesOptions } from "./queries";
+import {
+  contentCountsQueryOptions,
+  contentListQueryOptions,
+  contentPageQueryOptions,
+  libraryListKey,
+  useSeriesOptions,
+} from "./queries";
 import {
   DEFAULT_LIBRARY_SORT,
   filterFromSearch,
@@ -29,6 +35,9 @@ import {
 import { useContentLive } from "./use-content-live";
 import { type LibraryView as LibraryViewMode, useLibraryView } from "./view-preference";
 
+const NOUN = ["video", "videos"] as const;
+const countFormat = new Intl.NumberFormat();
+
 export interface LibraryViewProps {
   /** The workspace whose library this is. */
   workspaceId: string;
@@ -37,36 +46,101 @@ export interface LibraryViewProps {
 }
 
 /**
- * A workspace's content items with their filters, as a table or a read-only pipeline board
- * (remembered per browser). Filters and sort live
- * in the address; `content.*` events keep the rows current.
+ * A workspace's content items with their filters, as a table read in numbered pages or a read-only
+ * pipeline board (remembered per browser). Filters, sort, page and page size live in the address,
+ * and the server sorts and pages. Live events update the rows on screen in place and offer a
+ * refresh for anything else, so rows never move under the reader.
  */
 export function LibraryView({ workspaceId, search, onSearchChange }: LibraryViewProps) {
   useContentLive();
   const filter = useMemo(() => filterFromSearch(search, workspaceId), [search, workspaceId]);
   const sort = search.sort ?? DEFAULT_LIBRARY_SORT;
+  const { page, pageSize } = pageOf(search);
   const series = useSeriesOptions(workspaceId);
   const seriesName = useCallback((id: string) => series.byId.get(id)?.name, [series.byId]);
-
-  const list = useInfiniteQuery(contentListQueryOptions(filter));
-  const loaded = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
-  const items = useMemo(() => sortItems(loaded, sort, seriesName), [loaded, sort, seriesName]);
-
-  const changeFilter = (next: LibraryFilter) => onSearchChange(searchFromFilter(next, sort));
   const [view, setView] = useLibraryView();
+  const listKey = libraryListKey(filter);
+
+  const table = usePagedQuery(
+    (target) => ({
+      ...contentPageQueryOptions(filter, sort, target, pageSize),
+      enabled: view === "table",
+    }),
+    page,
+  );
+  const board = useInfiniteQuery({
+    ...contentListQueryOptions(filter),
+    enabled: view === "board",
+  });
+  const counts = useQuery({ ...contentCountsQueryOptions(filter), enabled: view === "board" });
+  const boardItems = useMemo(() => {
+    const loaded = board.data?.pages.flatMap((entry) => entry.items) ?? [];
+    return sortItems(loaded, sort, seriesName);
+  }, [board.data, sort, seriesName]);
+
+  // A page read afresh is current again.
+  const tableUpdatedAt = table.isPlaceholderData ? 0 : table.dataUpdatedAt;
+  useEffect(() => {
+    if (tableUpdatedAt > 0) clearListStale(listKey);
+  }, [tableUpdatedAt, listKey]);
+
+  // A new page starts at the top of the table when the reader had scrolled past it.
+  const sectionRef = useRef<HTMLElement>(null);
+  const shownPage = table.isPlaceholderData ? undefined : table.data?.page;
+  const lastPage = useRef(shownPage);
+  useEffect(() => {
+    if (shownPage === undefined || shownPage === lastPage.current) return;
+    const first = lastPage.current === undefined;
+    lastPage.current = shownPage;
+    const section = sectionRef.current;
+    if (!first && section && section.getBoundingClientRect().top < 0) {
+      section.scrollIntoView({ block: "start" });
+    }
+  }, [shownPage]);
+
+  const changeFilter = (next: LibraryFilter) =>
+    onSearchChange(searchFromFilter(next, sort, search.size));
   const actions = (item: ContentItem) => <QuickActions item={item} />;
 
-  const ready = list.isSuccess && loaded.length > 0;
+  const total = view === "table" ? table.data?.total : counts.data?.total;
+  const status: BodyStatus =
+    view === "table"
+      ? table.isPending
+        ? "pending"
+        : table.isError && table.data === undefined
+          ? "error"
+          : table.data?.total === 0
+            ? "empty"
+            : "ready"
+      : board.isPending
+        ? "pending"
+        : board.isError
+          ? "error"
+          : boardItems.length === 0
+            ? "empty"
+            : "ready";
+  const activeError = view === "table" ? table.error : board.error;
+  const retry = () => void (view === "table" ? table.refetch() : board.refetch());
+  const pagePending = view === "table" && table.isPlaceholderData;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <LibraryFilters filter={filter} onChange={changeFilter} series={series.options} />
-        <p aria-live="polite" className="ml-auto text-muted-foreground text-sm tabular-nums">
-          {list.data
-            ? `${loaded.length}${list.hasNextPage ? "+" : ""} ${loaded.length === 1 ? "video" : "videos"}`
-            : ""}
-        </p>
+        <div className="ml-auto flex items-center gap-3">
+          {view === "table" ? (
+            <StaleListPill
+              listKey={listKey}
+              onRefresh={() => void table.refetch()}
+              refreshing={table.isRefetching}
+            />
+          ) : null}
+          <p aria-live="polite" className="text-muted-foreground text-sm tabular-nums">
+            {total === undefined
+              ? ""
+              : `${countFormat.format(total)} ${total === 1 ? NOUN[0] : NOUN[1]}`}
+          </p>
+        </div>
         <ToggleGroup
           type="single"
           value={view}
@@ -86,16 +160,20 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
         </ToggleGroup>
       </div>
       <section
+        ref={sectionRef}
         aria-label="Videos"
-        aria-busy={list.isPending || undefined}
+        aria-busy={status === "pending" || pagePending || undefined}
         className={cn(
-          "min-h-57 min-w-0",
+          "min-h-57 min-w-0 scroll-mt-4",
           // The board's columns stand on the page; the table and every state sit in a card.
-          (view === "table" || !ready) && "overflow-hidden rounded-xl bg-card shadow-card",
+          (view === "table" || status !== "ready") &&
+            "overflow-hidden rounded-xl bg-card shadow-card",
         )}
       >
         <ListBody
-          list={list}
+          status={status}
+          error={activeError}
+          onRetry={retry}
           filter={filter}
           onClearFilters={() =>
             changeFilter({ ...filter, states: [], seriesId: null, from: null, to: null, q: "" })
@@ -110,54 +188,101 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
           }
         >
           {view === "board" ? (
-            <PipelineBoard
-              items={items}
-              states={filter.states}
-              seriesName={seriesName}
-              actions={actions}
-            />
-          ) : (
-            <LibraryTable
-              items={items}
-              sort={sort}
-              seriesName={seriesName}
-              onSortChange={(key) => onSearchChange(searchFromFilter(filter, nextSort(sort, key)))}
-              actions={actions}
-            />
-          )}
+            <>
+              <PipelineBoard
+                items={boardItems}
+                states={filter.states}
+                seriesName={seriesName}
+                actions={actions}
+                counts={counts.data?.byState}
+              />
+              {board.hasNextPage ? (
+                <div className="flex justify-center pt-1">
+                  <Button
+                    variant="ghost"
+                    onClick={() => void board.fetchNextPage()}
+                    disabled={board.isFetchingNextPage}
+                  >
+                    {board.isFetchingNextPage ? "Loading…" : "Load more"}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          ) : table.data ? (
+            <>
+              <div
+                className={cn(
+                  "transition-opacity duration-150 motion-reduce:transition-none",
+                  pagePending && "pointer-events-none opacity-60",
+                )}
+              >
+                {table.isError ? (
+                  <ErrorState
+                    size="compact"
+                    title={`Couldn't load page ${page}`}
+                    error={table.error}
+                    onRetry={retry}
+                    retrying={table.isFetching}
+                  />
+                ) : (
+                  <LibraryTable
+                    items={table.data.items}
+                    sort={sort}
+                    seriesName={seriesName}
+                    onSortChange={(key) =>
+                      onSearchChange(searchFromFilter(filter, nextSort(sort, key), search.size))
+                    }
+                    actions={actions}
+                  />
+                )}
+              </div>
+              <TablePagination
+                page={page}
+                pageSize={pageSize}
+                total={table.data.total}
+                pageCount={Math.max(1, Math.ceil(table.data.total / pageSize))}
+                noun={NOUN}
+                pending={pagePending}
+              />
+            </>
+          ) : null}
         </ListBody>
       </section>
     </div>
   );
 }
 
+type BodyStatus = "pending" | "error" | "empty" | "ready";
+
 function ListBody({
-  list,
+  status,
+  error,
+  onRetry,
   filter,
   onClearFilters,
   emptyAction,
   children,
 }: {
-  list: UseInfiniteQueryResult<InfiniteData<CursorPage<ContentItem>, unknown>>;
+  status: BodyStatus;
+  error: unknown;
+  onRetry: () => void;
   filter: LibraryFilter;
   onClearFilters: () => void;
   emptyAction: ReactNode;
   children: ReactNode;
 }) {
-  if (list.isPending) return <LibraryTableSkeleton />;
-  if (list.isError) {
+  if (status === "pending") return <LibraryTableSkeleton />;
+  if (status === "error") {
     return (
       <ErrorState
         size="compact"
         title="Couldn't load the library"
-        error={list.error}
-        onRetry={() => void list.refetch()}
-        retrying={list.isFetching}
+        error={error}
+        onRetry={onRetry}
       />
     );
   }
-  const count = list.data.pages.reduce((sum, page) => sum + page.items.length, 0);
-  if (count === 0) {
+  if (status === "empty") {
     return hasFilters(filter) ? (
       <EmptyState
         size="compact"
@@ -180,20 +305,5 @@ function ListBody({
       />
     );
   }
-  return (
-    <>
-      {children}
-      {list.hasNextPage ? (
-        <div className="flex justify-center border-t p-2">
-          <Button
-            variant="ghost"
-            onClick={() => void list.fetchNextPage()}
-            disabled={list.isFetchingNextPage}
-          >
-            {list.isFetchingNextPage ? "Loading…" : "Load more"}
-          </Button>
-        </div>
-      ) : null}
-    </>
-  );
+  return <>{children}</>;
 }

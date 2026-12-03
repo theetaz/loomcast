@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { LIBRARY_VIEW_KEY } from "@/features/library/view-preference";
 import { preloadPalette } from "@/features/palette/load";
 import { mockContentItem, updateContentItem } from "@/mocks/content";
-import { publish } from "@/mocks/db";
+import { MOCK_USER, publish } from "@/mocks/db";
 import { recordRequests } from "./support/kb";
-import { librarySetup } from "./support/library";
+import { at, librarySetup } from "./support/library";
 import { fakeStream } from "./support/live";
 import { renderApp } from "./support/render";
 
@@ -55,7 +55,7 @@ describe("library table", () => {
     expect(screen.getByText("4 videos")).toBeInTheDocument();
   });
 
-  it("reads filters from the address and sends them to content.list", async () => {
+  it("reads filters from the address and sends them to content.page", async () => {
     const { db, items, series, rust } = librarySetup();
     const requests = recordRequests();
     renderLibrary(
@@ -65,7 +65,10 @@ describe("library table", () => {
     const grid = await table();
     await waitFor(() => expect(rowTitles(grid)).toEqual([items.moves.title]));
 
-    const list = requests.find((request) => request.path === "/api/content");
+    const list = requests.find((request) => request.path === "/api/content/pages");
+    expect(list?.query.get("page")).toBe("1");
+    expect(list?.query.get("pageSize")).toBe("50");
+    expect(list?.query.get("sort")).toBe("-updated");
     expect(list?.query.get("states")).toBe("script,review");
     expect(list?.query.get("seriesId")).toBe(series.ownership.id);
     expect(list?.query.get("q")).toBe("moves");
@@ -176,25 +179,98 @@ describe("library table", () => {
       ]),
     );
     expect(
-      requests.find((request) => request.path === "/api/content")?.query.get("workspaceId"),
+      requests.find((request) => request.path === "/api/content/pages")?.query.get("workspaceId"),
     ).toBe(rust.id);
+  });
+});
+
+/** The library setup plus `count` ideas in the first workspace, "Idea 1" the newest. */
+function manyItems(count: number) {
+  const setup = librarySetup();
+  for (let index = 1; index <= count; index += 1) {
+    const { item, versions } = mockContentItem({
+      workspaceId: setup.rust.id,
+      title: `Idea ${index}`,
+      createdBy: MOCK_USER.id,
+      createdAt: at(0),
+      updatedAt: at(1_000 - index),
+    });
+    setup.db.contentItems.push(item);
+    setup.db.contentVersions.push(...versions);
+  }
+  return setup;
+}
+
+describe("pages", () => {
+  it("reads numbered pages from the address and walks them with history", async () => {
+    // 60 ideas plus the setup's 4 live Rust items.
+    const { db } = manyItems(60);
+    const { user, router, history } = renderLibrary(db, `${LIBRARY}?page=2`);
+    const grid = await table();
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 51"));
+    const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
+    expect(nav).toHaveTextContent("51–64 of 64 videos");
+    expect(screen.getByText("64 videos")).toBeInTheDocument();
+
+    // A page link is a real link that keeps the other params; clicking it pushes history.
+    await user.click(within(nav).getByRole("link", { name: "Previous page" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 1"));
+    act(() => history.back());
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }));
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 51"));
+  });
+
+  it("starts again on page 1 when a filter or the sort changes, keeping the size", async () => {
+    const { db } = manyItems(60);
+    const { user, router } = renderLibrary(db, `${LIBRARY}?page=2&size=25`);
+    await table();
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2, size: 25 }));
+    await user.click(screen.getByRole("button", { name: "Title" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ sort: "title", size: 25 }));
+    await user.type(screen.getByRole("searchbox", { name: "Search titles and pitches" }), "Idea");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ sort: "title", size: 25, q: "Idea" }),
+    );
+  });
+
+  it("answers a page past the end with the last page and corrects the address", async () => {
+    const { db } = manyItems(60);
+    const { router } = renderLibrary(db, `${LIBRARY}?page=9&size=25`);
+    const grid = await table();
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 3, size: 25 }));
+    expect(rowTitles(grid)[0]).toBe("Idea 51");
+  });
+
+  it("drops bad paging params and hides the footer when everything fits", async () => {
+    const { db } = librarySetup();
+    const { router } = renderLibrary(db, `${LIBRARY}?page=abc&size=37`);
+    await table();
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(screen.queryByRole("navigation", { name: "Pagination, videos" })).toBeNull();
   });
 });
 
 describe("live updates", () => {
   it("patches rows from content.item events", async () => {
     const { db, items, rust } = librarySetup();
-    renderLibrary(db, `${LIBRARY}?states=idea,script`);
+    const { user } = renderLibrary(db, `${LIBRARY}?states=idea,script`);
     const grid = await table();
     await waitFor(() =>
       expect(rowTitles(grid)).toEqual([items.borrow.title, items.question.title]),
     );
 
-    // A new idea from another writer appears at the top.
+    // A new idea from another writer does not push rows around: the reader is offered it.
     const created = mockContentItem({ workspaceId: rust.id, title: "Iterators are lazy" });
     db.contentItems.push(created.item);
     act(() => publish(db, { type: "content.item.created", payload: { item: created.item } }));
+    const pill = await screen.findByRole("button", { name: "1 new · Refresh" });
+    expect(rowTitles(grid)).toEqual([items.borrow.title, items.question.title]);
+    await user.click(pill);
     await waitFor(() => expect(rowTitles(grid)[0]).toBe("Iterators are lazy"));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Refresh$/ })).not.toBeInTheDocument(),
+    );
 
     // An idea gets its script: it changes in place.
     act(() => {
@@ -208,16 +284,20 @@ describe("live updates", () => {
     );
     expect(within(rowOf(items.borrow.title)).getByText("v2")).toBeInTheDocument();
 
-    // The script moves on to storyboard: it leaves this filtered list.
+    // The script moves on to storyboard: its row stays, showing the new state, until a refresh.
     act(() => {
       updateContentItem(db, items.question.id, (item) => {
         item.state = "storyboard";
       });
     });
     await waitFor(() =>
+      expect(within(rowOf(items.question.title)).getByText("Storyboard")).toBeVisible(),
+    );
+    await user.click(await screen.findByRole("button", { name: "List changed · Refresh" }));
+    await waitFor(() =>
       expect(screen.queryByRole("link", { name: items.question.title })).not.toBeInTheDocument(),
     );
-    // Rows stay newest change first: the edited idea is now the newest.
+    // Rows are newest change first again: the edited idea is now the newest.
     expect(rowTitles(grid)).toEqual([items.borrow.title, "Iterators are lazy"]);
   });
 });
