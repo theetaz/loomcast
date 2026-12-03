@@ -58,13 +58,15 @@ theme.
 | Overlays | `dialog`, `alert-dialog`, `sheet`, `popover`, `hover-card` (previews only), `dropdown-menu`, `tooltip`, `command` |
 | Misc | `badge` (counts), `kbd`, `progress`, `breadcrumb`, `avatar`, `skeleton`, `separator`, `scroll-area` (every scrolling region) |
 
-App-level blocks (`apps/web/src/components/`): `PageHeader`, `Page` (`width="narrow" | "wide"`),
-`EmptyState`, `ErrorState`, `RelativeTime`.
+App-level blocks (`apps/web/src/components/`): `PageHeader`, `EmptyState`, `ErrorState`,
+`RelativeTime`, and `layout/PageColumn` (`PageColumn`, `PageState`, `columnBleed`).
 
 ## Page patterns
 
-- **Page**: `<Page width="wide">` then `<PageHeader title description actions />`. One h1 per
-  page (`text-display`), one line of context in `text-muted-foreground`.
+- **Page**: the app layout renders every page inside the one content column (`PageColumn`), so a
+  page starts with `<PageHeader title description actions />` and never sets its own width. One
+  h1 per page (`text-display`), one line of context in `text-muted-foreground`. A page that is a
+  single state (loading, not found, an error) wraps it in `PageState` to centre it.
 - **Rhythm**: sections are `gap-(--grid-gap)` apart; inside a card, content is
   `p-(--card-pad)`; rows inside a card are split by `border-divider` hairlines, not boxes.
 - **Section card**: `SectionCard title="Needs attention" note="5" action={<Button variant="ghost" size="sm">Open</Button>}`.
