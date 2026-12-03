@@ -3,6 +3,7 @@ import type {
   Channel,
   ContentProgress,
   Device,
+  ItemPreview,
   PostFormat,
   ScheduledPost,
 } from "@loomcast/contracts";
@@ -29,7 +30,7 @@ export type AttentionTarget = "approvals" | "calendar" | "channels" | "devices" 
 
 export interface AttentionThumb {
   itemId: string;
-  posterAssetId: string | null;
+  preview: ItemPreview | null;
   format: PostFormat;
   title: string;
 }
@@ -128,7 +129,7 @@ export function attentionEntries(input: AttentionInput): AttentionEntry[] {
       target: "approvals",
       thumbs: waiting.slice(0, MAX_THUMBS).map(({ item }) => ({
         itemId: item.id,
-        posterAssetId: item.posterAssetId,
+        preview: item.preview,
         format: item.format,
         title: item.title,
       })),

@@ -149,6 +149,7 @@ export function mockContentItem(
     format: current.format,
     durationMs: current.renderAssetId ? 42_000 : null,
     posterAssetId: current.posterAssetId,
+    preview: mockPreview(current),
     targetAt: null,
     autopilotTarget: null,
     lastError: null,
@@ -160,6 +161,21 @@ export function mockContentItem(
     ...overrides,
   };
   return { item, versions };
+}
+
+/**
+ * What the API previews an item by (`ContentItem.preview`): the version's poster, else its first
+ * photo, else its first video, else its render. The mock has no production previews.
+ */
+export function mockPreview(
+  version: Pick<ContentVersion, "posterAssetId" | "renderAssetId" | "media">,
+): ContentItem["preview"] {
+  if (version.posterAssetId) return { assetId: version.posterAssetId, type: "image" };
+  const photo = version.media.find((entry) => entry.type === "image");
+  if (photo) return { assetId: photo.assetId, type: "image" };
+  const video = version.media.find((entry) => entry.type === "video");
+  if (video) return { assetId: video.assetId, type: "video" };
+  return version.renderAssetId ? { assetId: version.renderAssetId, type: "video" } : null;
 }
 
 /**
@@ -191,7 +207,11 @@ export function mockComposedItem(
       createdVia: version.versionNo === 1 ? "system" : "ui",
     } satisfies Partial<ContentVersion>);
   }
-  return { item: { ...item, durationMs: null, posterAssetId: null }, versions };
+  const current = versions.at(-1) as ContentVersion;
+  return {
+    item: { ...item, durationMs: null, posterAssetId: null, preview: mockPreview(current) },
+    versions,
+  };
 }
 
 /** Media entries for a composed post, with new asset ids. */
@@ -253,6 +273,7 @@ export function addContentVersion(db: MockDb, itemId: string, stage: PipelineSta
     entry.versionNo = version.versionNo;
     entry.durationMs = version.renderAssetId ? 38_000 + Math.floor(Math.random() * 20_000) : null;
     entry.posterAssetId = version.posterAssetId;
+    entry.preview = mockPreview(version);
     entry.lastError = null;
   });
 }

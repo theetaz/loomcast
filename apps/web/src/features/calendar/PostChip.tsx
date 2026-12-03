@@ -150,13 +150,13 @@ function ChipButton({
  * composed one) shows the time above its title instead. Decorative for readers: the chips say it.
  */
 export function CardHead({ post, time }: { post: ScheduledPost; time: string }) {
-  const poster = post.item.posterAssetId;
+  const poster = post.item.preview;
   return (
     <span aria-hidden="true" className="flex w-full flex-col">
       {poster ? (
         <span className="relative block w-full">
           <Poster
-            assetId={poster}
+            preview={poster}
             format={post.item.format}
             className="aspect-video w-full rounded-none ring-0"
           />

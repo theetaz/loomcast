@@ -159,7 +159,7 @@ function QueueRow({
           "hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         )}
       >
-        <Poster assetId={item.posterAssetId} format={item.format} className="w-10" />
+        <Poster preview={item.preview} format={item.format} className="w-10" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium text-base text-foreground">{item.title}</span>

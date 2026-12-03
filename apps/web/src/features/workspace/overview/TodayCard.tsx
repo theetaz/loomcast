@@ -185,8 +185,7 @@ function Tile({
           {tile.time}
         </time>
         <PostThumb
-          itemId={tile.itemId}
-          posterAssetId={tile.posterAssetId}
+          preview={tile.preview}
           format={tile.format}
           className={cn(
             "w-full transition-[translate,box-shadow] duration-200 ease-out group-hover:-translate-y-0.5 group-hover:shadow-media motion-reduce:transition-none motion-reduce:group-hover:translate-y-0",

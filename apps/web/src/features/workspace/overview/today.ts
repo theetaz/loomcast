@@ -1,5 +1,6 @@
 import {
   fromLocalDateTime,
+  type ItemPreview,
   type Platform,
   type PostFormat,
   type ScheduledPost,
@@ -18,7 +19,7 @@ export interface TodayTile {
   itemId: string;
   title: string;
   format: PostFormat;
-  posterAssetId: string | null;
+  preview: ItemPreview | null;
   scheduledAt: string;
   /** `HH:mm` in the workspace's zone. */
   time: string;
@@ -83,7 +84,7 @@ export function todayTiles(
       itemId: first.itemId,
       title: first.item.title,
       format: first.item.format,
-      posterAssetId: first.item.posterAssetId,
+      preview: first.item.preview,
       scheduledAt: first.scheduledAt,
       time: toLocalDateTime(first.scheduledAt, zone).time,
       platforms,

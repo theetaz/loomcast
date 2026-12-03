@@ -140,7 +140,7 @@ export function LibraryTable({
               <td className="py-0 pr-2 pl-5">
                 <div className="flex min-w-0 items-center gap-3">
                   <Poster
-                    assetId={item.posterAssetId}
+                    preview={item.preview}
                     format={item.format}
                     className="hidden w-6 sm:flex"
                   />

@@ -147,6 +147,7 @@ export function mockPost(
       state: item.state,
       format: item.format,
       posterAssetId: item.posterAssetId,
+      preview: item.preview,
     },
   };
 }

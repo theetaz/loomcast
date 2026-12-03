@@ -105,8 +105,8 @@ function BoardCard({
         "has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring",
       )}
     >
-      {item.posterAssetId ? (
-        <Poster assetId={item.posterAssetId} format={item.format} className="w-11 self-start" />
+      {item.preview ? (
+        <Poster preview={item.preview} format={item.format} className="w-11 self-start" />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <Link
