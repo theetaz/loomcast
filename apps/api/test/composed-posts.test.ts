@@ -165,7 +165,12 @@ describe("composed posts over REST", () => {
       media: [{ assetId: photo, type: "image", altText: "The launch stage" }],
       caption: "We launched.",
     });
-    expect(edited.item).toMatchObject({ state: "render", format: "image" });
+    expect(edited.item).toMatchObject({
+      state: "render",
+      format: "image",
+      posterAssetId: null,
+      preview: { assetId: photo, type: "image" },
+    });
     expect(edited.version).toMatchObject({
       format: "image",
       media: [{ assetId: photo, type: "image", altText: "The launch stage" }],
@@ -193,7 +198,7 @@ describe("composed posts over REST", () => {
       status: "queued",
       versionId: edited.version.id,
       options,
-      item: { format: "image", state: "scheduled" },
+      item: { format: "image", state: "scheduled", preview: { assetId: photo, type: "image" } },
     });
     const calendar = await api(
       "GET",
@@ -202,6 +207,31 @@ describe("composed posts over REST", () => {
     expect(calendar.status).toBe(200);
     const { posts } = (await calendar.json()) as { posts: { itemId: string; options: unknown }[] };
     expect(posts.filter((listed) => listed.itemId === itemId)).toHaveLength(2);
+  });
+
+  it("previews a composed reel by its video and takes its length", async () => {
+    const created = await createPost("reel");
+    expect(created.item).toMatchObject({ preview: null, durationMs: null });
+    const itemId = created.item.id;
+    const video = await uploadMedia(itemId, "video/mp4", "reel.mp4");
+    await testDb.db.update(assets).set({ durationMs: 56_600 }).where(eq(assets.id, video));
+
+    const edited = await compose(itemId, {
+      baseVersionId: created.currentVersion.id,
+      media: [{ assetId: video, type: "video" }],
+      caption: "Watch the landing.",
+    });
+    expect(edited.item).toMatchObject({
+      posterAssetId: null,
+      preview: { assetId: video, type: "video" },
+      durationMs: 56_600,
+    });
+
+    const listed = await api("GET", `/api/content?workspaceId=${workspaceId}`);
+    expect(listed.status).toBe(200);
+    const { items } = (await listed.json()) as { items: ContentItem[] };
+    const row = items.find((item) => item.id === itemId);
+    expect(row).toMatchObject({ preview: { assetId: video, type: "video" }, durationMs: 56_600 });
   });
 
   it("saves a carousel step by step until its media fit", async () => {

@@ -2,6 +2,7 @@ import type {
   ContentItem,
   ContentVersion,
   ContentVersionSummary,
+  ItemPreview,
   PostFormat,
   VersionArtifacts,
 } from "@loomcast/contracts";
@@ -19,19 +20,60 @@ export interface ItemRow extends ContentItemRow {
   versionNo: number;
   format: PostFormat;
   posterAssetId: string | null;
+  preview: ItemPreview | null;
   durationMs: number | null;
 }
 
+/** The current version's first composed photo or video, as `{ assetId, type }`, or null. */
+function firstMediaSql(type: "image" | "video") {
+  return sql`(
+    select jsonb_build_object('assetId', entry ->> 'assetId', 'type', entry ->> 'type')
+    from jsonb_array_elements(${contentVersions.media}) with ordinality as listed(entry, position)
+    where entry ->> 'type' = ${type}
+    order by position
+    limit 1
+  )`;
+}
+
+/**
+ * The item's preview (`ItemPreview`): the current version's poster, else its first composed photo,
+ * else the newest production preview, else its first composed video, else its render. Composed
+ * posts have no poster, so without the fallbacks they show no picture at all. Needs
+ * `content_items` and its current `content_versions` in scope.
+ */
+export const itemPreviewSql = sql<ItemPreview | null>`coalesce(
+  case when ${contentVersions.posterAssetId} is not null
+    then jsonb_build_object('assetId', ${contentVersions.posterAssetId}, 'type', 'image') end,
+  ${firstMediaSql("image")},
+  (
+    select jsonb_build_object(
+      'assetId', preview.id,
+      'type', case when preview.mime like 'video/%' then 'video' else 'image' end
+    )
+    from content_progress progress
+    join assets preview on preview.id = progress.preview_asset_id
+    where progress.item_id = ${contentItems.id} and preview.status = 'ready'
+  ),
+  ${firstMediaSql("video")},
+  case when ${contentVersions.renderAssetId} is not null
+    then jsonb_build_object('assetId', ${contentVersions.renderAssetId}, 'type', 'video') end
+)`;
+
 /**
  * Columns of `ItemRow`. Select them from `content_items` joined to its current version and, left
- * joined, the version's render asset (`fromItems`).
+ * joined, the version's render asset (`fromItems`). A composed reel has no render, so its length
+ * is its first video's.
  */
 export const itemColumns = {
   ...getTableColumns(contentItems),
   versionNo: contentVersions.versionNo,
   format: contentVersions.format,
   posterAssetId: contentVersions.posterAssetId,
-  durationMs: assets.durationMs,
+  preview: itemPreviewSql,
+  durationMs: sql<number | null>`coalesce(${assets.durationMs}, (
+    select composed.duration_ms from assets composed
+    where composed.id = (${firstMediaSql("video")} ->> 'assetId')::uuid
+  ))`,
 };
 
 /** A version without its script and storyboard, for timelines. */
@@ -75,6 +117,7 @@ export function toContentItem(row: ItemRow): ContentItem {
     format: row.format,
     durationMs: row.durationMs,
     posterAssetId: row.posterAssetId,
+    preview: row.preview,
     targetAt: row.targetAt?.toISOString() ?? null,
     autopilotTarget: row.autopilotTarget,
     lastError: row.lastError,
