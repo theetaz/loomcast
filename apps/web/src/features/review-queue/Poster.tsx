@@ -3,7 +3,7 @@ import { cn } from "@loomcast/ui/lib/cn";
 import { FilmIcon } from "lucide-react";
 import { useRef } from "react";
 import { FORMAT_ICONS } from "@/features/post-formats/FormatBadge";
-import { usePreviewMedia } from "./preview-media";
+import { type PreviewFit, usePreviewMedia } from "./preview-media";
 
 /**
  * An item's preview: its poster, first photo, or the opening frame of its video (see
@@ -16,14 +16,20 @@ export function Poster({
   preview,
   format,
   className,
+  fit = "cover",
+  iconClassName,
 }: {
   preview: ItemPreview | null;
   format?: PostFormat;
   className?: string;
+  /** Crop the picture to the box (default), or show it whole inside it. */
+  fit?: PreviewFit;
+  /** Classes for the placeholder icon, such as a larger size in a big box. */
+  iconClassName?: string;
 }) {
   const Placeholder = format && format !== "reel" ? FORMAT_ICONS[format] : FilmIcon;
   const ref = useRef<HTMLSpanElement>(null);
-  const { media } = usePreviewMedia(preview, ref);
+  const { media } = usePreviewMedia(preview, ref, fit);
 
   return (
     <span
@@ -34,7 +40,12 @@ export function Poster({
         className,
       )}
     >
-      {media ?? <Placeholder aria-hidden="true" className="size-3.5 text-muted-foreground" />}
+      {media ?? (
+        <Placeholder
+          aria-hidden="true"
+          className={cn("size-3.5 text-muted-foreground", iconClassName)}
+        />
+      )}
     </span>
   );
 }

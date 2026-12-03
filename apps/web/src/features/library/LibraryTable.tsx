@@ -12,16 +12,16 @@ import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { formatDuration, formatTargetDay, isOverdue } from "./format";
-import { type LibrarySort, type LibrarySortKey, parseSort } from "./search";
+import { type LibrarySort, type LibrarySortKey, parseSort, SORT_LABELS } from "./search";
 
 const COLUMNS: { key: LibrarySortKey; label: string; className: string }[] = [
-  { key: "title", label: "Title", className: "" },
-  { key: "series", label: "Series", className: "hidden w-40 lg:table-cell" },
-  { key: "state", label: "State", className: "w-26 sm:w-32" },
-  { key: "version", label: "Version", className: "hidden w-18 md:table-cell" },
-  { key: "target", label: "Target", className: "hidden w-24 sm:table-cell" },
-  { key: "duration", label: "Length", className: "hidden w-18 md:table-cell" },
-  { key: "updated", label: "Updated", className: "w-16 sm:w-24" },
+  { key: "title", label: SORT_LABELS.title, className: "" },
+  { key: "series", label: SORT_LABELS.series, className: "hidden w-40 lg:table-cell" },
+  { key: "state", label: SORT_LABELS.state, className: "w-26 sm:w-32" },
+  { key: "version", label: SORT_LABELS.version, className: "hidden w-18 md:table-cell" },
+  { key: "target", label: SORT_LABELS.target, className: "hidden w-24 sm:table-cell" },
+  { key: "duration", label: SORT_LABELS.duration, className: "hidden w-18 md:table-cell" },
+  { key: "updated", label: SORT_LABELS.updated, className: "w-16 sm:w-24" },
 ];
 
 /** States after which a passed target date is no longer a problem. */

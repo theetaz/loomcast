@@ -23,6 +23,17 @@ export type LibrarySort = ContentSort;
 /** Newest change first, like the API returns them. */
 export const DEFAULT_LIBRARY_SORT: LibrarySort = DEFAULT_CONTENT_SORT;
 
+/** What each sort key is called: the table's column labels. */
+export const SORT_LABELS: Record<LibrarySortKey, string> = {
+  title: "Title",
+  series: "Series",
+  state: "State",
+  version: "Version",
+  target: "Target",
+  duration: "Length",
+  updated: "Updated",
+};
+
 /** Rows per page of the library unless the address asks for another size. */
 export const LIBRARY_PAGE_SIZE_DEFAULT = 15;
 

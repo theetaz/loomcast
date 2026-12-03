@@ -3,7 +3,14 @@ import { Button } from "@loomcast/ui/components/button";
 import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { FilterXIcon, KanbanIcon, LibraryBigIcon, PlusIcon, Rows3Icon } from "lucide-react";
+import {
+  FilterXIcon,
+  KanbanIcon,
+  LayoutGridIcon,
+  LibraryBigIcon,
+  PlusIcon,
+  Rows3Icon,
+} from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -13,6 +20,8 @@ import { pageOf, usePagedQuery } from "@/lib/page-search";
 import { clearListStale } from "@/lib/stale-lists";
 import { nextSort, sortItems } from "./items";
 import { LibraryFilters } from "./LibraryFilters";
+import { LibraryGrid, LibraryGridSkeleton } from "./LibraryGrid";
+import { LibrarySortMenu } from "./LibrarySortMenu";
 import { LibraryTable, LibraryTableSkeleton } from "./LibraryTable";
 import { NewIdeaDialog } from "./NewIdeaDialog";
 import { PipelineBoard } from "./PipelineBoard";
@@ -31,6 +40,7 @@ import {
   LIBRARY_PAGE_SIZE_DEFAULT,
   type LibraryFilter,
   type LibrarySearch,
+  type LibrarySort,
   searchFromFilter,
 } from "./search";
 import { useContentLive } from "./use-content-live";
@@ -60,12 +70,14 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
   const series = useSeriesOptions(workspaceId);
   const seriesName = useCallback((id: string) => series.byId.get(id)?.name, [series.byId]);
   const [view, setView] = useLibraryView();
+  // The table and the grid read the same numbered pages; the board reads a cursor list.
+  const paged = view !== "board";
   const listKey = libraryListKey(filter);
 
   const table = usePagedQuery(
     (target) => ({
       ...contentPageQueryOptions(filter, sort, target, pageSize),
-      enabled: view === "table",
+      enabled: paged,
     }),
     page,
   );
@@ -103,33 +115,34 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
     onSearchChange(searchFromFilter(next, sort, search.size));
   const actions = (item: ContentItem) => <QuickActions item={item} />;
 
-  const total = view === "table" ? table.data?.total : counts.data?.total;
-  const status: BodyStatus =
-    view === "table"
-      ? table.isPending
-        ? "pending"
-        : table.isError && table.data === undefined
-          ? "error"
-          : table.data?.total === 0
-            ? "empty"
-            : "ready"
-      : board.isPending
-        ? "pending"
-        : board.isError
-          ? "error"
-          : boardItems.length === 0
-            ? "empty"
-            : "ready";
-  const activeError = view === "table" ? table.error : board.error;
-  const retry = () => void (view === "table" ? table.refetch() : board.refetch());
-  const pagePending = view === "table" && table.isPlaceholderData;
+  const total = paged ? table.data?.total : counts.data?.total;
+  const status: BodyStatus = paged
+    ? table.isPending
+      ? "pending"
+      : table.isError && table.data === undefined
+        ? "error"
+        : table.data?.total === 0
+          ? "empty"
+          : "ready"
+    : board.isPending
+      ? "pending"
+      : board.isError
+        ? "error"
+        : boardItems.length === 0
+          ? "empty"
+          : "ready";
+  const activeError = paged ? table.error : board.error;
+  const retry = () => void (paged ? table.refetch() : board.refetch());
+  const pagePending = paged && table.isPlaceholderData;
+  const changeSort = (next: LibrarySort) =>
+    onSearchChange(searchFromFilter(filter, next, search.size));
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <LibraryFilters filter={filter} onChange={changeFilter} series={series.options} />
         <div className="ml-auto flex items-center gap-3">
-          {view === "table" ? (
+          {paged ? (
             <StaleListPill
               listKey={listKey}
               onRefresh={() => void table.refetch()}
@@ -141,6 +154,8 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
               ? ""
               : `${countFormat.format(total)} ${total === 1 ? NOUN[0] : NOUN[1]}`}
           </p>
+          {/* The table sorts by its headers; the other views need a control. */}
+          {view !== "table" ? <LibrarySortMenu sort={sort} onSortChange={changeSort} /> : null}
         </div>
         <ToggleGroup
           type="single"
@@ -150,13 +165,17 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
           }}
           aria-label="View"
         >
-          <ToggleGroupItem value="table">
+          <ToggleGroupItem value="table" title="Table">
             <Rows3Icon aria-hidden="true" />
-            Table
+            <span className="max-sm:sr-only">Table</span>
           </ToggleGroupItem>
-          <ToggleGroupItem value="board">
+          <ToggleGroupItem value="board" title="Board">
             <KanbanIcon aria-hidden="true" />
-            Board
+            <span className="max-sm:sr-only">Board</span>
+          </ToggleGroupItem>
+          <ToggleGroupItem value="grid" title="Grid">
+            <LayoutGridIcon aria-hidden="true" />
+            <span className="max-sm:sr-only">Grid</span>
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
@@ -166,12 +185,19 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
         aria-busy={status === "pending" || pagePending || undefined}
         className={cn(
           "min-h-57 min-w-0 scroll-mt-4",
-          // The board's columns stand on the page; the table and every state sit in a card.
-          (view === "table" || status !== "ready") &&
+          // Board columns and grid cards stand on the page; the table, errors and empty states
+          // sit in a card.
+          (view === "table" ||
+            status === "error" ||
+            status === "empty" ||
+            (status === "pending" && view === "board")) &&
             "overflow-hidden rounded-xl bg-card shadow-card",
         )}
       >
         <ListBody
+          skeleton={
+            view === "grid" ? <LibraryGridSkeleton cards={pageSize} /> : <LibraryTableSkeleton />
+          }
           status={status}
           error={activeError}
           onRetry={retry}
@@ -225,14 +251,19 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
                     onRetry={retry}
                     retrying={table.isFetching}
                   />
+                ) : view === "grid" ? (
+                  <LibraryGrid
+                    items={table.data.items}
+                    sort={sort}
+                    seriesName={seriesName}
+                    actions={actions}
+                  />
                 ) : (
                   <LibraryTable
                     items={table.data.items}
                     sort={sort}
                     seriesName={seriesName}
-                    onSortChange={(key) =>
-                      onSearchChange(searchFromFilter(filter, nextSort(sort, key), search.size))
-                    }
+                    onSortChange={(key) => changeSort(nextSort(sort, key))}
                     actions={actions}
                   />
                 )}
@@ -245,6 +276,10 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
                 pageCount={Math.max(1, Math.ceil(table.data.total / pageSize))}
                 noun={NOUN}
                 pending={pagePending}
+                // Under the grid the footer is its own bar.
+                {...(view === "grid"
+                  ? { className: "mt-4 rounded-xl border-t-0 bg-card shadow-card" }
+                  : {})}
               />
             </>
           ) : null}
@@ -257,6 +292,7 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
 type BodyStatus = "pending" | "error" | "empty" | "ready";
 
 function ListBody({
+  skeleton,
   status,
   error,
   onRetry,
@@ -265,6 +301,8 @@ function ListBody({
   emptyAction,
   children,
 }: {
+  /** What stands in while the first page loads. */
+  skeleton: ReactNode;
   status: BodyStatus;
   error: unknown;
   onRetry: () => void;
@@ -273,7 +311,7 @@ function ListBody({
   emptyAction: ReactNode;
   children: ReactNode;
 }) {
-  if (status === "pending") return <LibraryTableSkeleton />;
+  if (status === "pending") return <>{skeleton}</>;
   if (status === "error") {
     return (
       <ErrorState

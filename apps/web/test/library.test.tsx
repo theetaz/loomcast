@@ -304,6 +304,66 @@ describe("live updates", () => {
   });
 });
 
+describe("grid", () => {
+  it("draws the page as cards, pages like the table and remembers the view", async () => {
+    const { db, items } = manyItems(20);
+    const requests = recordRequests();
+    const { user, router, unmount } = renderLibrary(db);
+    await table();
+
+    await user.click(screen.getByRole("radio", { name: "Grid" }));
+    const grid = await screen.findByRole("list", { name: "Videos, sorted by updated, descending" });
+    // 20 ideas and the setup's 4 live Rust items: 15 cards on the first page.
+    await waitFor(() => expect(within(grid).getAllByRole("listitem")).toHaveLength(15));
+    expect(within(grid).getByRole("link", { name: "Idea 1" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/content/"),
+    );
+    expect(window.localStorage.getItem(LIBRARY_VIEW_KEY)).toBe("grid");
+    expect(requests.at(-1)?.path).toBe("/api/content/pages");
+
+    const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
+    await user.click(within(nav).getByRole("link", { name: "Next page" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }));
+    await waitFor(() => expect(within(grid).getAllByRole("listitem")).toHaveLength(9));
+    expect(within(grid).getByRole("link", { name: items.borrow.title })).toBeInTheDocument();
+
+    unmount();
+    renderLibrary(db);
+    expect(
+      await screen.findByRole("list", { name: "Videos, sorted by updated, descending" }),
+    ).toBeInTheDocument();
+  });
+
+  it("sorts with the sort menu, starting again on page 1", async () => {
+    window.localStorage.setItem(LIBRARY_VIEW_KEY, "grid");
+    const { db } = manyItems(20);
+    const { user, router } = renderLibrary(db, `${LIBRARY}?page=2&size=10`);
+    await screen.findByRole("list", { name: /^Videos, sorted by/ });
+    // The table sorts by its headers, so only the other views show the menu.
+    await user.click(screen.getByRole("button", { name: "Sort: Updated, descending" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Title" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ sort: "title", size: 10 }));
+    await user.click(screen.getByRole("button", { name: "Sort: Title, ascending" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Descending" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ sort: "-title", size: 10 }));
+    expect(
+      await screen.findByRole("list", { name: "Videos, sorted by title, descending" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Table" }));
+    await table();
+    expect(screen.queryByRole("button", { name: /^Sort:/ })).not.toBeInTheDocument();
+  });
+
+  it("falls back to the table for an unknown stored view", async () => {
+    window.localStorage.setItem(LIBRARY_VIEW_KEY, "mosaic");
+    const { db } = librarySetup();
+    renderLibrary(db);
+    expect(await table()).toBeInTheDocument();
+  });
+});
+
 describe("pipeline board", () => {
   it("groups items into state columns and remembers the view", async () => {
     const { db, items } = librarySetup();

@@ -6,7 +6,10 @@ import { useInView } from "@/lib/use-in-view";
 /** Where a video preview starts, so browsers paint a frame rather than a black first one. */
 const VIDEO_FRAME = "#t=0.1";
 
-const MEDIA_CLASS = "pointer-events-none absolute inset-0 size-full object-cover";
+const MEDIA_CLASS = "pointer-events-none absolute inset-0 size-full";
+
+/** How a picture fills its box: cropped to cover it, or whole inside it. */
+export type PreviewFit = "cover" | "contain";
 
 /**
  * The picture of an item's preview, for a box that `ref` points at: an image, or the opening
@@ -18,7 +21,9 @@ const MEDIA_CLASS = "pointer-events-none absolute inset-0 size-full object-cover
 export function usePreviewMedia(
   preview: ItemPreview | null,
   ref: RefObject<Element | null>,
+  fit: PreviewFit = "cover",
 ): { media: ReactNode } {
+  const mediaClass = `${MEDIA_CLASS} ${fit === "contain" ? "object-contain" : "object-cover"}`;
   const isVideo = preview?.type === "video";
   const near = useInView(ref, isVideo);
   const url = useAssetUrl(preview && (!isVideo || near) ? preview.assetId : null);
@@ -40,7 +45,7 @@ export function usePreviewMedia(
         tabIndex={-1}
         aria-hidden="true"
         onError={onError}
-        className={MEDIA_CLASS}
+        className={mediaClass}
       />
     ) : (
       <img
@@ -49,7 +54,7 @@ export function usePreviewMedia(
         loading="lazy"
         decoding="async"
         onError={onError}
-        className={MEDIA_CLASS}
+        className={mediaClass}
       />
     ),
   };
