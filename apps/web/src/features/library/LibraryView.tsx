@@ -28,6 +28,7 @@ import {
   DEFAULT_LIBRARY_SORT,
   filterFromSearch,
   hasFilters,
+  LIBRARY_PAGE_SIZE_DEFAULT,
   type LibraryFilter,
   type LibrarySearch,
   searchFromFilter,
@@ -55,7 +56,7 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
   useContentLive();
   const filter = useMemo(() => filterFromSearch(search, workspaceId), [search, workspaceId]);
   const sort = search.sort ?? DEFAULT_LIBRARY_SORT;
-  const { page, pageSize } = pageOf(search);
+  const { page, pageSize } = pageOf(search, LIBRARY_PAGE_SIZE_DEFAULT);
   const series = useSeriesOptions(workspaceId);
   const seriesName = useCallback((id: string) => series.byId.get(id)?.name, [series.byId]);
   const [view, setView] = useLibraryView();
@@ -239,6 +240,7 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
               <TablePagination
                 page={page}
                 pageSize={pageSize}
+                defaultSize={LIBRARY_PAGE_SIZE_DEFAULT}
                 total={table.data.total}
                 pageCount={Math.max(1, Math.ceil(table.data.total / pageSize))}
                 noun={NOUN}

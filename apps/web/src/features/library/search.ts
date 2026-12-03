@@ -23,6 +23,9 @@ export type LibrarySort = ContentSort;
 /** Newest change first, like the API returns them. */
 export const DEFAULT_LIBRARY_SORT: LibrarySort = DEFAULT_CONTENT_SORT;
 
+/** Rows per page of the library unless the address asks for another size. */
+export const LIBRARY_PAGE_SIZE_DEFAULT = 15;
+
 /**
  * Pipeline states from a comma-separated value (`states=script,voice`), in pipeline order without
  * repeats. Unknown states are dropped.

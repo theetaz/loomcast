@@ -67,7 +67,7 @@ describe("library table", () => {
 
     const list = requests.find((request) => request.path === "/api/content/pages");
     expect(list?.query.get("page")).toBe("1");
-    expect(list?.query.get("pageSize")).toBe("50");
+    expect(list?.query.get("pageSize")).toBe("15");
     expect(list?.query.get("sort")).toBe("-updated");
     expect(list?.query.get("states")).toBe("script,review");
     expect(list?.query.get("seriesId")).toBe(series.ownership.id);
@@ -207,9 +207,11 @@ describe("pages", () => {
     const { db } = manyItems(60);
     const { user, router, history } = renderLibrary(db, `${LIBRARY}?page=2`);
     const grid = await table();
-    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 51"));
+    // 15 a page by default.
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 16"));
+    expect(rowTitles(grid)).toHaveLength(15);
     const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
-    expect(nav).toHaveTextContent("51–64 of 64 videos");
+    expect(nav).toHaveTextContent("16–30 of 64 videos");
     expect(screen.getByText("64 videos")).toBeInTheDocument();
 
     // A page link is a real link that keeps the other params; clicking it pushes history.
@@ -218,7 +220,7 @@ describe("pages", () => {
     await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 1"));
     act(() => history.back());
     await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }));
-    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 51"));
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 16"));
   });
 
   it("starts again on page 1 when a filter or the sort changes, keeping the size", async () => {
