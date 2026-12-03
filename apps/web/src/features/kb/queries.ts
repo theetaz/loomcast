@@ -3,6 +3,8 @@ import {
   KB_SEARCH_MAX_LIMIT,
   type KbEntry,
   type KbEntryDetail,
+  type KbPageSort,
+  type OffsetPage,
 } from "@loomcast/contracts";
 import {
   type InfiniteData,
@@ -11,6 +13,7 @@ import {
   queryOptions,
 } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { markListStale } from "@/lib/stale-lists";
 import { filterKinds, type KbFilter } from "./kinds";
 
 /** Entries per page of the knowledge list. */
@@ -28,6 +31,23 @@ export const kbKeys = {
   lists: (workspaceId: string) => ["kb", "list", workspaceId] as const,
   list: (workspaceId: string, filter: KbListFilter) =>
     ["kb", "list", workspaceId, { kind: filter.kind, tag: filter.tag }] as const,
+  pages: (workspaceId: string) => ["kb", "page", workspaceId] as const,
+  page: (
+    workspaceId: string,
+    filter: KbListFilter,
+    sort: KbPageSort,
+    page: number,
+    pageSize: number,
+  ) =>
+    [
+      "kb",
+      "page",
+      workspaceId,
+      { kind: filter.kind, tag: filter.tag },
+      sort,
+      page,
+      pageSize,
+    ] as const,
   searches: (workspaceId: string) => ["kb", "search", workspaceId] as const,
   search: (workspaceId: string, q: string, kind: KbFilter) =>
     ["kb", "search", workspaceId, { q, kind }] as const,
@@ -53,6 +73,40 @@ export function kbListQueryOptions(workspaceId: string, filter: KbListFilter) {
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+/** The key a paged knowledge list is marked stale under, whatever its page or size. */
+export function kbListKey(workspaceId: string, filter: KbListFilter): string {
+  return JSON.stringify(["kb", workspaceId, filter.kind, filter.tag]);
+}
+
+/**
+ * One numbered page of a workspace's entries: most recently changed first, or newest first for
+ * the decision log (`-created`).
+ */
+export function kbPageQueryOptions(
+  workspaceId: string,
+  filter: KbListFilter,
+  page: number,
+  pageSize: number,
+  sort: KbPageSort = "-updated",
+) {
+  return queryOptions({
+    queryKey: kbKeys.page(workspaceId, filter, sort, page, pageSize),
+    queryFn: ({ signal }) =>
+      api.request("kb.page", {
+        params: { workspaceId },
+        query: {
+          page,
+          pageSize,
+          sort,
+          ...(filter.kind === "all" ? {} : { kinds: filterKinds(filter.kind) }),
+          ...(filter.tag ? { tag: filter.tag } : {}),
+        },
+        signal,
+      }),
+    staleTime: 0,
   });
 }
 
@@ -118,8 +172,13 @@ function mapPages(data: KbPages, map: (items: KbEntry[], index: number) => KbEnt
  * Applies a created or changed entry to every loaded list of its workspace: replaced where it is,
  * dropped where it no longer matches, and added at the top of lists it newly belongs to.
  */
-export function upsertKbEntry(queryClient: QueryClient, input: KbEntry | KbEntryDetail) {
+export function upsertKbEntry(
+  queryClient: QueryClient,
+  input: KbEntry | KbEntryDetail,
+  change: "created" | "changed" = "changed",
+) {
   const entry = toKbEntry(input);
+  applyToKbPages(queryClient, entry, change);
   for (const [queryKey, data] of queryClient.getQueriesData<KbPages>({
     queryKey: kbKeys.lists(entry.workspaceId),
   })) {
@@ -145,8 +204,44 @@ export function upsertKbEntry(queryClient: QueryClient, input: KbEntry | KbEntry
   void queryClient.invalidateQueries({ queryKey: kbKeys.searches(entry.workspaceId) });
 }
 
+/**
+ * Applies a live change to the paged lists without moving their rows: an entry on a loaded page is
+ * replaced where it is; anything that may now belong elsewhere marks its list stale.
+ */
+function applyToKbPages(queryClient: QueryClient, entry: KbEntry, change: "created" | "changed") {
+  for (const [queryKey, data] of queryClient.getQueriesData<OffsetPage<KbEntry>>({
+    queryKey: kbKeys.pages(entry.workspaceId),
+  })) {
+    const filter = filterOfKey(queryKey);
+    if (!data || !filter) continue;
+    const cached = data.items.find((item) => item.id === entry.id);
+    const belongs = matchesFilter(entry, filter);
+    if (cached) {
+      if (cached.updatedAt > entry.updatedAt) continue;
+      queryClient.setQueryData<OffsetPage<KbEntry>>(
+        queryKey,
+        { ...data, items: data.items.map((item) => (item.id === entry.id ? entry : item)) },
+        { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0 },
+      );
+      // Out of the list, or moved by a newer change in a most-recent-first list.
+      const sort = queryKey[4] as KbPageSort | undefined;
+      if (!belongs || (sort !== "-created" && cached.updatedAt !== entry.updatedAt)) {
+        markListStale(kbListKey(entry.workspaceId, filter), "changed");
+      }
+    } else if (belongs) {
+      markListStale(kbListKey(entry.workspaceId, filter), change);
+    }
+  }
+}
+
+/** Reads a workspace's knowledge pages again: after the reader's own change. */
+export function refreshKbPages(queryClient: QueryClient, workspaceId: string) {
+  void queryClient.invalidateQueries({ queryKey: kbKeys.pages(workspaceId) });
+}
+
 /** Drops a deleted entry from its workspace's lists and refetches anything showing it. */
 export function removeKbEntry(queryClient: QueryClient, entryId: string, workspaceId: string) {
+  refreshKbPages(queryClient, workspaceId);
   for (const [queryKey, data] of queryClient.getQueriesData<KbPages>({
     queryKey: kbKeys.lists(workspaceId),
   })) {
@@ -176,4 +271,6 @@ export function patchKbDetail(queryClient: QueryClient, entry: KbEntry) {
 export function cacheKbEntry(queryClient: QueryClient, entry: KbEntryDetail) {
   queryClient.setQueryData(kbKeys.detail(entry.id), entry);
   upsertKbEntry(queryClient, entry);
+  // The reader's own change shows at once.
+  refreshKbPages(queryClient, entry.workspaceId);
 }

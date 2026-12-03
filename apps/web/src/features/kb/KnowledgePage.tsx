@@ -1,5 +1,6 @@
 import type { Workspace } from "@loomcast/contracts";
 import { PageHeader } from "@/components/PageHeader";
+import type { PageSearch } from "@/lib/page-search";
 import { DecisionLog } from "./DecisionLog";
 import { KbList, type KbListState } from "./KbList";
 import type { KbFilter } from "./kinds";
@@ -32,6 +33,8 @@ export interface KnowledgePageProps {
   workspaceParam: string;
   state: KbListState;
   onStateChange: (next: KbListState) => void;
+  /** The page and rows per page in the address. */
+  paging: PageSearch;
 }
 
 /** The Knowledge page: what the workspace knows, and the ways to add to it. */
@@ -40,6 +43,7 @@ export function KnowledgePage({
   workspaceParam,
   state,
   onStateChange,
+  paging,
 }: KnowledgePageProps) {
   return (
     <div className="flex flex-col gap-(--grid-gap)">
@@ -53,9 +57,12 @@ export function KnowledgePage({
         workspaceParam={workspaceParam}
         state={state}
         onStateChange={onStateChange}
+        paging={paging}
         emptyAction={(kind) => emptyAction(workspaceParam, kind)}
         renderKind={{
-          decision: () => <DecisionLog workspace={workspace} workspaceParam={workspaceParam} />,
+          decision: () => (
+            <DecisionLog workspace={workspace} workspaceParam={workspaceParam} paging={paging} />
+          ),
         }}
       />
     </div>

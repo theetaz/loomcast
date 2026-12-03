@@ -384,6 +384,40 @@ export function createKbHandlers(db: MockDb) {
       return HttpResponse.json({ items, nextCursor: next < all.length ? String(next) : null });
     }),
 
+    // Before any `/api/workspaces/:workspaceId/kb/:x` handler that would match this path.
+    http.get(path("kb.page"), ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const workspaceId = String(params.workspaceId);
+      if (!hasWorkspace(workspaceId))
+        return apiError(404, "not_found", "No workspace has that id.");
+      const url = new URL(request.url);
+      const kinds = parseKinds(url);
+      if (kinds === null) return apiError(400, "validation_failed", "Unknown entry kind.");
+      const tag = url.searchParams.get("tag");
+      const byCreated = url.searchParams.get("sort") === "-created";
+      const all = db.kbEntries
+        .filter(
+          (entry) =>
+            entry.workspaceId === workspaceId &&
+            (!kinds || kinds.includes(entry.kind)) &&
+            (!tag || entry.tags.includes(tag)),
+        )
+        .sort(
+          (a, b) =>
+            (byCreated
+              ? b.createdAt.localeCompare(a.createdAt)
+              : b.updatedAt.localeCompare(a.updatedAt)) || b.id.localeCompare(a.id),
+        );
+      const pageSize = Math.min(
+        MAX_PAGE_LIMIT,
+        Number(url.searchParams.get("pageSize") ?? DEFAULT_PAGE_LIMIT) || DEFAULT_PAGE_LIMIT,
+      );
+      const pageCount = Math.max(1, Math.ceil(all.length / pageSize));
+      const page = Math.min(Number(url.searchParams.get("page") ?? 1) || 1, pageCount);
+      const items = all.slice((page - 1) * pageSize, page * pageSize).map(listedEntry);
+      return HttpResponse.json({ items, total: all.length, page, pageSize, pageCount });
+    }),
+
     http.get(path("kb.tags"), ({ params }) => {
       if (!db.signedIn) return unauthorized();
       const workspaceId = String(params.workspaceId);
