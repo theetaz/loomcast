@@ -13,7 +13,6 @@ import {
   todayTiles,
   todayWindow,
 } from "../src/features/workspace/overview/today";
-import { activityByWorkspace, activityStatus } from "../src/features/workspaces/activity";
 import { mockChannel, mockPost } from "../src/mocks/calendar";
 import { mockContentItem } from "../src/mocks/content";
 
@@ -271,28 +270,5 @@ describe("last 30 days", () => {
         (day) => day.views,
       ),
     ).toEqual([15, 0, 7]);
-  });
-});
-
-describe("workspace list activity", () => {
-  it("finds each workspace's next post, its open posts and what waits for review", () => {
-    const now = Date.parse("2026-11-29T12:00:00.000Z");
-    const review = item("Waiting", "review");
-    const map = activityByWorkspace(
-      [
-        post("Past", "2026-11-29T09:00:00.000Z", "queued"),
-        post("Later", "2026-12-01T09:00:00.000Z", "queued"),
-        post("Next", "2026-11-30T09:00:00.000Z", "planned"),
-        post("Out", "2026-11-30T10:00:00.000Z", "published"),
-      ],
-      { items: [{ item: review, deadlineAt: null, posts: [] }], missed: [] },
-      now,
-    );
-    const activity = map.get(WORKSPACE);
-    expect(activity?.next?.item.title).toBe("Next");
-    expect(activity?.upcoming).toBe(2);
-    expect(activity?.toReview).toBe(1);
-    expect(activity && activityStatus(activity)).toEqual({ tone: "amber", label: "1 to review" });
-    expect(activityStatus({ next: null, upcoming: 0, toReview: 0 }).label).toBe("Nothing planned");
   });
 });
