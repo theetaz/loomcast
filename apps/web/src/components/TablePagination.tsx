@@ -16,6 +16,7 @@ export interface TablePaginationProps {
   noun: readonly [singular: string, plural: string];
   /** A page is loading. */
   pending?: boolean;
+  className?: string;
 }
 
 /**
@@ -31,6 +32,7 @@ export function TablePagination({
   pageCount,
   noun,
   pending,
+  className,
 }: TablePaginationProps) {
   const navigate = useNavigate();
   if (total <= PAGE_SIZE_OPTIONS[0]) return null;
@@ -65,6 +67,7 @@ export function TablePagination({
       )}
       noun={noun}
       pending={pending ?? false}
+      {...(className ? { className } : {})}
     />
   );
 }

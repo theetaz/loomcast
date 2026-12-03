@@ -88,8 +88,8 @@ const edgeClass = cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "max
 const disabledEdgeClass = cn(edgeClass, "pointer-events-none opacity-40");
 
 /**
- * A footer for a table read in numbered pages: the range shown, a rows-per-page select, and
- * previous, page and next links. Gaps open a small "Go to page" box. Phones get previous and next
+ * A footer for a table read in numbered pages: the range shown on the left, previous, page and
+ * next links in the middle, and a per-page select on the right. Gaps open a small "Go to page" box. Phones get previous and next
  * with "Page 3 of 31" between them instead of page numbers. Presentational: the caller renders the
  * links (`renderPageLink`) and decides where they lead.
  */
@@ -151,16 +151,37 @@ export function Pagination({
       aria-label={`Pagination, ${noun[1]}`}
       aria-busy={pending || undefined}
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-(--card-pad) py-2 text-muted-foreground text-sm tabular-nums sm:min-h-11 sm:flex-nowrap sm:py-1.5",
+        // The range on the left, the page links in the middle and the page size on the right.
+        // Phones put the range and the size on one row and the page links under them.
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-t px-(--card-pad) py-2 text-muted-foreground text-sm tabular-nums sm:min-h-11 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:py-1.5",
         className,
       )}
     >
-      <p className="me-auto min-w-0 truncate">{pageRangeText(page, pageSize, total, noun)}</p>
+      <p className="min-w-0 truncate">{pageRangeText(page, pageSize, total, noun)}</p>
 
+      {multiPage ? (
+        <div className="col-span-2 flex w-full items-center justify-between gap-1 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:w-auto sm:justify-center">
+          {edge(page - 1, "Previous page", <ChevronLeftIcon aria-hidden="true" />)}
+          <ul className="hidden items-center gap-0.5 sm:flex lg:hidden">{slots(5)}</ul>
+          <ul className="hidden items-center gap-0.5 lg:flex">{slots(7)}</ul>
+          <JumpToPage pageCount={pageCount} onJump={onJump}>
+            <button
+              type="button"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "sm" }),
+                "h-11 text-text-2 sm:hidden",
+              )}
+            >
+              Page {page} of {pageCount}
+            </button>
+          </JumpToPage>
+          {edge(page + 1, "Next page", <ChevronRightIcon aria-hidden="true" />)}
+        </div>
+      ) : null}
       {pageSizeOptions && onPageSizeChange ? (
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-2 justify-self-end sm:col-start-3">
           <label htmlFor={sizeId} className="text-sm">
-            Rows<span className="sr-only"> per page</span>
+            Per page
           </label>
           <Select
             value={String(pageSize)}
@@ -177,26 +198,6 @@ export function Pagination({
               ))}
             </SelectContent>
           </Select>
-        </div>
-      ) : null}
-
-      {multiPage ? (
-        <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-end">
-          {edge(page - 1, "Previous page", <ChevronLeftIcon aria-hidden="true" />)}
-          <ul className="hidden items-center gap-0.5 sm:flex lg:hidden">{slots(5)}</ul>
-          <ul className="hidden items-center gap-0.5 lg:flex">{slots(7)}</ul>
-          <JumpToPage pageCount={pageCount} onJump={onJump}>
-            <button
-              type="button"
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "sm" }),
-                "h-11 text-text-2 sm:hidden",
-              )}
-            >
-              Page {page} of {pageCount}
-            </button>
-          </JumpToPage>
-          {edge(page + 1, "Next page", <ChevronRightIcon aria-hidden="true" />)}
         </div>
       ) : null}
     </nav>
