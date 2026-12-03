@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import {
+  type ContentCounts,
   type ContentCreatedVia,
+  type ContentFilterQuery,
   type ContentItem,
   type ContentItemDetail,
   type ContentItemError,
+  type ContentSort,
   type ContentVersion,
   type ContentVersionSummary,
   type CreateContentItemRequest,
   type CursorPage,
+  DEFAULT_CONTENT_SORT,
   DEFAULT_PAGE_LIMIT,
   type EditVersionRequest,
   type EditVersionResponse,
@@ -15,6 +19,9 @@ import {
   FormatSnapshotSchema,
   IdSchema,
   type ListContentQuery,
+  type OffsetPage,
+  type PageContentQuery,
+  PIPELINE_STATES,
   type PipelineState,
   type ProduceTarget,
   type SubmitContentRequest,
@@ -30,21 +37,37 @@ import {
   jobs,
   series,
 } from "@loomcast/db";
-import { and, desc, eq, gte, ilike, inArray, lte, ne, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { audit } from "../../lib/audit";
 import type { EventBus } from "../../lib/bus";
 import { afterCommit, type Executor, type Transaction } from "../../lib/db";
 import { conflict, notFound, validationFailed } from "../../lib/errors";
+import { paginate } from "../../lib/pagination";
 import { createFormatsService, currentFormatVersionId } from "../formats/service";
 import { toJobSummary } from "../jobs/service";
 import { requireActiveWorkspace } from "../kb/service";
 import { auditActor, itemViaFor, type PipelineActor } from "./actor";
-import { toContentItem, toContentVersion, toContentVersionSummary } from "./mappers";
+import { itemColumns, toContentItem, toContentVersion, toContentVersionSummary } from "./mappers";
 import {
   activeProductionJob,
+  countItems,
   findItem,
   findVersion,
   lockItem,
+  selectItems,
   selectItemsWith,
   versionSummaries,
 } from "./queries";
@@ -108,6 +131,13 @@ export interface ContentService {
    * `states` asks for them. Null when `workspaceId` names no workspace.
    */
   list(query?: ListContentQuery): Promise<CursorPage<ContentItem> | null>;
+  /**
+   * The same items in numbered pages with a total, sorted by `query.sort` (most recently updated
+   * first by default). Null when `workspaceId` names no workspace.
+   */
+  page(query?: PageContentQuery): Promise<OffsetPage<ContentItem> | null>;
+  /** How many items the filters match, in all and per state. Null for an unknown workspace. */
+  counts(query?: ContentFilterQuery): Promise<ContentCounts | null>;
   /** Changes the title or pitch (no new version). Null when there is no such item. */
   update(
     id: string,
@@ -230,6 +260,52 @@ async function requireSeries(
   }
 }
 
+/** The conditions of a content list's filters, shared by its cursor and numbered pages. */
+function contentConditions(query: ContentFilterQuery): (SQL | undefined)[] {
+  const conditions: (SQL | undefined)[] = [
+    query.workspaceId === undefined ? undefined : eq(contentItems.workspaceId, query.workspaceId),
+    query.states === undefined
+      ? ne(contentItems.state, "archived")
+      : inArray(contentItems.state, query.states),
+    query.seriesId === undefined ? undefined : eq(contentItems.seriesId, query.seriesId),
+    query.targetFrom === undefined
+      ? undefined
+      : gte(contentItems.targetAt, new Date(query.targetFrom)),
+    query.targetTo === undefined ? undefined : lte(contentItems.targetAt, new Date(query.targetTo)),
+  ];
+  if (query.q !== undefined) {
+    const pattern = `%${escapeLikePattern(query.q)}%`;
+    conditions.push(or(ilike(contentItems.title, pattern), ilike(contentItems.pitch, pattern)));
+  }
+  return conditions;
+}
+
+/** States in pipeline order, for sorting by state. */
+const PIPELINE_ORDER = sql.raw(`array[${PIPELINE_STATES.map((state) => `'${state}'`).join(",")}]`);
+
+/**
+ * The order of a content page: the sorted column with empty values last in either direction, then
+ * the most recently updated, then the id, so every row has one place and pages never overlap.
+ */
+function contentOrder(sort: ContentSort): SQL[] {
+  const descending = sort.startsWith("-");
+  const key = (descending ? sort.slice(1) : sort) as ContentSort;
+  const value = {
+    title: sql`lower(${contentItems.title})`,
+    series: sql`(select lower(${series.name}) from ${series} where ${series.id} = ${contentItems.seriesId})`,
+    state: sql`array_position(${PIPELINE_ORDER}, ${contentItems.state}::text)`,
+    version: sql`${contentVersions.versionNo}`,
+    target: sql`${contentItems.targetAt}`,
+    duration: sql`${itemColumns.durationMs}`,
+    updated: sql`${contentItems.updatedAt}`,
+  }[key as Exclude<ContentSort, `-${string}`>];
+  return [
+    descending ? sql`${value} desc nulls last` : sql`${value} asc nulls last`,
+    desc(contentItems.updatedAt),
+    desc(contentItems.id),
+  ];
+}
+
 export function createContentService(deps: ContentServiceDeps): ContentService {
   const { db, bus } = deps;
   const formats = createFormatsService(deps);
@@ -344,25 +420,7 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
         return null;
       }
       const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
-      const conditions: (SQL | undefined)[] = [
-        query.workspaceId === undefined
-          ? undefined
-          : eq(contentItems.workspaceId, query.workspaceId),
-        query.states === undefined
-          ? ne(contentItems.state, "archived")
-          : inArray(contentItems.state, query.states),
-        query.seriesId === undefined ? undefined : eq(contentItems.seriesId, query.seriesId),
-        query.targetFrom === undefined
-          ? undefined
-          : gte(contentItems.targetAt, new Date(query.targetFrom)),
-        query.targetTo === undefined
-          ? undefined
-          : lte(contentItems.targetAt, new Date(query.targetTo)),
-      ];
-      if (query.q !== undefined) {
-        const pattern = `%${escapeLikePattern(query.q)}%`;
-        conditions.push(or(ilike(contentItems.title, pattern), ilike(contentItems.pitch, pattern)));
-      }
+      const conditions = contentConditions(query);
       if (query.cursor !== undefined) {
         const cursor = decodeCursor(query.cursor, ["u", "id"]);
         conditions.push(
@@ -383,6 +441,44 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
         items: page.map(({ cursorAt: _cursorAt, ...row }) => toContentItem(row)),
         nextCursor,
       };
+    },
+
+    async page(query = {}) {
+      if (query.workspaceId !== undefined && !(await workspaceExists(db, query.workspaceId))) {
+        return null;
+      }
+      const where = and(...contentConditions(query));
+      return paginate(
+        db,
+        query,
+        (tx) => countItems(tx, where),
+        async (tx, { limit, offset }) => {
+          const rows = await selectItems(tx)
+            .where(where)
+            .orderBy(...contentOrder(query.sort ?? DEFAULT_CONTENT_SORT))
+            .limit(limit)
+            .offset(offset);
+          return rows.map(toContentItem);
+        },
+      );
+    },
+
+    async counts(query = {}) {
+      if (query.workspaceId !== undefined && !(await workspaceExists(db, query.workspaceId))) {
+        return null;
+      }
+      const rows = await db
+        .select({ state: contentItems.state, total: count() })
+        .from(contentItems)
+        .where(and(...contentConditions(query)))
+        .groupBy(contentItems.state);
+      const byState: ContentCounts["byState"] = {};
+      let total = 0;
+      for (const row of rows) {
+        byState[row.state] = row.total;
+        total += row.total;
+      }
+      return { total, byState };
     },
 
     async update(id, input, actor, options = {}) {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  ContentCountsSchema,
   type ContentItem,
   ContentItemDetailSchema,
   ContentItemSchema,
@@ -9,6 +10,7 @@ import {
   EditVersionResponseSchema,
   FormatSchema,
   listSchema,
+  offsetPageSchema,
   SeriesSchema,
 } from "@loomcast/contracts";
 import { auditLog, contentItems, contentVersions } from "@loomcast/db";
@@ -29,6 +31,7 @@ import {
 import { errorCode } from "./support";
 
 const ItemPage = cursorPageSchema(ContentItemSchema);
+const NumberedPage = offsetPageSchema(ContentItemSchema);
 
 let h: PipelineHarness;
 let workspaceId: string;
@@ -234,6 +237,75 @@ describe("content list", () => {
       "&targetFrom=2026-11-02T00:00:00.000Z&targetTo=2026-11-03T23:00:00.000Z",
     );
     expect(range.items.map((item) => item.id).sort()).toEqual([ids[1], ids[2]].sort());
+  });
+
+  async function numbered(query: string) {
+    const response = await call(h, "GET", `/api/content/pages?workspaceId=${workspace}${query}`);
+    expect(response.status, await response.clone().text()).toBe(200);
+    return NumberedPage.parse(await response.json());
+  }
+
+  it("reads numbered pages with a total and answers the last page past the end", async () => {
+    const first = await numbered("&pageSize=3");
+    expect(first).toMatchObject({ total: 4, page: 1, pageSize: 3, pageCount: 2 });
+    expect(first.items.map((item) => item.id)).toEqual([ids[3], ids[2], ids[1]]);
+    const second = await numbered("&pageSize=3&page=2");
+    expect(second.items.map((item) => item.id)).toEqual([ids[0]]);
+    const past = await numbered("&pageSize=3&page=9");
+    expect(past).toMatchObject({ page: 2, pageCount: 2 });
+    expect(past.items.map((item) => item.id)).toEqual([ids[0]]);
+    const none = await numbered(`&q=${encodeURIComponent("no such title")}&page=4`);
+    expect(none).toMatchObject({ items: [], total: 0, page: 1, pageCount: 1 });
+    // The same filters as the cursor list.
+    const archived = await numbered("&states=archived");
+    expect(archived.items.map((item) => item.id)).toEqual([ids[4]]);
+  });
+
+  it("sorts numbered pages by a column, empty values last in either direction", async () => {
+    const order = async (sort: string) =>
+      (await numbered(`&sort=${sort}`)).items.map((item) => item.id);
+    expect(await order("title")).toEqual([ids[2], ids[0], ids[1], ids[3]]);
+    expect(await order("-title")).toEqual([ids[3], ids[1], ids[0], ids[2]]);
+    expect(await order("target")).toEqual([ids[0], ids[1], ids[2], ids[3]]);
+    expect(await order("-target")).toEqual([ids[3], ids[2], ids[1], ids[0]]);
+    // Ties keep the most recently updated first; items without a series go last both ways.
+    expect(await order("series")).toEqual([ids[1], ids[0], ids[3], ids[2]]);
+    expect(await order("-series")).toEqual([ids[1], ids[0], ids[3], ids[2]]);
+
+    // Walking the pages one row at a time visits every item once, despite the ties.
+    const walked: string[] = [];
+    for (let page = 1; page <= 4; page += 1) {
+      walked.push(
+        ...(await numbered(`&sort=series&pageSize=1&page=${page}`)).items.map((i) => i.id),
+      );
+    }
+    expect(walked).toEqual([ids[1], ids[0], ids[3], ids[2]]);
+  });
+
+  it("counts items in all and per state", async () => {
+    const counts = async (query: string) => {
+      const response = await call(h, "GET", `/api/content/counts?workspaceId=${workspace}${query}`);
+      expect(response.status).toBe(200);
+      return ContentCountsSchema.parse(await response.json());
+    };
+    expect(await counts("")).toEqual({ total: 4, byState: { idea: 4 } });
+    expect(await counts("&states=idea,archived")).toEqual({
+      total: 5,
+      byState: { idea: 4, archived: 1 },
+    });
+  });
+
+  it("rejects bad pages and sorts", async () => {
+    for (const query of ["&page=0", "&pageSize=101", "&sort=nope", "&page=abc"]) {
+      const response = await call(h, "GET", `/api/content/pages?workspaceId=${workspace}${query}`);
+      expect(response.status, query).toBe(400);
+    }
+    expect((await call(h, "GET", `/api/content/pages?workspaceId=${randomUUID()}`)).status).toBe(
+      404,
+    );
+    expect((await call(h, "GET", `/api/content/counts?workspaceId=${randomUUID()}`)).status).toBe(
+      404,
+    );
   });
 
   it("rejects bad cursors and unknown workspaces", async () => {
