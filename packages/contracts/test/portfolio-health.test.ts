@@ -1,11 +1,11 @@
-import { PORTFOLIO_HEALTH } from "@loomcast/contracts";
 import { describe, expect, it } from "vitest";
 import {
   bucketsOf,
   calendarDaysBetween,
+  PORTFOLIO_HEALTH,
   type WorkspaceFacts,
   workspaceHealth,
-} from "../src/modules/portfolio";
+} from "../src";
 
 // The portfolio's health rules and date helpers, without a database.
 

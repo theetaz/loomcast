@@ -1,6 +1,7 @@
 import {
+  bucketsOf,
+  calendarDaysBetween,
   type Platform,
-  PORTFOLIO_DAILY_MAX_DAYS,
   PORTFOLIO_HEALTH,
   PORTFOLIO_HEALTH_STATES,
   type Portfolio,
@@ -11,10 +12,11 @@ import {
   type ProgressStepKey,
   progressStage,
   type Workspace,
+  type WorkspaceFacts,
+  workspaceHealth,
 } from "@loomcast/contracts";
 import type { Database } from "@loomcast/db";
 import { sql } from "drizzle-orm";
-import { type WorkspaceFacts, workspaceHealth } from "./health";
 
 // Every workspace side by side. A handful of grouped queries over posts, captures, items,
 // channels and production progress; health and tasks come from `workspaceHealth`.
@@ -28,41 +30,6 @@ const toDate = (value: Date | string | null): Date | null =>
   value === null ? null : value instanceof Date ? value : new Date(value);
 
 const toIso = (value: Date | string | null) => toDate(value)?.toISOString() ?? null;
-
-/** `YYYY-MM-DD` of `date` in `timeZone`. */
-export function localDay(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
-
-/** Whole calendar days from `now` to `until`, both read in `timeZone`. */
-export function calendarDaysBetween(now: Date, until: Date, timeZone: string): number {
-  const days = (Date.parse(localDay(until, timeZone)) - Date.parse(localDay(now, timeZone))) / DAY;
-  return Math.max(0, Math.round(days));
-}
-
-const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
-
-/**
- * The buckets of `[from, to)`: UTC days up to `PORTFOLIO_DAILY_MAX_DAYS`, else weeks starting on
- * Monday. `bucketOf` gives the index of a time inside the range.
- */
-export function bucketsOf(from: Date, to: Date) {
-  const span = to.getTime() - from.getTime();
-  const granularity: "day" | "week" = span <= PORTFOLIO_DAILY_MAX_DAYS * DAY ? "day" : "week";
-  const firstDay = Date.parse(utcDay(from.getTime()));
-  const weekday = (new Date(firstDay).getUTCDay() + 6) % 7; // Monday 0
-  const start = granularity === "day" ? firstDay : firstDay - weekday * DAY;
-  const step = granularity === "day" ? DAY : 7 * DAY;
-  const buckets: string[] = [];
-  for (let time = start; time < to.getTime(); time += step) buckets.push(utcDay(time));
-  const bucketOf = (time: number) => Math.floor((time - start) / step);
-  return { granularity, buckets, bucketOf };
-}
 
 interface PublishedRow {
   workspace_id: string;

@@ -28,6 +28,7 @@ export * from "./pipeline/progress";
 export * from "./pipeline/skills";
 export * from "./pipeline/style";
 export * from "./pipeline/transitions";
+export * from "./portfolio/health";
 export * from "./publishing/formats";
 export * from "./publishing/policy";
 export * from "./publishing/request";

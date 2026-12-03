@@ -1,21 +1,24 @@
 import {
-  type Platform,
+  PORTFOLIO_DAILY_MAX_DAYS,
   PORTFOLIO_HEALTH,
   PORTFOLIO_TASK_KINDS,
   type PortfolioHealthState,
   type PortfolioTask,
   type PortfolioTaskKind,
-  type ProgressStepKey,
   portfolioTaskId,
   type RunwayTaskVariant,
   TASK_SEVERITIES,
   type TaskSeverity,
-} from "@loomcast/contracts";
+} from "../api/portfolio";
+import type { Platform } from "../enums";
+import type { ProgressStepKey } from "../pipeline/progress";
 
-// A workspace's health and tasks, from facts the service has already counted. Pure, so every rule
-// and threshold is tested without a database.
+// A workspace's health and tasks, from facts already counted, and the date helpers the portfolio
+// buckets and runway use. Pure, so every rule and threshold is tested without a database; the API
+// and the web app's mock API both use them.
 
 const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
 
 /** The first item behind a count, for the sentence that names it. */
 export interface FirstItem {
@@ -243,4 +246,39 @@ export function workspaceHealth(facts: WorkspaceFacts): WorkspaceHealth {
       ? "attention"
       : "on_track";
   return { mode, health, tasks };
+}
+
+/** `YYYY-MM-DD` of `date` in `timeZone`. */
+export function localDay(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** Whole calendar days from `now` to `until`, both read in `timeZone`. */
+export function calendarDaysBetween(now: Date, until: Date, timeZone: string): number {
+  const days = (Date.parse(localDay(until, timeZone)) - Date.parse(localDay(now, timeZone))) / DAY;
+  return Math.max(0, Math.round(days));
+}
+
+const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+/**
+ * The buckets of `[from, to)`: UTC days up to `PORTFOLIO_DAILY_MAX_DAYS`, else weeks starting on
+ * Monday. `bucketOf` gives the index of a time inside the range.
+ */
+export function bucketsOf(from: Date, to: Date) {
+  const span = to.getTime() - from.getTime();
+  const granularity: "day" | "week" = span <= PORTFOLIO_DAILY_MAX_DAYS * DAY ? "day" : "week";
+  const firstDay = Date.parse(utcDay(from.getTime()));
+  const weekday = (new Date(firstDay).getUTCDay() + 6) % 7; // Monday 0
+  const start = granularity === "day" ? firstDay : firstDay - weekday * DAY;
+  const step = granularity === "day" ? DAY : 7 * DAY;
+  const buckets: string[] = [];
+  for (let time = start; time < to.getTime(); time += step) buckets.push(utcDay(time));
+  const bucketOf = (time: number) => Math.floor((time - start) / step);
+  return { granularity, buckets, bucketOf };
 }

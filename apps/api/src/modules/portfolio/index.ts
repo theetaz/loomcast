@@ -8,8 +8,7 @@ import { currentUser } from "../auth/guards";
 import { createWorkspacesService } from "../workspaces";
 import { createPortfolioService } from "./service";
 
-export { type WorkspaceFacts, workspaceHealth } from "./health";
-export { bucketsOf, calendarDaysBetween, createPortfolioService, localDay } from "./service";
+export { createPortfolioService, type PortfolioService } from "./service";
 
 /**
  * The portfolio: every workspace, archived ones included, with what it published in the range,
