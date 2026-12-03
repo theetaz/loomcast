@@ -12,7 +12,7 @@ import {
 import { CAPTION_MAX_LENGTH, ScriptSchema, StoryboardSchema } from "../pipeline/artifacts";
 import { ProduceTargetSchema } from "../pipeline/transitions";
 import { MediaTypeSchema, PostMediaSchema } from "../publishing/formats";
-import { CursorPageQuerySchema, csvEnumQuerySchema } from "./common";
+import { CursorPageQuerySchema, csvEnumQuerySchema, OffsetPageQuerySchema } from "./common";
 import { JobSummarySchema } from "./jobs";
 
 export const CONTENT_TITLE_MAX_LENGTH = 200;
@@ -129,25 +129,74 @@ export const ContentItemDetailSchema = z.object({
 export type ContentItemDetail = z.infer<typeof ContentItemDetailSchema>;
 
 /**
- * `GET /api/content`: most recently updated first, cursor-paginated. Without `states`, archived
- * items are left out. `targetFrom` and `targetTo` bound `targetAt` (inclusive); `q` searches
- * titles and pitches.
+ * Which items a content list holds. Without `states`, archived items are left out. `targetFrom`
+ * and `targetTo` bound `targetAt` (inclusive); `q` searches titles and pitches.
  */
-export const ListContentQuerySchema = CursorPageQuerySchema.extend({
+const contentFilterFields = {
   workspaceId: IdSchema.optional(),
   states: csvEnumQuerySchema(PIPELINE_STATES).optional(),
   seriesId: IdSchema.optional(),
   q: z.string().trim().min(1).max(CONTENT_SEARCH_MAX_LENGTH).optional(),
   targetFrom: TimestampSchema.optional(),
   targetTo: TimestampSchema.optional(),
-}).refine(
+};
+
+const rangeInOrder: [
+  (query: { targetFrom?: string | undefined; targetTo?: string | undefined }) => boolean,
+  { message: string; path: string[] },
+] = [
   (query) =>
     query.targetFrom === undefined ||
     query.targetTo === undefined ||
     Date.parse(query.targetFrom) <= Date.parse(query.targetTo),
   { message: "The range must not end before it starts", path: ["targetTo"] },
-);
+];
+
+/** The filters of a content list, without paging. */
+export const ContentFilterQuerySchema = z.object(contentFilterFields).refine(...rangeInOrder);
+export type ContentFilterQuery = z.infer<typeof ContentFilterQuerySchema>;
+
+/** `GET /api/content`: most recently updated first, cursor-paginated. */
+export const ListContentQuerySchema =
+  CursorPageQuerySchema.extend(contentFilterFields).refine(...rangeInOrder);
 export type ListContentQuery = z.infer<typeof ListContentQuerySchema>;
+
+/** Columns a content page sorts by. */
+export const CONTENT_SORT_KEYS = [
+  "title",
+  "series",
+  "state",
+  "version",
+  "target",
+  "duration",
+  "updated",
+] as const;
+export type ContentSortKey = (typeof CONTENT_SORT_KEYS)[number];
+
+/** `title` sorts ascending, `-title` descending. */
+export const CONTENT_SORTS = CONTENT_SORT_KEYS.flatMap((key) => [key, `-${key}`] as const);
+export type ContentSort = (typeof CONTENT_SORTS)[number];
+
+/** Most recently changed first, the order of `GET /api/content`. */
+export const DEFAULT_CONTENT_SORT: ContentSort = "-updated";
+
+/**
+ * `GET /api/content/pages`: the same filters in numbered pages with a total, sorted by `sort`.
+ * Titles and series names sort case-insensitively, states in pipeline order, and empty values last
+ * in either direction; ties keep the most recently updated first.
+ */
+export const PageContentQuerySchema = OffsetPageQuerySchema.extend({
+  ...contentFilterFields,
+  sort: z.enum(CONTENT_SORTS).optional(),
+}).refine(...rangeInOrder);
+export type PageContentQuery = z.infer<typeof PageContentQuerySchema>;
+
+/** `GET /api/content/counts`: how many items the filters match, in all and per state. */
+export const ContentCountsSchema = z.object({
+  total: z.number().int().min(0),
+  byState: z.partialRecord(PipelineStateSchema, z.number().int().min(1)),
+});
+export type ContentCounts = z.infer<typeof ContentCountsSchema>;
 
 /**
  * Creates an idea (state `idea`, version 1). The series must belong to the workspace. `format`

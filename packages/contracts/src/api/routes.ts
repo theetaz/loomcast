@@ -56,7 +56,7 @@ import {
   UpdateChannelRequestSchema,
   UpdateSeriesChannelsRequestSchema,
 } from "./channels";
-import { CursorPageQuerySchema, cursorPageSchema, listSchema } from "./common";
+import { CursorPageQuerySchema, cursorPageSchema, listSchema, offsetPageSchema } from "./common";
 import {
   CompetitorScanSchema,
   CompetitorSchema,
@@ -66,6 +66,8 @@ import {
 } from "./competitors";
 import {
   ContentActionRequestSchema,
+  ContentCountsSchema,
+  ContentFilterQuerySchema,
   ContentItemDetailSchema,
   ContentItemSchema,
   ContentVersionSchema,
@@ -74,6 +76,7 @@ import {
   EditVersionRequestSchema,
   EditVersionResponseSchema,
   ListContentQuerySchema,
+  PageContentQuerySchema,
   SubmitContentRequestSchema,
   UpdateContentItemRequestSchema,
 } from "./content";
@@ -208,7 +211,8 @@ const ConnectionAccountParamsSchema = z.object({
 /**
  * Every REST route of the API. The web client and the API both build on this map.
  *
- * `kb.search` (`/api/kb/search`) must be registered before the `/api/kb/:id` routes.
+ * `kb.search` (`/api/kb/search`) must be registered before the `/api/kb/:id` routes, and
+ * `content.page` and `content.counts` before `/api/content/:id`.
  */
 export const routes = {
   "auth.login": route({
@@ -718,6 +722,24 @@ export const routes = {
     auth: "session",
     query: ListContentQuerySchema,
     response: cursorPageSchema(ContentItemSchema),
+    status: 200,
+  }),
+  /** The same list in numbered pages with a total and a column sort, for the library table. */
+  "content.page": route({
+    method: "GET",
+    path: "/api/content/pages",
+    auth: "session",
+    query: PageContentQuerySchema,
+    response: offsetPageSchema(ContentItemSchema),
+    status: 200,
+  }),
+  /** How many items the filters match, in all and per state, for the board's columns. */
+  "content.counts": route({
+    method: "GET",
+    path: "/api/content/counts",
+    auth: "session",
+    query: ContentFilterQuerySchema,
+    response: ContentCountsSchema,
     status: 200,
   }),
   "content.create": route({

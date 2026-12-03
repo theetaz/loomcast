@@ -71,6 +71,44 @@ export interface CursorPage<T> {
   nextCursor: string | null;
 }
 
+/** Page sizes the web app offers for numbered pages. */
+export const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
+export const DEFAULT_PAGE_SIZE = DEFAULT_PAGE_LIMIT;
+export const MAX_PAGE_SIZE = MAX_PAGE_LIMIT;
+export const MAX_PAGE_NUMBER = 10_000;
+
+/**
+ * Query string of a list read in numbered pages (offset pagination), for screens that show page
+ * numbers and a total. `page` is 1-based and defaults to 1; `pageSize` defaults to 50. Query values
+ * arrive as strings, so both are coerced.
+ */
+export const OffsetPageQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(MAX_PAGE_NUMBER).optional(),
+  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
+});
+export type OffsetPageQuery = z.infer<typeof OffsetPageQuerySchema>;
+
+/**
+ * One numbered page. `total` counts every row the filters match. A `page` past the end answers the
+ * last page instead, and `page` says which page that is; an empty list is page 1 of 1.
+ */
+export function offsetPageSchema<T extends z.ZodType>(item: T) {
+  return z.object({
+    items: z.array(item),
+    total: z.number().int().min(0),
+    page: z.number().int().min(1),
+    pageSize: z.number().int().min(1),
+    pageCount: z.number().int().min(1),
+  });
+}
+export interface OffsetPage<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+}
+
 /**
  * A list of enum values in a query string: comma-separated (`states=idea,script`) or repeated
  * values, already split into an array. Values must not repeat.
