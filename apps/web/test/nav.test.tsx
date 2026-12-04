@@ -150,19 +150,26 @@ describe("app sidebar", () => {
     expect(href("Review")).toBe(`/w/${RUST}/review`);
     expect(href("Calendar")).toBe(`/w/${RUST}/calendar`);
     expect(href("Analytics")).toBe(`/w/${RUST}/analytics`);
-    expect(href("Projects")).toBe(`/w/${RUST}/production`);
+    expect(href("Projects")).toBe(`/w/${RUST}/studio/projects`);
     expect(href("Chat")).toBe(`/w/${RUST}/chat`);
-    expect(href("Skills")).toBe(`/w/${RUST}/skills`);
+    expect(href("Skills")).toBe(`/w/${RUST}/studio/skills`);
+    expect(href("Tools")).toBe(`/w/${RUST}/studio/tools`);
     expect(href("Knowledge")).toBe(`/w/${RUST}/kb`);
     expect(href("Competitors")).toBe(`/w/${RUST}/competitors`);
     expect(href("Series")).toBe(`/w/${RUST}/series`);
     expect(href("Workspace settings")).toBe(`/w/${RUST}/settings`);
     expect(href("Guide")).toBe("/guide");
-    expect(href("Agent skills")).toBe("/skills");
     expect(href("Account settings")).toBe("/settings");
-    // Tools is planned: a disabled row, not a link that leads nowhere.
-    expect(within(nav).getByRole("button", { name: "Tools" })).toBeDisabled();
-    for (const name of ["Approvals", "Videos", "Production", "Ideas chat", "Skills & tools"]) {
+    // The app-wide catalogue gives way to Studio's copy inside a workspace.
+    expect(within(nav).getAllByRole("link", { name: "Skills" })).toHaveLength(1);
+    for (const name of [
+      "Approvals",
+      "Videos",
+      "Production",
+      "Ideas chat",
+      "Agent skills",
+      "Skills & tools",
+    ]) {
       expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
     }
     expect(within(nav).getByRole("region", { name: "System status" })).toBeInTheDocument();
@@ -206,14 +213,9 @@ describe("app sidebar", () => {
         .getAllByRole("link")
         .map((link) => link.textContent);
     expect(rows("Publish")).toEqual(["Library", "Review", "Calendar", "Analytics"]);
-    expect(rows("Studio")).toEqual(["Projects", "Chat", "Skills"]);
-    expect(
-      within(within(nav).getByRole("list", { name: "Studio" }))
-        .getAllByRole("listitem")
-        .map((row) => row.textContent),
-    ).toEqual(["Projects", "Chat", "Skills", "ToolsSoon"]);
+    expect(rows("Studio")).toEqual(["Projects", "Chat", "Skills", "Tools"]);
     expect(rows("Plan")).toEqual(["Knowledge", "Competitors", "Series"]);
-    expect(rows("General")).toEqual(["Guide", "Agent skills", "Account settings"]);
+    expect(rows("General")).toEqual(["Guide", "Account settings"]);
     // A line keeps the workspace's pages apart from the general ones.
     const general = within(nav).getByRole("list", { name: "General" });
     expect(general.parentElement?.querySelector("[data-sidebar=separator]")).not.toBeNull();
@@ -411,7 +413,7 @@ describe("app sidebar", () => {
     await waitFor(() => expect(review).toHaveTextContent("Review, 1 waiting for review"));
   });
 
-  it("marks the Library as the open page, and Projects and Skills on the pages they open", async () => {
+  it("marks the open page, and Projects on the Production board", async () => {
     const { db } = workspacesDb();
     const { user, router } = renderApp(`/w/${RUST}`, db);
     const nav = await sidebar();
@@ -426,20 +428,23 @@ describe("app sidebar", () => {
     expect(overview).not.toHaveAttribute("data-active", "true");
     expect(overview).not.toHaveAttribute("aria-current");
 
-    for (const [name, path] of [
-      ["Projects", "production"],
-      ["Skills", "skills"],
-    ] as const) {
-      await user.click(within(nav).getByRole("link", { name }));
-      await waitFor(() => expect(router.state.location.pathname).toBe(`/w/${RUST}/${path}`));
-      const row = within(nav).getByRole("link", { name });
-      await waitFor(() => expect(row).toHaveAttribute("aria-current", "page"));
-      expect(row).toHaveAttribute("data-active", "true");
-      expect(within(nav).getByRole("link", { name: "Library" })).not.toHaveAttribute(
-        "data-active",
-        "true",
-      );
-    }
+    // The Production board is Projects' Board tab: the row stays the current place there.
+    await user.click(within(nav).getByRole("link", { name: "Skills" }));
+    await screen.findByRole("heading", { name: "Skills", level: 1 });
+    expect(router.state.location.pathname).toBe(`/w/${RUST}/studio/skills`);
+    expect(within(nav).getByRole("link", { name: "Skills" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await router.navigate({ to: "/w/$workspace/production", params: { workspace: RUST } });
+    await screen.findByRole("heading", { name: "Production", level: 1 });
+    const projects = within(nav).getByRole("link", { name: "Projects" });
+    await waitFor(() => expect(projects).toHaveAttribute("aria-current", "true"));
+    expect(projects).toHaveAttribute("data-active", "true");
+    expect(within(nav).getByRole("link", { name: "Library" })).not.toHaveAttribute(
+      "data-active",
+      "true",
+    );
   });
 
   it("opens the review queue from the address", async () => {
@@ -535,9 +540,10 @@ describe("all workspaces sidebar", () => {
     for (const name of ["Publish", "Studio", "Plan"]) {
       expect(within(nav).queryByRole("list", { name })).not.toBeInTheDocument();
     }
-    for (const name of ["Guide", "Agent skills", "Account settings"]) {
+    for (const name of ["Guide", "Skills", "Account settings"]) {
       expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
     }
+    expect(within(nav).getByRole("link", { name: "Skills" })).toHaveAttribute("href", "/skills");
   });
 
   it("marks a workspace that needs attention", async () => {

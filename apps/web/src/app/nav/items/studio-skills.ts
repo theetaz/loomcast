@@ -1,18 +1,22 @@
 import { PuzzleIcon } from "lucide-react";
 import type { NavItem } from "../registry";
 
-/**
- * Skills of the open workspace. Until the catalogue is built it opens the report of the skills
- * and tools this workspace's videos were made with, which becomes the catalogue's "Used here".
- */
+/** The skills catalogue of the open workspace, once "Agent skills" and half of "Skills & tools". */
 export const item: NavItem = {
   id: "studio-skills",
   label: "Skills",
-  description:
-    "The skills and tools this workspace's videos were made with, as their producers report them.",
+  description: "What each skill produces, with samples, and the custom skills of this workspace.",
   icon: PuzzleIcon,
-  to: "/w/$workspace/skills",
+  to: "/w/$workspace/studio/skills",
   order: 20,
   section: "studio",
-  keywords: ["skills & tools", "recipes", "made with", "used here"],
+  keywords: [
+    "agent skills",
+    "registry",
+    "recipes",
+    "catalogue",
+    "samples",
+    "custom",
+    "skills & tools",
+  ],
 };

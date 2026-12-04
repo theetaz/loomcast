@@ -118,8 +118,8 @@ function plainCrumbs(origin: Origin, workspaceSlug: string): OriginCrumb[] {
       ];
     case "skill":
       return [
-        crumb("Agent skills", "/skills"),
-        crumb(origin.id, `/skills/${encodeURIComponent(origin.id)}`),
+        crumb("Skills", `${w}/studio/skills`),
+        crumb(origin.id, `${w}/studio/skills/${encodeURIComponent(origin.id)}`),
       ];
     case "overview":
     case "portfolio":

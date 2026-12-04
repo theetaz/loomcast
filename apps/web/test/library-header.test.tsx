@@ -42,8 +42,9 @@ describe("library header", () => {
   it("leaves the actions out of an archived workspace", async () => {
     renderApp("/w/rust/library", setup("archived"));
     await screen.findByRole("heading", { name: "Library", level: 1 });
-    expect(screen.queryByRole("button", { name: "New post" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New idea" })).not.toBeInTheDocument();
+    const inHeader = within(header() as HTMLElement);
+    expect(inHeader.queryByRole("button", { name: "New post" })).not.toBeInTheDocument();
+    expect(inHeader.queryByRole("button", { name: "New idea" })).not.toBeInTheDocument();
   });
 
   it("titles the Production board Production, without the Library's tabs", async () => {
@@ -51,11 +52,5 @@ describe("library header", () => {
     await screen.findByRole("heading", { name: "Production", level: 1 });
     expect(screen.queryByRole("tablist", { name: "Videos sections" })).not.toBeInTheDocument();
     await waitFor(() => expect(document.title).toMatch(/^Production · Rust in 60 seconds/));
-  });
-
-  it("titles the skills report Skills & tools, without the Library's tabs", async () => {
-    renderApp("/w/rust/skills", setup());
-    await screen.findByRole("heading", { name: "Skills & tools", level: 1 });
-    expect(screen.queryByRole("tablist", { name: "Videos sections" })).not.toBeInTheDocument();
   });
 });

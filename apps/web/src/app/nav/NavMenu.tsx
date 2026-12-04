@@ -111,7 +111,9 @@ export function NavMenu({
   label?: string;
 }) {
   const shown = navSection(items, section).filter(
-    (item) => !item.to || !isWorkspacePath(item.to) || workspace !== null,
+    (item) =>
+      (!item.to || !isWorkspacePath(item.to) || workspace !== null) &&
+      !(item.outsideWorkspaceOnly && workspace !== null),
   );
   if (shown.length === 0) return null;
   return (

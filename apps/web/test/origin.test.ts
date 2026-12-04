@@ -76,7 +76,10 @@ describe("origin crumbs", () => {
     expect(hrefs({ key: "analytics" })).toEqual(["/w/unfolded/analytics"]);
     expect(hrefs({ key: "overview" })).toEqual([]);
     expect(hrefs({ key: "portfolio" })).toEqual([]);
-    expect(hrefs({ key: "skill", id: "cm-say" })).toEqual(["/skills", "/skills/cm-say"]);
+    expect(hrefs({ key: "skill", id: "cm-say" })).toEqual([
+      "/w/unfolded/studio/skills",
+      "/w/unfolded/studio/skills/cm-say",
+    ]);
     expect(hrefs({ key: "analytics-series", id: SERIES })).toEqual([
       "/w/unfolded/analytics",
       `/w/unfolded/analytics/series/${SERIES}`,

@@ -275,7 +275,7 @@ describe("command palette", () => {
     const labels = within(goTo)
       .getAllByRole("option")
       .map((option) => option.querySelector("span > span")?.textContent);
-    expect(labels.slice(0, 16)).toEqual([
+    expect(labels.slice(0, 17)).toEqual([
       "Overview",
       "Library",
       "Review",
@@ -283,14 +283,15 @@ describe("command palette", () => {
       "Calendar",
       "Analytics",
       "Projects",
+      "Board",
       "Chat",
       "Skills",
+      "Tools",
       "Knowledge",
       "Competitors",
       "Series",
       "Workspace settings",
       "Guide",
-      "Agent skills",
       "Account settings",
     ]);
     expect(within(goTo).getByRole("option", { name: /^Review/ })).toHaveTextContent(
@@ -311,9 +312,13 @@ describe("command palette", () => {
     await waitFor(() => expect(goToNames()[0]).toBe("Library"));
     await search("ideas chat");
     await waitFor(() => expect(goToNames()[0]).toBe("Chat"));
+    await search("agent skills");
+    await waitFor(() => expect(goToNames()[0]).toBe("Skills"));
+    await search("cm");
+    await waitFor(() => expect(goToNames()[0]).toBe("Tools"));
     await search("production");
-    await waitFor(() => expect(goToNames()[0]).toBe("Projects"));
-    await user.click(within(palette()).getByRole("option", { name: /^Projects/ }));
+    await waitFor(() => expect(goToNames().slice(0, 2)).toEqual(["Projects", "Board"]));
+    await user.click(within(palette()).getByRole("option", { name: /^Board/ }));
     await waitFor(() => expect(currentPath(router)).toBe(`/w/${rust.slug}/production`));
 
     press("k", { metaKey: true });
@@ -330,7 +335,9 @@ describe("command palette", () => {
     press("k", { metaKey: true });
     const goTo = await within(palette()).findByRole("group", { name: "Go to" });
     expect(within(goTo).getByRole("option", { name: /^Guide/ })).toBeInTheDocument();
-    expect(within(goTo).getByRole("option", { name: /^Agent skills/ })).toBeInTheDocument();
+    expect(within(goTo).getByRole("option", { name: /^Skills/ })).toHaveTextContent(
+      "across every workspace",
+    );
     expect(within(goTo).getByRole("option", { name: /^Account settings/ })).toBeInTheDocument();
     expect(within(goTo).queryByRole("option", { name: /^Library/ })).not.toBeInTheDocument();
   });

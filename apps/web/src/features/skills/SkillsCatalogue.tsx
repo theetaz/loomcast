@@ -10,13 +10,13 @@ import {
   TableRow,
 } from "@loomcast/ui/components/table";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { PuzzleIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
+import { SkillLink } from "./links";
 import {
   type CatalogueRow,
   catalogueRows,
@@ -46,8 +46,8 @@ export function SkillsCatalogue() {
   return (
     <>
       <PageHeader
-        title="Agent skills"
-        description="The skills and recipes agents follow when they make videos, their versions, and the videos each one helped make."
+        title="Skills"
+        description="What each skill produces, with samples. Use one to start a project."
       />
       <SectionCard
         title="Registry"
@@ -109,13 +109,12 @@ function CatalogueRowView({ row, usageLoading }: { row: CatalogueRow; usageLoadi
   return (
     <TableRow className="relative has-[a:focus-visible]:bg-muted/50">
       <TableCell className="whitespace-normal py-3">
-        <Link
-          to="/skills/$name"
-          params={{ name: skill.name }}
+        <SkillLink
+          name={skill.name}
           className="font-medium text-base text-foreground outline-none after:absolute after:inset-0 after:content-['']"
         >
           {skill.name}
-        </Link>
+        </SkillLink>
         {skill.description ? (
           <p className="line-clamp-2 text-muted-foreground text-sm">{skill.description}</p>
         ) : null}
@@ -157,13 +156,12 @@ function Unregistered({ usage }: { usage: readonly SkillUsage[] }) {
             className="flex min-h-12 items-center gap-3 border-divider border-t px-(--card-pad) py-2.5"
           >
             {isSkillName(entry.name) ? (
-              <Link
-                to="/skills/$name"
-                params={{ name: entry.name }}
+              <SkillLink
+                name={entry.name}
                 className="min-w-0 truncate rounded-sm text-base text-foreground underline decoration-border underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {entry.name}
-              </Link>
+              </SkillLink>
             ) : (
               <span className="min-w-0 truncate text-base text-foreground">{entry.name}</span>
             )}

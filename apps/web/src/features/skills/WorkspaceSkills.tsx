@@ -30,7 +30,14 @@ import { itemCount } from "./SkillsCatalogue";
  * The skills and tools a workspace's production used, as its producers reported them, and the
  * recipes its formats name.
  */
-export function WorkspaceSkills({ workspaceId }: { workspaceId: string }) {
+export function WorkspaceSkills({
+  workspaceId,
+  only,
+}: {
+  workspaceId: string;
+  /** One half of the report: the skills (with the format recipes) or the tools. */
+  only?: "skills" | "tools";
+}) {
   useProgressLive();
   useSkillsLive();
   const query = useQuery(workspaceSkillsQueryOptions(workspaceId));
@@ -52,39 +59,43 @@ export function WorkspaceSkills({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="flex flex-col gap-(--grid-gap)">
-      <UsageSection
-        id="workspace-skills"
-        title="Skills"
-        description="The skills that guided each production step."
-        usage={skills}
-        empty={
-          <EmptyState
-            size="compact"
-            icon={PuzzleIcon}
-            title="No skills reported yet"
-            description="Skills show up here once a producer reports the steps it made with them. For Content Machine, run cm content sync."
-          />
-        }
-        renderName={(entry) => <SkillName name={entry.name} />}
-        renderExtra={(entry) => <RegistryBadge entry={entry as SkillUsage} />}
-      />
-      <UsageSection
-        id="workspace-tools"
-        title="Tools"
-        description="The commands and tools that did the work."
-        usage={tools}
-        empty={
-          <EmptyState
-            size="compact"
-            icon={WrenchIcon}
-            title="No tools reported yet"
-            description="Tools show up here once a producer reports the commands behind its steps."
-          />
-        }
-        renderName={(entry) => <span className="text-base text-foreground">{entry.name}</span>}
-        rowId={(entry) => toolAnchor(entry.name)}
-      />
-      {recipes.length > 0 ? <Recipes recipes={recipes} /> : null}
+      {only === "tools" ? null : (
+        <UsageSection
+          id="workspace-skills"
+          title="Skills"
+          description="The skills that guided each production step."
+          usage={skills}
+          empty={
+            <EmptyState
+              size="compact"
+              icon={PuzzleIcon}
+              title="No skills reported yet"
+              description="Skills show up here once a producer reports the steps it made with them. For Content Machine, run cm content sync."
+            />
+          }
+          renderName={(entry) => <SkillName name={entry.name} />}
+          renderExtra={(entry) => <RegistryBadge entry={entry as SkillUsage} />}
+        />
+      )}
+      {only === "skills" ? null : (
+        <UsageSection
+          id="workspace-tools"
+          title="Tools"
+          description="The commands and tools that did the work."
+          usage={tools}
+          empty={
+            <EmptyState
+              size="compact"
+              icon={WrenchIcon}
+              title="No tools reported yet"
+              description="Tools show up here once a producer reports the commands behind its steps."
+            />
+          }
+          renderName={(entry) => <span className="text-base text-foreground">{entry.name}</span>}
+          rowId={(entry) => toolAnchor(entry.name)}
+        />
+      )}
+      {recipes.length > 0 && only !== "tools" ? <Recipes recipes={recipes} /> : null}
     </div>
   );
 }

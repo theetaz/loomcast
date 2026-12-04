@@ -76,6 +76,11 @@ export interface NavItem {
    * are planned but not built yet.
    */
   to?: NavPath;
+  /**
+   * Shown only while the sidebar works across all workspaces, such as the app-wide Skills
+   * catalogue, whose workspace's own copy sits in Studio.
+   */
+  outsideWorkspaceOnly?: boolean;
   /** Active only on `to` itself, not on the pages below it. */
   exact?: boolean;
   /** Other workspace pages the row is also active on, such as the other tabs of its page. */

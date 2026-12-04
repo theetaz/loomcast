@@ -21,6 +21,8 @@ export const source: PaletteSource = {
     const pages: NavRow[] = navItems.flatMap((item): NavRow[] => {
       // The portfolio's Overview is the "All workspaces" row below.
       if (!item.to || item.section === "portfolio") return [];
+      // The app-wide catalogues give way to the open workspace's own copies in Studio.
+      if (item.outsideWorkspaceOnly && workspace) return [];
       if (!isWorkspacePath(item.to)) {
         return [
           {
