@@ -101,7 +101,7 @@ describe("tools catalogue", () => {
       if (!found) throw new Error("no row yet");
       return found;
     });
-    const toggle = within(row).getByRole("button", { expanded: false });
+    const toggle = row.querySelector('[aria-controls="tool-cm.analyze-details"]') as HTMLElement;
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const details = document.getElementById("tool-cm.analyze-details") as HTMLElement;
@@ -119,10 +119,10 @@ describe("tools catalogue", () => {
     renderApp("/w/unfolded/studio/tools#tool-cm-reel-check", db);
     await waitFor(() =>
       expect(
-        within(document.getElementById("tool-cm.reel.check") as HTMLElement).getByRole("button", {
-          expanded: true,
-        }),
-      ).toBeInTheDocument(),
+        document
+          .getElementById("tool-cm.reel.check")
+          ?.querySelector('[aria-controls="tool-cm.reel.check-details"]'),
+      ).toHaveAttribute("aria-expanded", "true"),
     );
   });
 

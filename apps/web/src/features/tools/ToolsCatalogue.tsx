@@ -26,6 +26,7 @@ import {
   toolRowId,
 } from "./catalog";
 import { toolCatalogQueryOptions } from "./queries";
+import { RunCommandDialog } from "./RunCommandDialog";
 
 const SOURCE_TITLES: Record<PublishedToolCatalog["source"], { title: string; about: string }> = {
   "content-machine": {
@@ -44,8 +45,6 @@ const KIND_LABELS: Record<ToolDependency["kind"], string> = {
 
 export interface ToolsCatalogueProps {
   workspace?: Pick<Workspace, "id" | "slug" | "status"> | null;
-  /** The Run control of a runnable command's row, when the page offers one. */
-  runAction?: (command: CatalogCommand) => ReactNode;
 }
 
 /**
@@ -53,7 +52,12 @@ export interface ToolsCatalogueProps {
  * what each does, its flags, outputs and needs, and how this workspace used it; then the engines
  * and binaries they need. A `#tool-<id>` address opens that command's row.
  */
-export function ToolsCatalogue({ workspace = null, runAction }: ToolsCatalogueProps) {
+export function ToolsCatalogue({ workspace = null }: ToolsCatalogueProps) {
+  // Run appears only on the tools the platform may run, in an active workspace.
+  const runAction = (command: CatalogCommand) =>
+    workspace !== null && workspace.status === "active" && command.runnable ? (
+      <RunCommandDialog command={command} workspace={workspace} />
+    ) : null;
   const query = useQuery(toolCatalogQueryOptions(workspace?.id ?? null));
   const catalog = query.data ?? null;
   const [filter, setFilter] = useState<ToolsFilter>({ q: "", usedHere: false });
