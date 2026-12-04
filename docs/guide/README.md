@@ -12,7 +12,7 @@ videos, review, analytics, ideas chat, knowledge base, series and research. Star
 - [Getting started](getting-started.md)
 - [Workspaces and the producer chat](workspaces.md)
 - [Series and formats](series-and-formats.md)
-- [Videos, review and approvals](videos-and-review.md)
+- [Videos and review](videos-and-review.md)
 - [Knowledge base](knowledge-base.md)
 - [Competitor research](competitor-research.md)
 - [Channels, calendar and publishing](publishing.md)

@@ -149,19 +149,30 @@ revision adds four more: the revised script, then storyboard, voice and render a
 
 ## Reviews
 
-Items in review are listed in their workspace's **Review** (the review queue), nearest target date
-first, then the longest waiting. `j` and `k` move between them and Enter opens one; the decisions
-are on the item page, in its Review panel:
+Items in review are listed in their workspace's **Review** (the review queue), nearest slot
+first, then the longest waiting, as a table or a grid. `j` and `k` move between them, Space opens
+the quick-look player and Enter opens the item page. The decisions are in the quick-look player,
+on each row (with a `⋯` menu and a right-click menu holding every action) and in the item page's
+header:
 
 - **Approve** needs a rendered current version and moves the item to `approved`.
-- **Request changes** needs a comment. With **Ask the producer to revise** (on by default) the
-  server queues `content.revise` with the comment as the owner's instructions and sets autopilot
-  to bring the item back to review: the revised script is storyboarded, voiced and rendered
-  again. Without it the item stays in `script` for manual work.
-- **Reject** asks for confirmation and archives the item.
+- **Request changes** opens one dialog everywhere. It needs a comment and always sends the item
+  back to `script`. With **Also ask the studio agent to rewrite the script now** the server
+  queues `content.revise` with the comment as the owner's instructions and sets autopilot to
+  bring the item back to review: the revised script is storyboarded, voiced and rendered again.
+  The box is on by default for an item made in Loomcast and off for one a producer outside
+  Loomcast reports on (see [Production progress](#production-progress)), which that producer
+  revises from its own files. Without it the item stays in `script` for manual work.
+- **Reject** asks for confirmation and archives the item. **Archive** does the same at any stage.
 
-Every decision is stored with the version it was about and listed under "Earlier decisions".
-There are no single-key shortcuts for decisions; ⌘Enter sends a request for changes.
+Every decision is stored with the version it was about and shown on that version in the item
+page's versions picker. There are no single-key shortcuts for decisions; ⌘Enter sends a request
+for changes.
+
+Every link to an item page says where it was opened from (`?from=review`, `?from=series.<id>`
+and so on; none from Videos), and the exact address the user left travels in the history state.
+The breadcrumbs and the back link above the title lead there, with the list's filters and page
+kept, also after a reload; a new tab or a shared link falls back to that list's plain address.
 
 ## Timing after the voice
 
@@ -227,6 +238,11 @@ of its stage, and the item page shows the steps.
 
 - Progress never changes an item's state or versions; review, approval and scheduling work as
   above.
+- A request for changes overrides the report until the producer reports again: while the item
+  is back at `script` and the request is newer than the stored report, its card sits under
+  Script, idle, with the reviewer's note (`changesRequested` in the progress), and its reported
+  steps are shown dimmed as they were. The next stored report, or the item leaving `script`,
+  ends it. The toast after the request links to the card (`/production?focus=<item id>`).
 - A card sits under the first failed or running step, else under the furthest step that is
   done: an idea under Idea, a scheduled post under Scheduled. It is marked when a step failed,
   and when the producer guessed the steps from its files (`inferred`).

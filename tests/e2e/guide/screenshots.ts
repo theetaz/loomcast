@@ -84,11 +84,33 @@ const SHOTS: readonly Shot[] = [
   { name: "library", path: `${WORKSPACE}/library` },
   { name: "review", path: `${WORKSPACE}/review` },
   {
+    name: "review-quick-look",
+    path: `${WORKSPACE}/review`,
+    steps: (page) => clickButton(page, /^Watch /),
+  },
+  {
     name: "content-item",
     path: `${WORKSPACE}/review`,
     steps: (page) => openFirst(page, /^\/w\/[^/]+\/content\/[^/]+$/),
   },
-  { name: "approvals", path: `${WORKSPACE}/approvals` },
+  {
+    name: "content-item-preview",
+    path: `${WORKSPACE}/review`,
+    steps: async (page) => {
+      await openFirst(page, /^\/w\/[^/]+\/content\/[^/]+$/);
+      await page.getByRole("combobox", { name: "Platform preview" }).click();
+      await page.getByRole("option", { name: /^Instagram Reels/ }).click();
+      await settle(page);
+    },
+  },
+  {
+    name: "request-changes",
+    path: `${WORKSPACE}/review`,
+    steps: async (page) => {
+      await openFirst(page, /^\/w\/[^/]+\/content\/[^/]+$/);
+      await clickButton(page, "Request changes");
+    },
+  },
   { name: "analytics", path: `${WORKSPACE}/analytics` },
   { name: "series", path: `${WORKSPACE}/series` },
   {

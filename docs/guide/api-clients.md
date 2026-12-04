@@ -15,7 +15,7 @@ Each client belongs to the workspace it was created in, and can only be given th
 | **Write** | Also schedule posts on it. Each post waits in **Review** until you approve it |
 | **Publish** | Also approve its own posts. They are scheduled at once and go out at their time |
 
-A post on several channels needs at least **Write** on all of them, and it is approved on your behalf only with **Publish** on all of them. A channel with **Requires approval** switched on keeps every post for you, whatever the client's level, and a channel in dry run only records what it would send. Approving, editing and rejecting a client's posts work as for any other post (see [Videos, review and approvals](videos-and-review.md)).
+A post on several channels needs at least **Write** on all of them, and it is approved on your behalf only with **Publish** on all of them. A channel with **Requires approval** switched on keeps every post for you, whatever the client's level, and a channel in dry run only records what it would send. Approving, editing and rejecting a client's posts work as for any other post (see [Videos and review](videos-and-review.md)).
 
 ## Create a client
 

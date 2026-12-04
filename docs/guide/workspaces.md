@@ -9,7 +9,7 @@ Each workspace has its own:
 | Part | What it is | See |
 |---|---|---|
 | **Channels** | The Facebook Pages, Instagram accounts and Threads profiles the brand publishes to. A channel belongs to exactly one workspace | [Channels, calendar and publishing](publishing.md) |
-| **Videos**, **Review**, **Calendar** and **Analytics** | The brand's videos and posts, decisions, schedule and results | [Videos, review and approvals](videos-and-review.md) and [Channels, calendar and publishing](publishing.md) |
+| **Videos**, **Review**, **Calendar** and **Analytics** | The brand's videos and posts, decisions, schedule and results | [Videos and review](videos-and-review.md) and [Channels, calendar and publishing](publishing.md) |
 | **Ideas chat** and **Knowledge** | Conversations with the producer session, and the ideas, references and decisions it reads | Below, and [The knowledge base](knowledge-base.md) |
 | **Series** and formats | Runs of videos with shared rules and a cadence | [Series and formats](series-and-formats.md) |
 | **Competitors** | Profiles you follow and what their videos do | [Competitor research](competitor-research.md) |

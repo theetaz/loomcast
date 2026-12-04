@@ -97,17 +97,19 @@ unchanged files publishes nothing new.
    each step: script, storyboard (producer sessions), voice and render (the studio runtime, with
    progress every 10%). The item reaches **In review** with version 5.
 4. **Review.** Open the workspace's **Review** in the sidebar and the item from the queue. Check:
-   - **Video** plays the render with sound (it never autoplays), with the poster, 1080 × 1920 and
-     a length within the format's range (a note on the version says when it is not);
+   - the breadcrumbs read Workspace > Review > the title;
+   - the player beside the tabs plays the render with sound (it never autoplays), with the
+     poster; **Details** shows 1080 × 1920 and a length within the format's range (a note on the
+     version says when it is not);
    - **Script** shows the segments with their spoken timestamps;
-   - **Storyboard** shows the cards, their slots and timing bars;
+   - **Storyboard** shows the scenes, their slots and the scene strip, and plays one scene;
    - **Voice** plays the take.
-5. **Request changes.** In the Review panel write what should change, keep **Ask the producer to
-   revise** ticked and choose **Request changes**. A `content.revise` job runs with the comment,
-   followed by storyboard, voice and render; the item is back in review at version 9. Compare the
-   two scripts from the version timeline.
+5. **Request changes.** Press **Request changes** in the header, write what should change, keep
+   **Also ask the studio agent to rewrite the script now** ticked and choose **Request changes**.
+   A `content.revise` job runs with the comment, followed by storyboard, voice and render; the
+   item is back in review at version 9. Compare the two scripts from the version picker.
 6. **Approve.** From the review queue open the item again and **Approve**. The item shows
-   **Approved**, the queue no longer lists it, and the version timeline still has versions 1 to 9;
+   **Approved**, the queue no longer lists it, and the version picker still has versions 1 to 9;
    the voice tab lists both takes.
 
 ## 6. Sign-off
