@@ -6,13 +6,7 @@ import {
   URL_REFRESH_MARGIN_MS,
 } from "@/features/content-item/asset-url";
 import { diffStats, scriptText, wordDiff } from "@/features/content-item/diff";
-import {
-  bodyColumns,
-  defaultTab,
-  tabFromAddress,
-  tabsFor,
-  tabToAddress,
-} from "@/features/content-item/ItemPage";
+import { bodyColumns, defaultTab, tabsFor } from "@/features/content-item/ItemPage";
 import { formatBitRate, formatBytes } from "@/features/content-item/media-format";
 import { queuePlace } from "@/features/content-item/ReviewNav";
 import {
@@ -24,6 +18,7 @@ import {
   scriptFromDraft,
   validateDraft,
 } from "@/features/content-item/script-draft";
+import { ItemSearchSchema } from "@/features/content-item/search";
 import {
   fitTarget,
   formatSpan,
@@ -189,12 +184,13 @@ describe("media", () => {
   });
 
   it("reads the old video tab as details", () => {
-    expect(tabFromAddress("video")).toBe("details");
-    expect(tabFromAddress("storyboard")).toBe("storyboard");
-    expect(tabFromAddress("bogus")).toBeUndefined();
-    expect(tabFromAddress(undefined)).toBeUndefined();
-    expect(tabToAddress("script")).toBe("script");
-    expect(["details", "video"]).toContain(tabToAddress("details"));
+    const tab = (value: unknown) => ItemSearchSchema.parse({ tab: value }).tab;
+    expect(tab("video")).toBe("details");
+    expect(tab("details")).toBe("details");
+    expect(tab("chat")).toBe("chat");
+    expect(tab("storyboard")).toBe("storyboard");
+    expect(tab("bogus")).toBeUndefined();
+    expect(tab(undefined)).toBeUndefined();
   });
 
   it("gives the body its columns by its width", () => {

@@ -41,17 +41,13 @@ import {
 import { ReviewPanel } from "./ReviewPanel";
 import { ScriptSkeleton, ScriptTab } from "./ScriptTab";
 import { StoryboardTab } from "./StoryboardTab";
-import { ITEM_TABS, type ItemSearch, type ItemTab } from "./search";
+import type { ItemSearch, ItemTab } from "./search";
 import type { ItemTabProps } from "./tab-props";
 import { useItemJob } from "./use-item-job";
 import { VersionPicker } from "./VersionPicker";
 import { VoiceTab } from "./VoiceTab";
 
-/** The tabs the page shows. `video` in an old address opens `details`. */
-export const PAGE_TABS = ["script", "storyboard", "voice", "details", "chat", "post"] as const;
-export type ItemPageTab = (typeof PAGE_TABS)[number];
-
-const TAB_LABELS: Record<ItemPageTab, string> = {
+const TAB_LABELS: Record<ItemTab, string> = {
   script: "Script",
   storyboard: "Storyboard",
   voice: "Voice",
@@ -61,8 +57,8 @@ const TAB_LABELS: Record<ItemPageTab, string> = {
 };
 
 /** A studio video's tabs; a composed post has one, `post`. */
-const PRODUCED_TABS: readonly ItemPageTab[] = ["script", "storyboard", "voice", "details"];
-const COMPOSED_TABS: readonly ItemPageTab[] = ["post"];
+const PRODUCED_TABS: readonly ItemTab[] = ["script", "storyboard", "voice", "details"];
+const COMPOSED_TABS: readonly ItemTab[] = ["post"];
 
 /**
  * The tabs a version has: the production steps of a studio video, or the composed post; plus
@@ -71,7 +67,7 @@ const COMPOSED_TABS: readonly ItemPageTab[] = ["post"];
 export function tabsFor(
   version: VersionArtifacts,
   { chatColumn = true }: { chatColumn?: boolean } = {},
-): readonly ItemPageTab[] {
+): readonly ItemTab[] {
   const tabs = isComposed(version) ? COMPOSED_TABS : PRODUCED_TABS;
   return chatColumn ? tabs : [...tabs, "chat"];
 }
@@ -82,31 +78,11 @@ export function tabsFor(
  */
 export function defaultTab(
   version: Pick<ContentVersion, "voiceAssetId" | "hasStoryboard"> & VersionArtifacts,
-): ItemPageTab {
+): ItemTab {
   if (isComposed(version)) return "post";
   if (version.hasStoryboard) return "storyboard";
   if (version.voiceAssetId) return "voice";
   return "script";
-}
-
-const ADDRESS_TABS: readonly string[] = ITEM_TABS;
-
-/** The page tab an address names: `video` (old links) reads as `details`. */
-export function tabFromAddress(tab: string | undefined): ItemPageTab | undefined {
-  if (tab === "video") return "details";
-  return (PAGE_TABS as readonly (string | undefined)[]).includes(tab)
-    ? (tab as ItemPageTab)
-    : undefined;
-}
-
-/**
- * The address key for a page tab, or undefined when the address can't hold it yet; the page then
- * keeps it in its own state.
- */
-export function tabToAddress(tab: ItemPageTab): ItemTab | undefined {
-  if (ADDRESS_TABS.includes(tab)) return tab as ItemTab;
-  if (tab === "details" && ADDRESS_TABS.includes("video")) return "video" as ItemTab;
-  return undefined;
 }
 
 /** Column widths at which the page body gains a column (section 5a of the review spec). */
@@ -234,8 +210,6 @@ function ItemView({
   // The stage player; the scene controls of the tabs drive it through this handle.
   const playerRef = useRef<ReelPlayerHandle>(null);
   const [scheduling, setScheduling] = useState(false);
-  // A tab the address can't name yet (Chat), kept on the page.
-  const [localTab, setLocalTab] = useState<ItemPageTab | null>(null);
   const { job, activity } = useItemJob(detail);
   const decisions = useItemDecisions(detail, job !== null);
   const reviews = useQuery(reviewsQueryOptions(item.id));
@@ -257,8 +231,7 @@ function ItemView({
   const tabs = tabsFor(shown, { chatColumn });
   // A tab left in the address from another kind of version, or Chat while the chat is a column,
   // falls back to this version's default.
-  const wanted = localTab ?? tabFromAddress(search.tab);
-  const tab = wanted && tabs.includes(wanted) ? wanted : defaultTab(shown);
+  const tab = search.tab && tabs.includes(search.tab) ? search.tab : defaultTab(shown);
 
   const canEditState = decisions.can("edit") && EDITABLE_STATES.has(item.state);
   const editBlocked = editBlockedReason({
@@ -267,15 +240,7 @@ function ItemView({
     hasActiveJob: job !== null,
   });
 
-  const changeTab = (next: ItemPageTab) => {
-    const address = tabToAddress(next);
-    if (address) {
-      setLocalTab(null);
-      onSearchChange((previous) => ({ ...previous, tab: address }));
-    } else {
-      setLocalTab(next);
-    }
-  };
+  const changeTab = (next: ItemTab) => onSearchChange((previous) => ({ ...previous, tab: next }));
 
   const viewVersion = (id: string) =>
     onSearchChange((previous) => ({
@@ -284,10 +249,8 @@ function ItemView({
       compare: undefined,
     }));
 
-  const compareWith = (id?: string) => {
-    setLocalTab(null);
+  const compareWith = (id?: string) =>
     onSearchChange((previous) => ({ ...previous, tab: "script", compare: id }));
-  };
 
   const requestChanges = () => {
     const field = commentRef.current;
@@ -357,7 +320,7 @@ function ItemView({
           ) : null}
           <Tabs
             value={tab}
-            onValueChange={(value) => changeTab(value as ItemPageTab)}
+            onValueChange={(value) => changeTab(value as ItemTab)}
             className={cn(
               "min-w-0 gap-0 rounded-xl bg-card shadow-card",
               beside && "min-h-(--stage-h)",
@@ -450,7 +413,7 @@ function ItemTabs({
   compareId,
   onCompare,
 }: {
-  tab: ItemPageTab;
+  tab: ItemTab;
   item: ContentItemDetail["item"];
   chatClassName: string;
   props: ItemTabProps;
