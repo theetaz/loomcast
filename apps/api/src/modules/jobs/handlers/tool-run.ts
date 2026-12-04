@@ -11,6 +11,8 @@ import type { z } from "zod";
 import { afterCommit, type Transaction, transaction } from "../../../lib/db";
 import { HttpError } from "../../../lib/errors";
 import { toMessage } from "../../conversations/service";
+import type { ResearchCore } from "../../research/core";
+import { isAnalysisRun } from "../../research/studio";
 import { createRunRetries, type RunRetries } from "../../studio/retries";
 import { type RunStatePatch, type RunsService, runResultData } from "../../studio/runs";
 import {
@@ -32,6 +34,8 @@ export interface ToolRunHooksDeps extends Omit<StudioServiceDeps, "runExecutor" 
   runs?: Pick<RunsService, "findByJob" | "update">;
   /** Automatic retries of failed runs; by default ones that enqueue through the jobs service. */
   retries?: RunRetries;
+  /** The app's research core: a succeeded analysis's intel is stored as research. */
+  research?: (() => Pick<ResearchCore, "studio">) | undefined;
 }
 
 /** What a studio job's result holds for its run. */
@@ -59,8 +63,9 @@ export interface StudioRunHooksOptions {
  * - `failed` or `cancelled`: the job's error is copied and the run ends;
  * - a `status` event: its state and share done become the run's progress;
  * - success: summary, data and the device are stored and the facts in `data` merged into the
- *   source (by the studio service), and a run asked for in Chat appends an `event` message to its
- *   conversation.
+ *   source (by the studio service), an analysis's or review's `analysis.intel` is stored as
+ *   research (one that does not parse adds the warning `intel_invalid`), and a run asked for in
+ *   Chat appends an `event` message to its conversation.
  * The studio service publishes `studio.run.updated` (and the project and source changes) for each
  * change. A run that has ended is never moved again, whatever order the hooks run in.
  */
@@ -191,6 +196,25 @@ export function createStudioRunHooks(
     }
   }
 
+  /**
+   * Stores a succeeded analysis's intel as research. Answers the warning added to the run when
+   * the intel could not be stored, else null.
+   */
+  async function storeResearch(tx: Transaction, before: StudioRunRow) {
+    if (deps.research === undefined || !isAnalysisRun(before)) return null;
+    const [run] = await tx.select().from(studioRuns).where(eq(studioRuns.id, before.id));
+    if (run === undefined) return null;
+    const outcome = await deps.research().studio.ingestRun(tx, run);
+    if (outcome === null || !("warning" in outcome)) return null;
+    const previous = Array.isArray(run.data.warnings) ? run.data.warnings : [];
+    await runs.update(
+      run.id,
+      { data: runResultData(run.data, { ...run.data, warnings: [...previous, outcome.warning] }) },
+      tx,
+    );
+    return outcome.warning;
+  }
+
   return {
     async onEvent(tx, job, event) {
       if (event.kind !== "status") {
@@ -224,6 +248,7 @@ export function createStudioRunHooks(
         };
       });
       if (run !== null) {
+        if ((await storeResearch(tx, run)) !== null) warnings += 1;
         await options.afterSucceeded?.(tx, run, job, studio);
       }
       if (run?.conversationId != null) {

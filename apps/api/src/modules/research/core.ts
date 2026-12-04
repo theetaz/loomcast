@@ -13,6 +13,7 @@ import { createPostsService, type PostsService } from "./posts";
 import { createRefreshService, type RefreshService } from "./refresh";
 import { recomputeWorkspace } from "./relevance";
 import { createScansService, type ScansService } from "./scans";
+import { createStudioResearch, type StudioResearch } from "./studio";
 import { createTasksService, type TasksService } from "./tasks";
 import { type Thinned, thinResearch } from "./thinning";
 
@@ -30,6 +31,8 @@ export interface ResearchCore {
   /** Budgets, settings and the frames store. */
   usage: UsageService;
   scans: ScansService;
+  /** Studio analyses stored as research (the `tool.run` and `studio.review` hooks). */
+  studio: StudioResearch;
   /** The scheduled refresh (`research.refresh`) and the extraction policies after a listing. */
   refresh: Pick<RefreshService, "sweep" | "picks">;
   listings: {
@@ -81,6 +84,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
   tasks.onEnded = async (tx, task) => {
     if (task.scanId !== null) await scans.advance(tx, task.scanId);
   };
+  const studio = createStudioResearch(ctx, pages, posts);
   const refresh = createRefreshService(ctx, scans, tasks);
   scans.refreshPicks = refresh.picks;
   ingestService.afterListing = refresh.afterListing;
@@ -134,6 +138,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     ingest,
     usage,
     scans,
+    studio,
     refresh,
     listings,
     recompute,
