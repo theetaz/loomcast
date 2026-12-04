@@ -58,6 +58,7 @@ import { createScheduler, register as registerScheduler } from "./modules/schedu
 import { register as registerSeries } from "./modules/series";
 import { register as registerSkills } from "./modules/skills";
 import { register as registerStream } from "./modules/stream";
+import { register as registerStudio } from "./modules/studio";
 import { createTokensService, register as registerTokens } from "./modules/tokens";
 import { register as registerWorkspaces } from "./modules/workspaces";
 import type { AppEnv } from "./types";
@@ -329,6 +330,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   registerProduction(app, moduleDeps);
   registerProgress(app, moduleDeps);
   registerSkills(app, moduleDeps);
+  registerStudio(app, moduleDeps);
   registerChannels(app, moduleDeps);
   registerOAuth(app, moduleDeps);
   registerCalendar(app, moduleDeps);
