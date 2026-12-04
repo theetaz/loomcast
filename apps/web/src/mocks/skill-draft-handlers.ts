@@ -82,6 +82,28 @@ export function seedSkillDrafts(db: MockDb, state: MockSkillDrafts): MockSkillDr
   for (const run of state.runs ?? []) {
     if (!studio.runs.some((entry) => entry.id === run.id)) studio.runs.push(run);
   }
+  // A published draft's skill is in the registry.
+  for (const draft of state.drafts) {
+    const skill = draft.publishedSkill;
+    if (draft.status !== "published" || !skill) continue;
+    const catalog = catalogOf(db);
+    if (catalog.some((entry) => entry.name === skill.name)) continue;
+    const workspace = db.workspaces.find((entry) => entry.id === draft.workspaceId);
+    db.skillCatalog = [
+      ...catalog,
+      SkillCatalogEntrySchema.parse({
+        id: mockId(),
+        name: skill.name,
+        kind: draft.kind,
+        description: "Drafted in the app from a project's analysis.",
+        latestVersion: skill.version ?? 1,
+        checksum: "e".repeat(64),
+        updatedAt: draft.updatedAt,
+        scope: "workspace",
+        workspaceSlug: workspace?.slug ?? null,
+      }),
+    ];
+  }
   return state;
 }
 

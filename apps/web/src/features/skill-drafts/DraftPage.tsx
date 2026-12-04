@@ -16,11 +16,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   FileXIcon,
+  GitForkIcon,
   LaptopIcon,
   LoaderCircleIcon,
   MessageSquareTextIcon,
   RotateCwIcon,
   TriangleAlertIcon,
+  UploadIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
@@ -34,9 +36,11 @@ import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
 import { DRAFT_GRID_CLASSES, DraftReview } from "./DraftReview";
 import { DraftOrigin, DraftStatus } from "./DraftsList";
+import { PUBLISH_GLOBAL_NOTE, PublishDialog, useNextSkillVersion } from "./PublishDialog";
 import {
   skillDraftKeys,
   skillDraftQueryOptions,
+  useCreateSkillDraft,
   useDiscardSkillDraft,
   useSkillDraftsLive,
 } from "./queries";
@@ -85,6 +89,8 @@ function DraftView({ workspace, draft }: { workspace: Workspace; draft: SkillDra
   const editable = canWrite && (draft.status === "ready" || draft.status === "failed");
   const [dirty, setDirty] = useState(false);
   const [revise, setRevise] = useState<ReviseMode | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const nextVersion = useNextSkillVersion(workspace.id, draft.name);
 
   return (
     <div className="flex flex-col gap-(--grid-gap)">
@@ -97,7 +103,9 @@ function DraftView({ workspace, draft }: { workspace: Workspace; draft: SkillDra
             draft={draft}
             run={authorRun}
             canWrite={canWrite}
+            nextVersion={nextVersion}
             onRevise={setRevise}
+            onPublish={() => setPublishing(true)}
           />
         }
       />
@@ -105,7 +113,7 @@ function DraftView({ workspace, draft }: { workspace: Workspace; draft: SkillDra
         <DraftingPanel run={authorRun} />
       ) : (
         <>
-          <StatusBanner draft={draft} run={authorRun} />
+          <StatusBanner draft={draft} run={authorRun} workspaceSlug={workspace.slug} />
           {draft.files.length > 0 ? (
             <DraftReview
               key={draft.id}
@@ -122,6 +130,16 @@ function DraftView({ workspace, draft }: { workspace: Workspace; draft: SkillDra
         dirty={dirty && draft.status !== "drafting"}
         onClose={() => setRevise(null)}
       />
+      {draft.status === "ready" ? (
+        <PublishDialog
+          workspace={workspace}
+          draft={draft}
+          version={nextVersion}
+          dirty={dirty}
+          open={publishing}
+          onOpenChange={setPublishing}
+        />
+      ) : null}
     </div>
   );
 }
@@ -193,13 +211,17 @@ function DraftActions({
   draft,
   run,
   canWrite,
+  nextVersion,
   onRevise,
+  onPublish,
 }: {
   workspace: Workspace;
   draft: SkillDraft;
   run: StudioRun | null;
   canWrite: boolean;
+  nextVersion: number;
   onRevise: (mode: ReviseMode) => void;
+  onPublish: () => void;
 }) {
   if (!canWrite) return null;
   switch (draft.status) {
@@ -213,6 +235,10 @@ function DraftActions({
             Ask for changes
           </Button>
           <DiscardButton workspaceSlug={workspace.slug} draft={draft} />
+          <Button onClick={onPublish}>
+            <UploadIcon aria-hidden="true" />
+            Publish v{nextVersion}
+          </Button>
         </>
       );
     case "failed":
@@ -225,9 +251,52 @@ function DraftActions({
           <DiscardButton workspaceSlug={workspace.slug} draft={draft} />
         </>
       );
+    case "published":
+      return <ForkButton workspace={workspace} draft={draft} />;
     default:
       return null;
   }
+}
+
+/**
+ * Starts a new draft from the version this draft published, under the same name (this
+ * workspace's skill), so the next version is edited in the app too.
+ */
+function ForkButton({ workspace, draft }: { workspace: Workspace; draft: SkillDraft }) {
+  const create = useCreateSkillDraft(workspace.id);
+  const navigate = useNavigate();
+  const published = draft.publishedSkill;
+  if (!published) return null;
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Button
+        variant="outline"
+        disabled={create.isPending}
+        onClick={() =>
+          create.mutate(
+            { name: published.name, basedOn: published },
+            {
+              onSuccess: (fork) =>
+                void navigate({
+                  to: "/w/$workspace/studio/skills/drafts/$draftId",
+                  params: { workspace: workspace.slug, draftId: fork.id },
+                }),
+            },
+          )
+        }
+      >
+        <GitForkIcon aria-hidden="true" />
+        <ButtonLabel labels={["Fork into a new draft", "Forking…"]}>
+          {create.isPending ? "Forking…" : "Fork into a new draft"}
+        </ButtonLabel>
+      </Button>
+      {create.isError ? (
+        <p role="alert" className="max-w-72 text-right text-small text-destructive">
+          {errorMessage(create.error, "Couldn't start a new draft.")}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /** Stops the author run; the draft then reads as failed and can be tried again or discarded. */
@@ -356,7 +425,37 @@ function DraftingPanel({ run }: { run: StudioRun | null }) {
 }
 
 /** What a failed or discarded draft says above its files. */
-function StatusBanner({ draft, run }: { draft: SkillDraft; run: StudioRun | null }) {
+function StatusBanner({
+  draft,
+  run,
+  workspaceSlug,
+}: {
+  draft: SkillDraft;
+  run: StudioRun | null;
+  workspaceSlug: string;
+}) {
+  if (draft.status === "published" && draft.publishedSkill) {
+    const { name, version } = draft.publishedSkill;
+    return (
+      <Banner
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link
+              to="/w/$workspace/studio/skills/$name"
+              params={{ workspace: workspaceSlug, name }}
+              search={version === null ? {} : { version }}
+            >
+              Open the skill
+            </Link>
+          </Button>
+        }
+      >
+        Published as <span className="font-mono">{name}</span>
+        {version === null ? "" : ` v${version}`}. {PUBLISH_GLOBAL_NOTE} This draft is read only;
+        fork it to change the skill.
+      </Banner>
+    );
+  }
   if (draft.status === "failed") {
     return (
       <Banner tone="destructive">

@@ -7,6 +7,7 @@ import type {
   UpdateSkillDraftRequest,
 } from "@loomcast/contracts";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { skillKeys } from "@/features/skills/queries";
 import { api } from "@/lib/api";
 import { useLiveEvent, useLiveReconnect } from "@/lib/live";
 
@@ -87,6 +88,25 @@ export function useReviseSkillDraft(id: string) {
     mutationFn: (instruction: string) =>
       api.request("skillDrafts.revise", { params: { id }, body: { instruction } }),
     onSuccess: (draft) => storeSkillDraft(queryClient, draft),
+  });
+}
+
+/**
+ * Publishes a draft as the signed-in person: a new skill, or the next version of this
+ * workspace's skill of that name. The catalogue and the skill's pages read again.
+ */
+export function usePublishSkillDraft(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (changelog: string) =>
+      api.request("skillDrafts.publish", {
+        params: { id },
+        body: changelog.trim() ? { changelog: changelog.trim() } : {},
+      }),
+    onSuccess: ({ draft }) => {
+      storeSkillDraft(queryClient, draft);
+      void queryClient.invalidateQueries({ queryKey: skillKeys.all });
+    },
   });
 }
 
