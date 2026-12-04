@@ -46,6 +46,10 @@ import type { ProducerStepDeps } from "../src/production/context";
 import {
   type PlatformClient,
   PlatformError,
+  type ResearchFinalizeFramesInput,
+  type ResearchIngestIntelInput,
+  type ResearchIngestListingInput,
+  type ResearchPutFramesInput,
   type StudioAddArtifactInput,
 } from "../src/production/platform";
 import { skillChecksum } from "../src/production/skills";
@@ -505,6 +509,104 @@ export class FakePlatform implements PlatformClient {
       checks: [],
       canPublish: true,
     };
+  }
+
+  /** Listings and intel the research tools stored, in order, with their task. */
+  readonly listings: ResearchIngestListingInput[] = [];
+  readonly intel: ResearchIngestIntelInput[] = [];
+  /** Research frames by asset id, with the frame they are. */
+  readonly frames = new Map<string, { taskId: string; frame: "cover" | "sprite" }>();
+  /** Answers `research.put_frames` for a sprite with `conflict` (`frames_budget`) when set. */
+  framesBudgetFull = false;
+
+  async ingestResearchListing(input: ResearchIngestListingInput) {
+    this.calls.push({ tool: "research.ingest_listing", input });
+    this.listings.push(structuredClone(input));
+    return {
+      pageId: "6d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f60",
+      created: input.listing.listed.length,
+      updated: 0,
+      snapshots: input.listing.listed.length,
+      queuedExtractions: 1,
+    };
+  }
+
+  async ingestResearchIntel(input: ResearchIngestIntelInput) {
+    this.calls.push({ tool: "research.ingest_intel", input });
+    const written = !this.intel.some(
+      (stored) =>
+        stored.taskId === input.taskId && stored.intel.cmVersion === input.intel.cmVersion,
+    );
+    if (written) this.intel.push(structuredClone(input));
+    return { videoId: "7e5f6a7b-8c9d-4eaf-9a1b-2c3d4e5f6a71", written };
+  }
+
+  async putResearchFrame(input: ResearchPutFramesInput) {
+    this.calls.push({ tool: "research.put_frames", input });
+    if (input.frame === "sprite" && this.framesBudgetFull) {
+      throw new PlatformError(
+        "research.put_frames",
+        "conflict",
+        "research.put_frames failed: The workspace's frames budget is used up (frames_budget).",
+      );
+    }
+    for (const [id, stored] of this.assets) {
+      if (stored.asset.kind === "research_frame" && stored.asset.sha256 === input.sha256) {
+        this.frames.set(id, { taskId: input.taskId, frame: input.frame });
+        return {
+          assetId: id,
+          upload: stored.asset.status === "ready" ? null : uploadOf(stored.asset),
+        };
+      }
+    }
+    const id = randomUUID();
+    const asset: AssetDetail = {
+      id,
+      workspaceId: ids.workspace,
+      itemId: null,
+      kind: "research_frame",
+      status: "pending",
+      filename: `${input.frame}.webp`,
+      mime: input.mime,
+      bytes: input.bytes,
+      sha256: input.sha256,
+      width: input.width,
+      height: input.height,
+      durationMs: null,
+      probe: null,
+      createdAt: "2026-10-13T08:00:00.000Z",
+      finalizedAt: null,
+      alignment: null,
+    };
+    this.assets.set(id, { asset });
+    this.frames.set(id, { taskId: input.taskId, frame: input.frame });
+    return { assetId: id, upload: uploadOf(asset) };
+  }
+
+  async finalizeResearchFrames(input: ResearchFinalizeFramesInput) {
+    this.calls.push({ tool: "research.finalize_frames", input });
+    const frames = [];
+    for (const assetId of input.assetIds) {
+      const stored = this.assets.get(assetId);
+      const frame = this.frames.get(assetId);
+      if (stored === undefined || frame === undefined) {
+        throw new PlatformError("research.finalize_frames", "not_found", "No frame has that id.");
+      }
+      if (stored.asset.status !== "ready") {
+        if (stored.bytes === undefined) {
+          throw new PlatformError(
+            "research.finalize_frames",
+            "upload_missing",
+            "The upload is missing.",
+          );
+        }
+        const sha256 = createHash("sha256").update(stored.bytes).digest("hex");
+        const ok = sha256 === stored.asset.sha256 && stored.bytes.length === stored.asset.bytes;
+        stored.asset = { ...stored.asset, status: ok ? "ready" : "failed" };
+      }
+      frames.push({ assetId, frame: frame.frame, status: stored.asset.status });
+    }
+    return { frames };
   }
 
   /** Adds a text artifact to a project, as a run or a person made it. */

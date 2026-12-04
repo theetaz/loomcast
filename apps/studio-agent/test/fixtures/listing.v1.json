@@ -1,0 +1,70 @@
+{
+  "profile": {
+    "platform": "tiktok",
+    "handle": "blendmaker",
+    "externalId": "6812345678901234567",
+    "name": "Blend Maker",
+    "bio": "Smoothies in 30 seconds 🥤\nNew recipe every day",
+    "link": "https://blendmaker.example/recipes",
+    "category": null,
+    "verified": false,
+    "followers": 412000,
+    "following": 180,
+    "posts": 326,
+    "strategy": "native:tiktok-item-list",
+    "limits": []
+  },
+  "listed": [
+    {
+      "id": "7301234567890",
+      "url": "https://www.tiktok.com/@blendmaker/video/7301234567890",
+      "kind": "video",
+      "caption": "One bottle, one smoothie, thirty seconds #smoothie #recipe",
+      "postedAt": "2026-11-20T09:30:00Z",
+      "postedAtApprox": false,
+      "durationS": 20.7,
+      "width": 1080,
+      "height": 1920,
+      "views": 1840000,
+      "likes": 152000,
+      "comments": 1830,
+      "shares": 9100,
+      "saves": 22400,
+      "isRepost": false
+    },
+    {
+      "id": "7300987654321",
+      "url": "https://www.tiktok.com/@blendmaker/video/7300987654321",
+      "kind": "video",
+      "caption": "Green smoothie that tastes like dessert",
+      "postedAt": "2026-11-18T17:05:00Z",
+      "postedAtApprox": false,
+      "durationS": 34.2,
+      "width": 1080,
+      "height": 1920,
+      "views": 96000,
+      "likes": 7100,
+      "comments": 120,
+      "shares": 340,
+      "saves": 1900,
+      "isRepost": false
+    },
+    {
+      "id": "7300555512345",
+      "url": "https://www.tiktok.com/@blendmaker/photo/7300555512345",
+      "kind": "carousel",
+      "caption": "5 smoothie bases to save",
+      "postedAt": "2026-11-16T08:00:00Z",
+      "postedAtApprox": false,
+      "durationS": null,
+      "width": null,
+      "height": null,
+      "views": 41000,
+      "likes": 2900,
+      "comments": 44,
+      "shares": 210,
+      "saves": 3100,
+      "isRepost": false
+    }
+  ]
+}

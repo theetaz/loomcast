@@ -36,7 +36,8 @@ function numeric(value: number): string {
   return String(value);
 }
 
-const valued = (name: string, value: number | string | undefined): string[] =>
+/** `--name=value` when the value is set; numbers are checked to be finite and not negative. */
+export const valued = (name: string, value: number | string | undefined): string[] =>
   value === undefined ? [] : [`${name}=${typeof value === "number" ? numeric(value) : value}`];
 
 export const TOOL_COMMANDS: { readonly [T in RunnableTool]: ToolCommand<T> } = {

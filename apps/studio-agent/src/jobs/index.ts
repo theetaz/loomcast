@@ -79,6 +79,12 @@ const optionalHandlers: readonly OptionalHandler[] = [
     type: "tool.run",
     install: async (registry, deps) => (await import("./tool-run")).installToolRun(registry, deps),
   },
+  // After `tool.run`: it runs the same `cm`, and only one that lists the research commands.
+  {
+    type: "research.run",
+    install: async (registry, deps) =>
+      (await import("./research-run")).installResearchRun(registry, deps),
+  },
   // After `tool.run`: it reviews with the same `cm`, and only where the breakdown engine works.
   {
     type: "studio.review",

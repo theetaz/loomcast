@@ -181,7 +181,11 @@ export function collectFailure(error: CollectError): JobFailure {
 }
 
 /** A progress line as a `status` event. */
-function statusOf(progress: CmProgress): { state: string; progress?: number; message?: string } {
+export function statusOf(progress: CmProgress): {
+  state: string;
+  progress?: number;
+  message?: string;
+} {
   const event: { state: string; progress?: number; message?: string } = {
     state: progress.phase.slice(0, 64),
   };
