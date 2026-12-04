@@ -204,6 +204,13 @@
       "when": 1796408518548,
       "tag": "0028_add_research_enum_values",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796408754207,
+      "tag": "0029_add_research_intel",
+      "breakpoints": true
     }
   ]
 }

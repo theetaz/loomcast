@@ -39,9 +39,12 @@ describe("research tables", () => {
     });
     expect(
       await pgError(
-        testDb.db
-          .insert(researchAccounts)
-          .values({ workspaceId, platform: "x" as "instagram", handle: "dev", source: "tracked" }),
+        testDb.db.insert(researchAccounts).values({
+          workspaceId,
+          platform: "vimeo" as "instagram",
+          handle: "dev",
+          source: "tracked",
+        }),
       ),
     ).toEqual({ code: PG.checkViolation, constraint: "research_accounts_platform_ck" });
   });
