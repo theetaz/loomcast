@@ -278,13 +278,13 @@ describe("command palette", () => {
     expect(labels.slice(0, 16)).toEqual([
       "Overview",
       "Videos",
-      "Production",
-      "Skills & tools",
       "Review",
       "Missed posts",
       "Calendar",
       "Analytics",
-      "Ideas chat",
+      "Projects",
+      "Chat",
+      "Skills",
       "Knowledge",
       "Competitors",
       "Series",
@@ -309,11 +309,11 @@ describe("command palette", () => {
     await waitFor(() => expect(goToNames().slice(0, 2)).toEqual(["Review", "Missed posts"]));
     await search("library");
     await waitFor(() => expect(goToNames()[0]).toBe("Videos"));
-    await search("chat");
-    await waitFor(() => expect(goToNames()[0]).toBe("Ideas chat"));
+    await search("ideas chat");
+    await waitFor(() => expect(goToNames()[0]).toBe("Chat"));
     await search("production");
-    await waitFor(() => expect(goToNames()[0]).toBe("Production"));
-    await user.click(within(palette()).getByRole("option", { name: /^Production/ }));
+    await waitFor(() => expect(goToNames()[0]).toBe("Projects"));
+    await user.click(within(palette()).getByRole("option", { name: /^Projects/ }));
     await waitFor(() => expect(currentPath(router)).toBe(`/w/${rust.slug}/production`));
 
     press("k", { metaKey: true });

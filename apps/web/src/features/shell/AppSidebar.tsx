@@ -21,12 +21,12 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /**
  * The sidebar, organised by scope. In a workspace: the switcher and search, the Overview, the work
- * in three groups named after it (Make: videos and their review; Publish: the calendar and
- * analytics, with the channels right under them, since each channel opens the calendar; Plan:
- * ideas, knowledge, competitors and series), then the workspace's settings. On "All workspaces":
- * the portfolio's Overview and every active workspace with its health. Below a line at the foot,
- * the pages that are the same everywhere (Guide, Agent skills, Account settings), which keep the
- * scope the app was last used in; then the quiet system status and the account. On wide screens
+ * in three groups named after it (Publish: the library, review, calendar and analytics, with the
+ * channels right under them, since each channel opens the calendar; Studio: projects, chat,
+ * skills and tools; Plan: knowledge, competitors and series), then the workspace's settings. On
+ * "All workspaces": the portfolio's Overview and every active workspace with its health. Below a
+ * line at the foot, the pages that are the same everywhere (Guide, Agent skills, Account
+ * settings), which keep the scope the app was last used in; then the quiet system status and the account. On wide screens
  * it sits beside the main sheet; below `md` it opens as a sheet and search moves to the top bar.
  * Its items come from the nav registry (`src/app/nav/items`); each list is named for assistive
  * technology after its group.
@@ -79,9 +79,9 @@ export function AppSidebar() {
               <SidebarGroup>
                 <NavMenu section="home" workspace={workspace} label="Overview" />
               </SidebarGroup>
-              <NavGroup heading="Make" section="make" workspace={workspace} />
               <NavGroup heading="Publish" section="publish" workspace={workspace} />
               <ChannelsSection key={workspace.id} workspace={workspace} />
+              <NavGroup heading="Studio" section="studio" workspace={workspace} />
               <NavGroup heading="Plan" section="plan" workspace={workspace} />
               <SidebarGroup className="pt-3">
                 <NavMenu section="workspace" workspace={workspace} label="Workspace settings" />

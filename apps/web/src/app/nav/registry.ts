@@ -18,16 +18,16 @@ export type NavPath = Exclude<RoutePath, `${string}$${string}`> | WorkspaceNavPa
 
 /**
  * Where an item sits, in display order. In a workspace the sidebar shows `home` (the Overview, no
- * heading), then the work, the daily jobs first: `make` (videos and their review), `publish` (the
- * schedule and its results, with the channels under them) and `plan` (ideas, notes, research and
- * series); then `workspace` (its settings, no heading). `portfolio` takes the place of all of these when the
- * sidebar shows all workspaces at once. `app` sits below a line at the foot: pages that are the
- * same in every workspace.
+ * heading), then the work, the daily jobs first: `publish` (the Library, its review, the schedule
+ * and the results, with the channels under them), `studio` (where content is made: projects, chat,
+ * skills and tools) and `plan` (notes, research and series); then `workspace` (its settings, no
+ * heading). `portfolio` takes the place of all of these when the sidebar shows all workspaces at
+ * once. `app` sits below a line at the foot: pages that are the same in every workspace.
  */
 export const NAV_SECTIONS = [
   "home",
-  "make",
   "publish",
+  "studio",
   "plan",
   "workspace",
   "portfolio",
@@ -42,8 +42,8 @@ export interface NavBadgeProps {
 }
 
 /**
- * A tab of an item's page that the command palette lists as its own row, such as Production under
- * Videos. The sidebar shows only the item.
+ * A tab of an item's page that the command palette lists as its own row, such as Missed posts under
+ * Review. The sidebar shows only the item.
  */
 export interface NavView {
   id: string;

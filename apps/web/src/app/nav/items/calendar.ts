@@ -7,7 +7,7 @@ export const item: NavItem = {
   description: "What posts when on each channel, and the open slots.",
   icon: CalendarDaysIcon,
   to: "/w/$workspace/calendar",
-  order: 0,
+  order: 20,
   section: "publish",
   keywords: ["schedule", "slots", "posts", "planner"],
 };

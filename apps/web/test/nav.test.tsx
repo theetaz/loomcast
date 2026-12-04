@@ -43,6 +43,13 @@ function sidebar() {
   return screen.findByRole("navigation", { name: "Workspace" });
 }
 
+/** The count badges of the sidebar's rows, leaving out the "Soon" of planned rows. */
+function counts(nav: HTMLElement) {
+  return [...nav.querySelectorAll("[data-sidebar=menu-badge]")].filter(
+    (badge) => badge.textContent !== "Soon",
+  );
+}
+
 /** The sidebar once the open workspace has loaded and its pages are linked. */
 async function workspaceSidebar() {
   const nav = await sidebar();
@@ -62,9 +69,9 @@ describe("sidebar navigation registry", () => {
     );
     expect(bySection).toEqual({
       home: ["overview"],
-      make: ["library", "review"],
-      publish: ["calendar", "analytics"],
-      plan: ["chat", "knowledge", "competitors", "series"],
+      publish: ["library", "review", "calendar", "analytics"],
+      studio: ["projects", "chat", "studio-skills", "tools"],
+      plan: ["knowledge", "competitors", "series"],
       workspace: ["workspace-settings"],
       portfolio: ["portfolio"],
       app: ["guide", "skills", "settings"],
@@ -92,12 +99,12 @@ describe("sidebar navigation registry", () => {
       section,
     });
     const items = [
-      item("b", 1, "make"),
-      item("a", 1, "make"),
+      item("b", 1, "studio"),
+      item("a", 1, "studio"),
       item("z", 0, "app"),
-      item("c", 0, "make"),
+      item("c", 0, "studio"),
     ];
-    expect(navSection(items, "make").map((entry) => entry.id)).toEqual(["c", "a", "b"]);
+    expect(navSection(items, "studio").map((entry) => entry.id)).toEqual(["c", "a", "b"]);
     expect(navSection(items, "app").map((entry) => entry.id)).toEqual(["z"]);
   });
 
@@ -143,7 +150,9 @@ describe("app sidebar", () => {
     expect(href("Review")).toBe(`/w/${RUST}/review`);
     expect(href("Calendar")).toBe(`/w/${RUST}/calendar`);
     expect(href("Analytics")).toBe(`/w/${RUST}/analytics`);
-    expect(href("Ideas chat")).toBe(`/w/${RUST}/chat`);
+    expect(href("Projects")).toBe(`/w/${RUST}/production`);
+    expect(href("Chat")).toBe(`/w/${RUST}/chat`);
+    expect(href("Skills")).toBe(`/w/${RUST}/skills`);
     expect(href("Knowledge")).toBe(`/w/${RUST}/kb`);
     expect(href("Competitors")).toBe(`/w/${RUST}/competitors`);
     expect(href("Series")).toBe(`/w/${RUST}/series`);
@@ -151,7 +160,9 @@ describe("app sidebar", () => {
     expect(href("Guide")).toBe("/guide");
     expect(href("Agent skills")).toBe("/skills");
     expect(href("Account settings")).toBe("/settings");
-    for (const name of ["Approvals", "Production", "Chat", "Library", "Skills", "Skills & tools"]) {
+    // Tools is planned: a disabled row, not a link that leads nowhere.
+    expect(within(nav).getByRole("button", { name: "Tools" })).toBeDisabled();
+    for (const name of ["Approvals", "Production", "Ideas chat", "Library", "Skills & tools"]) {
       expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
     }
     expect(within(nav).getByRole("region", { name: "System status" })).toBeInTheDocument();
@@ -171,7 +182,7 @@ describe("app sidebar", () => {
     );
   });
 
-  it("groups the workspace's pages as Make, Publish and Plan, above the general pages", async () => {
+  it("groups the workspace's pages as Publish, Studio and Plan, above the general pages", async () => {
     const { db } = workspacesDb();
     renderApp(`/w/${RUST}`, db);
     const nav = await workspaceSidebar();
@@ -181,14 +192,27 @@ describe("app sidebar", () => {
       within(nav)
         .getAllByRole("list")
         .flatMap((list) => list.getAttribute("aria-label") ?? []),
-    ).toEqual(["Overview", "Make", "Publish", "Channels", "Plan", "Workspace settings", "General"]);
+    ).toEqual([
+      "Overview",
+      "Publish",
+      "Channels",
+      "Studio",
+      "Plan",
+      "Workspace settings",
+      "General",
+    ]);
     const rows = (name: string) =>
       within(within(nav).getByRole("list", { name }))
         .getAllByRole("link")
         .map((link) => link.textContent);
-    expect(rows("Make")).toEqual(["Videos", "Review"]);
-    expect(rows("Publish")).toEqual(["Calendar", "Analytics"]);
-    expect(rows("Plan")).toEqual(["Ideas chat", "Knowledge", "Competitors", "Series"]);
+    expect(rows("Publish")).toEqual(["Videos", "Review", "Calendar", "Analytics"]);
+    expect(rows("Studio")).toEqual(["Projects", "Chat", "Skills"]);
+    expect(
+      within(within(nav).getByRole("list", { name: "Studio" }))
+        .getAllByRole("listitem")
+        .map((row) => row.textContent),
+    ).toEqual(["Projects", "Chat", "Skills", "ToolsSoon"]);
+    expect(rows("Plan")).toEqual(["Knowledge", "Competitors", "Series"]);
     expect(rows("General")).toEqual(["Guide", "Agent skills", "Account settings"]);
     // A line keeps the workspace's pages apart from the general ones.
     const general = within(nav).getByRole("list", { name: "General" });
@@ -336,14 +360,14 @@ describe("app sidebar", () => {
 
     const review = within(nav).getByRole("link", { name: "Review" }).closest("li");
     await waitFor(() => expect(review).toHaveTextContent("Review, 2 waiting for review"));
-    expect(nav.querySelectorAll("[data-sidebar=menu-badge]")).toHaveLength(1);
+    expect(counts(nav)).toHaveLength(1);
   });
 
   it("counts every video waiting, past the first page, and nothing at zero", async () => {
     const { db, rust } = workspacesDb();
     renderApp(`/w/${RUST}`, db);
     let nav = await workspaceSidebar();
-    expect(nav.querySelector("[data-sidebar=menu-badge]")).toBeNull();
+    expect(counts(nav)).toEqual([]);
 
     cleanup();
     for (let index = 0; index < APPROVALS_PAGE_SIZE_DEFAULT + 3; index += 1) {
@@ -387,7 +411,7 @@ describe("app sidebar", () => {
     await waitFor(() => expect(review).toHaveTextContent("Review, 1 waiting for review"));
   });
 
-  it("marks Videos as the open page on each of its tabs", async () => {
+  it("marks Videos as the open page, and Projects and Skills on the pages they open", async () => {
     const { db } = workspacesDb();
     const { user, router } = renderApp(`/w/${RUST}`, db);
     const nav = await sidebar();
@@ -402,22 +426,20 @@ describe("app sidebar", () => {
     expect(overview).not.toHaveAttribute("data-active", "true");
     expect(overview).not.toHaveAttribute("aria-current");
 
-    for (const tab of ["Production", "Skills & tools"]) {
-      await user.click(screen.getByRole("tab", { name: tab }));
-      await waitFor(() =>
-        expect(screen.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true"),
-      );
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Videos");
-      expect(within(nav).getByRole("link", { name: "Videos" })).toHaveAttribute(
+    for (const [name, path] of [
+      ["Projects", "production"],
+      ["Skills", "skills"],
+    ] as const) {
+      await user.click(within(nav).getByRole("link", { name }));
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/w/${RUST}/${path}`));
+      const row = within(nav).getByRole("link", { name });
+      await waitFor(() => expect(row).toHaveAttribute("aria-current", "page"));
+      expect(row).toHaveAttribute("data-active", "true");
+      expect(within(nav).getByRole("link", { name: "Videos" })).not.toHaveAttribute(
         "data-active",
         "true",
       );
-      expect(within(nav).getByRole("link", { name: "Videos" })).toHaveAttribute(
-        "aria-current",
-        "true",
-      );
     }
-    expect(router.state.location.pathname).toBe(`/w/${RUST}/skills`);
   });
 
   it("opens the review queue from the address", async () => {
@@ -510,7 +532,7 @@ describe("all workspaces sidebar", () => {
     expect(within(nav).queryByRole("list", { name: "Channels" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Calendar" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Workspace settings" })).not.toBeInTheDocument();
-    for (const name of ["Make", "Publish", "Plan"]) {
+    for (const name of ["Publish", "Studio", "Plan"]) {
       expect(within(nav).queryByRole("list", { name })).not.toBeInTheDocument();
     }
     for (const name of ["Guide", "Agent skills", "Account settings"]) {

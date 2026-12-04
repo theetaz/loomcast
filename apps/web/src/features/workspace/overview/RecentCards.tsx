@@ -135,7 +135,7 @@ export function RecentKnowledge({
   );
 }
 
-/** The latest conversations, each opening in Ideas chat. */
+/** The latest conversations, each opening in Chat. */
 export function RecentConversations({ workspace }: { workspace: Workspace }) {
   const conversations = useQuery(conversationsQueryOptions(workspace.id));
   return (
@@ -162,7 +162,7 @@ export function RecentConversations({ workspace }: { workspace: Workspace }) {
           retrying={conversations.isFetching}
         />
       ) : conversations.data.length === 0 ? (
-        <Quiet>No conversations yet. Start one in Ideas chat.</Quiet>
+        <Quiet>No conversations yet. Start one in Chat.</Quiet>
       ) : (
         <ul aria-label="Recent conversations">
           {conversations.data.slice(0, RECENT_LIMIT).map((conversation) => (
