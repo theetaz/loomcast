@@ -170,6 +170,7 @@ export function matchesFilter(item: ContentItem, filter: LibraryFilter): boolean
   if (filter.states.length > 0 ? !filter.states.includes(item.state) : item.state === "archived") {
     return false;
   }
+  if (filter.formats?.length && !filter.formats.includes(item.format)) return false;
   if (filter.seriesId && item.seriesId !== filter.seriesId) return false;
   if (filter.from || filter.to) {
     if (!item.targetAt) return false;

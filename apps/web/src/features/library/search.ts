@@ -8,6 +8,8 @@ import {
   IdSchema,
   PIPELINE_STATES,
   type PipelineState,
+  POST_FORMATS,
+  type PostFormat,
 } from "@loomcast/contracts";
 import { z } from "zod";
 import { pageParam, sizeParam } from "@/lib/page-search";
@@ -48,6 +50,16 @@ export function parseStates(value: string | null | undefined): PipelineState[] {
   return PIPELINE_STATES.filter((state) => wanted.has(state));
 }
 
+/**
+ * Post formats from a comma-separated value (`types=reel,carousel`), in `POST_FORMATS` order
+ * without repeats. Unknown formats are dropped.
+ */
+export function parseFormats(value: string | null | undefined): PostFormat[] {
+  if (!value) return [];
+  const wanted = new Set(value.split(",").map((part) => part.trim()));
+  return POST_FORMATS.filter((format) => wanted.has(format));
+}
+
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A calendar day as `YYYY-MM-DD`, as a date input gives it. */
@@ -69,6 +81,11 @@ const statesParam = z
   .transform((value) => parseStates(value).join(","))
   .pipe(z.string().min(1));
 
+const typesParam = z
+  .string()
+  .transform((value) => parseFormats(value).join(","))
+  .pipe(z.string().min(1));
+
 const dayParam = z.string().refine(isDay);
 
 /**
@@ -79,6 +96,8 @@ export const LibrarySearchSchema = z
   .object({
     /** Comma-separated pipeline states; none means every state but archived. */
     states: statesParam.optional().catch(undefined),
+    /** Comma-separated post formats (the type chips); none means every type. */
+    types: typesParam.optional().catch(undefined),
     series: IdSchema.optional().catch(undefined),
     /** First and last target day, inclusive, in the browser's time zone. */
     from: dayParam.optional().catch(undefined),
@@ -102,6 +121,8 @@ export interface LibraryFilter {
   /** The workspace whose library this is; null for a search across every workspace. */
   workspaceId: string | null;
   states: PipelineState[];
+  /** Post formats to keep; empty or left out means every format. */
+  formats?: PostFormat[];
   seriesId: string | null;
   from: string | null;
   to: string | null;
@@ -112,6 +133,7 @@ export function filterFromSearch(search: LibrarySearch, workspaceId: string | nu
   return {
     workspaceId,
     states: parseStates(search.states),
+    formats: parseFormats(search.types),
     seriesId: search.series ?? null,
     from: search.from ?? null,
     to: search.to ?? null,
@@ -131,6 +153,7 @@ export function searchFromFilter(
   return {
     ...(size ? { size } : {}),
     ...(filter.states.length > 0 ? { states: filter.states.join(",") } : {}),
+    ...(filter.formats?.length ? { types: filter.formats.join(",") } : {}),
     ...(filter.seriesId ? { series: filter.seriesId } : {}),
     ...(filter.from ? { from: filter.from } : {}),
     ...(filter.to ? { to: filter.to } : {}),
@@ -142,6 +165,7 @@ export function searchFromFilter(
 export function hasFilters(filter: LibraryFilter): boolean {
   return (
     filter.states.length > 0 ||
+    (filter.formats?.length ?? 0) > 0 ||
     filter.seriesId !== null ||
     filter.from !== null ||
     filter.to !== null ||
@@ -161,11 +185,15 @@ export function endOfDay(day: string): string {
   return new Date(year, month - 1, date + 1, 0, 0, 0, -1).toISOString();
 }
 
-/** The `content.list` query for a filter. States go comma-separated, as the contracts expect. */
+/**
+ * The `content.list` query for a filter. States and formats go comma-separated, as the contracts
+ * expect; `formats` is the server's post-type filter.
+ */
 export function contentListQuery(filter: LibraryFilter) {
   return {
     ...(filter.workspaceId ? { workspaceId: filter.workspaceId } : {}),
     ...(filter.states.length > 0 ? { states: filter.states.join(",") } : {}),
+    ...(filter.formats?.length ? { formats: filter.formats.join(",") } : {}),
     ...(filter.seriesId ? { seriesId: filter.seriesId } : {}),
     ...(filter.q ? { q: filter.q } : {}),
     ...(filter.from ? { targetFrom: startOfDay(filter.from) } : {}),

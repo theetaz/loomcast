@@ -97,7 +97,7 @@ export function LibraryFilters({ filter, onChange, series }: LibraryFiltersProps
 
   const clearAll = () => {
     setInput("");
-    onChange({ ...filter, states: [], seriesId: null, from: null, to: null, q: "" });
+    onChange({ ...filter, states: [], formats: [], seriesId: null, from: null, to: null, q: "" });
   };
 
   return (

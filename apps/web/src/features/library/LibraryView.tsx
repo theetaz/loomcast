@@ -44,6 +44,7 @@ import {
   type LibrarySort,
   searchFromFilter,
 } from "./search";
+import { TypeChips, typeCounts } from "./TypeChips";
 import { useContentLive } from "./use-content-live";
 import { type LibraryView as LibraryViewMode, useLibraryView } from "./view-preference";
 
@@ -87,6 +88,9 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
     enabled: view === "board",
   });
   const counts = useQuery({ ...contentCountsQueryOptions(filter), enabled: view === "board" });
+  // The type chips count with every filter but the types themselves.
+  const allTypes = useMemo(() => ({ ...filter, formats: [] }), [filter]);
+  const chipCounts = useQuery(contentCountsQueryOptions(allTypes));
   const boardItems = useMemo(() => {
     const loaded = board.data?.pages.flatMap((entry) => entry.items) ?? [];
     return sortItems(loaded, sort, seriesName);
@@ -142,6 +146,11 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
 
   return (
     <div className="flex flex-col gap-4">
+      <TypeChips
+        value={filter.formats ?? []}
+        onChange={(formats) => changeFilter({ ...filter, formats })}
+        counts={typeCounts(chipCounts.data)}
+      />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <LibraryFilters filter={filter} onChange={changeFilter} series={series.options} />
         <div className="ml-auto flex items-center gap-3">
@@ -210,7 +219,15 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
           onRetry={retry}
           filter={filter}
           onClearFilters={() =>
-            changeFilter({ ...filter, states: [], seriesId: null, from: null, to: null, q: "" })
+            changeFilter({
+              ...filter,
+              states: [],
+              formats: [],
+              seriesId: null,
+              from: null,
+              to: null,
+              q: "",
+            })
           }
           emptyAction={
             <NewIdeaDialog workspaceId={workspaceId}>

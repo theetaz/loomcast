@@ -15,6 +15,7 @@ import {
   filterFromSearch,
   type LibraryFilter,
   LibrarySearchSchema,
+  parseFormats,
   parseStates,
   searchFromFilter,
   startOfDay,
@@ -25,6 +26,7 @@ import { librarySetup } from "./support/library";
 const NO_FILTER: LibraryFilter = {
   workspaceId: null,
   states: [],
+  formats: [],
   seriesId: null,
   from: null,
   to: null,
@@ -336,5 +338,33 @@ describe("live patching", () => {
     upsertContentItem(queryClient, items.borrow);
     expect(read()).toEqual([]);
     expect(queryClient.getQueryState(contentKeys.list(searched))?.isInvalidated).toBe(true);
+  });
+});
+
+describe("library type filter", () => {
+  it("reads types from the address in format order and drops unknown ones", () => {
+    expect(parseFormats("text,bogus,reel,reel")).toEqual(["reel", "text"]);
+    expect(parseFormats("")).toEqual([]);
+    expect(LibrarySearchSchema.parse({ types: "image,nope" })).toMatchObject({ types: "image" });
+    expect(LibrarySearchSchema.parse({ types: "nope" }).types).toBeUndefined();
+  });
+
+  it("writes types to the address and formats to the query", () => {
+    const filter: LibraryFilter = {
+      ...NO_FILTER,
+      workspaceId: "w1",
+      formats: ["carousel", "text"],
+    };
+    expect(searchFromFilter(filter, "-updated")).toEqual({ types: "carousel,text" });
+    expect(contentListQuery(filter)).toEqual({ workspaceId: "w1", formats: "carousel,text" });
+    expect(filterFromSearch({ types: "story" }, "w1").formats).toEqual(["story"]);
+  });
+
+  it("keeps a live item in a typed list only when its format is chosen", () => {
+    const { items } = librarySetup();
+    const reel = { ...items.moves, format: "reel" as const };
+    expect(matchesFilter(reel, { ...NO_FILTER, formats: ["reel"] })).toBe(true);
+    expect(matchesFilter(reel, { ...NO_FILTER, formats: ["carousel"] })).toBe(false);
+    expect(matchesFilter(reel, { ...NO_FILTER, formats: [] })).toBe(true);
   });
 });
