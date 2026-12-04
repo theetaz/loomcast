@@ -10,6 +10,7 @@ import { createNicheService, type NicheService } from "./niche";
 import { listInstagramOfficially, type OfficialListing } from "./official";
 import { createPagesService, type PagesHooks, type PagesService } from "./pages";
 import { createPostsService, type PostsService } from "./posts";
+import { createProjectService, type ProjectService } from "./project";
 import { createRefreshService, type RefreshService } from "./refresh";
 import { recomputeWorkspace } from "./relevance";
 import { createScansService, type ScansService } from "./scans";
@@ -24,7 +25,7 @@ import { type Thinned, thinResearch } from "./thinning";
 export interface ResearchCore {
   niche: NicheService;
   pages: PagesService;
-  posts: PostsService & { extract: TasksService["extract"] };
+  posts: PostsService & { extract: TasksService["extract"] } & ProjectService;
   tasks: TasksService;
   /** What research jobs send back, for the job token of the task's own job. */
   ingest: IngestService & FramesService;
@@ -76,7 +77,11 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
   pageHooks.onActivated = (tx, rows, actor) =>
     tasks.queueFirstListings(tx, rows, actor.kind === "system" ? null : actor.userId);
   pageHooks.onRemoving = (page) => tasks.cancelForPage(page.id);
-  const posts = { ...createPostsService(ctx), extract: tasks.extract };
+  const posts = {
+    ...createPostsService(ctx),
+    extract: tasks.extract,
+    ...createProjectService(ctx),
+  };
   const ingestService = createIngestService(ctx, pages, posts);
   const { usage, ...frames } = createFramesService(ctx, ingestService, tasks, posts);
   const ingest = Object.assign(ingestService, frames);

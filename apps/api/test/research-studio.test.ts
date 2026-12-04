@@ -17,13 +17,15 @@ import { createToolRunHooks } from "../src/modules/jobs/handlers/tool-run";
 import type { JobTypeHooks } from "../src/modules/jobs/hooks";
 import { createRunExecutor } from "../src/modules/studio/executor";
 import { createStudioService, type StudioService } from "../src/modules/studio/service";
-import { intelFor, type ResearchHarness, researchHarness } from "./research-support";
+import { intelFor, type ResearchHarness, researchHarness, tiktokListing } from "./research-support";
 
 let testDb: TestDb;
 let h: ResearchHarness;
 let studio: StudioService;
 let hooks: JobTypeHooks;
 let posts = 0;
+/** The post the first analysis stored, with intel and a sprite. */
+let analysed = { videoId: "", spriteId: "" };
 
 beforeAll(async () => {
   testDb = await createTestDb();
@@ -183,6 +185,7 @@ describe("studio analyses as research", () => {
       .where(eq(studioSources.id, sourceId));
     expect(source?.researchVideoId).toBe(post?.id);
     // The post page reads it like an extraction.
+    analysed = { videoId: post?.id ?? "", spriteId };
     const detail = await h.research.posts.get(post?.id ?? "");
     expect(detail?.intel?.studioRunId).toBe(run.id);
   });
@@ -231,5 +234,88 @@ describe("studio analyses as research", () => {
     expect(
       await testDb.db.select().from(researchVideos).where(eq(researchVideos.url, url)),
     ).toEqual([]);
+  });
+});
+
+describe("starting a project from a research post", () => {
+  it("make a project with the post as its source, its breakdown and its sprite", async () => {
+    const clientRequestId = "6f9d8c1e-3b2a-4c5d-9e8f-7a6b5c4d3e2f";
+    const made = await h.research.posts.toProject(analysed.videoId, { clientRequestId }, h.actor);
+    expect(made?.reused).toBe(false);
+    expect(made?.project).toMatchObject({
+      workspaceId: h.workspaceId,
+      title: "Post in the style of @studio.page",
+    });
+    const projectId = made?.project.id ?? "";
+    const [source] = await testDb.db
+      .select()
+      .from(studioSources)
+      .where(eq(studioSources.studioProjectId, projectId));
+    expect(source).toMatchObject({ kind: "link", researchVideoId: analysed.videoId });
+    const artifacts = await testDb.db
+      .select()
+      .from(studioArtifacts)
+      .where(eq(studioArtifacts.studioProjectId, projectId));
+    const breakdown = artifacts.find((a) => a.role === "research.breakdown");
+    expect(breakdown).toMatchObject({ kind: "document", title: "Research breakdown" });
+    expect(breakdown?.text).toContain("## Hook");
+    expect(breakdown?.text).toContain("If you dig a hole sideways");
+    expect(breakdown?.text).toContain("## Shots");
+    const sprite = artifacts.find((a) => a.role === "research.keyframes");
+    const [image] = await testDb.db
+      .select()
+      .from(assets)
+      .where(eq(assets.id, sprite?.assetId ?? ""));
+    const [original] = await testDb.db
+      .select()
+      .from(assets)
+      .where(eq(assets.id, analysed.spriteId));
+    // The analysis's own studio asset holds the same object: it is shared, not copied.
+    expect(image?.storageKey).toBe(original?.storageKey);
+
+    // The same request again answers the same project.
+    const again = await h.research.posts.toProject(analysed.videoId, { clientRequestId }, h.actor);
+    expect(again).toMatchObject({ reused: true, project: { id: projectId } });
+
+    const research = await h.research.posts.forProject(projectId);
+    expect(research?.inspiredBy.map((post) => post.id)).toEqual([analysed.videoId]);
+    expect(research?.related.map((post) => post.id)).not.toContain(analysed.videoId);
+    expect(research?.related.length).toBeLessThanOrEqual(5);
+    expect(await h.research.posts.forProject("00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+
+  it("make a project without a breakdown for a post that was only listed", async () => {
+    const added = await h.research.pages.add(
+      h.workspaceId,
+      { input: "@listed.only", platform: "tiktok" },
+      h.actor,
+    );
+    await h.research.listings.store(
+      added?.page.id ?? "",
+      tiktokListing(1, { handle: "listed.only", from: 600 }),
+      { source: "agent" },
+    );
+    const [post] = await testDb.db
+      .select()
+      .from(researchVideos)
+      .where(eq(researchVideos.accountId, added?.page.id ?? ""));
+    const made = await h.research.posts.toProject(
+      post?.id ?? "",
+      { title: "Tunnels, the ladder way", brief: "Use the build ladder." },
+      h.actor,
+    );
+    expect(made?.project).toMatchObject({
+      title: "Tunnels, the ladder way",
+      brief: "Use the build ladder.",
+    });
+    expect(
+      await testDb.db
+        .select()
+        .from(studioArtifacts)
+        .where(eq(studioArtifacts.studioProjectId, made?.project.id ?? "")),
+    ).toEqual([]);
+    expect(
+      await h.research.posts.toProject("00000000-0000-4000-8000-000000000000", {}, h.actor),
+    ).toBeNull();
   });
 });

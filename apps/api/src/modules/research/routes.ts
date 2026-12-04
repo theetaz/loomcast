@@ -1,4 +1,5 @@
 import {
+  CreateProjectFromResearchPostRequestSchema,
   CreateResearchPagesRequestSchema,
   CreateResearchScanRequestSchema,
   DropResearchFramesRequestSchema,
@@ -155,6 +156,22 @@ export function registerResearchRoutes(
     const detail = await research.posts.get(idParam(c));
     if (detail === null) throw notFound("No research post has that id.");
     return c.json(detail, 200);
+  });
+
+  router.post(routes["research.posts.toProject"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateProjectFromResearchPostRequestSchema);
+    const created = await research.posts.toProject(idParam(c), input, actor);
+    if (created === null) throw notFound("No research post has that id.");
+    // 201 for a repeat too: the contract fixes one status per route.
+    return c.json(created, 201);
+  });
+
+  router.get(routes["studio.projects.research"].path, async (c) => {
+    userStudioActor(c);
+    const found = await research.posts.forProject(idParam(c));
+    if (found === null) throw notFound("No studio project has that id.");
+    return c.json(found, 200);
   });
 
   router.get(routes["research.tasks.list"].path, async (c) => {
