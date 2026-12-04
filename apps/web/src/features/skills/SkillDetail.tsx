@@ -56,7 +56,7 @@ function formatBytes(bytes: number): string {
 
 /** One skill: its files at a version, every version with its changelog, and where it was used. */
 export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps) {
-  useTitle(`${name} · Skills`);
+  useTitle(`${name} · Agent skills`);
   useSkillsLive();
   const detail = useQuery(skillDetailQueryOptions(name, version));
   const latest = useQuery(skillDetailQueryOptions(name));

@@ -101,7 +101,7 @@ export function LibraryFilters({ filter, onChange, series }: LibraryFiltersProps
   };
 
   return (
-    <search aria-label="Filter the library" className="flex flex-wrap items-center gap-2">
+    <search aria-label="Filter videos" className="flex flex-wrap items-center gap-2">
       <div className="relative w-full sm:w-60">
         <SearchIcon
           aria-hidden="true"

@@ -143,7 +143,7 @@ export function AnalyticsOverview({ range, workspaceId, onRangeChange }: Analyti
             ) : (
               <Button asChild variant="outline">
                 <Link to="/w/$workspace/library" params={{ workspace: workspaceParam }}>
-                  Open the library
+                  All videos
                 </Link>
               </Button>
             )

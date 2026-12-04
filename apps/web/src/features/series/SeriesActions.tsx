@@ -29,7 +29,7 @@ const CONFIRM: Record<
   },
   archive: {
     title: (name) => `Archive ${name}?`,
-    body: "The series stops planning videos and moves to the archived list. Its videos stay in the library.",
+    body: "The series stops planning videos and moves to the archived list. Its videos stay.",
     action: "Archive series",
     pending: "Archiving…",
     done: "Series archived",

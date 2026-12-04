@@ -105,7 +105,7 @@ export function QuickActions({ item }: { item: ContentItem }) {
               Archive {item.title}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              It leaves the pipeline and the library hides it. You can restore it later as an idea.
+              It leaves the pipeline and is hidden from Videos. You can restore it later as an idea.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {archive.isError ? (

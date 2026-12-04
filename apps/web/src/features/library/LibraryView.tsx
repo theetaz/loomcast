@@ -314,12 +314,7 @@ function ListBody({
   if (status === "pending") return <>{skeleton}</>;
   if (status === "error") {
     return (
-      <ErrorState
-        size="compact"
-        title="Couldn't load the library"
-        error={error}
-        onRetry={onRetry}
-      />
+      <ErrorState size="compact" title="Couldn't load the videos" error={error} onRetry={onRetry} />
     );
   }
   if (status === "empty") {
