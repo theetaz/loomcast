@@ -37,7 +37,9 @@ import {
   VOICE_SPEED_MIN,
   VoiceIdSchema,
 } from "../pipeline/format-rules";
+import { ProgressStepKeySchema } from "../pipeline/progress";
 import { SkillNameSchema, SkillVersionNumberSchema } from "../pipeline/skills";
+import { STUDIO_LIMITS } from "../studio/limits";
 import { checkToolArgs, RUNNABLE_TOOLS, toolRegistry } from "../studio/tools";
 import { COMPETITOR_HANDLE_RE, isPublicVideoUrl } from "../util/competitor-url";
 import { StudioSourceUrlSchema } from "../util/source-url";
@@ -421,6 +423,119 @@ export const ToolRunResultSchema = z.object({
 });
 export type ToolRunResult = z.infer<typeof ToolRunResultSchema>;
 
+/**
+ * A `cm` library item, relative to the agent's `cmRoot`, such as
+ * `library/tiktok/mildly.elsewhere/7300000000000000001`. No segment is `.` or `..`, so the path
+ * never leaves `library/`.
+ */
+export const CM_ITEM_RE = /^library\/[a-z]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+
+export const CmItemSchema = z
+  .string()
+  .max(300)
+  .regex(CM_ITEM_RE, { message: "Expected library/<platform>/<account>/<post>" })
+  .refine((item) => item.split("/").every((segment) => !/^\.+$/.test(segment)), {
+    message: "A cm item never has a . or .. segment",
+  });
+
+const toolRunData = JsonObjectSchema.refine(
+  (data) => utf8ByteLength(JSON.stringify(data)) <= TOOL_RUN_DATA_MAX_BYTES,
+  { message: "Run data must be at most 64 KiB" },
+);
+
+/**
+ * The eye review of an analysis, on the Mac that holds it (the job carries `device_affinity`).
+ * The agent checks `<cmRoot>/<cmItem>/analysis/breakdown.json`, runs `cm analyze review`, has a
+ * read-only producer session answer the review tasks, and applies the answers.
+ */
+export const StudioReviewPayloadSchema = z.object({
+  workspaceId: IdSchema,
+  studioProjectId: IdSchema,
+  /** The review run. */
+  runId: IdSchema,
+  /** The analysis run it checks. */
+  analysisRunId: IdSchema,
+  /** The analysis run's `data.cmItem`. */
+  cmItem: CmItemSchema,
+});
+export type StudioReviewPayload = z.infer<typeof StudioReviewPayloadSchema>;
+
+/** What the review changed; the rebuilt reports were uploaded as the run's artifacts. */
+export const StudioReviewDataSchema = z.looseObject({
+  reviewed: z.literal(true),
+  shots: z.number().int().min(0),
+  changedShots: z.number().int().min(0),
+  /** Shots per `made_with` value after the review, such as `{"3d_render": 9, "filmed": 4}`. */
+  madeWith: z.record(z.string().min(1).max(64), z.number().int().min(0)),
+  reviewOf: IdSchema,
+});
+export type StudioReviewData = z.infer<typeof StudioReviewDataSchema>;
+
+export const StudioReviewResultSchema = z.object({
+  summary: z.string().trim().min(1).max(2_000),
+  data: StudioReviewDataSchema.refine(
+    (data) => utf8ByteLength(JSON.stringify(data)) <= TOOL_RUN_DATA_MAX_BYTES,
+    { message: "Run data must be at most 64 KiB" },
+  ),
+  artifactIds: z.array(IdSchema).max(200),
+  cmVersion: z.string().max(64),
+});
+export type StudioReviewResult = z.infer<typeof StudioReviewResultSchema>;
+
+/**
+ * `stage`: a text stage's skill writes into the project (a script version, ideas, notes).
+ * `skill_draft`: the built-in `skill-author` skill writes a skill draft through
+ * `skill.save_draft`.
+ */
+export const STUDIO_SKILL_RUN_PURPOSES = ["stage", "skill_draft"] as const;
+export const StudioSkillRunPurposeSchema = z.enum(STUDIO_SKILL_RUN_PURPOSES);
+export type StudioSkillRunPurpose = (typeof STUDIO_SKILL_RUN_PURPOSES)[number];
+
+/**
+ * Runs a skill on a project's artifacts in a producer session. The server resolves the skill to a
+ * published version; the agent materialises the named artifacts as files (third-party text in
+ * untrusted frames) and loads that version of the skill.
+ */
+export const StudioRunSkillPayloadSchema = z
+  .object({
+    workspaceId: IdSchema,
+    studioProjectId: IdSchema,
+    runId: IdSchema,
+    purpose: StudioSkillRunPurposeSchema,
+    /** The stage it writes for; required for `stage`. */
+    stage: ProgressStepKeySchema.optional(),
+    skill: z.object({ name: SkillNameSchema, version: SkillVersionNumberSchema }),
+    /** The draft it writes; required for `skill_draft`, never set for `stage`. */
+    draftId: IdSchema.optional(),
+    /** The person's words: "What should change?" or notes for the author. */
+    instruction: z.string().trim().min(1).max(STUDIO_LIMITS.instruction).optional(),
+    contextArtifactIds: z
+      .array(IdSchema)
+      .max(STUDIO_LIMITS.contextArtifacts)
+      .refine((ids) => new Set(ids).size === ids.length, { message: "Name each artifact once" }),
+  })
+  .superRefine((payload, ctx) => {
+    if (payload.purpose === "stage" && payload.stage === undefined) {
+      ctx.addIssue({ code: "custom", message: "A stage run names its stage", path: ["stage"] });
+    }
+    if ((payload.purpose === "skill_draft") !== (payload.draftId !== undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "A draft run names its draft, and only a draft run does",
+        path: ["draftId"],
+      });
+    }
+  });
+export type StudioRunSkillPayload = z.infer<typeof StudioRunSkillPayloadSchema>;
+
+/** What a skill run wrote: its artifacts (and, for a draft, the saved draft) are already stored. */
+export const StudioRunSkillResultSchema = z.object({
+  summary: z.string().trim().min(1).max(2_000),
+  data: toolRunData,
+  artifactIds: z.array(IdSchema).max(200),
+});
+export type StudioRunSkillResult = z.infer<typeof StudioRunSkillResultSchema>;
+
 const PRODUCER_STEP_EVENTS = ["status", "session", "tool.activity", "usage", "log"] as const;
 const RENDER_STEP_EVENTS = ["status", "log"] as const;
 
@@ -530,6 +645,29 @@ export const jobRegistry = {
     timeoutMs: 45 * 60_000,
     retry: { maxAttempts: 2, onLeaseExpiry: "requeue" },
     concurrencyClass: "tool",
+    mcpAccess: "read_write",
+  },
+  /**
+   * Requeueing is safe: `cm analyze review` and `apply` are idempotent and the outputs are
+   * deduplicated by role and SHA-256. The session is read-only; the job token uploads.
+   */
+  "studio.review": {
+    payload: StudioReviewPayloadSchema,
+    result: StudioReviewResultSchema,
+    durableEventKinds: PRODUCER_STEP_EVENTS,
+    timeoutMs: 30 * 60_000,
+    retry: { maxAttempts: 2, onLeaseExpiry: "requeue" },
+    concurrencyClass: "producer",
+    mcpAccess: "read_write",
+  },
+  /** A lost lease fails the run: a session may have written half a script. */
+  "studio.run_skill": {
+    payload: StudioRunSkillPayloadSchema,
+    result: StudioRunSkillResultSchema,
+    durableEventKinds: PRODUCER_STEP_EVENTS,
+    timeoutMs: 30 * 60_000,
+    retry: { maxAttempts: 1, onLeaseExpiry: "fail" },
+    concurrencyClass: "producer",
     mcpAccess: "read_write",
   },
 } as const satisfies { readonly [T in JobType]: JobDefinition };
