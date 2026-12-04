@@ -71,9 +71,8 @@ export type Handler<T extends JobType> = (ctx: JobContext<T>) => Promise<JobResu
  * A job error with `cm`'s retry hint. The hint rides along with the error so the server's retry
  * policy (`studioRetryDelayMs`) can prefer it over its own delays.
  *
- * TODO(A): `JobErrorSchema` has no `retryAfterS` yet, so the bridge codec drops it on the way to
- * the server; add `retryAfterS: z.number().min(0).max(86_400).optional()` there (or to `job.fail`)
- * and read it in the run retry hook.
+ * TODO(B): until `JobErrorSchema` gains the optional `retryAfterS` (flow/b), the bridge codec
+ * drops it on the way to the server; this type then becomes plain `JobError`.
  */
 export type JobErrorWithHint = JobError & { readonly retryAfterS?: number };
 
