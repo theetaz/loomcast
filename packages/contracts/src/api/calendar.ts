@@ -3,7 +3,7 @@ import { IdSchema, TimestampSchema } from "../common";
 import { PlatformSchema, PostStatusSchema, PublishModeSchema } from "../enums";
 import { PostOptionsSchema } from "../publishing/formats";
 import { PermalinkSchema, PublishErrorSchema } from "../publishing/request";
-import { csvIdsQuerySchema } from "./common";
+import { csvIdsQuerySchema, OffsetPageQuerySchema, offsetPageSchema } from "./common";
 import { ContentItemSchema } from "./content";
 
 /** The longest range one calendar request (or `calendar.get_slots` call) may cover. */
@@ -165,3 +165,31 @@ export const ApprovalsInboxSchema = z.object({
   missed: z.array(ScheduledPostSchema),
 });
 export type ApprovalsInbox = z.infer<typeof ApprovalsInboxSchema>;
+
+/** An item in review is due soon when its deadline is less than this far away (or has passed). */
+export const APPROVALS_DUE_SOON_MS = 24 * 60 * 60_000;
+
+/**
+ * `GET /api/approvals/pages` and `GET /api/approvals/missed/pages`: one numbered page, optionally
+ * for one workspace.
+ */
+export const ApprovalsPageQuerySchema = OffsetPageQuerySchema.extend({
+  workspaceId: IdSchema.optional(),
+});
+export type ApprovalsPageQuery = z.infer<typeof ApprovalsPageQuerySchema>;
+
+/**
+ * Items waiting for approval in numbered pages, in the inbox's order (nearest deadline first, no
+ * deadline last, then the longest waiting, then by id). `dueSoon` counts the items of every page
+ * whose deadline is less than `APPROVALS_DUE_SOON_MS` away or has passed; `missedTotal` counts the
+ * missed posts in the same scope.
+ */
+export const ApprovalItemsPageSchema = offsetPageSchema(ApprovalItemSchema).extend({
+  dueSoon: z.number().int().min(0),
+  missedTotal: z.number().int().min(0),
+});
+export type ApprovalItemsPage = z.infer<typeof ApprovalItemsPageSchema>;
+
+/** Missed posts in numbered pages, the most recent first. */
+export const MissedPostsPageSchema = offsetPageSchema(ScheduledPostSchema);
+export type MissedPostsPage = z.infer<typeof MissedPostsPageSchema>;

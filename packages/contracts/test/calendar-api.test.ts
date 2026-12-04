@@ -1,6 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+  ApprovalItemsPageSchema,
   ApprovalsInboxSchema,
+  ApprovalsPageQuerySchema,
   buildPath,
   ChannelSchema,
   CreateChannelRequestSchema,
@@ -9,6 +11,7 @@ import {
   dryRunPermalink,
   ListScheduledTasksQuerySchema,
   MAX_SERIES_CHANNELS,
+  MissedPostsPageSchema,
   PermalinkSchema,
   PUBLISH_ERROR_CODES,
   PublishAttemptSchema,
@@ -178,6 +181,36 @@ describe("scheduled posts", () => {
 
     expect(ApprovalsInboxSchema.parse(inbox)).toEqual(inbox);
   });
+
+  it("pages items waiting for approval and missed posts", () => {
+    expect(
+      ApprovalsPageQuerySchema.parse({ workspaceId: ids.workspace, page: "2", pageSize: "15" }),
+    ).toEqual({ workspaceId: ids.workspace, page: 2, pageSize: 15 });
+    expect(ApprovalsPageQuerySchema.safeParse({ workspaceId: "nope" }).success).toBe(false);
+    expect(ApprovalsPageQuerySchema.safeParse({ page: "0" }).success).toBe(false);
+
+    const page = {
+      items: [{ item: contentItem, deadlineAt: null, posts: [] }],
+      total: 1,
+      page: 1,
+      pageSize: 15,
+      pageCount: 1,
+      dueSoon: 0,
+      missedTotal: 2,
+    };
+    expect(ApprovalItemsPageSchema.parse(page)).toEqual(page);
+    expect(ApprovalItemsPageSchema.safeParse({ ...page, missedTotal: undefined }).success).toBe(
+      false,
+    );
+    const missed = {
+      items: [{ ...post, status: "missed" }],
+      total: 1,
+      page: 1,
+      pageSize: 15,
+      pageCount: 1,
+    };
+    expect(MissedPostsPageSchema.parse(missed)).toEqual(missed);
+  });
 });
 
 describe("publisher", () => {
@@ -267,6 +300,8 @@ describe("calendar and publishing routes", () => {
   it("are all session routes under /api", () => {
     expect(names.sort()).toEqual([
       "approvals.inbox",
+      "approvals.inboxPage",
+      "approvals.missedPage",
       "calendar.get",
       "channels.create",
       "channels.disconnect",
