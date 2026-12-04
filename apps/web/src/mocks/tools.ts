@@ -269,7 +269,7 @@ export function toCatalogTool(
     ...entry,
     runnable,
     argsSchema: isRunnableTool(entry.id) ? toolArgsJsonSchema(entry.id) : null,
-    usage: usage === null ? null : (usage[entry.id] ?? { items: 0, lastUsedAt: null }),
+    used: usage === null ? null : (usage[entry.id] ?? { items: 0, lastUsedAt: null }),
   };
 }
 

@@ -161,8 +161,11 @@ export const ToolCatalogToolSchema = ToolEntrySchema.extend({
   runnable: z.boolean(),
   /** The runnable tool's arguments as JSON Schema, for the Run form; null otherwise. */
   argsSchema: JsonObjectSchema.nullable(),
-  /** Set when a workspace was named. */
-  usage: ToolCatalogUsageSchema.nullable(),
+  /**
+   * How the named workspace used it; null without a workspace. Not `usage`, which stays the
+   * entry's usage line.
+   */
+  used: ToolCatalogUsageSchema.nullable(),
 });
 export type ToolCatalogTool = z.infer<typeof ToolCatalogToolSchema>;
 

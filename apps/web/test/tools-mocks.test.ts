@@ -22,14 +22,17 @@ describe("tool catalogue mock fixtures", () => {
     expect(tools.some((tool) => tool.status === "planned")).toBe(true);
   });
 
-  it("add usage only for a named workspace", () => {
+  it("add usage only for a named workspace, keeping each usage line", () => {
     const withUsage = mockToolCatalogResponse().catalog?.tools ?? [];
-    expect(withUsage.find((tool) => tool.id === "cm.say")?.usage?.items).toBe(18);
-    expect(withUsage.find((tool) => tool.id === "cm.doctor")?.usage).toEqual({
+    expect(withUsage.find((tool) => tool.id === "cm.say")?.used?.items).toBe(18);
+    expect(withUsage.find((tool) => tool.id === "cm.doctor")?.used).toEqual({
       items: 0,
       lastUsedAt: null,
     });
+    expect(withUsage.find((tool) => tool.id === "cm.say")?.usage).toBe(
+      "cm say [text] | --file | --lines",
+    );
     const without = mockToolCatalogResponse(undefined, { usage: null }).catalog?.tools ?? [];
-    expect(without.every((tool) => tool.usage === null)).toBe(true);
+    expect(without.every((tool) => tool.used === null)).toBe(true);
   });
 });

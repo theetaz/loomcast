@@ -220,7 +220,7 @@ export function createToolCatalogService(deps: {
         return { catalog: null };
       }
       const { catalog } = row;
-      let usage: Map<string, ToolCatalogUsage> | null = null;
+      let used: Map<string, ToolCatalogUsage> | null = null;
       if (workspaceId !== undefined) {
         const rows = await db
           .select({
@@ -230,7 +230,7 @@ export function createToolCatalogService(deps: {
           })
           .from(contentProgress)
           .where(eq(contentProgress.workspaceId, workspaceId));
-        usage = toolUsage(
+        used = toolUsage(
           rows,
           catalog.tools.map((tool) => tool.id),
         );
@@ -248,7 +248,7 @@ export function createToolCatalogService(deps: {
               ...tool,
               runnable,
               argsSchema: isRunnableTool(tool.id) ? toolArgsJsonSchema(tool.id) : null,
-              usage: usage === null ? null : (usage.get(tool.id) ?? { items: 0, lastUsedAt: null }),
+              used: used === null ? null : (used.get(tool.id) ?? { items: 0, lastUsedAt: null }),
             };
           }),
           dependencies: catalog.dependencies,

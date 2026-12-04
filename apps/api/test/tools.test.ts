@@ -199,21 +199,22 @@ describe("tool catalogue", () => {
       argsSchema: toolArgsJsonSchema("cm.decode"),
     });
     expect(byId.get("cm.say")).toMatchObject({
+      usage: "cm say",
       runnable: false,
       argsSchema: null,
-      usage: { items: 2, lastUsedAt: "2026-11-25T10:00:00.000Z" },
+      used: { items: 2, lastUsedAt: "2026-11-25T10:00:00.000Z" },
     });
-    expect(byId.get("cm.reel.check")?.usage).toEqual({
+    expect(byId.get("cm.reel.check")?.used).toEqual({
       items: 1,
       lastUsedAt: "2026-11-24T10:00:00.000Z",
     });
-    expect(byId.get("cm.download")?.usage).toEqual({ items: 0, lastUsedAt: null });
+    expect(byId.get("cm.download")?.used).toEqual({ items: 0, lastUsedAt: null });
     expect(catalog.groups[0]?.description).toBe("Fetch <posts> & decode.");
 
     const plain = ToolCatalogResponseSchema.parse(
       await (await call(h, "GET", "/api/tools")).json(),
     );
-    expect(plain.catalog?.tools.every((entry) => entry.usage === null)).toBe(true);
+    expect(plain.catalog?.tools.every((entry) => entry.used === null)).toBe(true);
 
     expect((await call(h, "GET", `/api/tools?workspaceId=${randomUUID()}`)).status).toBe(404);
     const invalid = await call(h, "GET", "/api/tools?workspaceId=nope");
