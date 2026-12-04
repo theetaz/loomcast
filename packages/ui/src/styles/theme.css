@@ -26,6 +26,32 @@
  * only (rules, disabled glyphs, chart crosshairs) and never text.
  */
 
+/*
+ * Fallback faces drawn while Geist loads (`font-display: swap`). A local font scaled and
+ * re-spaced to Geist's metrics, so the swap changes the letterforms but not the width of a line
+ * or the place of its baseline, and nothing reflows. Values come from the font files: the
+ * English-letter-weighted average advance of Geist (wght 400) over Arial, and of Geist Mono
+ * over Courier New, for `size-adjust`; Geist's typo ascent and descent (1005 and 295 per 1000)
+ * divided by it for the overrides. Recompute them if the fonts change.
+ */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 105.85%;
+  ascent-override: 94.94%;
+  descent-override: 27.87%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New"), local("CourierNewPSMT"), local("Liberation Mono");
+  size-adjust: 99.98%;
+  ascent-override: 100.52%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}
+
 /* 1 · RAW PALETTE, LIGHT ------------------------------------------------------ */
 :root {
   color-scheme: light;
@@ -168,8 +194,11 @@
 
 :root {
   /* 4 · FONTS AND TYPE SCALE -------------------------------------------------------- */
-  --lc-font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
-  --lc-font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* Each family names its metric-matched fallback (below) before any system font. */
+  --lc-font-sans: "Geist Variable", "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  --lc-font-mono:
+    "Geist Mono Variable", "Geist Mono", "Geist Mono Fallback", ui-monospace, "SF Mono", Menlo,
+    monospace;
   --lc-text-2xs: 0.6875rem; /* 11  chart axes, keyboard hints */
   --lc-text-xs: 0.75rem; /* 12  meta, table heads, badges */
   --lc-text-sm: 0.8125rem; /* 13  controls, secondary text */
