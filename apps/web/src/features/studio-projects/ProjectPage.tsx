@@ -18,6 +18,7 @@ import { BriefCard } from "./BriefCard";
 import { Discussion } from "./Discussion";
 import { NotesCard } from "./NotesCard";
 import { OutputsCard, RunChips } from "./OutputsCard";
+import { PipelineTab } from "./PipelineTab";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
 import { ProjectRunRow } from "./RunRow";
@@ -109,6 +110,7 @@ function ProjectView({
   const shown: ProjectTab = wide && tab === "discussion" ? "workspace" : tab;
   const tabs: SectionTab[] = [
     { value: "workspace", label: "Workspace" },
+    { value: "pipeline", label: "Pipeline" },
     ...(wide
       ? []
       : [{ value: "discussion", label: "Discussion", count: project.counts.openComments }]),
@@ -162,67 +164,71 @@ function ProjectView({
             })
           }
         >
-          <WorkspaceGrid
-            main={
-              <>
-                <BriefCard project={project} readOnly={readOnly} />
-                <SourcesCard
+          {shown === "pipeline" ? (
+            <PipelineTab project={project} readOnly={readOnly} />
+          ) : (
+            <WorkspaceGrid
+              main={
+                <>
+                  <BriefCard project={project} readOnly={readOnly} />
+                  <SourcesCard
+                    detail={detail}
+                    readOnly={readOnly}
+                    renderRun={(run) => (
+                      <ProjectRunRow
+                        key={run.id}
+                        run={run}
+                        agentOnline={agentOnline}
+                        readOnly={readOnly}
+                        selected={selection.run?.id === run.id}
+                        onSelect={() => selection.selectRun(run.id)}
+                      >
+                        {run.status === "succeeded" ? (
+                          <RunChips
+                            artifacts={detail.artifacts.filter(
+                              (artifact) => artifact.runId === run.id,
+                            )}
+                          />
+                        ) : null}
+                      </ProjectRunRow>
+                    )}
+                  />
+                  <OutputsCard
+                    sources={detail.sources}
+                    readOnly={readOnly}
+                    actions={
+                      readOnly
+                        ? undefined
+                        : (artifact) => (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() => {
+                                selection.selectArtifact(artifact);
+                                focusComposer();
+                              }}
+                            >
+                              <MessageSquareIcon aria-hidden="true" />
+                              Comment
+                            </Button>
+                          )
+                    }
+                  />
+                  <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
+                </>
+              }
+              discussion={
+                <Discussion
                   detail={detail}
                   readOnly={readOnly}
-                  renderRun={(run) => (
-                    <ProjectRunRow
-                      key={run.id}
-                      run={run}
-                      agentOnline={agentOnline}
-                      readOnly={readOnly}
-                      selected={selection.run?.id === run.id}
-                      onSelect={() => selection.selectRun(run.id)}
-                    >
-                      {run.status === "succeeded" ? (
-                        <RunChips
-                          artifacts={detail.artifacts.filter(
-                            (artifact) => artifact.runId === run.id,
-                          )}
-                        />
-                      ) : null}
-                    </ProjectRunRow>
-                  )}
+                  composerRef={composerRef}
+                  focusRequest={focusRequest}
+                  visible={wide || shown === "discussion"}
                 />
-                <OutputsCard
-                  sources={detail.sources}
-                  readOnly={readOnly}
-                  actions={
-                    readOnly
-                      ? undefined
-                      : (artifact) => (
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => {
-                              selection.selectArtifact(artifact);
-                              focusComposer();
-                            }}
-                          >
-                            <MessageSquareIcon aria-hidden="true" />
-                            Comment
-                          </Button>
-                        )
-                  }
-                />
-                <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
-              </>
-            }
-            discussion={
-              <Discussion
-                detail={detail}
-                readOnly={readOnly}
-                composerRef={composerRef}
-                focusRequest={focusRequest}
-                visible={wide || shown === "discussion"}
-              />
-            }
-            showDiscussion={shown === "discussion"}
-          />
+              }
+              showDiscussion={shown === "discussion"}
+            />
+          )}
         </SectionTabs>
       </div>
     </ProjectSelectionContext.Provider>
