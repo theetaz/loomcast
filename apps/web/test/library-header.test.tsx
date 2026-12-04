@@ -47,10 +47,10 @@ describe("library header", () => {
     expect(inHeader.queryByRole("button", { name: "New idea" })).not.toBeInTheDocument();
   });
 
-  it("titles the Production board Production, without the Library's tabs", async () => {
+  it("shows the Production board as the Board tab of Projects, without the Library's tabs", async () => {
     renderApp("/w/rust/production", setup());
-    await screen.findByRole("heading", { name: "Production", level: 1 });
+    await screen.findByRole("heading", { name: "Projects", level: 1 });
     expect(screen.queryByRole("tablist", { name: "Videos sections" })).not.toBeInTheDocument();
-    await waitFor(() => expect(document.title).toMatch(/^Production · Rust in 60 seconds/));
+    await waitFor(() => expect(document.title).toMatch(/^Board · Rust in 60 seconds/));
   });
 });

@@ -83,7 +83,7 @@ const PLAIN_LABELS = {
   videos: "Library",
   review: "Review",
   missed: "Review",
-  production: "Production",
+  production: "Board",
   calendar: "Calendar",
   analytics: "Analytics",
 } as const;
