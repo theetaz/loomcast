@@ -1,4 +1,9 @@
-import { type SkillDraft, type SkillFile, utf8ByteLength } from "@loomcast/contracts";
+import {
+  SKILL_MANIFEST_PATH,
+  type SkillDraft,
+  type SkillFile,
+  utf8ByteLength,
+} from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
@@ -35,7 +40,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Markdown } from "@/features/conversation/Markdown";
 import { saveShortcutLabel } from "@/features/kb/editing";
 import { useSaveShortcut } from "@/features/kb/use-save-shortcut";
@@ -53,6 +58,7 @@ import {
   renameFile,
 } from "./editing";
 import { fileCount, formatBytes } from "./format";
+import { ManifestFormEditor } from "./ManifestForm";
 import { useFetchLatestDraft, useUpdateSkillDraft } from "./queries";
 
 /**
@@ -72,6 +78,9 @@ export const DRAFT_GRID_CLASSES = {
 
 type Conflict = "conflict" | "stale" | null;
 
+/** How `skill.json` opens: as a form, or as its text. */
+type ManifestView = "form" | "raw";
+
 /**
  * A draft's files, edited in place: the file list, the open file's editor, and beside them the
  * server's checks, what it learned from and what it declares. Saves are explicit (⌘S) and carry
@@ -81,13 +90,11 @@ type Conflict = "conflict" | "stale" | null;
 export function DraftReview({
   draft,
   readOnly,
-  declaresAction,
   onDirtyChange,
 }: {
   draft: SkillDraft;
   readOnly: boolean;
-  /** The "What it declares" card's action, such as "Edit as form". */
-  declaresAction?: (open: () => void) => ReactNode;
+  /** Told whether there are unsaved edits, so the page can hold back publishing. */
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [saved, setSaved] = useState(() => ({ files: draft.files, at: draft.updatedAt }));
@@ -101,6 +108,7 @@ export function DraftReview({
     { mode: "add" } | { mode: "rename"; from: string } | null
   >(null);
   const [goToLine, setGoToLine] = useState<{ path: string; line: number; at: number } | null>(null);
+  const [manifestView, setManifestView] = useState<ManifestView>("form");
   const update = useUpdateSkillDraft(draft.id);
   const fetchLatest = useFetchLatestDraft();
   const dirty = isDirty(files, saved.files);
@@ -280,6 +288,9 @@ export function DraftReview({
           dirty={dirty}
           saving={update.isPending}
           goToLine={goToLine}
+          manifestView={manifestView}
+          onManifestViewChange={setManifestView}
+          samplePaths={files.map((file) => file.path).filter((path) => !isRequiredSkillFile(path))}
           onChange={(content) => {
             if (open) setFiles((current) => editFile(current, open.path, content));
           }}
@@ -302,7 +313,18 @@ export function DraftReview({
           <LearnedFromCard draft={draft} className={DRAFT_GRID_CLASSES.sideCard} />
           <DeclaresCard
             files={files}
-            action={declaresAction?.(() => setOpenPath("skill.json"))}
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPath(SKILL_MANIFEST_PATH);
+                  setManifestView("form");
+                }}
+                className="rounded-sm text-muted-foreground text-xs underline decoration-border underline-offset-2 outline-none hover:text-foreground hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {readOnly ? "View as form" : "Edit as form"}
+              </button>
+            }
             className={DRAFT_GRID_CLASSES.sideCard}
           />
         </div>
@@ -336,6 +358,9 @@ function FileEditor({
   dirty,
   saving,
   goToLine,
+  manifestView,
+  onManifestViewChange,
+  samplePaths,
   onChange,
   onSave,
   onRename,
@@ -347,6 +372,9 @@ function FileEditor({
   dirty: boolean;
   saving: boolean;
   goToLine: { path: string; line: number; at: number } | null;
+  manifestView: ManifestView;
+  onManifestViewChange: (view: ManifestView) => void;
+  samplePaths: readonly string[];
   onChange: (content: string) => void;
   onSave: () => void;
   onRename: (path: string) => void;
@@ -356,13 +384,16 @@ function FileEditor({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [view, setView] = useState<"write" | "preview">("write");
   const markdown = file !== null && isMarkdownPath(file.path);
-  const shown = markdown ? view : "write";
+  const manifest = file?.path === SKILL_MANIFEST_PATH;
+  const shown = markdown ? view : manifest && manifestView === "form" ? "form" : "write";
 
   // "Show" on a check's line opens the file there, with the line selected.
   useEffect(() => {
     const area = textareaRef.current;
-    if (!goToLine || !area || file?.path !== goToLine.path) return;
+    if (!goToLine || file?.path !== goToLine.path) return;
     setView("write");
+    if (file.path === SKILL_MANIFEST_PATH) onManifestViewChange("raw");
+    if (!area) return;
     const lines = area.value.split("\n");
     const start = lines
       .slice(0, goToLine.line - 1)
@@ -395,6 +426,19 @@ function FileEditor({
           >
             <ToggleGroupItem value="write">Write</ToggleGroupItem>
             <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
+          </ToggleGroup>
+        ) : manifest ? (
+          <ToggleGroup
+            type="single"
+            size="sm"
+            aria-label="skill.json view"
+            value={manifestView}
+            onValueChange={(value) => {
+              if (value) onManifestViewChange(value as ManifestView);
+            }}
+          >
+            <ToggleGroupItem value="form">Form</ToggleGroupItem>
+            <ToggleGroupItem value="raw">Raw</ToggleGroupItem>
           </ToggleGroup>
         ) : null}
         {readOnly || file === null ? null : (
@@ -434,6 +478,13 @@ function FileEditor({
       </div>
       {file === null ? (
         <p className="p-(--card-pad) text-muted-foreground text-sm">No files yet.</p>
+      ) : shown === "form" ? (
+        <ManifestFormEditor
+          content={file.content}
+          samplePaths={samplePaths}
+          readOnly={readOnly}
+          onChange={onChange}
+        />
       ) : shown === "preview" ? (
         <ScrollArea className="min-h-0 flex-1" viewportClassName="px-(--card-pad) py-3">
           {file.content.trim() ? (
