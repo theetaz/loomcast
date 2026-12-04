@@ -1,10 +1,15 @@
+import { lstat, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
 import {
   type JobType,
   type JsonObject,
+  type PostIntel,
+  RESEARCH_FRAME_LIMITS,
   type ResearchRunPayload,
   type ResearchRunResult,
   type ResearchTool,
   researchToolRegistry,
+  STUDIO_LIMITS,
   type StudioRunWarning,
   TOOL_RUN_DATA_MAX_BYTES,
 } from "@loomcast/contracts";
@@ -12,10 +17,13 @@ import { type Handler, type HandlerRegistry, type JobContext, JobFailure } from 
 import type { Logger } from "../logger";
 import { parsePayload, withPlatform } from "../production/context";
 import { type PlatformClient, type PlatformConnector, PlatformError } from "../production/platform";
-import type { FetchLike, Sleep } from "../production/upload";
+import { type FetchLike, putFile, type Sleep, sha256OfFile } from "../production/upload";
+import { IntelError, intelFromCm, intelSource } from "../research/intel-from-cm";
 import { ListingError, listingFromCm } from "../research/listing-from-cm";
+import { webpFileSize } from "../research/webp";
 import type { CmAvailability } from "../tools/availability";
 import { CmError, type CmProgress, cmJobFailure, runCm } from "../tools/cm";
+import { cmWarnings } from "../tools/collect";
 import { ToolArgsError } from "../tools/registry";
 import { researchArgv } from "../tools/research-registry";
 import type { HandlerDeps } from "./index";
@@ -53,6 +61,12 @@ interface Outcome {
  *
  * - `cm.research.page` lists a page (`research page --pipeline list`, downloading nothing) and
  *   sends the `ProfileListing` in one `research.ingest_listing` call.
+ * - `cm.extract` extracts one post (`extract --cleanup=all`), sends its `PostIntel` with
+ *   `research.ingest_intel`, then its two WebP frames: `research.put_frames` for the cover, then
+ *   the sprite, a PUT of each to the signed URL, and one `research.finalize_frames`. The server
+ *   answers bytes it already has without asking for them again, so a requeued job uploads nothing
+ *   twice. Over the workspace's frames budget the sprite is refused and the task still succeeds,
+ *   with the warning `sprite_skipped`.
  *
  * The argument vector is fixed (`researchArgv`): the tool's checked flags, then `--` and a target
  * the agent checked itself (a profile URL it built from the stored handle, or a public post link).
@@ -68,9 +82,6 @@ export function researchRunHandler(options: ResearchRunOptions): Handler<"resear
         `This Mac does not offer ${payload.tool}: its cm lacks the research commands`,
       );
     }
-    if (payload.tool !== "cm.research.page") {
-      throw new JobFailure("invalid_payload", `This agent does not run ${payload.tool} yet`);
-    }
     ctx.emit("status", { state: "starting" });
     let argv: string[];
     try {
@@ -81,7 +92,10 @@ export function researchRunHandler(options: ResearchRunOptions): Handler<"resear
     }
 
     const output = await runResearchCm(ctx, options, payload.tool, argv);
-    const outcome = await listPage(ctx, options, payload, output);
+    const outcome =
+      payload.tool === "cm.research.page"
+        ? await listPage(ctx, options, payload, output)
+        : await extractPost(ctx, options, payload, output);
     return {
       summary: outcome.summary,
       data: boundedResearchData(outcome.data),
@@ -166,6 +180,242 @@ async function listPage(
     },
     warnings: mapped.warnings,
   };
+}
+
+/** One WebP frame of an extraction, checked and ready to upload. */
+interface FrameFile {
+  readonly frame: "cover" | "sprite";
+  readonly path: string;
+  readonly bytes: number;
+  readonly sha256: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** `cm.extract`: the intel, then the cover and the sprite. */
+async function extractPost(
+  ctx: JobContext<"research.run">,
+  options: ResearchRunOptions,
+  payload: ResearchRunPayload,
+  output: unknown,
+): Promise<Outcome> {
+  const { target } = payload;
+  if (target.kind !== "url") {
+    throw new JobFailure("invalid_payload", "cm.extract runs on a post link");
+  }
+  const result = record(output);
+  const item = record(result.item);
+  const warnings: StudioRunWarning[] = cmWarnings(output);
+  let intel: PostIntel;
+  try {
+    intel = intelFromCm(result.intel, {
+      source: intelSource(target.url, item),
+      warnings,
+      cmVersion: options.cmVersion,
+    });
+  } catch (error) {
+    if (error instanceof IntelError) throw new JobFailure("cm_failed", error.message);
+    throw error;
+  }
+  const files = record(result.files);
+  const frames: FrameFile[] = [];
+  for (const frame of ["cover", "sprite"] as const) {
+    const file = await frameFile(options.cmRoot, frame, files[frame], warnings);
+    if (file !== null) frames.push(file);
+  }
+
+  ctx.emit("status", { state: "sending intel" });
+  const sent = await sendToPlatform(ctx, options.connect, async (platform) => {
+    const stored = await platform.ingestResearchIntel({ taskId: payload.taskId, intel });
+    ctx.emit("status", { state: "uploading frames", progress: 0 });
+    const assetIds = await uploadFrames(ctx, options, platform, payload.taskId, frames, warnings);
+    return { stored, assetIds };
+  });
+
+  const shots = intel.shots.length;
+  const stored = sent.assetIds.length;
+  const parts = [
+    intel.depth === "full" ? `${shots} shot${shots === 1 ? "" : "s"}` : "measured only",
+    `${stored} frame${stored === 1 ? "" : "s"} stored`,
+  ];
+  const cmItem = itemDirOf(item.dir);
+  return {
+    summary: `Extracted the post at ${intel.depth} depth: ${parts.join(", ")}.`,
+    data: {
+      videoId: sent.stored.videoId,
+      intelWritten: sent.stored.written,
+      depth: intel.depth,
+      shots,
+      frames: stored,
+      durationMs: Math.round(intel.durationS * 1000),
+      ...(cmItem === null ? {} : { cmItem }),
+    },
+    warnings,
+  };
+}
+
+/** A frame cm wrote, checked: inside the library, a WebP file within the frame's cap. */
+async function frameFile(
+  cmRoot: string,
+  frame: "cover" | "sprite",
+  reported: unknown,
+  warnings: StudioRunWarning[],
+): Promise<FrameFile | null> {
+  const cap =
+    frame === "cover" ? RESEARCH_FRAME_LIMITS.coverBytes : RESEARCH_FRAME_LIMITS.spriteBytes;
+  const skip = (message: string): null => {
+    warnings.push({ code: `${frame}_skipped`, message });
+    return null;
+  };
+  if (typeof reported !== "string" || reported.length === 0) {
+    return skip(`cm did not write the ${frame}.`);
+  }
+  const path = await libraryFile(cmRoot, reported);
+  if (path === null) {
+    return skip(`cm did not write the ${frame}.`);
+  }
+  const { sha256, bytes } = await sha256OfFile(path);
+  if (bytes === 0 || bytes > cap) {
+    return skip(`The ${frame} is ${bytes} bytes; at most ${cap} are stored.`);
+  }
+  const size = await webpFileSize(path);
+  if (size === null || size.width > 4_096 || size.height > 4_096 || size.width < 1) {
+    return skip(`The ${frame} is not a WebP image the server takes.`);
+  }
+  return { frame, path, bytes, sha256, width: size.width, height: size.height };
+}
+
+/**
+ * The real path of a file cm reported, when it is a regular file below `<cmRoot>/library`; null
+ * when it is not there. A file that resolves outside the library (a symlink out of it) fails the
+ * job: nothing outside the library is ever uploaded.
+ */
+async function libraryFile(cmRoot: string, reported: string): Promise<string | null> {
+  const library = await realpath(join(cmRoot, "library"));
+  let real: string;
+  try {
+    real = await realpath(isAbsolute(reported) ? reported : join(cmRoot, reported));
+  } catch {
+    return null;
+  }
+  if (!isInside(library, real)) {
+    throw new JobFailure(
+      "cm_failed",
+      "cm reported a frame outside the Content Machine library; it was not uploaded",
+    );
+  }
+  return (await lstat(real)).isFile() ? real : null;
+}
+
+export function isInside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+/** The item folder cm reported, relative to its workspace, or null when unusable. */
+export function itemDirOf(dir: unknown): string | null {
+  if (
+    typeof dir !== "string" ||
+    dir.length === 0 ||
+    dir.length > STUDIO_LIMITS.localPath ||
+    isAbsolute(dir) ||
+    dir.split(/[\\/]/).includes("..") ||
+    !dir.startsWith("library/")
+  ) {
+    return null;
+  }
+  return dir;
+}
+
+/** Whether a platform error is the sprite refused for the workspace's frames budget. */
+function overFramesBudget(error: unknown): boolean {
+  return (
+    error instanceof PlatformError &&
+    (error.code === "frames_budget" ||
+      (error.code === "conflict" && error.message.includes("frames_budget")))
+  );
+}
+
+/**
+ * Starts each frame's upload, PUTs the bytes the server does not have yet and finalizes them
+ * together. Returns the stored frames' asset ids. A finalize that finds an upload missing PUTs
+ * again once.
+ */
+async function uploadFrames(
+  ctx: JobContext<"research.run">,
+  options: ResearchRunOptions,
+  platform: PlatformClient,
+  taskId: string,
+  frames: readonly FrameFile[],
+  warnings: StudioRunWarning[],
+): Promise<string[]> {
+  const started: { assetId: string; transfer: Parameters<typeof putFile>[0] | null }[] = [];
+  for (const file of frames) {
+    let answer: Awaited<ReturnType<PlatformClient["putResearchFrame"]>>;
+    try {
+      answer = await platform.putResearchFrame({
+        taskId,
+        frame: file.frame,
+        mime: "image/webp",
+        bytes: file.bytes,
+        sha256: file.sha256,
+        width: file.width,
+        height: file.height,
+      });
+    } catch (error) {
+      if (file.frame === "sprite" && overFramesBudget(error)) {
+        warnings.push({
+          code: "sprite_skipped",
+          message:
+            "The workspace's frames budget is used up, so the keyframe sprite was not stored.",
+        });
+        continue;
+      }
+      throw error;
+    }
+    const transfer =
+      answer.upload === null
+        ? null
+        : {
+            upload: answer.upload,
+            path: file.path,
+            bytes: file.bytes,
+            signal: ctx.signal,
+            ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+            ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+          };
+    if (transfer !== null) await putFile(transfer);
+    started.push({ assetId: answer.assetId, transfer });
+    ctx.emit("status", {
+      state: "uploading frames",
+      progress: Math.round((started.length / frames.length) * 1000) / 1000,
+    });
+  }
+  if (started.length === 0) return [];
+  const assetIds = started.map((frame) => frame.assetId);
+  let finalized: Awaited<ReturnType<PlatformClient["finalizeResearchFrames"]>>;
+  try {
+    finalized = await platform.finalizeResearchFrames({ taskId, assetIds });
+  } catch (error) {
+    if (!(error instanceof PlatformError && error.code === "upload_missing")) throw error;
+    for (const frame of started) {
+      if (frame.transfer !== null) await putFile(frame.transfer);
+    }
+    finalized = await platform.finalizeResearchFrames({ taskId, assetIds });
+  }
+  const refused = finalized.frames.filter((frame) => frame.status !== "ready");
+  if (refused.length > 0) {
+    throw new Error(
+      `the server did not accept the ${refused.map((frame) => frame.frame).join(" and ")}`,
+    );
+  }
+  return assetIds;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 /**
