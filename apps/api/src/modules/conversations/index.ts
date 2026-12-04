@@ -12,9 +12,19 @@ import { idParam, issueDetails, readJson } from "../../lib/http";
 import type { AppEnv } from "../../types";
 import { currentUser } from "../auth/guards";
 import { toJobSummary } from "../jobs/service";
+import { subscribeConversationEvents } from "./events";
 import { createProjectConversations } from "./project";
 import { createConversationsService, toConversation, toMessage } from "./service";
 
+export {
+  type ConversationEvents,
+  createConversationEvents,
+  DRAFT_END_BLOCK,
+  draftEndMessage,
+  RUN_END_BLOCK,
+  runEndMessage,
+  subscribeConversationEvents,
+} from "./events";
 export {
   createProjectConversations,
   type ProjectConversationResult,
@@ -101,6 +111,9 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const { conversation } = await projects.getOrCreate(idParam(c), user.id);
     return c.json(toConversation(conversation), 200);
   });
+
+  // A Chat hears when an eye review, a skill run or a skill draft it asked for ends.
+  deps.lifecycle.onClose(subscribeConversationEvents(deps));
 
   app.route("/", router);
   return router;
