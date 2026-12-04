@@ -17,7 +17,7 @@ import { useQueueKeys } from "@/features/review-queue/use-queue-keys";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
 import { useNow } from "@/lib/use-now";
-import { ROW_LINK, RowsSkeleton, WATCH_BUTTON } from "./cells";
+import { ReviewRowsSkeleton, ROW_LINK, WATCH_BUTTON } from "./cells";
 import { useDecisionFocus } from "./decision-focus";
 import { MissedList } from "./MissedList";
 import {
@@ -146,7 +146,12 @@ function WaitingList({
   // Both views read the same page, so switching keeps the page, the size and the counts.
   const [view, setView] = useReviewView();
   const View = view === "grid" ? ReviewGrid : ReviewTable;
-  const skeleton = view === "grid" ? <ReviewGridSkeleton cards={pageSize} /> : <RowsSkeleton />;
+  const skeleton =
+    view === "grid" ? (
+      <ReviewGridSkeleton cards={pageSize} />
+    ) : (
+      <ReviewRowsSkeleton rows={pageSize} />
+    );
   const sectionRef = useRef<HTMLElement>(null);
   // The view's container: `j` and `k` move between the title links inside it.
   const listRef = useRef<HTMLDivElement>(null);

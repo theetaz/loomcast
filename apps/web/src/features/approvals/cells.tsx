@@ -204,22 +204,30 @@ export function PostChannels({
   );
 }
 
-/** Placeholder rows while a list's page is read. */
-export function RowsSkeleton() {
+const SKELETON_KEYS = Array.from({ length: 100 }, (_, index) => `row-${index}`);
+
+/**
+ * Placeholder for one page of `ReviewTable`: its header row, then `rows` rows built like a video's
+ * (the same padding and 9:16 thumbnail, so the same height), so the table takes exactly its place.
+ */
+export function ReviewRowsSkeleton({ rows }: { rows: number }) {
   return (
-    <div aria-hidden="true">
-      {["w-1/2", "w-2/5", "w-3/5"].map((width) => (
+    <div aria-hidden="true" data-skeleton="">
+      <div className="border-divider border-b">
+        <div className="h-9" />
+      </div>
+      {SKELETON_KEYS.slice(0, rows).map((key, index) => (
         <div
-          key={width}
-          className="flex items-center gap-4 border-divider border-t px-(--card-pad) py-3 first:border-t-0"
+          key={key}
+          className="flex items-center gap-4 border-divider border-b px-(--card-pad) py-2 last:border-b-0"
         >
-          <Skeleton className="aspect-reel w-10 rounded-sm" />
+          <Skeleton className="aspect-reel w-10 shrink-0 rounded-sm" />
           <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className={cn("h-3.5", width)} />
+            <Skeleton className={cn("h-3.5", index % 2 ? "w-2/5" : "w-1/2")} />
             <Skeleton className="h-3 w-40" />
           </div>
-          <Skeleton className="h-3.5 w-14" />
-          <Skeleton className="h-(--control-h-sm) w-40 rounded-md max-sm:hidden" />
+          <Skeleton className="h-3.5 w-14 max-sm:hidden" />
+          <Skeleton className="h-(--control-h-sm) w-40 rounded-md max-sm:w-20" />
         </div>
       ))}
     </div>

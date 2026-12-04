@@ -1,7 +1,7 @@
 import type { ApprovalItem, ContentItem } from "@loomcast/contracts";
 import { routes } from "@loomcast/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { getResponse, http } from "msw";
+import { delay, getResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatSpan, slotCountdown } from "@/features/approvals/countdown";
 import { compareApprovals, compareMissed } from "@/features/approvals/queries";
@@ -251,6 +251,19 @@ describe("review page", () => {
     await waitFor(() => expect(waitingTitles()[0]).toBe("Video 08"));
     await user.click(screen.getByRole("tab", { name: "Missed posts, 1" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: "missed", size: 10 }));
+  });
+
+  it("holds a page's place while it loads: the header and a row for each video of the page", async () => {
+    const { db } = manyWaiting(20);
+    renderApp(`${REVIEW}?size=10`, db, [
+      http.get(`*${routes["approvals.inboxPage"].path}`, async () => {
+        await delay("infinite");
+      }),
+    ]);
+    const queue = await screen.findByRole("region", { name: "Review queue" }, { timeout: 5000 });
+    const skeleton = queue.querySelector("[data-skeleton]");
+    // The header row, then one placeholder per video of the page.
+    expect(skeleton?.children).toHaveLength(11);
   });
 
   it("answers a page past the end with the last page", async () => {
