@@ -1,9 +1,12 @@
 import {
+  type DevicesCapacity,
+  isChatArtifactRole,
   type StudioArtifact,
   type StudioArtifactDetail,
   type StudioProject,
   type StudioRun,
   type StudioRunStatus,
+  type StudioRunWait,
   studioTools,
   TERMINAL_STUDIO_RUN_STATUSES,
 } from "@loomcast/contracts";
@@ -24,6 +27,11 @@ import type { StudioService } from "../../studio/service";
 import type { WorkspacesService } from "../../workspaces/service";
 import type { McpCaller } from "../caller";
 import { defineTool, McpToolError, type ToolContext, type ToolDefinition } from "./registry";
+import type {
+  DeviceCapacityReader,
+  RunRequestOrigin,
+  StudioFlowService,
+} from "./studio-flow-seams";
 
 export interface StudioToolsDeps {
   db: Database;
@@ -33,6 +41,10 @@ export interface StudioToolsDeps {
   workspaces: Pick<WorkspacesService, "get">;
   /** `studio.get_run` waits for the run's `studio.run.updated` events. */
   bus: Pick<EventBus, "subscribe">;
+  /** Phase 2 runs (reviews, skill runs), script versions and the Library hand-off. */
+  flow: StudioFlowService;
+  /** The caller's studio Macs, for `device.capacity`. */
+  capacity: DeviceCapacityReader;
 }
 
 /** Tag that wraps third-party text in `studio.get_artifact`'s text answer. */
@@ -87,13 +99,63 @@ export function frameUntrusted(text: string): string {
   ].join("\n");
 }
 
+/**
+ * Where a job token's Chat session is: a `producer.chat` job's conversation. Runs and projects
+ * made there are filed as asked for in Chat, so the conversation hears when a run ends.
+ */
+export async function chatConversationOf(db: Database, caller: McpCaller): Promise<string | null> {
+  if (caller.jobId === null) return null;
+  const [job] = await db
+    .select({ type: jobs.type, conversationId: jobs.conversationId })
+    .from(jobs)
+    .where(eq(jobs.id, caller.jobId));
+  return job?.type === "producer.chat" ? job.conversationId : null;
+}
+
+/**
+ * How a run that starts a producer session (an eye review, a skill run, a skill draft) is asked
+ * for. Sessions cost model time and read third-party text, so among job tokens only a Chat
+ * session's may start one: a session can never start another.
+ */
+export async function sessionRunOrigin(db: Database, caller: McpCaller): Promise<RunRequestOrigin> {
+  const conversationId = await chatConversationOf(db, caller);
+  if (conversationId !== null) return { requestedVia: "chat", conversationId };
+  if (caller.jobId !== null) {
+    throw new McpToolError("forbidden", "Only a Chat session's job token may start this run.");
+  }
+  return { requestedVia: "mcp" };
+}
+
 function describeProject(project: StudioProject): string {
   const active =
     project.activeRun === null ? "" : `, ${project.activeRun.tool} ${project.activeRun.status}`;
   return `- ${project.id} "${project.title}": ${project.status}, stage ${project.stage} (${project.health})${active}`;
 }
 
-function describeRun(run: StudioRun): string {
+/** Why a queued run waits, in a few words. */
+export function describeWait(wait: StudioRunWait): string {
+  const device = wait.deviceName ?? "its studio Mac";
+  switch (wait.reason) {
+    case "no_agent":
+      return "no studio Mac is online";
+    case "no_capable_agent":
+      return "no online studio Mac can run it";
+    case "busy":
+      return wait.ahead === undefined
+        ? "every studio Mac is busy"
+        : `every studio Mac is busy, ${wait.ahead} ahead of it`;
+    case "device_offline":
+      return `waits for ${device}, which is offline`;
+    case "device_busy":
+      return wait.ahead === undefined
+        ? `waits for ${device}`
+        : `waits for ${device}, ${wait.ahead} ahead of it`;
+    case "backoff":
+      return wait.retryAt === undefined ? "waits to try again" : `tries again at ${wait.retryAt}`;
+  }
+}
+
+export function describeRun(run: StudioRun): string {
   const progress =
     run.progress === null
       ? ""
@@ -104,7 +166,46 @@ function describeRun(run: StudioRun): string {
       : run.error !== null
         ? `: ${run.error.code}, ${run.error.message}`
         : "";
-  return `Run ${run.id} (${run.tool}) is ${run.status}${progress}${tail}`;
+  const skill =
+    run.skill === null
+      ? ""
+      : ` ${run.skill.name}${run.skill.version === null ? "" : ` v${run.skill.version}`}`;
+  const device = run.device === null ? "" : ` on ${run.device.name}`;
+  const attempt = run.attempt > 1 ? `, attempt ${run.attempt}` : "";
+  const wait = run.status === "queued" && run.wait !== null ? ` (${describeWait(run.wait)})` : "";
+  const warnings =
+    run.warnings.length === 0
+      ? ""
+      : ` (${run.warnings.length} warning${run.warnings.length === 1 ? "" : "s"}: ${run.warnings
+          .map((warning) => warning.code)
+          .join(", ")})`;
+  return `Run ${run.id} (${run.tool}${skill}) is ${run.status}${device}${attempt}${wait}${progress}${tail}${warnings}`;
+}
+
+function describeDevices(capacity: DevicesCapacity): string {
+  if (capacity.devices.length === 0) {
+    return "No studio Mac is paired. Pair one in Account settings > Devices.";
+  }
+  const lines = capacity.devices.map((device) => {
+    if (!device.online) return `- ${device.name} (${device.id}): offline`;
+    const classes = Object.entries(device.classes)
+      .map(([name, load]) => `${name} ${load.busy}/${load.slots}`)
+      .join(", ");
+    const cm = device.cm === null ? "no cm" : `cm ${device.cm.version}`;
+    const running =
+      device.running.length === 0
+        ? "idle"
+        : `running ${device.running.map((job) => `"${job.label}"`).join(", ")}`;
+    return `- ${device.name} (${device.id}): online, ${cm}, ${classes}; ${running}`;
+  });
+  const queued = Object.entries(capacity.queued)
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${count} ${name}`);
+  return [
+    `${capacity.devices.length} studio Mac${capacity.devices.length === 1 ? "" : "s"}:`,
+    ...lines,
+    queued.length === 0 ? "Nothing is queued." : `Queued: ${queued.join(", ")}.`,
+  ].join("\n");
 }
 
 function describeArtifact(artifact: StudioArtifact): string {
@@ -119,7 +220,7 @@ function withoutText(detail: StudioArtifactDetail): StudioArtifact {
 
 /** The `studio.*` MCP tools: everything the web app does with a project. */
 export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
-  const { db, studio, assets, workspaces, bus } = deps;
+  const { db, studio, assets, workspaces, bus, flow, capacity } = deps;
 
   async function workspaceOf(ref: string): Promise<string | null> {
     return (await workspaces.get(ref))?.id ?? null;
@@ -165,18 +266,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     return ctx.workspaceId;
   }
 
-  /**
-   * Where a job token's Chat session is: a `producer.chat` job's conversation. Runs and projects
-   * made there are filed as asked for in Chat, so the conversation hears when a run ends.
-   */
-  async function chatOf(caller: McpCaller): Promise<string | null> {
-    if (caller.jobId === null) return null;
-    const [job] = await db
-      .select({ type: jobs.type, conversationId: jobs.conversationId })
-      .from(jobs)
-      .where(eq(jobs.id, caller.jobId));
-    return job?.type === "producer.chat" ? job.conversationId : null;
-  }
+  const chatOf = (caller: McpCaller) => chatConversationOf(db, caller);
 
   const listProjects = defineTool(studioTools["studio.list_projects"], {
     resolveWorkspace: (input) => workspaceOf(input.workspaceId),
@@ -356,8 +446,12 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     async handler(input, ctx) {
       bound(ctx, "studio project");
       const conversationId = await chatOf(ctx.caller);
+      if ((input.followUps?.length ?? 0) > 0) {
+        // The eye review is a producer session; only people and Chat may ask for one.
+        await sessionRunOrigin(db, ctx.caller);
+      }
       return mapErrors(() =>
-        studio.runs.start(
+        flow.createRun(
           {
             studioProjectId: input.studioProjectId,
             tool: input.tool,
@@ -375,9 +469,17 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
         ),
       );
     },
-    summary: ({ run }) =>
-      `${describeRun(run)}. It runs on a studio Mac when one is free; wait for it with studio.get_run {runId: "${run.id}", waitSeconds: 50}.`,
-    auditData: ({ run }) => ({ studioProjectId: run.studioProjectId, runId: run.id }),
+    summary: ({ run, reused }) =>
+      `${reused ? "Already queued or running: " : ""}${describeRun(run)}. ${
+        ENDED.includes(run.status)
+          ? "Read it with studio.get_run"
+          : "It runs on a studio Mac when one is free; wait for it with studio.get_run"
+      } {runId: "${run.id}", waitSeconds: 50}.`,
+    auditData: ({ run, reused }) => ({
+      studioProjectId: run.studioProjectId,
+      runId: run.id,
+      reused,
+    }),
   });
 
   /**
@@ -482,6 +584,27 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     async handler(input, ctx) {
       bound(ctx, "studio project");
       const actor = studioActor(ctx.caller);
+      if ((await chatOf(ctx.caller)) !== null) {
+        // A Chat session writes script versions and notes as text, never files or run outputs.
+        if (input.text === undefined || input.runId !== undefined) {
+          throw new McpToolError("forbidden", "A Chat session may add text to the project only.");
+        }
+        if (!isChatArtifactRole(input.role)) {
+          throw new McpToolError(
+            "forbidden",
+            "A Chat session may add text with the role script.draft or notes.* only.",
+          );
+        }
+        const text = input.text;
+        const artifact = await mapErrors(() =>
+          flow.createText(
+            input.studioProjectId,
+            { role: input.role, title: input.title, text },
+            actor,
+          ),
+        );
+        return { artifact, upload: null };
+      }
       const common = {
         studioProjectId: input.studioProjectId,
         ...(input.runId === undefined ? {} : { runId: input.runId }),
@@ -619,6 +742,78 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     auditData: ({ project }) => ({ studioProjectId: project.id }),
   });
 
+  const reviewRun = defineTool(studioTools["studio.review_run"], {
+    resolveWorkspace: (input) => runWorkspace(input.runId),
+    async handler(input, ctx) {
+      bound(ctx, "studio run");
+      const origin = await sessionRunOrigin(db, ctx.caller);
+      const { run } = await mapErrors(() =>
+        flow.reviewRun(input.runId, studioActor(ctx.caller), origin),
+      );
+      return { run };
+    },
+    summary: ({ run }) =>
+      `Eye review: ${describeRun(run)}. Wait for it with studio.get_run {runId: "${run.id}", waitSeconds: 50}.`,
+    auditData: ({ run }) => ({
+      studioProjectId: run.studioProjectId,
+      runId: run.id,
+      ...(run.parentRunId === null ? {} : { analysisRunId: run.parentRunId }),
+    }),
+  });
+
+  const runSkill = defineTool(studioTools["studio.run_skill"], {
+    resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
+    async handler(input, ctx) {
+      bound(ctx, "studio project");
+      const origin = await sessionRunOrigin(db, ctx.caller);
+      const run = await mapErrors(() =>
+        flow.createSkillRun(
+          input.studioProjectId,
+          {
+            purpose: "stage",
+            stage: input.stage,
+            skill: input.skill,
+            ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
+            ...(input.contextArtifactIds === undefined
+              ? {}
+              : { contextArtifactIds: input.contextArtifactIds }),
+          },
+          studioActor(ctx.caller),
+          origin,
+        ),
+      );
+      return { run };
+    },
+    summary: ({ run }) =>
+      `${describeRun(run)}. The result arrives as a new artifact of the project; wait for it with studio.get_run {runId: "${run.id}", waitSeconds: 50}.`,
+    auditData: ({ run }) => ({ studioProjectId: run.studioProjectId, runId: run.id }),
+  });
+
+  const sendToLibrary = defineTool(studioTools["studio.send_to_library"], {
+    resolveWorkspace: (input) => artifactWorkspace(input.artifactId),
+    async handler(input, ctx) {
+      bound(ctx, "studio artifact");
+      const item = await mapErrors(() =>
+        flow.sendToLibrary(
+          input.artifactId,
+          { format: input.format, title: input.title },
+          studioActor(ctx.caller),
+        ),
+      );
+      return { item };
+    },
+    summary: ({ item }) =>
+      `Library item ${item.id} "${item.title}" (${item.format}) is a draft in state ${item.state}, linked to the project. Nothing is scheduled; a person schedules it from the item page.`,
+    auditData: ({ item }) => ({ itemId: item.id }),
+  });
+
+  const deviceCapacity = defineTool(studioTools["device.capacity"], {
+    async handler(_input, ctx) {
+      return capacity.forUser(ctx.caller.token.user.id);
+    },
+    summary: describeDevices,
+  });
+
   return [
     listProjects,
     getProject,
@@ -636,5 +831,9 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     addNote,
     addComment,
     linkItem,
+    reviewRun,
+    runSkill,
+    sendToLibrary,
+    deviceCapacity,
   ];
 }

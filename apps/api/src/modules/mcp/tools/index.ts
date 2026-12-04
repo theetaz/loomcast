@@ -28,6 +28,12 @@ import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
 import { createSkillTools } from "./skills";
 import { createStudioTools } from "./studio";
+import {
+  type DeviceCapacityReader,
+  pendingDeviceCapacity,
+  pendingStudioFlowService,
+  type StudioFlowService,
+} from "./studio-flow-seams";
 import { createWorkspaceTools } from "./workspaces";
 
 export { type AdminToolsDeps, createAdminTools } from "./admin";
@@ -54,18 +60,35 @@ export {
 export { createResearchTools, type ResearchToolsDeps } from "./research";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
 export { createStudioTools, type StudioToolsDeps } from "./studio";
+export {
+  type DeviceCapacityReader,
+  pendingDeviceCapacity,
+  pendingStudioFlowService,
+  type RunRequestOrigin,
+  type StudioFlowService,
+} from "./studio-flow-seams";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
+
+/** Services a test (or the phase 2 wiring) puts in place of the defaults. */
+export interface McpToolOverrides {
+  flow?: StudioFlowService;
+  capacity?: DeviceCapacityReader;
+}
 
 /**
  * Every tool served on `/mcp`. A new group of tools lives in its own file under `tools/`, built
  * with `defineTool` from its contract in `@loomcast/contracts`, and is added here.
  */
-export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
+export function createMcpTools(
+  deps: ModuleDeps,
+  overrides: McpToolOverrides = {},
+): ToolDefinition[] {
   const { db, bus, clock, config, sessions, tokens, kb } = deps;
   const workspaces = createWorkspacesService(deps);
   const passwordTokens = createPasswordTokensService({ db, clock, config });
   const users = createUsersService({ db, bus, clock, sessions, tokens, passwordTokens });
   const content = contentServiceFor(deps);
+  const studio = studioServiceFor(deps);
   return [
     ...createWorkspaceTools({ workspaces, appOrigin: config.appOrigin }),
     ...createKbTools({ kb, db, appOrigin: config.appOrigin }),
@@ -102,10 +125,13 @@ export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
     }),
     ...createStudioTools({
       db,
-      studio: studioServiceFor(deps),
+      studio,
       assets: deps.assets,
       workspaces,
       bus,
+      // TODO(A), TODO(B): the phase 2 services, once they exist.
+      flow: overrides.flow ?? pendingStudioFlowService(studio),
+      capacity: overrides.capacity ?? pendingDeviceCapacity,
     }),
   ];
 }

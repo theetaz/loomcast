@@ -1157,6 +1157,36 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | `asset.finalizedAt` | string (date-time) \| null | yes |  |
 | `upload` | object \| null | yes |  |
 
+### `device.capacity`
+
+The caller's studio Macs: for each, whether it is online, its agent and cm versions, its slots and busy slots per class (producer, render, tool) and what it runs now; and the queued jobs per class.
+
+- **Scope:** `mcp:read`
+- **Job tokens:** allowed
+- **Workspace binding:** the input names no workspace
+
+**Input**
+
+None.
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `devices` | object[] | yes |  |
+| `devices[].id` | string (uuid) | yes |  |
+| `devices[].name` | string | yes |  |
+| `devices[].online` | boolean | yes |  |
+| `devices[].agentVersion` | string \| null | yes |  |
+| `devices[].cm` | object \| null | yes |  |
+| `devices[].classes` | object | yes |  |
+| `devices[].running` | object[] | yes |  |
+| `devices[].running[].jobId` | string (uuid) | yes |  |
+| `devices[].running[].runId` | string (uuid) \| null | yes |  |
+| `devices[].running[].label` | string | yes | at most 200 characters |
+| `devices[].running[].startedAt` | string (date-time) | yes |  |
+| `queued` | object | yes |  |
+
 ### `format.get_rules`
 
 Get the current format rules of a series: tone, reading level, hook style, length, voice, visual style, topics, cadence and caption rules.
@@ -3049,6 +3079,124 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 | `run.finishedAt` | string (date-time) \| null | yes |  |
 | `created` | boolean | yes |  |
 
+### `studio.review_run`
+
+Queue the eye review of a succeeded cm.analyze run: on the studio Mac that holds the analysis, a session checks each shot's contact sheet and the reports are rebuilt. Answers the review run; an active review of the same analysis is answered as is.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `runId` | string (uuid) | yes | A succeeded cm.analyze run of the project. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `run` | object | yes |  |
+| `run.id` | string (uuid) | yes |  |
+| `run.studioProjectId` | string (uuid) | yes |  |
+| `run.workspaceId` | string (uuid) | yes |  |
+| `run.kind` | "tool" \| "review" \| "skill" | yes |  |
+| `run.sourceId` | string (uuid) \| null | yes |  |
+| `run.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
+| `run.tool` | string | yes | 1 to 80 characters |
+| `run.toolLabel` | string | yes |  |
+| `run.args` | object | yes |  |
+| `run.executor` | "agent" \| "external" | yes |  |
+| `run.status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `run.progress` | object \| null | yes |  |
+| `run.summary` | string \| null | yes |  |
+| `run.data` | object | yes |  |
+| `run.error` | object \| null | yes |  |
+| `run.jobId` | string (uuid) \| null | yes |  |
+| `run.deviceId` | string (uuid) \| null | yes |  |
+| `run.device` | object \| null | yes |  |
+| `run.skill` | object \| null | yes |  |
+| `run.wait` | object \| null | yes |  |
+| `run.attempt` | integer | yes | at least 1 |
+| `run.retryOf` | string (uuid) \| null | yes |  |
+| `run.parentRunId` | string (uuid) \| null | yes |  |
+| `run.warnings` | object[] | yes | at most 50 items |
+| `run.warnings[].code` | string | yes | 1 to 64 characters |
+| `run.warnings[].message` | string | yes | at most 300 characters |
+| `run.requestedVia` | "ui" \| "chat" \| "mcp" | yes |  |
+| `run.requestedBy` | object | yes |  |
+| `run.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
+| `run.requestedBy.userId` | string (uuid) \| null | yes |  |
+| `run.requestedBy.label` | string | yes |  |
+| `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.artifactCount` | integer | yes | at least 0 |
+| `run.createdAt` | string (date-time) | yes |  |
+| `run.startedAt` | string (date-time) \| null | yes |  |
+| `run.finishedAt` | string (date-time) \| null | yes |  |
+
+### `studio.run_skill`
+
+Queue a text stage's skill (script, ideas, analysis or research) on a project's artifacts, such as build-ladder writing a script from the analysis. Without contextArtifactIds it reads the pinned artifacts and the newest analysis and transcript. instruction (at most 2000 characters) says what should change. Answers the queued run; the script arrives as a new script.draft version.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
+| `skill` | object | yes |  |
+| `skill.name` | string | yes | matches `^[a-z0-9][a-z0-9-]{0,63}$` |
+| `skill.version` | integer \| null | no | at least 1 |
+| `instruction` | string | no | 1 to 2000 characters |
+| `contextArtifactIds` | string (uuid)[] | no | at most 20 items |
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `run` | object | yes |  |
+| `run.id` | string (uuid) | yes |  |
+| `run.studioProjectId` | string (uuid) | yes |  |
+| `run.workspaceId` | string (uuid) | yes |  |
+| `run.kind` | "tool" \| "review" \| "skill" | yes |  |
+| `run.sourceId` | string (uuid) \| null | yes |  |
+| `run.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
+| `run.tool` | string | yes | 1 to 80 characters |
+| `run.toolLabel` | string | yes |  |
+| `run.args` | object | yes |  |
+| `run.executor` | "agent" \| "external" | yes |  |
+| `run.status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `run.progress` | object \| null | yes |  |
+| `run.summary` | string \| null | yes |  |
+| `run.data` | object | yes |  |
+| `run.error` | object \| null | yes |  |
+| `run.jobId` | string (uuid) \| null | yes |  |
+| `run.deviceId` | string (uuid) \| null | yes |  |
+| `run.device` | object \| null | yes |  |
+| `run.skill` | object \| null | yes |  |
+| `run.wait` | object \| null | yes |  |
+| `run.attempt` | integer | yes | at least 1 |
+| `run.retryOf` | string (uuid) \| null | yes |  |
+| `run.parentRunId` | string (uuid) \| null | yes |  |
+| `run.warnings` | object[] | yes | at most 50 items |
+| `run.warnings[].code` | string | yes | 1 to 64 characters |
+| `run.warnings[].message` | string | yes | at most 300 characters |
+| `run.requestedVia` | "ui" \| "chat" \| "mcp" | yes |  |
+| `run.requestedBy` | object | yes |  |
+| `run.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
+| `run.requestedBy.userId` | string (uuid) \| null | yes |  |
+| `run.requestedBy.label` | string | yes |  |
+| `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.artifactCount` | integer | yes | at least 0 |
+| `run.createdAt` | string (date-time) | yes |  |
+| `run.startedAt` | string (date-time) \| null | yes |  |
+| `run.finishedAt` | string (date-time) \| null | yes |  |
+
 ### `studio.run_tool`
 
 Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's source. It runs on a studio Mac when one is free; this call runs nothing itself and answers the queued run. The same tool and args on a source while such a run is queued or running answer that run (reused: true). Wait for it with studio.get_run.
@@ -3111,6 +3259,49 @@ Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's sour
 | `run.startedAt` | string (date-time) \| null | yes |  |
 | `run.finishedAt` | string (date-time) \| null | yes |  |
 | `reused` | boolean | yes |  |
+
+### `studio.send_to_library`
+
+Make a draft Library item from a video or image artifact of a project, on the same stored file, and link it to the project. It schedules nothing; scheduling stays with a person.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** not allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
+| `title` | string | yes | 1 to 300 characters |
+| `artifactId` | string (uuid) | yes | A video or image artifact of the project. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `item` | object | yes |  |
+| `item.id` | string (uuid) | yes |  |
+| `item.workspaceId` | string (uuid) | yes |  |
+| `item.seriesId` | string (uuid) \| null | yes |  |
+| `item.title` | string | yes |  |
+| `item.pitch` | string \| null | yes |  |
+| `item.topic` | string \| null | yes |  |
+| `item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
+| `item.currentVersionId` | string (uuid) | yes |  |
+| `item.versionNo` | integer | yes | at least 1 |
+| `item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
+| `item.durationMs` | integer \| null | yes | at least 0 |
+| `item.posterAssetId` | string (uuid) \| null | yes |  |
+| `item.preview` | object \| null | yes |  |
+| `item.targetAt` | string (date-time) \| null | yes |  |
+| `item.autopilotTarget` | "script" \| "storyboard" \| "voice" \| "render" \| "review" \| null | yes |  |
+| `item.lastError` | object \| null | yes |  |
+| `item.createdVia` | "ui" \| "mcp" \| "producer" \| "system" \| "api" | yes |  |
+| `item.createdBy` | string (uuid) \| null | yes |  |
+| `item.createdAt` | string (date-time) | yes |  |
+| `item.updatedAt` | string (date-time) | yes |  |
+| `item.archivedAt` | string (date-time) \| null | yes |  |
 
 ### `studio.set_stage`
 
