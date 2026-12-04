@@ -51,6 +51,13 @@ const TABLES = [
   "sessions",
   "skill_versions",
   "skills",
+  "studio_artifacts",
+  "studio_comments",
+  "studio_notes",
+  "studio_project_items",
+  "studio_projects",
+  "studio_runs",
+  "studio_sources",
   "users",
   "workspaces",
 ];
