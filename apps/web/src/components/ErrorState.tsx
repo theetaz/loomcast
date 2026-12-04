@@ -1,4 +1,4 @@
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { cn } from "@loomcast/ui/lib/cn";
 import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -45,7 +45,9 @@ export function ErrorState({
           {onRetry ? (
             <Button variant="outline" onClick={onRetry} disabled={retrying}>
               <RotateCwIcon aria-hidden="true" />
-              {retrying ? "Retrying…" : "Try again"}
+              <ButtonLabel labels={["Try again", "Retrying…"]}>
+                {retrying ? "Retrying…" : "Try again"}
+              </ButtonLabel>
             </Button>
           ) : null}
           {action}

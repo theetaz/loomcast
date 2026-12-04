@@ -3,7 +3,7 @@ import {
   CONTENT_TITLE_MAX_LENGTH,
   ContentTitleSchema,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -291,7 +291,9 @@ function NewIdeaForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={create.isPending || !workspaceId}>
-          {create.isPending ? "Adding…" : "Add idea"}
+          <ButtonLabel labels={["Add idea", "Adding…"]}>
+            {create.isPending ? "Adding…" : "Add idea"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

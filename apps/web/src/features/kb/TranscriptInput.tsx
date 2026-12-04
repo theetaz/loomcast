@@ -1,5 +1,5 @@
 import { MAX_TRANSCRIPT_LENGTH } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { cn } from "@loomcast/ui/lib/cn";
 import { FileUpIcon, ShieldCheckIcon } from "lucide-react";
@@ -121,7 +121,9 @@ export function TranscriptInput({
           onClick={() => fileRef.current?.click()}
         >
           <FileUpIcon aria-hidden="true" />
-          {reading ? "Reading…" : "Load file"}
+          <ButtonLabel labels={["Load file", "Reading…"]}>
+            {reading ? "Reading…" : "Load file"}
+          </ButtonLabel>
         </Button>
         <span className="text-small text-muted-foreground">
           .txt, .srt, .vtt or a .json word list

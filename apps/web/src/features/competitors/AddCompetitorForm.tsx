@@ -4,7 +4,7 @@ import {
   parseCompetitorUrl,
   REFERENCE_URL_MAX_LENGTH,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
 import { PlusIcon } from "lucide-react";
@@ -109,7 +109,9 @@ export function AddCompetitorForm({ workspaceId }: { workspaceId: string }) {
         />
         <Button type="submit" disabled={create.isPending} className="self-start">
           <PlusIcon aria-hidden="true" />
-          {create.isPending ? "Adding…" : "Add competitor"}
+          <ButtonLabel labels={["Add competitor", "Adding…"]}>
+            {create.isPending ? "Adding…" : "Add competitor"}
+          </ButtonLabel>
         </Button>
       </div>
       {inputError || create.error ? (

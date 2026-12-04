@@ -1,5 +1,5 @@
 import type { ContentItem } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -233,7 +233,9 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
                     onClick={() => void board.fetchNextPage()}
                     disabled={board.isFetchingNextPage}
                   >
-                    {board.isFetchingNextPage ? "Loading…" : "Load more"}
+                    <ButtonLabel labels={["Load more", "Loading…"]}>
+                      {board.isFetchingNextPage ? "Loading…" : "Load more"}
+                    </ButtonLabel>
                   </Button>
                 </div>
               ) : null}

@@ -9,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@loomcast/ui/components/alert-dialog";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -154,7 +154,9 @@ export function DeleteEntryButton({
               remove.mutate();
             }}
           >
-            {remove.isPending ? "Deleting…" : "Delete entry"}
+            <ButtonLabel labels={["Delete entry", "Deleting…"]}>
+              {remove.isPending ? "Deleting…" : "Delete entry"}
+            </ButtonLabel>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

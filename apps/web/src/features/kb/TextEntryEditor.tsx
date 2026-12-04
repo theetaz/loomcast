@@ -4,7 +4,7 @@ import {
   type UpdateKbEntry,
   type Workspace,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
 import { useNavigate } from "@tanstack/react-router";
@@ -240,6 +240,7 @@ export function TextEntryEditor({ workspace, workspaceParam, kind, entry }: Text
     !conflict && entry !== undefined && base.updatedAt !== null && entry.updatedAt > base.updatedAt;
 
   const saveError = create.error ?? update.error;
+  const idleLabel = entry ? "Save" : `Save ${label.toLowerCase()}`;
   const status = pending
     ? "Saving…"
     : dirty
@@ -256,7 +257,9 @@ export function TextEntryEditor({ workspace, workspaceParam, kind, entry }: Text
         </span>
         {entry ? <DeleteEntryButton entry={entry} workspaceParam={workspaceParam} /> : null}
         <Button type="submit" disabled={pending || (entry !== undefined && !dirty)}>
-          {pending ? "Saving…" : entry ? "Save" : `Save ${label.toLowerCase()}`}
+          <ButtonLabel labels={[idleLabel, "Saving…"]}>
+            {pending ? "Saving…" : idleLabel}
+          </ButtonLabel>
           <kbd className="font-sans text-2xs opacity-70 max-sm:hidden">{saveShortcutLabel()}</kbd>
         </Button>
       </EntryToolbar>

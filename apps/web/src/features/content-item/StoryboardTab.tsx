@@ -1,6 +1,6 @@
 import type { Storyboard, StoryboardFrame } from "@loomcast/contracts";
 import { StoryboardSchema } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -629,7 +629,9 @@ function SlotEditor({
           Cancel
         </Button>
         <Button type="submit" size="sm" disabled={!changed || edit.isPending}>
-          {edit.isPending ? "Saving…" : "Save as new version"}
+          <ButtonLabel labels={["Save as new version", "Saving…"]}>
+            {edit.isPending ? "Saving…" : "Save as new version"}
+          </ButtonLabel>
         </Button>
       </div>
     </form>

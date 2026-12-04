@@ -1,5 +1,5 @@
 import { type KbEntryDetail, TranscriptSchema } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -232,7 +232,9 @@ function TranscriptEditor({ entry, onDone }: { entry: KbEntryDetail; onDone: () 
           Cancel
         </Button>
         <Button type="button" onClick={save} disabled={update.isPending}>
-          {update.isPending ? "Saving…" : "Save transcript"}
+          <ButtonLabel labels={["Save transcript", "Saving…"]}>
+            {update.isPending ? "Saving…" : "Save transcript"}
+          </ButtonLabel>
         </Button>
       </div>
     </div>

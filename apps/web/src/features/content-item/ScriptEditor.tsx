@@ -1,5 +1,5 @@
 import type { ContentItemDetail, ContentVersion, FormatRules, Script } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
 import { Textarea } from "@loomcast/ui/components/textarea";
@@ -336,7 +336,9 @@ export function ScriptEditor({
             Cancel
           </Button>
           <Button type="submit" disabled={!changed || edit.isPending}>
-            {edit.isPending ? "Saving…" : "Save as new version"}
+            <ButtonLabel labels={["Save as new version", "Saving…"]}>
+              {edit.isPending ? "Saving…" : "Save as new version"}
+            </ButtonLabel>
           </Button>
         </div>
       </div>

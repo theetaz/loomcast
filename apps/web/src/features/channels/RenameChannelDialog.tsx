@@ -1,5 +1,5 @@
 import { CHANNEL_NAME_MAX_LENGTH, type Channel, ChannelNameSchema } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -98,7 +98,9 @@ function RenameForm({ channel, onDone }: { channel: Channel; onDone: () => void 
           </Button>
         </DialogClose>
         <Button type="submit" disabled={update.isPending}>
-          {update.isPending ? "Saving…" : "Save"}
+          <ButtonLabel labels={["Save", "Saving…"]}>
+            {update.isPending ? "Saving…" : "Save"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

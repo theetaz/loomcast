@@ -1,5 +1,5 @@
 import type { ScheduledTask } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { StatusDot, type StatusTone } from "@loomcast/ui/components/StatusPill";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import {
@@ -284,7 +284,9 @@ function TaskRow({ task }: { task: ScheduledTask }) {
           aria-label={`Retry ${label}`}
         >
           <RotateCcwIcon aria-hidden="true" />
-          {retry.isPending ? "Retrying…" : "Retry"}
+          <ButtonLabel labels={["Retry", "Retrying…"]}>
+            {retry.isPending ? "Retrying…" : "Retry"}
+          </ButtonLabel>
         </Button>
       </TableCell>
     </TableRow>

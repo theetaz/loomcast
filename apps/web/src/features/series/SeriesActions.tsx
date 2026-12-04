@@ -9,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@loomcast/ui/components/alert-dialog";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { ArchiveIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -75,7 +75,9 @@ export function SeriesActions({
           onClick={() => run("resume", "Series resumed")}
         >
           <PlayIcon aria-hidden="true" />
-          {mutation.isPending && mutation.variables?.action === "resume" ? "Resuming…" : "Resume"}
+          <ButtonLabel labels={["Resume", "Resuming…"]}>
+            {mutation.isPending && mutation.variables?.action === "resume" ? "Resuming…" : "Resume"}
+          </ButtonLabel>
         </Button>
       ) : (
         <Button

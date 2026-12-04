@@ -1,5 +1,5 @@
 import type { ContentItem, ContentItemError, JobSummary, Review } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { CircleAlertIcon, LoaderCircleIcon, MessageSquareWarningIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -52,7 +52,9 @@ export function JobBanner({ job, activity }: { job: JobSummary; activity: JobPro
           }
         >
           <XIcon aria-hidden="true" />
-          {job.cancelRequestedAt ? "Cancelling…" : "Cancel"}
+          <ButtonLabel labels={["Cancel", "Cancelling…"]}>
+            {job.cancelRequestedAt ? "Cancelling…" : "Cancel"}
+          </ButtonLabel>
         </Button>
       </div>
       {progress !== undefined ? (

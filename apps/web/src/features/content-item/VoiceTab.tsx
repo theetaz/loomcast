@@ -1,5 +1,5 @@
 import type { Asset } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
@@ -164,7 +164,9 @@ function TakeRow({
             disabled={disabled}
             onClick={onChoose}
           >
-            {choosing ? "Switching…" : "Use this take"}
+            <ButtonLabel labels={["Use this take", "Switching…"]}>
+              {choosing ? "Switching…" : "Use this take"}
+            </ButtonLabel>
           </Button>
         ) : null}
       </div>

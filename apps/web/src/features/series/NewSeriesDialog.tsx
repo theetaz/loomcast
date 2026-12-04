@@ -1,5 +1,5 @@
 import { SERIES_NAME_MAX_LENGTH, SeriesNameSchema } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -191,7 +191,9 @@ function NewSeriesForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create series"}
+          <ButtonLabel labels={["Create series", "Creating…"]}>
+            {pending ? "Creating…" : "Create series"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

@@ -18,7 +18,7 @@ import {
   VOICE_SPEED_MAX,
   VOICE_SPEED_MIN,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import {
   Select,
@@ -759,7 +759,9 @@ export function FormatEditor({
               Discard
             </Button>
             <Button type="submit" size="sm" disabled={!isDirty || update.isPending}>
-              {update.isPending ? "Saving…" : "Save version"}
+              <ButtonLabel labels={["Save version", "Saving…"]}>
+                {update.isPending ? "Saving…" : "Save version"}
+              </ButtonLabel>
             </Button>
           </div>
         )}

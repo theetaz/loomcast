@@ -1,5 +1,5 @@
 import { MIN_SCHEDULE_LEAD_MS, type ScheduledPost } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -149,7 +149,9 @@ function RescheduleForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={reschedule.isPending}>
-          {reschedule.isPending ? "Rescheduling…" : "Reschedule"}
+          <ButtonLabel labels={["Reschedule", "Rescheduling…"]}>
+            {reschedule.isPending ? "Rescheduling…" : "Reschedule"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

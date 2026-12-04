@@ -1,5 +1,5 @@
 import { type ApiClient, TOKEN_NAME_MAX_LENGTH, type Workspace } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -139,6 +139,7 @@ function ClientForm({
   const [errors, setErrors] = useState<{ name?: string; grants?: string }>({});
   const mutation = client ? update : create;
   const pending = mutation.isPending;
+  const idleLabel = client ? "Save changes" : "Create client";
 
   const channelList = channels.data?.items ?? [];
   const ids = {
@@ -289,7 +290,9 @@ function ClientForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : client ? "Save changes" : "Create client"}
+          <ButtonLabel labels={[idleLabel, "Saving…"]}>
+            {pending ? "Saving…" : idleLabel}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

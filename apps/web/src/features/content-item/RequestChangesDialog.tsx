@@ -1,5 +1,5 @@
 import { type ContentItem, REVIEW_COMMENT_MAX_LENGTH } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Checkbox } from "@loomcast/ui/components/checkbox";
 import {
   Dialog,
@@ -271,7 +271,9 @@ export function RequestChangesForm({
           aria-keyshortcuts={isMac ? "Meta+Enter" : "Control+Enter"}
         >
           <MessageSquareWarningIcon aria-hidden="true" />
-          {pending ? "Sending…" : "Request changes"}
+          <ButtonLabel labels={["Request changes", "Sending…"]}>
+            {pending ? "Sending…" : "Request changes"}
+          </ButtonLabel>
         </Button>
       </div>
     </form>
