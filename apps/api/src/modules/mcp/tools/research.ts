@@ -15,6 +15,7 @@ import {
 } from "@loomcast/contracts";
 import { type Database, jobs, researchAccounts, researchTasks, researchVideos } from "@loomcast/db";
 import { eq, inArray } from "drizzle-orm";
+import type { EventBus } from "../../../lib/bus";
 import { HttpError } from "../../../lib/errors";
 import type { ResearchService } from "../../research/service";
 import type { WorkspacesService } from "../../workspaces/service";
@@ -36,6 +37,8 @@ export interface ResearchToolsDeps {
   intel: ResearchIntelPort;
   /** Where pages, posts and tasks are looked up to bind a call to their workspace. */
   db: Database;
+  /** `research.get_task` waits for the task's `research.task.updated` events. */
+  bus: Pick<EventBus, "subscribe">;
   workspaces: Pick<WorkspacesService, "get">;
 }
 
@@ -232,7 +235,7 @@ function describePostDetail(detail: ResearchPostDetail): string {
 
 /** `research.*` tools, backed by the research service. Writes are the owner's alone. */
 export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
-  const { research, intel, db, workspaces } = deps;
+  const { research, intel, db, bus, workspaces } = deps;
 
   async function workspaceOf(ref: string): Promise<string | null> {
     return (await workspaces.get(ref))?.id ?? null;
@@ -665,6 +668,57 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
       `${niche.topics.length} topics, ${niche.exclusions.length} exclusions. Relevance is being recomputed.`,
   });
 
+  /**
+   * Resolves true when the task ends (a `research.task.updated` event with a final status) and
+   * false when `waitMs` passes first. `stop` drops the listener and the timer.
+   */
+  function taskEnd(taskId: string, waitMs: number): { promise: Promise<boolean>; stop(): void } {
+    let stop = () => {};
+    const promise = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), waitMs);
+      const unsubscribe = bus.subscribe("research.task.updated", (event) => {
+        const { task } = event.payload;
+        if (task.id === taskId && ENDED.includes(task.status)) resolve(true);
+      });
+      stop = () => {
+        clearTimeout(timer);
+        unsubscribe();
+      };
+    });
+    return { promise, stop };
+  }
+
+  const getTask = defineTool(researchTools["research.get_task"], {
+    resolveWorkspace: (input) => taskWorkspace(input.taskId),
+    async handler(input, ctx) {
+      boundTo(ctx, "research task");
+      const waitMs = (input.waitSeconds ?? 0) * 1_000;
+      // Listen before reading, so a task that ends between the read and the wait is not missed.
+      const ends = waitMs > 0 ? taskEnd(input.taskId, waitMs) : null;
+      try {
+        let task = await intel.getTask(input.taskId);
+        if (task === null) throw new McpToolError("not_found", "No research task has that id.");
+        if (ends !== null && !ENDED.includes(task.status)) {
+          if (await ends.promise) {
+            task = (await intel.getTask(input.taskId)) ?? task;
+          }
+        }
+        return { task };
+      } finally {
+        ends?.stop();
+      }
+    },
+    summary: ({ task }) => {
+      const lines = [`${describeTask(task)}.`];
+      if (!ENDED.includes(task.status)) {
+        lines.push("Not finished yet: call research.get_task again with waitSeconds.");
+      } else if (task.kind === "extract" && task.status === "succeeded" && task.postId !== null) {
+        lines.push(`Read the post with research.get_post {videoId: "${task.postId}"}.`);
+      }
+      return lines.join("\n");
+    },
+  });
+
   const ingestListing = defineTool(researchTools["research.ingest_listing"], {
     resolveWorkspace: (input) => taskWorkspace(input.taskId),
     async handler(input, ctx) {
@@ -737,6 +791,7 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     getPost,
     pageSchedule,
     usage,
+    getTask,
     extractPosts,
     scanPage,
     setNiche,

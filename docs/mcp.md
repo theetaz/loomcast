@@ -2301,6 +2301,46 @@ What we know about one research post: its numbers over time, its intel (hook, be
 | `task` | object \| null | yes |  |
 | `untrusted` | true | yes |  |
 
+### `research.get_task`
+
+One research task (a listing or an extraction): status, progress, the Mac that runs it, why it waits, its error kind and warnings. With waitSeconds (at most 50) the answer is held until the task ends, so you can wait without polling in a loop.
+
+- **Scope:** `mcp:read`
+- **Job tokens:** allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `taskId` | string (uuid) | yes |  |
+| `waitSeconds` | integer | no | at least 0; at most 50; Hold the answer until the task ends or this many seconds pass. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `task` | object | yes |  |
+| `task.id` | string (uuid) | yes |  |
+| `task.workspaceId` | string (uuid) | yes |  |
+| `task.scanId` | string (uuid) \| null | yes |  |
+| `task.kind` | "list" \| "extract" | yes |  |
+| `task.pageId` | string (uuid) | yes |  |
+| `task.postId` | string (uuid) \| null | yes |  |
+| `task.label` | string | yes | at most 200 characters |
+| `task.status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `task.progress` | object \| null | yes |  |
+| `task.error` | object \| null | yes |  |
+| `task.attempt` | integer | yes | at least 1 |
+| `task.device` | object \| null | yes |  |
+| `task.wait` | object \| null | yes |  |
+| `task.warnings` | object[] | yes | at most 50 items |
+| `task.warnings[].code` | string | yes | 1 to 64 characters |
+| `task.warnings[].message` | string | yes | at most 300 characters |
+| `task.createdAt` | string (date-time) | yes |  |
+| `task.startedAt` | string (date-time) \| null | yes |  |
+| `task.finishedAt` | string (date-time) \| null | yes |  |
+
 ### `research.ingest_intel`
 
 Research jobs only: store the PostIntel v1 of the job token's own extract task. The whole intel is validated before anything is written; the post's shots and frames are replaced in one transaction; the same intel version from the same cm version again is a no-op. Any other token, or a task that ended, is refused.

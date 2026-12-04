@@ -126,6 +126,7 @@ export function createMcpTools(
       // TODO(A): the research service's pages, posts, tasks and ingest in place of the seam.
       intel: overrides.researchIntel ?? researchIntelSeam(),
       db,
+      bus,
       workspaces,
     }),
     ...createAnalyticsTools({ analytics: createAnalyticsService(db), workspaces }),

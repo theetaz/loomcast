@@ -350,6 +350,8 @@ export function fakeIntel() {
     searchHits: [] as ResearchSearchHit[],
     /** When true, a sprite is refused as over the workspace's frames budget. */
     framesBudgetFull: false,
+    /** Called on every task read, so a test knows a waiting call has started listening. */
+    onGetTask: undefined as ((taskId: string) => void) | undefined,
   };
   const calls: IntelCalls = {
     addPage: [],
@@ -410,6 +412,7 @@ export function fakeIntel() {
       };
     },
     async getTask(taskId) {
+      state.onGetTask?.(taskId);
       return state.tasks.get(taskId) ?? null;
     },
     async usage() {
