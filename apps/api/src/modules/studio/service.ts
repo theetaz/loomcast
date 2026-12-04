@@ -5,7 +5,9 @@ import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
 import { type ArtifactsService, createArtifactsService } from "./artifacts";
 import { createStudioChanges } from "./changes";
+import { type CommentsService, createCommentsService } from "./comments";
 import type { StudioContext } from "./context";
+import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
 import { createRunsService, type RunExecutor, type RunsService } from "./runs";
@@ -40,6 +42,8 @@ export interface StudioService {
   sources: SourcesService;
   runs: RunsService;
   artifacts: ArtifactsService;
+  notes: NotesService;
+  comments: CommentsService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -58,5 +62,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     sources: createSourcesService(ctx),
     runs: createRunsService(ctx, deps.runExecutor ?? NO_EXECUTOR),
     artifacts: createArtifactsService(ctx),
+    notes: createNotesService(ctx),
+    comments: createCommentsService(ctx),
   };
 }

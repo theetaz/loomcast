@@ -1,5 +1,7 @@
 import {
   CreateStudioArtifactUploadRequestSchema,
+  CreateStudioCommentRequestSchema,
+  CreateStudioNoteRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
   CreateStudioSourceRequestSchema,
@@ -7,6 +9,7 @@ import {
   routes,
   SetStudioPipelineRequestSchema,
   UpdateStudioArtifactRequestSchema,
+  UpdateStudioNoteRequestSchema,
   UpdateStudioProjectRequestSchema,
 } from "@loomcast/contracts";
 import { type Context, Hono } from "hono";
@@ -36,7 +39,9 @@ export {
   findArtifactRow,
   type UploadArtifactInput,
 } from "./artifacts";
+export { type CommentsService, commentNotFound } from "./comments";
 export { createRunExecutor } from "./executor";
+export { type NotesService, noteNotFound, type UpdateNoteOptions } from "./notes";
 export type { PipelineService } from "./pipeline";
 export {
   archivedProject,
@@ -191,6 +196,37 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   router.delete(routes["studio.artifacts.delete"].path, async (c) => {
     await studio.artifacts.delete(idParam(c), userStudioActor(c));
     return c.body(null, 204);
+  });
+
+  router.post(routes["studio.notes.create"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioNoteRequestSchema);
+    return c.json(await studio.notes.create(idParam(c), input, actor), 201);
+  });
+
+  router.patch(routes["studio.notes.update"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, UpdateStudioNoteRequestSchema);
+    return c.json(await studio.notes.update(idParam(c), input, actor), 200);
+  });
+
+  router.delete(routes["studio.notes.delete"].path, async (c) => {
+    await studio.notes.delete(idParam(c), userStudioActor(c));
+    return c.body(null, 204);
+  });
+
+  router.post(routes["studio.comments.create"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioCommentRequestSchema);
+    return c.json(await studio.comments.create(idParam(c), input, actor), 201);
+  });
+
+  router.post(routes["studio.comments.resolve"].path, async (c) => {
+    return c.json(await studio.comments.resolve(idParam(c), userStudioActor(c)), 200);
+  });
+
+  router.post(routes["studio.comments.reopen"].path, async (c) => {
+    return c.json(await studio.comments.reopen(idParam(c), userStudioActor(c)), 200);
   });
 
   app.route("/", router);
