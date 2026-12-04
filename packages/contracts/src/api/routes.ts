@@ -152,7 +152,10 @@ import {
 } from "./series";
 import {
   GetSkillQuerySchema,
-  SkillSummarySchema,
+  ListSkillsQuerySchema,
+  SkillCatalogEntrySchema,
+  SkillSamplesQuerySchema,
+  SkillSamplesSchema,
   SkillUsageItemSchema,
   SkillUsageSchema,
   SkillVersionDetailSchema,
@@ -1006,11 +1009,13 @@ export const routes = {
     status: 200,
   }),
 
+  /** The catalogue: what each skill produces, its stages, tools and scope. */
   "skills.list": route({
     method: "GET",
     path: "/api/skills",
     auth: "session",
-    response: listSchema(SkillSummarySchema),
+    query: ListSkillsQuerySchema,
+    response: listSchema(SkillCatalogEntrySchema),
     status: 200,
   }),
   "skills.get": route({
@@ -1038,6 +1043,16 @@ export const routes = {
     auth: "session",
     params: SkillNameParamsSchema,
     response: listSchema(SkillUsageItemSchema),
+    status: 200,
+  }),
+  /** The items a skill produced and the samples its manifest declares. */
+  "skills.samples": route({
+    method: "GET",
+    path: "/api/skills/:name/samples",
+    auth: "session",
+    params: SkillNameParamsSchema,
+    query: SkillSamplesQuerySchema,
+    response: SkillSamplesSchema,
     status: 200,
   }),
   /** Every skill name used in reported progress, in every workspace, most recently used first. */

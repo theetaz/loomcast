@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { isPlainText } from "../api/kb";
-import { SkillKindSchema } from "../enums";
+import { type PostFormat, SkillKindSchema } from "../enums";
+import { ToolIdSchema } from "../studio/tools";
 import { utf8ByteLength } from "../util/utf8";
+import { PROGRESS_STEPS, ProgressStepKeySchema } from "./progress";
 
 // Skills are versioned packs of text files (instructions, recipes, JSON contracts) that producer
 // sessions load. They are published through MCP, stored by the server and synced into each studio
@@ -78,13 +80,201 @@ export const SkillFilesSchema = z
     }
   });
 
-/** `skill.json`: the name, kind and a one-paragraph description. */
+/**
+ * What a skill produces, by group. A post type is a `PostFormat`, so "skills that make carousels"
+ * and "carousels in the Library" are the same filter value.
+ */
+export const SKILL_OUTPUT_GROUPS = {
+  posts: ["reel", "video", "carousel", "image", "story", "text"],
+  parts: ["script", "voiceover", "audio"],
+  findings: ["analysis", "research", "ideas"],
+  operations: ["publishing", "setup", "automation", "router"],
+} as const;
+export type SkillOutputGroup = keyof typeof SKILL_OUTPUT_GROUPS;
+export const SKILL_OUTPUT_GROUP_KEYS = Object.keys(SKILL_OUTPUT_GROUPS) as SkillOutputGroup[];
+
+export const SKILL_OUTPUT_TYPES = [
+  ...SKILL_OUTPUT_GROUPS.posts,
+  ...SKILL_OUTPUT_GROUPS.parts,
+  ...SKILL_OUTPUT_GROUPS.findings,
+  ...SKILL_OUTPUT_GROUPS.operations,
+] as const;
+export const SkillOutputTypeSchema = z.enum(SKILL_OUTPUT_TYPES);
+export type SkillOutputType = (typeof SKILL_OUTPUT_TYPES)[number];
+
+/** The group an output type belongs to. */
+export function skillOutputGroup(type: SkillOutputType): SkillOutputGroup {
+  const group = SKILL_OUTPUT_GROUP_KEYS.find((key) =>
+    (SKILL_OUTPUT_GROUPS[key] as readonly string[]).includes(type),
+  );
+  if (group === undefined) throw new Error(`no group for ${type}`);
+  return group;
+}
+
+/** The post format an output type makes, or null when it makes no post. */
+export function skillOutputFormat(type: SkillOutputType): PostFormat | null {
+  return (SKILL_OUTPUT_GROUPS.posts as readonly string[]).includes(type)
+    ? (type as PostFormat)
+    : null;
+}
+
+/** Router and automation skills start nothing on their own, so they offer no "Use". */
+export function isUsableSkillOutput(type: SkillOutputType): boolean {
+  return type !== "router" && type !== "automation";
+}
+
+/**
+ * `ours`: written for our pages. `upstream`: a vendor's skill we carry unchanged, such as
+ * `agent-browser`.
+ */
+export const SKILL_ORIGINS = ["ours", "upstream"] as const;
+export const SkillOriginSchema = z.enum(SKILL_ORIGINS);
+export type SkillOrigin = (typeof SKILL_ORIGINS)[number];
+
+export const SKILL_LIMITS = {
+  label: 80,
+  tools: 40,
+  inputs: 12,
+  input: 200,
+  samples: 12,
+  sampleTitle: 120,
+  sampleUrl: 500,
+} as const;
+
+export const SkillProducesSchema = z.object({
+  type: SkillOutputTypeSchema,
+  /** What people call the output, such as "Explainer reel". */
+  label: z.string().trim().min(1).max(SKILL_LIMITS.label),
+});
+export type SkillProduces = z.infer<typeof SkillProducesSchema>;
+
+/**
+ * A sample the skill declares: a text file inside the skill (`path`, shown in the markdown
+ * viewer) or a link (`url`), never both. A `path` must be one of the skill's files; the server
+ * checks that when the skill is published.
+ */
+export const SkillDeclaredSampleSchema = z
+  .object({
+    title: z.string().trim().min(1).max(SKILL_LIMITS.sampleTitle),
+    path: SkillPathSchema.optional(),
+    url: z
+      .url({ protocol: /^https$/ })
+      .max(SKILL_LIMITS.sampleUrl)
+      .optional(),
+  })
+  .refine((sample) => (sample.path === undefined) !== (sample.url === undefined), {
+    message: "Give a sample either a path or a url",
+  });
+export type SkillDeclaredSample = z.infer<typeof SkillDeclaredSampleSchema>;
+
+const uniqueStages = z
+  .array(ProgressStepKeySchema)
+  .max(PROGRESS_STEPS.length)
+  .refine((stages) => new Set(stages).size === stages.length, {
+    message: "Stages must not repeat",
+  });
+
+/**
+ * `skill.json`: the name, kind and a one-paragraph description, and optionally what the skill
+ * produces, the stages it covers (in step order), the tools it uses, what it needs as input,
+ * where it comes from and up to 12 samples. A manifest with only the first three fields stays
+ * valid.
+ */
 export const SkillManifestSchema = z.object({
   name: SkillNameSchema,
   kind: SkillKindSchema,
   description: z.string().trim().min(1).max(SKILL_DESCRIPTION_MAX_LENGTH),
+  produces: SkillProducesSchema.optional(),
+  stages: uniqueStages.optional(),
+  /** Catalogue tool ids (`cm.say`) or engines (`blender`). */
+  tools: z.array(ToolIdSchema).max(SKILL_LIMITS.tools).optional(),
+  inputs: z
+    .array(z.string().trim().min(1).max(SKILL_LIMITS.input))
+    .max(SKILL_LIMITS.inputs)
+    .optional(),
+  origin: SkillOriginSchema.optional(),
+  samples: z.array(SkillDeclaredSampleSchema).max(SKILL_LIMITS.samples).optional(),
 });
 export type SkillManifest = z.infer<typeof SkillManifestSchema>;
+export type SkillManifestInput = z.input<typeof SkillManifestSchema>;
+
+/**
+ * What the server keeps from a skill's manifest (`skills.meta`), written on every publish. A
+ * version without `skill.json`, or with an old three-field one, stores the empty meta.
+ */
+export const SkillMetaSchema = z.object({
+  produces: SkillProducesSchema.nullable().default(null),
+  stages: uniqueStages.default([]),
+  tools: z.array(ToolIdSchema).max(SKILL_LIMITS.tools).default([]),
+  inputs: z
+    .array(z.string().trim().min(1).max(SKILL_LIMITS.input))
+    .max(SKILL_LIMITS.inputs)
+    .default([]),
+  origin: SkillOriginSchema.nullable().default(null),
+  samples: z.array(SkillDeclaredSampleSchema).max(SKILL_LIMITS.samples).default([]),
+});
+export type SkillMeta = z.infer<typeof SkillMetaSchema>;
+
+/** The meta of a skill without a manifest or with an old one. */
+export const EMPTY_SKILL_META: SkillMeta = {
+  produces: null,
+  stages: [],
+  tools: [],
+  inputs: [],
+  origin: null,
+  samples: [],
+};
+
+/** The meta stored for a published manifest, or the empty meta without one. Stages in step order. */
+export function skillMetaFromManifest(manifest: SkillManifest | null | undefined): SkillMeta {
+  if (manifest == null) return { ...EMPTY_SKILL_META };
+  const stages = [...(manifest.stages ?? [])].sort(
+    (a, b) => PROGRESS_STEPS.indexOf(a) - PROGRESS_STEPS.indexOf(b),
+  );
+  return {
+    produces: manifest.produces ?? null,
+    stages,
+    tools: manifest.tools ?? [],
+    inputs: manifest.inputs ?? [],
+    origin: manifest.origin ?? null,
+    samples: manifest.samples ?? [],
+  };
+}
+
+/** The declared sample paths that are not files of the skill; publishing refuses them. */
+export function missingSamplePaths(
+  meta: Pick<SkillMeta, "samples">,
+  files: readonly Pick<SkillFile, "path">[],
+): string[] {
+  const paths = new Set(files.map((file) => file.path));
+  return meta.samples.flatMap((sample) =>
+    sample.path !== undefined && !paths.has(sample.path) ? [sample.path] : [],
+  );
+}
+
+/**
+ * Where a skill belongs, derived rather than declared: `workspace` when its name starts with a
+ * workspace's slug and a hyphen (`unfolded-explainer-reel`), `vendor` for an `upstream` skill,
+ * else `shared`.
+ */
+export const SKILL_SCOPES = ["workspace", "shared", "vendor"] as const;
+export const SkillScopeSchema = z.enum(SKILL_SCOPES);
+export type SkillScope = (typeof SKILL_SCOPES)[number];
+
+export function deriveSkillScope(
+  name: string,
+  origin: SkillOrigin | null,
+  workspaceSlugs: readonly string[],
+): { scope: SkillScope; workspaceSlug: string | null } {
+  if (origin === "upstream") return { scope: "vendor", workspaceSlug: null };
+  // The longest matching slug wins, so `maths-is-beautiful-…` is not filed under `maths`.
+  const slug = [...workspaceSlugs]
+    .sort((a, b) => b.length - a.length)
+    .find((candidate) => name.startsWith(`${candidate}-`));
+  return slug === undefined
+    ? { scope: "shared", workspaceSlug: null }
+    : { scope: "workspace", workspaceSlug: slug };
+}
 
 /** A skill checksum: lowercase hex SHA-256. */
 export const SkillChecksumSchema = z.string().regex(/^[a-f0-9]{64}$/);
