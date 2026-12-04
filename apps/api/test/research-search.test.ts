@@ -126,3 +126,30 @@ describe("finding research posts through knowledge search", () => {
     ).toHaveLength(1);
   });
 });
+
+describe("saving a research post to knowledge", () => {
+  it("makes one reference entry with the post's analysis, then answers it again", async () => {
+    const saved = await h.research.posts.toKnowledge(transcriptPostId, h.actor);
+    expect(saved?.created).toBe(true);
+    const entry = await h.deps.kb.get(saved?.entryId ?? "");
+    expect(entry).toMatchObject({
+      kind: "reference",
+      workspaceId: h.workspaceId,
+      title: "@search.page: A build ladder.",
+      tags: ["research"],
+    });
+    expect(entry?.kind === "reference" ? entry.reference?.analysis?.hook.text : null).toBe(
+      "This wall holds back a river",
+    );
+    expect(await h.research.posts.toKnowledge(transcriptPostId, h.actor)).toEqual({
+      entryId: saved?.entryId,
+      created: false,
+    });
+    // A post that was only listed is saved as a plain link.
+    const listedOnly = await h.research.posts.toKnowledge(tunnelPostId, h.actor);
+    expect(listedOnly?.created).toBe(true);
+    expect(
+      await h.research.posts.toKnowledge("00000000-0000-4000-8000-000000000000", h.actor),
+    ).toBeNull();
+  });
+});

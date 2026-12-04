@@ -158,6 +158,13 @@ export function registerResearchRoutes(
     return c.json(detail, 200);
   });
 
+  router.post(routes["research.posts.toKnowledge"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const saved = await research.posts.toKnowledge(idParam(c), actor);
+    if (saved === null) throw notFound("No research post has that id.");
+    return c.json(saved, 200);
+  });
+
   router.post(routes["research.posts.toProject"].path, async (c) => {
     const actor = userStudioActor(c);
     const input = await readJson(c, CreateProjectFromResearchPostRequestSchema);

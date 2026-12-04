@@ -111,8 +111,8 @@ export interface ScansService {
   refreshPicks: RefreshPicks | null;
 }
 
-/** What `ReferenceAnalysis` a report reads from a post's stored intel. */
-function analysisOf(intel: typeof researchPostIntel.$inferSelect): ReferenceAnalysis {
+/** What `ReferenceAnalysis` a report (or a knowledge reference) reads from a post's stored intel. */
+export function analysisOf(intel: typeof researchPostIntel.$inferSelect): ReferenceAnalysis {
   const hook = intel.hook as { words?: string; type?: string | null; endS?: number } | null;
   const beats = (
     intel.beats as { label: string; startS: number; endS: number; summary: string }[]

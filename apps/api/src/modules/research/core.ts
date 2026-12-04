@@ -7,6 +7,7 @@ import { type ResearchSearchOptions, searchResearchPosts } from "../kb/research-
 import { createResearchContext, isId, type ResearchCoreDeps } from "./context";
 import { createFramesService, type FramesService, type UsageService } from "./frames";
 import { createIngestService, type IngestService } from "./ingest";
+import { createKnowledgeService, type KnowledgeService } from "./knowledge";
 import { type ListingOrigin, parseListing, type StoredListing, storeListing } from "./listing";
 import { createNicheService, type NicheService } from "./niche";
 import { listInstagramOfficially, type OfficialListing } from "./official";
@@ -28,7 +29,8 @@ export interface ResearchCore {
   niche: NicheService;
   pages: PagesService;
   posts: PostsService &
-    ProjectService & {
+    ProjectService &
+    KnowledgeService & {
       extract: TasksService["extract"];
       /**
        * Research posts by caption, hook and transcript, for `kb.search` with
@@ -91,6 +93,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     ...createPostsService(ctx),
     extract: tasks.extract,
     ...createProjectService(ctx),
+    ...createKnowledgeService(ctx),
     async search(input: ResearchSearchOptions) {
       if (input.workspaceId !== undefined && !isId(input.workspaceId)) return [];
       return searchResearchPosts(ctx.db, input);
