@@ -1,8 +1,9 @@
-import type {
-  CursorPage,
-  ResearchPost,
-  ResearchPostDetail,
-  ResearchPostsQuery,
+import {
+  type CursorPage,
+  RESEARCH_LENGTH_RANGES,
+  type ResearchPost,
+  type ResearchPostDetail,
+  type ResearchPostsQuery,
 } from "@loomcast/contracts";
 import {
   type ResearchVideoRow,
@@ -247,6 +248,19 @@ export function createPostsService(ctx: ResearchContext): PostsService {
       if (query.pageId !== undefined) filters.push(eq(researchVideos.accountId, query.pageId));
       if (query.platform !== undefined) filters.push(eq(researchVideos.platform, query.platform));
       if (query.kind !== undefined) filters.push(eq(researchVideos.kind, query.kind));
+      if (query.length !== undefined) {
+        filters.push(
+          or(
+            ...query.length.map((bucket) => {
+              const [from, to] = RESEARCH_LENGTH_RANGES[bucket];
+              return and(
+                gte(researchVideos.durationS, from),
+                to === null ? undefined : lt(researchVideos.durationS, to),
+              );
+            }),
+          ),
+        );
+      }
       if (query.minOutlier !== undefined)
         filters.push(gte(researchVideos.outlierScore, query.minOutlier));
       if (query.since !== undefined) filters.push(gte(postedOrSeen, new Date(query.since)));

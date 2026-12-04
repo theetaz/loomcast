@@ -1,5 +1,6 @@
 import {
   RESEARCH_LENGTH_BUCKETS,
+  RESEARCH_LENGTH_RANGES,
   type ResearchLengthBucket,
   type ResearchPage,
   type ResearchPageDetail,
@@ -17,10 +18,10 @@ const PROFILE_WINDOW_DAYS = 90;
 
 /** The length bucket of a post of `durationS` seconds. */
 export function lengthBucket(durationS: number): ResearchLengthBucket {
-  if (durationS < 15) return "under_15s";
-  if (durationS < 30) return "15_30s";
-  if (durationS < 60) return "30_60s";
-  if (durationS < 180) return "60_180s";
+  for (const bucket of RESEARCH_LENGTH_BUCKETS) {
+    const [from, to] = RESEARCH_LENGTH_RANGES[bucket];
+    if (durationS >= from && (to === null || durationS < to)) return bucket;
+  }
   return "over_180s";
 }
 

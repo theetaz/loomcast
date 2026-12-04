@@ -134,6 +134,15 @@ describe("research requests", () => {
     expect(
       ResearchPostsQuerySchema.parse({ minOutlier: "3", extracted: "true", limit: "20" }),
     ).toEqual({ minOutlier: 3, extracted: true, limit: 20 });
+    expect(ResearchPostsQuerySchema.parse({ length: "15_30s,30_60s" }).length).toEqual([
+      "15_30s",
+      "30_60s",
+    ]);
+    expect(ResearchPostsQuerySchema.parse({ length: ["under_15s", "over_180s"] }).length).toEqual([
+      "under_15s",
+      "over_180s",
+    ]);
+    expect(ResearchPostsQuerySchema.safeParse({ length: "15_30s,forever" }).success).toBe(false);
   });
 
   it("keeps the niche's lists short and distinct", () => {

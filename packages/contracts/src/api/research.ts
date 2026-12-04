@@ -109,6 +109,26 @@ export const RESEARCH_LENGTH_BUCKETS = [
 ] as const;
 export type ResearchLengthBucket = (typeof RESEARCH_LENGTH_BUCKETS)[number];
 
+/** Seconds each length bucket covers: `[from, to)`, `to` null for the last. */
+export const RESEARCH_LENGTH_RANGES: Readonly<
+  Record<ResearchLengthBucket, readonly [number, number | null]>
+> = {
+  under_15s: [0, 15],
+  "15_30s": [15, 30],
+  "30_60s": [30, 60],
+  "60_180s": [60, 180],
+  over_180s: [180, null],
+};
+
+/**
+ * Length buckets in a query string: one bucket, a comma-separated list or the parameter repeated
+ * (`length=15_30s,30_60s`). Posts of any of them match.
+ */
+const LengthBucketsQuerySchema = z
+  .union([z.string(), z.array(z.string())])
+  .transform((value) => (Array.isArray(value) ? value : [value]).flatMap((part) => part.split(",")))
+  .pipe(z.array(z.enum(RESEARCH_LENGTH_BUCKETS)).min(1).max(RESEARCH_LENGTH_BUCKETS.length));
+
 /** Share of a page's posts and their median outlier, per format or per length bucket. */
 export const ResearchShareRowSchema = z.object({
   key: z.string(),
@@ -242,6 +262,8 @@ export const ResearchPostsQuerySchema = CursorPageQuerySchema.extend({
   pageId: IdSchema.optional(),
   platform: ResearchPlatformSchema.optional(),
   kind: ResearchPostKindSchema.optional(),
+  /** Length buckets; posts without a known length never match. */
+  length: LengthBucketsQuerySchema.optional(),
   minOutlier: z.coerce.number().min(0).max(10_000).optional(),
   since: TimestampSchema.optional(),
   extracted: flag.optional(),
