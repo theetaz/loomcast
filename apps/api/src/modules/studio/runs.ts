@@ -15,6 +15,7 @@ import {
   type StudioRunFollowUp,
   type StudioRunProgress,
   type StudioRunStatus,
+  StudioRunWarningSchema,
   TERMINAL_STUDIO_RUN_STATUSES,
   type ToolRunTarget,
   toolRegistry,
@@ -30,6 +31,7 @@ import {
   studioSources,
 } from "@loomcast/db";
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
 import { type Executor, type Transaction, transaction } from "../../lib/db";
 import { conflict, forbidden, HttpError, notFound, validationFailed } from "../../lib/errors";
 import { issueDetails } from "../../lib/http";
@@ -168,6 +170,33 @@ const unsupportedSource = (message: string) => new HttpError(422, "unsupported_s
 
 const isTerminal = (status: StudioRunStatus) =>
   (TERMINAL_STUDIO_RUN_STATUSES as readonly string[]).includes(status);
+
+/** Keys of a run's `data` the server writes, which a tool's result never replaces. */
+const SERVER_DATA_KEYS = ["followUps"] as const;
+
+/**
+ * A finished run's `data`: the tool's result, with the server's own keys kept and `warnings`
+ * checked (at most `STUDIO_LIMITS.warnings` of `{code, message}`; anything else is dropped), so a
+ * run that succeeded with warnings lists them (spec 4d).
+ */
+export function runResultData(previous: JsonObject, result: JsonObject): JsonObject {
+  const merged: JsonObject = { ...result };
+  for (const key of SERVER_DATA_KEYS) {
+    if (previous[key] !== undefined) merged[key] = previous[key];
+  }
+  if (merged.warnings !== undefined) {
+    const warnings = z.array(z.unknown()).safeParse(merged.warnings);
+    const kept = warnings.success
+      ? warnings.data.flatMap((warning) => {
+          const parsed = StudioRunWarningSchema.safeParse(warning);
+          return parsed.success ? [parsed.data] : [];
+        })
+      : [];
+    if (kept.length === 0) delete merged.warnings;
+    else merged.warnings = kept.slice(0, STUDIO_LIMITS.warnings);
+  }
+  return merged;
+}
 
 /** JSON with sorted keys, to compare two runs' args. */
 function canonicalJson(value: unknown): string {

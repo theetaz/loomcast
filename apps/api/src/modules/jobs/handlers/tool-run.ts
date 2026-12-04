@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import { afterCommit, type Transaction, transaction } from "../../../lib/db";
 import { toMessage } from "../../conversations/service";
 import { createRunRetries, type RunRetries } from "../../studio/retries";
-import type { RunStatePatch, RunsService } from "../../studio/runs";
+import { type RunStatePatch, type RunsService, runResultData } from "../../studio/runs";
 import { createStudioService, type StudioServiceDeps } from "../../studio/service";
 import type { JobTypeHooks } from "../hooks";
 import { createJobsService } from "../service";
@@ -152,15 +152,24 @@ export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
         return;
       }
       const { summary, data } = parsed.data;
-      const run = await follow(tx, job.id, () => ({
-        status: "succeeded",
-        summary,
-        data,
-        error: null,
-        deviceId: job.claimedByDevice,
-      }));
+      let warnings = 0;
+      const run = await follow(tx, job.id, (current) => {
+        const merged = runResultData(current.data, data);
+        warnings = Array.isArray(merged.warnings) ? merged.warnings.length : 0;
+        return {
+          status: "succeeded",
+          summary,
+          data: merged,
+          error: null,
+          deviceId: job.claimedByDevice,
+        };
+      });
       if (run?.conversationId != null) {
-        await announce(tx, run.conversationId, job.id, summary);
+        const note =
+          warnings === 0
+            ? ""
+            : ` It finished with ${warnings} warning${warnings === 1 ? "" : "s"}.`;
+        await announce(tx, run.conversationId, job.id, `${summary}${note}`);
       }
     },
 
