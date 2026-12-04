@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   STATUS_STYLES,
   StatusDot,
@@ -31,6 +31,39 @@ describe("Button", () => {
     const button = screen.getByRole("button", { name: "Tall" });
     expect(button.className).toContain("h-10");
     expect(button.className).not.toContain("h-(--control-h)");
+  });
+});
+
+describe("ButtonLabel", () => {
+  it("stacks every label in one cell so the button keeps the longest one's width", () => {
+    render(
+      <Button>
+        <ButtonLabel labels={["Save", "Saving…"]}>Save</ButtonLabel>
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: "Save" });
+    const label = button.querySelector("[data-slot=button-label]");
+    expect(label?.classList.contains("inline-grid")).toBe(true);
+    const cells = Array.from(label?.children ?? []);
+    expect(cells.map((cell) => cell.textContent)).toEqual(["Save", "Saving…"]);
+    for (const cell of cells) {
+      expect(cell.classList.contains("col-start-1") && cell.classList.contains("row-start-1")).toBe(
+        true,
+      );
+    }
+    expect(cells[1]?.classList.contains("invisible")).toBe(true);
+    expect(cells[1]?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("shows the current label and keeps the others' place", () => {
+    render(
+      <Button>
+        <ButtonLabel labels={["Save", "Saving…"]}>Saving…</ButtonLabel>
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: "Saving…" });
+    const hidden = button.querySelectorAll("[data-slot=button-label] > .invisible");
+    expect(Array.from(hidden).map((cell) => cell.textContent)).toEqual(["Save"]);
   });
 });
 
