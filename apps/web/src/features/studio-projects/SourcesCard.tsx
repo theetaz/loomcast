@@ -15,6 +15,7 @@ import { useMutation } from "@tanstack/react-query";
 import { LinkIcon, UploadIcon } from "lucide-react";
 import { type DragEvent, type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { StudioMacsStrip } from "@/features/devices/StudioMacsStrip";
 import { api, errorMessage } from "@/lib/api";
 import { SOURCE_LINK_RULE } from "./NewProjectDialog";
 import { useAddSource, useRemoveSource, useStartRun } from "./queries";
@@ -38,7 +39,7 @@ export interface SourcesCardProps {
 /**
  * What the project starts from: post links and uploaded files, each with the tools that run on it
  * and its runs, newest first. A link is added inline; a file through Upload or by dropping it on
- * the card.
+ * the card. The footer is the Studio Macs strip: which Mac runs what, and what waits.
  */
 export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
   const { project, sources, runs } = detail;
@@ -313,6 +314,8 @@ export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
           ) : null}
         </ul>
       )}
+
+      <StudioMacsStrip className="border-divider border-t px-(--card-pad)" />
 
       {options ? (
         <RunToolDialog

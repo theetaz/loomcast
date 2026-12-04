@@ -11,7 +11,12 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
-import { devicesQueryOptions } from "@/features/devices/queries";
+import {
+  devicesCapacityQueryOptions,
+  devicesQueryOptions,
+  useDevicesCapacityLive,
+} from "@/features/devices/queries";
+import { deviceLoadParts } from "@/features/devices/StudioMacsStrip";
 import { formatPlatform } from "./format";
 import { PairDeviceDialog } from "./PairDeviceDialog";
 import { useRevokeDevice } from "./queries";
@@ -21,6 +26,7 @@ import { Fact, Facts, IconTile, SettingsSection } from "./SettingsSection";
 /** Paired studio agents with live status, pairing and revoking. */
 export function DevicesSettings() {
   const query = useQuery(devicesQueryOptions());
+  useDevicesCapacityLive();
   // The target outlives `open` so the dialog keeps its title while it fades out.
   const [target, setTarget] = useState<Device | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -122,6 +128,8 @@ export function DevicesSettings() {
 }
 
 function DeviceCard({ device, onRevoke }: { device: Device; onRevoke: () => void }) {
+  const capacity = useQuery(devicesCapacityQueryOptions());
+  const load = capacity.data?.devices.find((entry) => entry.id === device.id);
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card">
       <div className="flex items-center gap-4 p-(--card-pad)">
@@ -146,6 +154,12 @@ function DeviceCard({ device, onRevoke }: { device: Device; onRevoke: () => void
         </Fact>
         <Fact label="Agent">
           <span className="font-mono font-normal text-mono">{device.agentVersion ?? "—"}</span>
+        </Fact>
+        <Fact label="Load">
+          {/* The same words as the Studio Macs strip, without the status the pill shows. */}
+          <span className="tabular-nums">
+            {load?.online ? deviceLoadParts(load).slice(1).join(" · ") || "Idle" : "—"}
+          </span>
         </Fact>
         <Fact label="Last seen">
           {device.online ? (
