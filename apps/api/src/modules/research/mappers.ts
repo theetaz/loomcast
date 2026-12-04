@@ -5,11 +5,16 @@ import {
   type ResearchPageRef,
   type ResearchRelevanceParts,
   type ResearchScanSummary,
+  type ResearchTask,
   researchProfileUrl,
+  type StudioRunWait,
 } from "@loomcast/contracts";
 import {
   devices,
+  type JobRow,
+  jobs,
   type ResearchAccountRow,
+  type ResearchTaskRow,
   researchAccountSnapshots,
   researchScans,
   researchVideos,
@@ -214,6 +219,90 @@ export async function toResearchPages(
               name: deviceName,
               online: online.has(row.lastListedDeviceId),
             },
+    });
+  });
+}
+
+/**
+ * Why a queued task waits: a later start (`backoff`: a retry, pacing or tomorrow's budget), else
+ * what the devices module says about its job. Null for any other status, and while a server-side
+ * listing (no job) runs.
+ */
+export function taskWait(
+  row: ResearchTaskRow,
+  job: JobRow | undefined,
+  live: RunLive,
+): StudioRunWait | null {
+  if (row.status !== "queued" || job === undefined) return null;
+  if (job.notBefore !== null && job.notBefore.getTime() > live.clock.now().getTime()) {
+    return { reason: "backoff", retryAt: job.notBefore.toISOString() };
+  }
+  return live.capacity.waitFor(job);
+}
+
+export function toResearchTask(
+  row: ResearchTaskRow,
+  live: { device: ResearchTask["device"]; wait: StudioRunWait | null } = {
+    device: null,
+    wait: null,
+  },
+): ResearchTask {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    scanId: row.scanId,
+    kind: row.kind === "list" ? "list" : "extract",
+    pageId: row.accountId,
+    postId: row.videoId,
+    label: row.label,
+    status: row.status,
+    progress: row.progress,
+    error: row.error,
+    attempt: row.attempt,
+    device: live.device,
+    wait: live.wait,
+    warnings: row.warnings,
+    createdAt: row.createdAt.toISOString(),
+    startedAt: iso(row.startedAt),
+    finishedAt: iso(row.finishedAt),
+  };
+}
+
+/** Tasks with their devices and wait reasons, in the order given. */
+export async function toResearchTasks(
+  executor: Executor,
+  rows: readonly ResearchTaskRow[],
+  live: RunLive,
+): Promise<ResearchTask[]> {
+  if (rows.length === 0) return [];
+  const deviceIds = [
+    ...new Set(rows.flatMap((row) => (row.deviceId === null ? [] : [row.deviceId]))),
+  ];
+  const jobIds = rows.flatMap((row) =>
+    row.status === "queued" && row.jobId !== null ? [row.jobId] : [],
+  );
+  const [deviceRows, jobRows] = await Promise.all([
+    deviceIds.length === 0
+      ? Promise.resolve([])
+      : executor
+          .select({ id: devices.id, name: devices.name })
+          .from(devices)
+          .where(inArray(devices.id, deviceIds)),
+    jobIds.length === 0
+      ? Promise.resolve([])
+      : executor.select().from(jobs).where(inArray(jobs.id, jobIds)),
+  ]);
+  const deviceBy = new Map(deviceRows.map((row) => [row.id, row.name]));
+  const jobBy = new Map(jobRows.map((job) => [job.id, job]));
+  const online = live.presence.connectedDevices();
+  return rows.map((row) => {
+    const name = row.deviceId === null ? undefined : deviceBy.get(row.deviceId);
+    return toResearchTask(row, {
+      device:
+        row.deviceId === null || name === undefined
+          ? null
+          : { id: row.deviceId, name, online: online.has(row.deviceId) },
+      wait: taskWait(row, row.jobId === null ? undefined : jobBy.get(row.jobId), live),
     });
   });
 }

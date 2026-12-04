@@ -6,8 +6,10 @@ import { createResearchContext, type ResearchCoreDeps } from "./context";
 import { type ListingOrigin, parseListing, type StoredListing, storeListing } from "./listing";
 import { createNicheService, type NicheService } from "./niche";
 import { listInstagramOfficially, type OfficialListing } from "./official";
-import { createPagesService, type PagesService } from "./pages";
+import { createPagesService, type PagesHooks, type PagesService } from "./pages";
+import { createPostsService, type PostsService } from "./posts";
 import { recomputeWorkspace } from "./relevance";
+import { createTasksService, type TasksService } from "./tasks";
 
 /**
  * Research (phase 3): pages, posts, tasks, scans, intel and frames, for the REST routes, the MCP
@@ -16,6 +18,8 @@ import { recomputeWorkspace } from "./relevance";
 export interface ResearchCore {
   niche: NicheService;
   pages: PagesService;
+  posts: PostsService & { extract: TasksService["extract"] };
+  tasks: TasksService;
   listings: {
     /**
      * Validates and stores one listing of a page (400 for an invalid listing), in `executor` or
@@ -39,12 +43,20 @@ export interface ResearchCore {
    * the workspace; publishes `research.page.updated` for each. Answers the pages recomputed.
    */
   recompute(workspaceId: string): Promise<number>;
+  /** Resolves when no server-side work started after a commit (official listings) runs. */
+  idle(): Promise<void>;
 }
 
 export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
   const ctx = createResearchContext(deps);
   const niche = createNicheService(ctx);
-  const pages = createPagesService(ctx);
+  const pageHooks: PagesHooks = {};
+  const pages = createPagesService(ctx, pageHooks);
+  const tasks = createTasksService(ctx, pages);
+  pageHooks.onActivated = (tx, rows, actor) =>
+    tasks.queueFirstListings(tx, rows, actor.kind === "system" ? null : actor.userId);
+  pageHooks.onRemoving = (page) => tasks.cancelForPage(page.id);
+  const posts = { ...createPostsService(ctx), extract: tasks.extract };
   const listings: ResearchCore["listings"] = {
     async store(pageId, value, origin, executor) {
       const listing = parseListing(value);
@@ -86,5 +98,5 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
       return count;
     });
   }
-  return { niche, pages, listings, recompute };
+  return { niche, pages, posts, tasks, listings, recompute, idle: () => ctx.idle() };
 }

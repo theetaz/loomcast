@@ -59,6 +59,7 @@ export function researchCoreFor(deps: ModuleDeps): ResearchCore {
       assets: deps.assets,
       jobs: deps.jobs,
       kb: deps.kb,
+      hooks: deps.hooks,
       scheduler: deps.scheduler,
       presence: deps.presence,
       capacity: deps.capacity,

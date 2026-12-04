@@ -75,10 +75,14 @@ export interface AddPageInput {
  * Called in the transaction that made pages `active` (created or tracked), so their first listing
  * is queued. Set by the tasks service.
  */
-export type OnPagesActivated = (tx: Transaction, pages: ResearchAccountRow[]) => Promise<void>;
+export type OnPagesActivated = (
+  tx: Transaction,
+  pages: ResearchAccountRow[],
+  actor: StudioActor,
+) => Promise<void>;
 
-/** Called before a page is deleted, to cancel its tasks. Set by the tasks service. */
-export type OnPageRemoving = (tx: Transaction, page: ResearchAccountRow) => Promise<void>;
+/** Called before a page is deleted, outside any transaction, to cancel its tasks. */
+export type OnPageRemoving = (page: ResearchAccountRow) => Promise<void>;
 
 export interface PagesService {
   list(workspaceId: string, query?: ResearchPagesQuery): Promise<ResearchPage[] | null>;
@@ -133,6 +137,7 @@ const SORTS: Readonly<Record<NonNullable<ResearchPagesQuery["sort"]>, SQL[]>> = 
 };
 
 export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {}): PagesService {
+  // The hooks object is read at call time, so the core may fill it in after building the services.
   const { db, clock } = ctx;
 
   async function load(executor: Executor, rows: readonly ResearchAccountRow[]) {
@@ -177,6 +182,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
     workspaceId: string,
     pages: readonly NewPage[],
     strict: boolean,
+    actor: StudioActor,
   ): Promise<{ rows: ResearchAccountRow[]; created: boolean[] }> {
     const now = clock.now();
     const rows: ResearchAccountRow[] = [];
@@ -236,7 +242,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       created.push(existing === undefined);
       activated.push(stored);
     }
-    if (activated.length > 0) await hooks.onActivated?.(tx, activated);
+    if (activated.length > 0) await hooks.onActivated?.(tx, activated, actor);
     return { rows, created };
   }
 
@@ -283,7 +289,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       return load(db, rows);
     },
 
-    async create(workspaceId, input, _actor) {
+    async create(workspaceId, input, actor) {
       const pages: NewPage[] = input.pages.map((line, index) => {
         const profile = parseResearchProfile(line.input, line.platform);
         if (profile === null) {
@@ -307,7 +313,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       }
       return transaction(db, async (tx) => {
         if ((await writableWorkspace(tx, workspaceId)) === null) return null;
-        const { rows } = await addPages(tx, workspaceId, pages, true);
+        const { rows } = await addPages(tx, workspaceId, pages, true, actor);
         await announce(
           tx,
           rows.map((r) => r.id),
@@ -316,7 +322,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       });
     },
 
-    async add(workspaceId, input, _actor) {
+    async add(workspaceId, input, actor) {
       const profile = parseResearchProfile(input.input, input.platform);
       if (profile === null) {
         throw validationFailed([
@@ -342,6 +348,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
             },
           ],
           false,
+          actor,
         );
         const [stored] = rows;
         if (stored === undefined) throw new Error("the research page was not stored");
@@ -380,7 +387,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       return page === undefined ? null : pageDetail(db, page, clock.now());
     },
 
-    async update(id, input, _actor) {
+    async update(id, input, actor) {
       return transaction(db, async (tx) => {
         const [current] = isId(id)
           ? await tx
@@ -440,7 +447,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
           .where(eq(researchAccounts.id, id))
           .returning();
         if (updated === undefined) return null;
-        if (activated) await hooks.onActivated?.(tx, [updated]);
+        if (activated) await hooks.onActivated?.(tx, [updated], actor);
         await announce(tx, [id]);
         const [page] = await load(tx, [updated]);
         return page ?? null;
@@ -448,6 +455,9 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
     },
 
     async remove(id, _actor) {
+      const found = await row(id);
+      if (found === null) return false;
+      await hooks.onRemoving?.(found);
       return transaction(db, async (tx) => {
         const [current] = isId(id)
           ? await tx
@@ -457,7 +467,6 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
               .for("update")
           : [];
         if (current === undefined) return false;
-        await hooks.onRemoving?.(tx, current);
         await tx.delete(researchAccounts).where(eq(researchAccounts.id, id));
         await ctx.scheduleRecompute(tx, current.workspaceId);
         return true;

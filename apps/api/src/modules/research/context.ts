@@ -9,10 +9,12 @@ import { conflict } from "../../lib/errors";
 import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
 import type { DiscoveryDeps, lookupInstagramAccount } from "../competitors/discovery";
+import type { JobHooks } from "../jobs/hooks";
 import type { JobsService } from "../jobs/service";
 import type { KbService } from "../kb/service";
 import type { Scheduler } from "../scheduler/scheduler";
 import { OFFLINE_LIVE, type RunLive } from "../studio/live";
+import { createResearchExecutor, type ResearchExecutor } from "./executor";
 
 /**
  * What the research core needs. `ModuleDeps` has all of it; tests pass their own. `random` drives
@@ -32,6 +34,10 @@ export interface ResearchCoreDeps extends DiscoveryDeps {
   presence?: Presence | undefined;
   capacity?: CapacityReader | undefined;
   random?: (() => number) | undefined;
+  /** Job hooks for the executor's lifecycle (cancels). */
+  hooks?: JobHooks | undefined;
+  /** Queues `research.run` jobs; by default through `jobs`. */
+  executor?: ResearchExecutor | undefined;
   /** Business Discovery; tests pass a fake. */
   instagramLookup?: typeof lookupInstagramAccount | undefined;
 }
@@ -44,6 +50,13 @@ export interface ResearchContext {
   logger: Logger;
   live: RunLive;
   random: () => number;
+  executor: ResearchExecutor;
+  /**
+   * Runs `work` once `executor` commits, in the background (a server-side listing). Failures
+   * are logged. `idle()` resolves when no such work runs; tests await it.
+   */
+  defer(executor: Executor, label: string, work: () => Promise<unknown>): void;
+  idle(): Promise<void>;
   /** Publishes `event` once `executor` commits (at once outside a transaction). */
   publish(executor: Executor, event: LiveEvent): void;
   /** The workspace row, or null; `archived` workspaces are returned too. */
@@ -77,8 +90,31 @@ export function createResearchContext(deps: ResearchCoreDeps): ResearchContext {
     (deps.presence !== undefined && deps.capacity !== undefined
       ? { presence: deps.presence, capacity: deps.capacity, clock: deps.clock }
       : { ...OFFLINE_LIVE, clock: deps.clock });
+  const running = new Set<Promise<unknown>>();
   return {
     deps,
+    executor:
+      deps.executor ??
+      createResearchExecutor({
+        db: deps.db,
+        bus: deps.bus,
+        clock: deps.clock,
+        hooks: deps.hooks,
+        jobs: deps.jobs,
+      }),
+    defer(executor, label, work) {
+      afterCommit(executor, () => {
+        const promise = work()
+          .catch((error: unknown) =>
+            deps.logger.error({ err: error, work: label }, "research work failed"),
+          )
+          .finally(() => running.delete(promise));
+        running.add(promise);
+      });
+    },
+    async idle() {
+      while (running.size > 0) await Promise.all([...running]);
+    },
     db: deps.db,
     clock: deps.clock,
     logger: deps.logger,

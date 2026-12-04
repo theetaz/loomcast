@@ -1,4 +1,4 @@
-import { researchAccounts, researchVideos } from "@loomcast/db";
+import { jobs, researchAccounts, researchTasks, researchVideos } from "@loomcast/db";
 import { createTestDb, type TestDb } from "@loomcast/db/testing";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -162,5 +162,52 @@ describe("listing an Instagram page through the official API", () => {
       reason: "not_instagram",
     });
     expect(asked).toHaveLength(before);
+  });
+
+  it("ends a page's first listing on the server when Instagram answers", async () => {
+    next = {
+      username: "served",
+      name: "Served",
+      followersCount: 1,
+      mediaCount: 1,
+      viewCounts: true,
+      media: [media("20")],
+    };
+    const page = await instagramPage("served.officially");
+    await h.research.idle();
+    const [task] = await testDb.db
+      .select()
+      .from(researchTasks)
+      .where(eq(researchTasks.accountId, page.id));
+    expect(task).toMatchObject({ kind: "list", status: "succeeded", jobId: null, deviceId: null });
+    expect(task?.finishedAt).toBeInstanceOf(Date);
+  });
+
+  it("queues an agent listing when Instagram refuses, saying why", async () => {
+    next = new HttpError(
+      422,
+      "not_professional_account",
+      "Instagram only shares business accounts.",
+    );
+    const page = await instagramPage("refused.officially");
+    await h.research.idle();
+    const [task] = await testDb.db
+      .select()
+      .from(researchTasks)
+      .where(eq(researchTasks.accountId, page.id));
+    expect(task).toMatchObject({
+      status: "queued",
+      warnings: [
+        { code: "official_unavailable", message: "Instagram only shares business accounts." },
+      ],
+    });
+    const [job] = await testDb.db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.id, task?.jobId ?? ""));
+    expect(job?.payload).toMatchObject({
+      tool: "cm.research.page",
+      target: { kind: "profile", platform: "instagram", handle: "refused.officially" },
+    });
   });
 });

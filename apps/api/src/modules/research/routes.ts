@@ -1,7 +1,10 @@
 import {
   CreateResearchPagesRequestSchema,
+  ExtractResearchPostsRequestSchema,
   PutWorkspaceNicheRequestSchema,
   ResearchPagesQuerySchema,
+  ResearchPostsQuerySchema,
+  ResearchTasksQuerySchema,
   routes,
   UpdateResearchPageRequestSchema,
 } from "@loomcast/contracts";
@@ -23,6 +26,7 @@ export function readQuery<S extends z.ZodType>(c: Context<AppEnv>, schema: S): z
 
 export const workspaceNotFound = () => notFound("Workspace not found.");
 const pageNotFound = () => notFound("No research page has that id.");
+const taskNotFound = () => notFound("No research task has that id.");
 
 /** The `research.*` and `niche.*` REST routes (spec 9a), all behind a session. */
 export function registerResearchRoutes(
@@ -96,6 +100,50 @@ export function registerResearchRoutes(
     const actor = userStudioActor(c);
     if (!(await research.pages.remove(idParam(c), actor))) throw pageNotFound();
     return c.body(null, 204);
+  });
+
+  router.get(routes["research.posts.list"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchPostsQuerySchema);
+    const page = await research.posts.list(idParam(c, "workspaceId"), query);
+    if (page === null) throw workspaceNotFound();
+    return c.json(page, 200);
+  });
+
+  // Before `research.posts.get`, whose `:id` would take "extract".
+  router.post(routes["research.posts.extract"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, ExtractResearchPostsRequestSchema);
+    return c.json(await research.posts.extract(input, actor, { interactive: true }), 200);
+  });
+
+  router.get(routes["research.tasks.list"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchTasksQuerySchema);
+    const page = await research.tasks.list(idParam(c, "workspaceId"), query);
+    if (page === null) throw workspaceNotFound();
+    return c.json(page, 200);
+  });
+
+  router.get(routes["research.tasks.get"].path, async (c) => {
+    userStudioActor(c);
+    const task = await research.tasks.get(idParam(c));
+    if (task === null) throw taskNotFound();
+    return c.json(task, 200);
+  });
+
+  router.post(routes["research.tasks.cancel"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const task = await research.tasks.cancel(idParam(c), actor);
+    if (task === null) throw taskNotFound();
+    return c.json(task, 200);
+  });
+
+  router.post(routes["research.tasks.retryNow"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const task = await research.tasks.retryNow(idParam(c), actor);
+    if (task === null) throw taskNotFound();
+    return c.json(task, 200);
   });
 
   app.route("/", router);
