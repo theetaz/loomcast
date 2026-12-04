@@ -39,7 +39,14 @@ import {
 } from "../pipeline/format-rules";
 import { ProgressStepKeySchema } from "../pipeline/progress";
 import { SkillNameSchema, SkillVersionNumberSchema } from "../pipeline/skills";
+import {
+  parseResearchToolArgs,
+  ResearchRunTargetSchema,
+  ResearchToolSchema,
+  researchToolRegistry,
+} from "../research/tools";
 import { STUDIO_LIMITS } from "../studio/limits";
+import { StudioRunWarningSchema } from "../studio/run";
 import { checkToolArgs, RUNNABLE_TOOLS, toolRegistry } from "../studio/tools";
 import { COMPETITOR_HANDLE_RE, isPublicVideoUrl } from "../util/competitor-url";
 import { StudioSourceUrlSchema } from "../util/source-url";
@@ -542,6 +549,62 @@ export const StudioRunSkillResultSchema = z.object({
 });
 export type StudioRunSkillResult = z.infer<typeof StudioRunSkillResultSchema>;
 
+/**
+ * Runs one research tool for a research task: list a page (`cm.research.page`, target
+ * `profile`) or extract one post (`cm.extract`, target `url`). `args` are re-parsed with the
+ * tool's own schema and the target must suit the tool; Facebook pages are never listed by `cm`
+ * (they take pasted links). The agent sends the listing to `research.ingest_listing`, the intel to
+ * `research.ingest_intel` and the two WebP frames through `research.put_frames` and
+ * `research.finalize_frames`, all with the job token, before `job.complete`.
+ */
+export const ResearchRunPayloadSchema = z
+  .object({
+    workspaceId: IdSchema,
+    taskId: IdSchema,
+    tool: ResearchToolSchema,
+    args: JsonObjectSchema,
+    target: ResearchRunTargetSchema,
+  })
+  .superRefine((payload, ctx) => {
+    const parsed = parseResearchToolArgs(payload.tool, payload.args);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({ code: "custom", message: issue.message, path: ["args", ...issue.path] });
+      }
+    }
+    const wants = researchToolRegistry[payload.tool].target;
+    if (payload.target.kind !== wants) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${payload.tool} runs on a ${wants}`,
+        path: ["target", "kind"],
+      });
+    }
+    if (payload.target.kind === "profile" && payload.target.platform === "facebook") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Facebook pages take pasted links; cm never lists them",
+        path: ["target", "platform"],
+      });
+    }
+  });
+export type ResearchRunPayload = z.infer<typeof ResearchRunPayloadSchema>;
+
+/**
+ * What a research job did. The listing, intel and frames were sent through MCP before
+ * `job.complete`; `data` holds small facts for the task row (`posts`, `durationMs`, `cmItem`).
+ */
+export const ResearchRunResultSchema = z.object({
+  summary: z.string().trim().min(1).max(2_000),
+  data: JsonObjectSchema.refine(
+    (data) => utf8ByteLength(JSON.stringify(data)) <= TOOL_RUN_DATA_MAX_BYTES,
+    { message: "Research run data must be at most 64 KiB" },
+  ),
+  cmVersion: z.string().max(64),
+  warnings: z.array(StudioRunWarningSchema).max(50),
+});
+export type ResearchRunResult = z.infer<typeof ResearchRunResultSchema>;
+
 const PRODUCER_STEP_EVENTS = ["status", "session", "tool.activity", "usage", "log"] as const;
 const RENDER_STEP_EVENTS = ["status", "log"] as const;
 
@@ -674,6 +737,20 @@ export const jobRegistry = {
     timeoutMs: 30 * 60_000,
     retry: { maxAttempts: 1, onLeaseExpiry: "fail" },
     concurrencyClass: "producer",
+    mcpAccess: "read_write",
+  },
+  /**
+   * Requeueing is safe: ingesting the same listing or intel again is a no-op and frames are
+   * deduplicated by SHA-256. A server retry by error kind is a new job keyed
+   * `research.task:<id>:<attempt>`.
+   */
+  "research.run": {
+    payload: ResearchRunPayloadSchema,
+    result: ResearchRunResultSchema,
+    durableEventKinds: RENDER_STEP_EVENTS,
+    timeoutMs: 25 * 60_000,
+    retry: { maxAttempts: 2, onLeaseExpiry: "requeue" },
+    concurrencyClass: "tool",
     mcpAccess: "read_write",
   },
 } as const satisfies { readonly [T in JobType]: JobDefinition };

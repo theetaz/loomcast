@@ -43,6 +43,7 @@ export * from "./research/post";
 export * from "./research/research";
 export * from "./research/scan";
 export * from "./research/task";
+export * from "./research/tools";
 export * from "./scheduler/tasks";
 export * from "./studio/actor";
 export * from "./studio/artifact";

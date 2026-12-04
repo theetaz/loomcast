@@ -84,6 +84,7 @@ export const JOB_TYPES = [
   "tool.run",
   "studio.review",
   "studio.run_skill",
+  "research.run",
 ] as const;
 export const JobTypeSchema = z.enum(JOB_TYPES);
 export type JobType = (typeof JOB_TYPES)[number];
