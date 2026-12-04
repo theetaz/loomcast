@@ -49,6 +49,7 @@ import type { Executor } from "../../lib/db";
 import { toAsset } from "../assets/mappers";
 import { selectItems } from "../content/queries";
 import { type ActorNames, loadActorNames, toActorRef } from "./actor";
+import { mergeReported, reportedSteps } from "./reported";
 
 /** A tool's label for buttons and rows: the registry's for a runnable tool, else its id. */
 export function toolLabel(tool: string): string {
@@ -220,19 +221,23 @@ export async function toStudioProjects(
   const ids = rows.map((row) => row.id);
   const items = await linkedItemIds(executor, ids);
   const primaryIds = [...new Set([...items.values()].flatMap((list) => list.slice(0, 1)))];
-  const [primaries, counts, running, covers] = await Promise.all([
+  const [primaries, counts, running, covers, reports] = await Promise.all([
     primaryIds.length === 0
       ? []
       : selectItems(executor).where(inArray(contentItems.id, primaryIds)),
     projectCounts(executor, ids),
     activeRuns(executor, ids),
     imageCovers(executor, ids),
+    reportedSteps(executor, primaryIds),
   ]);
   const primaryBy = new Map(primaries.map((item) => [item.id, item]));
   return rows.map((row) => {
     const itemIds = items.get(row.id) ?? [];
     const primary = itemIds[0] === undefined ? undefined : primaryBy.get(itemIds[0]);
-    const pipeline = row.pipeline;
+    const pipeline = mergeReported(
+      row.pipeline,
+      itemIds[0] === undefined ? undefined : reports.get(itemIds[0]),
+    );
     const run = running.get(row.id);
     return {
       id: row.id,

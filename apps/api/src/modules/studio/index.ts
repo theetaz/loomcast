@@ -2,6 +2,7 @@ import {
   CreateStudioProjectRequestSchema,
   PageStudioProjectsQuerySchema,
   routes,
+  SetStudioPipelineRequestSchema,
   UpdateStudioProjectRequestSchema,
 } from "@loomcast/contracts";
 import { type Context, Hono } from "hono";
@@ -21,6 +22,7 @@ export {
   toActorRef,
   userStudioActor,
 } from "./actor";
+export type { PipelineService } from "./pipeline";
 export {
   archivedProject,
   type CreateProjectOptions,
@@ -30,6 +32,7 @@ export {
   projectNotFound,
   writableProject,
 } from "./projects";
+export { mergeReported, reportedSteps } from "./reported";
 export { createStudioService, type StudioService, type StudioServiceDeps } from "./service";
 
 /** The app's studio service (one per deps object), for the REST routes, MCP tools and job hooks. */
@@ -77,6 +80,12 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const actor = userStudioActor(c);
     const input = await readJson(c, UpdateStudioProjectRequestSchema);
     return c.json(await studio.projects.update(idParam(c), input, actor), 200);
+  });
+
+  router.put(routes["studio.projects.setPipeline"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, SetStudioPipelineRequestSchema);
+    return c.json(await studio.pipeline.set(idParam(c), input, actor), 200);
   });
 
   router.post(routes["studio.projects.archive"].path, async (c) => {

@@ -5,6 +5,7 @@ import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
 import { createStudioChanges } from "./changes";
 import type { StudioContext } from "./context";
+import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
 
 export interface StudioServiceDeps {
@@ -22,6 +23,7 @@ export interface StudioServiceDeps {
  */
 export interface StudioService {
   projects: ProjectsService;
+  pipeline: PipelineService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -33,7 +35,9 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     assets: deps.assets,
     changes: createStudioChanges(),
   };
+  const projects = createProjectsService(ctx);
   return {
-    projects: createProjectsService(ctx),
+    projects,
+    pipeline: createPipelineService(ctx, projects.get),
   };
 }

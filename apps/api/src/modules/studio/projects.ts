@@ -337,7 +337,7 @@ export function createProjectsService(ctx: StudioContext): ProjectsService {
       });
     },
 
-    get: (id) => get(id),
+    get,
 
     async detail(id) {
       return db.transaction(
