@@ -76,6 +76,16 @@ export interface TaskPatch {
 /** Called in the transaction that ended a task (scans advance from it). */
 export type OnTaskEnded = (tx: Transaction, task: ResearchTaskRow) => Promise<void>;
 
+/**
+ * Called in the transaction that stored a server-side listing of a task, with the posts it
+ * stored (the refresh service queues the page's policy extractions from it).
+ */
+export type OnTaskListed = (
+  tx: Transaction,
+  task: ResearchTaskRow,
+  posts: readonly { id: string; created: boolean }[],
+) => Promise<number>;
+
 export interface TasksService {
   /**
    * Creates a task and queues its work: a `research.run` job paced and placed within the daily
@@ -122,6 +132,8 @@ export interface TasksService {
   announce(executor: Executor, ids: readonly string[]): Promise<void>;
   /** Set by the scans service: a scan follows its tasks. */
   onEnded: OnTaskEnded | null;
+  /** Set by the refresh service: extractions after a server-side listing. */
+  onListed: OnTaskListed | null;
 }
 
 /** What a task runs on. Null when the post has no link a studio tool may fetch. */
@@ -258,6 +270,7 @@ export function createTasksService(
           progress: null,
           finishedAt: clock.now(),
         });
+        await service.onListed?.(tx, ended, outcome.stored.posts);
         await pages.announce(tx, [page.id]);
         await ctx.scheduleRecompute(tx, page.workspaceId);
         await service.onEnded?.(tx, ended);
@@ -374,6 +387,7 @@ export function createTasksService(
 
   const service: TasksService = {
     onEnded: null,
+    onListed: null,
     queue,
     row,
     update,

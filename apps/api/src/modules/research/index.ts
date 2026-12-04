@@ -76,5 +76,9 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const pages = await research.recompute(payload.workspaceId);
     logger.debug({ workspaceId: payload.workspaceId, pages }, "research recomputed");
   });
+  deps.scheduler.register("research.refresh", async ({ payload, logger }) => {
+    const swept = await research.refresh.sweep({ workspaceId: payload.workspaceId });
+    if (swept.refreshed > 0 || swept.held > 0) logger.info(swept, "research pages refreshed");
+  });
   return registerResearchRoutes(app, deps, research);
 }
