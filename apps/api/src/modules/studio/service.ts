@@ -15,6 +15,7 @@ import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
 import { createRunsService, type RunExecutor, type RunsService } from "./runs";
+import { createScriptsService, type ScriptsService } from "./scripts";
 import { createSourcesService, type SourcesService } from "./sources";
 
 export interface StudioServiceDeps {
@@ -55,6 +56,8 @@ export interface StudioService {
   notes: NotesService;
   comments: CommentsService;
   items: ItemsService;
+  /** Text artifacts written in the app or by agents, and script versions. */
+  scripts: ScriptsService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -83,5 +86,6 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     notes: createNotesService(ctx),
     comments: createCommentsService(ctx),
     items: createItemsService(ctx, projects.get),
+    scripts: createScriptsService(ctx),
   };
 }

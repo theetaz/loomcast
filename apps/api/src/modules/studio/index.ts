@@ -6,6 +6,7 @@ import {
   CreateStudioRunRequestSchema,
   CreateStudioSkillRunRequestSchema,
   CreateStudioSourceRequestSchema,
+  CreateStudioTextArtifactRequestSchema,
   PageStudioProjectsQuerySchema,
   routes,
   SetStudioPipelineRequestSchema,
@@ -219,6 +220,16 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const actor = userStudioActor(c);
     const input = await readJson(c, UpdateStudioArtifactRequestSchema);
     return c.json(await studio.artifacts.update(idParam(c), input, actor), 200);
+  });
+
+  router.post(routes["studio.artifacts.createText"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioTextArtifactRequestSchema);
+    return c.json(await studio.scripts.createText(idParam(c), input, actor), 201);
+  });
+
+  router.post(routes["studio.artifacts.markFinal"].path, async (c) => {
+    return c.json(await studio.scripts.markFinal(idParam(c), userStudioActor(c)), 201);
   });
 
   router.delete(routes["studio.artifacts.delete"].path, async (c) => {

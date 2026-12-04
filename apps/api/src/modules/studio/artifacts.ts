@@ -2,6 +2,8 @@ import {
   type AssetMimeType,
   IdSchema,
   STUDIO_LIMITS,
+  STUDIO_SCRIPT_DRAFT_ROLE,
+  STUDIO_SCRIPT_FINAL_ROLE,
   type StudioArtifact,
   type StudioArtifactDetail,
   type StudioArtifactKind,
@@ -152,8 +154,37 @@ export async function artifactTarget(
   return { project: await writableProject(tx, studioProjectId), run };
 }
 
-/** The next free position of a role within a run (0 outside runs). */
-export async function nextPosition(tx: Transaction, runId: string | null, role: string) {
+/** Roles whose artifacts are versions of one thing per project, numbered across its runs. */
+export function isVersionedRole(role: string): boolean {
+  return role === STUDIO_SCRIPT_DRAFT_ROLE || role === STUDIO_SCRIPT_FINAL_ROLE;
+}
+
+/** The next version (position) of a versioned role in a project, whatever run wrote it. */
+export async function nextProjectPosition(tx: Transaction, studioProjectId: string, role: string) {
+  const [row] = await tx
+    .select({
+      next: sql<number>`coalesce(max(${studioArtifacts.position}) + 1, 0)`.mapWith(Number),
+    })
+    .from(studioArtifacts)
+    .where(
+      and(eq(studioArtifacts.studioProjectId, studioProjectId), eq(studioArtifacts.role, role)),
+    );
+  return row?.next ?? 0;
+}
+
+/**
+ * The next free position of a role within a run (0 outside runs). A versioned role (a script)
+ * counts across the whole project, so a skill run's script is the next version.
+ */
+export async function nextPosition(
+  tx: Transaction,
+  runId: string | null,
+  role: string,
+  studioProjectId?: string,
+) {
+  if (studioProjectId !== undefined && isVersionedRole(role)) {
+    return nextProjectPosition(tx, studioProjectId, role);
+  }
   if (runId === null) return 0;
   const [row] = await tx
     .select({
@@ -250,7 +281,8 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
             title: input.title,
             text: input.text,
             origin: input.origin ?? defaultOrigin(run, actor),
-            position: input.position ?? (await nextPosition(tx, run?.id ?? null, input.role)),
+            position:
+              input.position ?? (await nextPosition(tx, run?.id ?? null, input.role, project.id)),
             createdByUser: author.userId,
             createdByToken: author.tokenId,
           })
