@@ -384,6 +384,8 @@ export class BridgeSession implements DispatchSession {
       {
         agentVersion: hello.agentVersion,
         jobTypes: hello.jobTypes,
+        // An agent built before the tool class sends no tool credits; they read as 0.
+        credits: this.#credits,
         resumed: resumed.kept.length,
         requeued: resumed.requeued.length,
       },

@@ -55,7 +55,10 @@ export interface DispatchSession {
 export interface Dispatcher {
   /**
    * Claims queued jobs for one agent in a single transaction: `FOR UPDATE SKIP LOCKED` filtered by
-   * its job types and device affinity, at most its credits per concurrency class, oldest first.
+   * its job types and device affinity, at most its credits per concurrency class (`producer`,
+   * `render`, `tool`), oldest first. Each class is claimed on its own, so a `tool.run` job never
+   * waits for a chat turn or a render, and a `tool.run` job goes only to an agent that advertised
+   * the type and a `tool` credit.
    * The claimed jobs are `dispatched` to the device, with the attempt counted. A job whose type
    * has MCP access gets a fresh job token in the same transaction; any token left from an earlier
    * assignment is revoked first.
