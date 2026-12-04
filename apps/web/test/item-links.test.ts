@@ -17,7 +17,8 @@ const ALLOWED = new Set([
   // Generated from the routes.
   "routeTree.gen.ts",
   // Until the review page and the video page's back link move to `ItemLink` (workstreams B, C).
-  "features/approvals/ApprovalsInbox.tsx",
+  "features/approvals/cells.tsx",
+  "features/approvals/MissedList.tsx",
   "features/content-item/ReviewNav.tsx",
 ]);
 
