@@ -1,9 +1,12 @@
 import {
   type CreateStudioSourceRequest,
   IdSchema,
+  type JsonObject,
   normalizeReferenceUrl,
   STUDIO_LIMITS,
   type StudioSource,
+  type StudioSourceFacts,
+  StudioSourceFactsSchema,
 } from "@loomcast/contracts";
 import {
   assets,
@@ -222,4 +225,51 @@ async function requireRoom(tx: Transaction, studioProjectId: string): Promise<vo
       reason: "too_many_sources",
     });
   }
+}
+
+/** Where a tool's `data` names a fact under another key. */
+const FACT_ALIASES: Record<string, keyof StudioSourceFacts> = { id: "postId" };
+
+/** The facts of a run's `data` a source keeps; anything unknown or malformed is dropped. */
+export function factsFromRunData(data: JsonObject): StudioSourceFacts {
+  const shape = StudioSourceFactsSchema.shape;
+  const facts: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    const name = FACT_ALIASES[key] ?? key;
+    if (!(name in shape)) continue;
+    const parsed = shape[name as keyof typeof shape].safeParse(value);
+    if (parsed.success && parsed.data !== undefined) facts[name] = parsed.data;
+  }
+  return facts as StudioSourceFacts;
+}
+
+/**
+ * Merges what a succeeded run measured into its source's facts. A link still titled by its address
+ * takes the account's handle as its title.
+ */
+export async function mergeSourceFactsTx(
+  tx: Transaction,
+  sourceId: string,
+  data: JsonObject,
+): Promise<void> {
+  const facts = factsFromRunData(data);
+  if (Object.keys(facts).length === 0) return;
+  const [source] = await tx
+    .select()
+    .from(studioSources)
+    .where(eq(studioSources.id, sourceId))
+    .for("update");
+  if (source === undefined) return;
+  const retitle =
+    facts.handle !== undefined &&
+    source.kind === "link" &&
+    source.url !== null &&
+    source.title === linkTitle(source.url);
+  await tx
+    .update(studioSources)
+    .set({
+      facts: { ...source.facts, ...facts },
+      ...(retitle ? { title: `@${facts.handle}` } : {}),
+    })
+    .where(eq(studioSources.id, sourceId));
 }

@@ -1,9 +1,11 @@
 import {
   CreateStudioProjectRequestSchema,
+  CreateStudioRunRequestSchema,
   CreateStudioSourceRequestSchema,
   PageStudioProjectsQuerySchema,
   routes,
   SetStudioPipelineRequestSchema,
+  UpdateStudioArtifactRequestSchema,
   UpdateStudioProjectRequestSchema,
 } from "@loomcast/contracts";
 import { type Context, Hono } from "hono";
@@ -14,7 +16,8 @@ import { idParam, issueDetails, readJson } from "../../lib/http";
 import type { AppEnv } from "../../types";
 import { serviceFor } from "../content/support";
 import { userStudioActor } from "./actor";
-import { createStudioService, type StudioService, type StudioServiceDeps } from "./service";
+import { createRunExecutor } from "./executor";
+import { createStudioService, type StudioService } from "./service";
 
 export {
   actorColumns,
@@ -23,6 +26,14 @@ export {
   toActorRef,
   userStudioActor,
 } from "./actor";
+export {
+  type AddArtifactInput,
+  type AddedArtifact,
+  type ArtifactsService,
+  artifactNotFound,
+  findArtifactRow,
+} from "./artifacts";
+export { createRunExecutor } from "./executor";
 export type { PipelineService } from "./pipeline";
 export {
   archivedProject,
@@ -34,17 +45,31 @@ export {
   writableProject,
 } from "./projects";
 export { mergeReported, reportedSteps } from "./reported";
+export type {
+  CreateRunInput,
+  RecordRunInput,
+  RunExecutor,
+  RunStatePatch,
+  RunsService,
+} from "./runs";
 export { createStudioService, type StudioService, type StudioServiceDeps } from "./service";
 export {
+  factsFromRunData,
   findSourceRow,
   type InsertedSource,
+  mergeSourceFactsTx,
   type SourcesService,
   sourceNotFound,
 } from "./sources";
 
-/** The app's studio service (one per deps object), for the REST routes, MCP tools and job hooks. */
-export function studioServiceFor(deps: StudioServiceDeps): StudioService {
-  return serviceFor(deps, "studio", () => createStudioService(deps));
+/**
+ * The app's studio service (one per deps object), for the REST routes, MCP tools and job hooks.
+ * Its runs go to `createRunExecutor(deps)`.
+ */
+export function studioServiceFor(deps: ModuleDeps): StudioService {
+  return serviceFor(deps, "studio", () =>
+    createStudioService({ ...deps, runExecutor: createRunExecutor(deps) }),
+  );
 }
 
 /** Parses the query string with `schema`; 400 `validation_failed` otherwise. */
@@ -112,6 +137,42 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
 
   router.delete(routes["studio.sources.delete"].path, async (c) => {
     await studio.sources.delete(idParam(c), userStudioActor(c));
+    return c.body(null, 204);
+  });
+
+  router.post(routes["studio.runs.create"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioRunRequestSchema);
+    const run = await studio.runs.create({ ...input, studioProjectId: idParam(c) }, actor);
+    return c.json(run, 201);
+  });
+
+  router.get(routes["studio.runs.get"].path, async (c) => {
+    userStudioActor(c);
+    const detail = await studio.runs.get(idParam(c));
+    if (detail === null) throw notFound("No studio run has that id.");
+    return c.json(detail, 200);
+  });
+
+  router.post(routes["studio.runs.cancel"].path, async (c) => {
+    return c.json(await studio.runs.cancel(idParam(c), userStudioActor(c)), 200);
+  });
+
+  router.get(routes["studio.artifacts.get"].path, async (c) => {
+    userStudioActor(c);
+    const artifact = await studio.artifacts.get(idParam(c));
+    if (artifact === null) throw notFound("No studio artifact has that id.");
+    return c.json(artifact, 200);
+  });
+
+  router.patch(routes["studio.artifacts.update"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, UpdateStudioArtifactRequestSchema);
+    return c.json(await studio.artifacts.update(idParam(c), input, actor), 200);
+  });
+
+  router.delete(routes["studio.artifacts.delete"].path, async (c) => {
+    await studio.artifacts.delete(idParam(c), userStudioActor(c));
     return c.body(null, 204);
   });
 

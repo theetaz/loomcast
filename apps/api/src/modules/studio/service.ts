@@ -3,10 +3,12 @@ import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
+import { type ArtifactsService, createArtifactsService } from "./artifacts";
 import { createStudioChanges } from "./changes";
 import type { StudioContext } from "./context";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
+import { createRunsService, type RunExecutor, type RunsService } from "./runs";
 import { createSourcesService, type SourcesService } from "./sources";
 
 export interface StudioServiceDeps {
@@ -15,7 +17,17 @@ export interface StudioServiceDeps {
   clock: Clock;
   logger: Logger;
   assets: AssetsService;
+  /** Executes the runs Loomcast starts; without one, runs stay `queued`. */
+  runExecutor?: RunExecutor;
 }
+
+/** Leaves every run `queued`, with no job. */
+const NO_EXECUTOR: RunExecutor = {
+  async enqueue() {
+    return { jobId: null };
+  },
+  async cancel() {},
+};
 
 /**
  * Studio projects: one production each, with its sources, tool runs and their artifacts, notes,
@@ -26,6 +38,8 @@ export interface StudioService {
   projects: ProjectsService;
   pipeline: PipelineService;
   sources: SourcesService;
+  runs: RunsService;
+  artifacts: ArtifactsService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -42,5 +56,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     projects,
     pipeline: createPipelineService(ctx, projects.get),
     sources: createSourcesService(ctx),
+    runs: createRunsService(ctx, deps.runExecutor ?? NO_EXECUTOR),
+    artifacts: createArtifactsService(ctx),
   };
 }
