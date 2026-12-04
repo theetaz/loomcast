@@ -24,6 +24,7 @@ import type {
   UploadInstructions,
   WorkspaceNiche,
 } from "@loomcast/contracts";
+import type { ResearchCore } from "../../research";
 import type { StudioActor } from "../../studio/actor";
 import { McpToolError } from "./registry";
 import type { RunRequestOrigin } from "./studio";
@@ -57,10 +58,7 @@ export interface ResearchFrameUpload {
  * What the phase 3 research tools need from the research service (workstream A,
  * `modules/research/**`). Every method works on rows the caller may already touch: the tools
  * resolve and bind the workspace (and, for ingest, the task) before calling.
- *
- * TODO(A): replace `researchIntelSeam` with the research service once A's pages, posts, tasks,
- * ingest, frames, niche, usage and research search land, and drop this file if A's service
- * exposes these calls under the same shapes.
+ * `researchIntelFromCore` serves it from the research core; tests put fakes in its place.
  */
 export interface ResearchIntelPort {
   addPage(
@@ -140,118 +138,15 @@ export interface ResearchIntelPort {
   }): Promise<ResearchSearchHit[]>;
 }
 
-/**
- * Stands in for the research service until workstream A serves pages, posts, tasks and ingest.
- * Every call answers `unavailable`, so a client is told plainly instead of getting empty data.
- *
- * TODO(A): once `researchCoreFor(deps)` lands, `tools/index.ts` wires
- * `researchIntelFromCore(researchCoreFor(deps))` in its place and this function goes.
- */
-export function researchIntelSeam(): ResearchIntelPort {
-  const unavailable = (): never => {
-    throw new McpToolError(
-      "unavailable",
-      "Research pages and posts are not served by this server yet.",
-    );
-  };
-  return {
-    addPage: async () => unavailable(),
-    getPage: async () => unavailable(),
-    listPages: async () => unavailable(),
-    pageSchedule: async () => unavailable(),
-    scanPage: async () => unavailable(),
-    searchPosts: async () => unavailable(),
-    getPost: async () => unavailable(),
-    extractPosts: async () => unavailable(),
-    getTask: async () => unavailable(),
-    usage: async () => unavailable(),
-    setNiche: async () => unavailable(),
-    ingestListing: async () => unavailable(),
-    ingestIntel: async () => unavailable(),
-    putFrame: async () => unavailable(),
-    finalizeFrames: async () => unavailable(),
-    searchResearch: async () => unavailable(),
-  };
-}
-
-type Maybe<T> = Promise<T | null>;
-
-/**
- * The part of workstream A's `ResearchCore` (`modules/research/core.ts`, published in the phase 3
- * context) the MCP tools use, written structurally so this file does not import it before it
- * lands. TODO(A): replace with `Pick<ResearchCore, …>` once `ResearchCore` is exported.
- */
+/** The part of the research core (`modules/research/core.ts`) the MCP tools use. */
 export interface ResearchCoreForMcp {
-  niche: {
-    put(
-      workspaceId: string,
-      input: PutWorkspaceNicheRequest,
-      actor: StudioActor,
-    ): Maybe<WorkspaceNiche>;
-  };
-  pages: {
-    list(workspaceId: string, query?: ResearchPagesQuery): Maybe<ResearchPage[]>;
-    add(
-      workspaceId: string,
-      input: {
-        input: string;
-        platform?: ResearchPlatform;
-        refreshCadence?: ResearchRefreshCadence;
-        extractPolicy?: ResearchExtractPolicy;
-      },
-      actor: StudioActor,
-    ): Maybe<{ page: ResearchPage; created: boolean }>;
-    detail(id: string): Maybe<ResearchPageDetail>;
-    schedule(id: string): Maybe<ResearchPageSchedule>;
-  };
-  posts: {
-    list(
-      workspaceId: string,
-      query: ResearchPostsQuery,
-    ): Maybe<{ items: ResearchPost[]; nextCursor: string | null }>;
-    get(id: string): Maybe<ResearchPostDetail>;
-    extract(
-      input: ExtractResearchPostsRequest,
-      actor: StudioActor,
-      options?: { interactive?: boolean },
-    ): Promise<ExtractResearchPostsResponse>;
-    search(input: {
-      workspaceId?: string;
-      query: string;
-      limit?: number;
-    }): Promise<ResearchSearchHit[]>;
-  };
-  scans: {
-    create(
-      pageId: string,
-      input: CreateResearchScanRequest,
-      actor: StudioActor,
-    ): Maybe<ResearchScan>;
-  };
-  tasks: { get(id: string): Maybe<ResearchTask> };
-  ingest: {
-    listing(
-      taskId: string,
-      listing: ProfileListing,
-      actor: StudioActor,
-    ): ReturnType<ResearchIntelPort["ingestListing"]>;
-    intel(
-      taskId: string,
-      intel: PostIntel,
-      actor: StudioActor,
-    ): ReturnType<ResearchIntelPort["ingestIntel"]>;
-    putFrame(
-      taskId: string,
-      input: ResearchFrameUpload,
-      actor: StudioActor,
-    ): ReturnType<ResearchIntelPort["putFrame"]>;
-    finalizeFrames(
-      taskId: string,
-      assetIds: string[],
-      actor: StudioActor,
-    ): ReturnType<ResearchIntelPort["finalizeFrames"]>;
-  };
-  usage: { get(workspaceId: string): Maybe<ResearchUsage> };
+  niche: Pick<ResearchCore["niche"], "put">;
+  pages: Pick<ResearchCore["pages"], "list" | "add" | "detail" | "schedule">;
+  posts: Pick<ResearchCore["posts"], "list" | "get" | "extract" | "search">;
+  scans: Pick<ResearchCore["scans"], "create">;
+  tasks: Pick<ResearchCore["tasks"], "get">;
+  ingest: Pick<ResearchCore["ingest"], "listing" | "intel" | "putFrame" | "finalizeFrames">;
+  usage: Pick<ResearchCore["usage"], "get">;
 }
 
 /** The research tools' port over A's research core. A null for a workspace is `not_found`. */
@@ -276,10 +171,13 @@ export function researchIntelFromCore(core: ResearchCoreForMcp): ResearchIntelPo
       return { posts: page.items, nextCursor: page.nextCursor };
     },
     getPost: (videoId) => core.posts.get(videoId),
-    // TODO(A): the core takes no conversation yet; Chat's extractions should be filed under
-    // `origin.conversationId` so the conversation hears when their tasks end.
-    extractPosts: (_workspaceId, request, actor, _origin) =>
-      core.posts.extract(request, actor, { interactive: true }),
+    // Chat's extractions are filed under its conversation, so it hears when their tasks end;
+    // without one the core looks up the conversation of the caller's chat job.
+    extractPosts: (_workspaceId, request, actor, origin) =>
+      core.posts.extract(request, actor, {
+        interactive: true,
+        ...(origin.conversationId === undefined ? {} : { conversationId: origin.conversationId }),
+      }),
     getTask: (taskId) => core.tasks.get(taskId),
     usage: async (workspaceId) => (await core.usage.get(workspaceId)) ?? workspaceMissing(),
     setNiche: async (workspaceId, niche, actor) =>

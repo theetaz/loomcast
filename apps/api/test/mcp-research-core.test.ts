@@ -108,6 +108,9 @@ describe("researchIntelFromCore", () => {
     const request = { videoIds: [found.id], depth: "quick" as const };
     await port.extractPosts(workspaceId, request, ACTOR, { requestedVia: "mcp" });
     expect(seen["posts.extract"]).toEqual([request, ACTOR, { interactive: true }]);
+    const conversationId = randomUUID();
+    await port.extractPosts(workspaceId, request, ACTOR, { requestedVia: "chat", conversationId });
+    expect(seen["posts.extract"]).toEqual([request, ACTOR, { interactive: true, conversationId }]);
 
     await port.searchResearch({ q: "tunnel", limit: 5 });
     expect(seen["posts.search"]).toEqual([{ query: "tunnel", limit: 5 }]);

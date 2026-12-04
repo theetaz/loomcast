@@ -7,7 +7,7 @@ import { listChannels } from "../../channels/mappers";
 import { contentServiceFor } from "../../content";
 import { formatsServiceFor } from "../../formats";
 import { progressServiceFor } from "../../progress";
-import { researchServiceFor } from "../../research";
+import { researchCoreFor, researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
 import { skillDraftsServiceFor } from "../../skill-drafts";
@@ -27,7 +27,7 @@ import { createPostTools } from "./posts";
 import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
-import { type ResearchIntelPort, researchIntelSeam } from "./research-seam";
+import { type ResearchIntelPort, researchIntelFromCore } from "./research-seam";
 import { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 import { createSkillTools } from "./skills";
 import { createStudioTools, type StudioToolsDeps } from "./studio";
@@ -61,7 +61,6 @@ export {
   type ResearchIntelPort,
   type ResearchTaskRef,
   researchIntelFromCore,
-  researchIntelSeam,
 } from "./research-seam";
 export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
@@ -96,8 +95,7 @@ export function createMcpTools(
   const users = createUsersService({ db, bus, clock, sessions, tokens, passwordTokens });
   const content = contentServiceFor(deps);
   const studio = studioServiceFor(deps);
-  // TODO(A): the research service's pages, posts, tasks, ingest and search in place of the seam.
-  const researchIntel = overrides.researchIntel ?? researchIntelSeam();
+  const researchIntel = overrides.researchIntel ?? researchIntelFromCore(researchCoreFor(deps));
   return [
     ...createWorkspaceTools({ workspaces, appOrigin: config.appOrigin }),
     ...createKbTools({ kb, db, appOrigin: config.appOrigin, research: researchIntel }),

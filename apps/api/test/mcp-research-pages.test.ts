@@ -414,13 +414,15 @@ describe("research.extract_posts", () => {
 });
 
 describe("the default server", () => {
-  it("answers unavailable until the research service serves pages", async () => {
+  it("serves pages from the research core", async () => {
     const client = await connectClient(
       server.url,
       (await issueToken(server.deps, ownerId, ["mcp:read"])).secret,
     );
     clients.push(client);
     const pageId = await insertPage(testDb.db, workspaceA.id);
-    failed(await call(client, "research.get_page", { pageId }), "unavailable");
+    expect(ok(await call(client, "research.get_page", { pageId }))).toMatchObject({
+      page: { id: pageId },
+    });
   });
 });
