@@ -394,7 +394,7 @@ export function createProjectsService(ctx: StudioContext): ProjectsService {
           return {
             project,
             sources: sourceRows.map(toStudioSource),
-            runs: await toStudioRuns(tx, runRows),
+            runs: await toStudioRuns(tx, runRows, ctx.live),
             artifacts,
             notes: noteRows.map((note) => toStudioNote(note, names)),
             comments: commentRows.map((comment) => toStudioComment(comment, names)),

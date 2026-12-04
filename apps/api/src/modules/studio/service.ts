@@ -1,4 +1,5 @@
 import type { Database } from "@loomcast/db";
+import type { CapacityReader, Presence } from "../../deps";
 import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import type { Logger } from "../../lib/logger";
@@ -8,6 +9,7 @@ import { createStudioChanges } from "./changes";
 import { type CommentsService, createCommentsService } from "./comments";
 import type { StudioContext } from "./context";
 import { createItemsService, type ItemsService } from "./items";
+import { NO_CAPACITY, OFFLINE_PRESENCE, type RunLive } from "./live";
 import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
@@ -22,6 +24,10 @@ export interface StudioServiceDeps {
   assets: AssetsService;
   /** Executes the runs Loomcast starts; without one, runs stay `queued`. */
   runExecutor?: RunExecutor;
+  /** Which studio agents are connected; without it every device reads offline. */
+  presence?: Presence;
+  /** Why queued jobs wait; without it every queued run waits for an agent. */
+  capacity?: CapacityReader;
 }
 
 /** Leaves every run `queued`, with no job. */
@@ -49,13 +55,19 @@ export interface StudioService {
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
+  const live: RunLive = {
+    presence: deps.presence ?? OFFLINE_PRESENCE,
+    capacity: deps.capacity ?? NO_CAPACITY,
+    clock: deps.clock,
+  };
   const ctx: StudioContext = {
     db: deps.db,
     bus: deps.bus,
     clock: deps.clock,
     logger: deps.logger,
     assets: deps.assets,
-    changes: createStudioChanges(deps.bus),
+    changes: createStudioChanges(deps.bus, live),
+    live,
   };
   const projects = createProjectsService(ctx);
   return {

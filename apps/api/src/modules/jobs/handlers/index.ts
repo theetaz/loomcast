@@ -1,4 +1,5 @@
 import type { Database } from "@loomcast/db";
+import type { CapacityReader, Presence } from "../../../deps";
 import type { EventBus, Unsubscribe } from "../../../lib/bus";
 import type { Clock } from "../../../lib/clock";
 import type { Logger } from "../../../lib/logger";
@@ -22,6 +23,9 @@ export interface JobHandlerDeps {
   clock: Clock;
   logger: Logger;
   assets: AssetsService;
+  /** For the live fields of the runs the studio hooks publish. */
+  presence?: Presence;
+  capacity?: CapacityReader;
 }
 
 /**

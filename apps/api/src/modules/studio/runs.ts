@@ -214,7 +214,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
   }
 
   async function mapped(tx: Executor, row: StudioRunRow): Promise<StudioRun> {
-    const [run] = await toStudioRuns(tx, [row]);
+    const [run] = await toStudioRuns(tx, [row], ctx.live);
     if (run === undefined) throw new Error("the run could not be mapped");
     return run;
   }

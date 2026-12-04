@@ -4,6 +4,7 @@ import type { Clock } from "../../lib/clock";
 import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
 import type { StudioChanges } from "./changes";
+import type { RunLive } from "./live";
 
 /** What the parts of the studio service share. */
 export interface StudioContext {
@@ -13,4 +14,6 @@ export interface StudioContext {
   logger: Logger;
   assets: AssetsService;
   changes: StudioChanges;
+  /** Device presence, capacity and the clock, for the live fields of runs. */
+  live: RunLive;
 }

@@ -7,7 +7,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
-import type { AppDeps, ModuleDeps, Presence, RegisterModule } from "./deps";
+import type { AppDeps, CapacityReader, ModuleDeps, Presence, RegisterModule } from "./deps";
 import { type Alert, createAlerts } from "./lib/alerts";
 import { HttpError, notFound } from "./lib/errors";
 import { type CheckStatus, createHealthRegistry, type HealthRegistry } from "./lib/health";
@@ -192,11 +192,15 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
     deps.storage ??
     (config.storage === null ? createUnconfiguredStorage() : ownStorage(deps, config.storage));
   const assets = createAssetsService({ ...deps, storage });
-  const hooks = createJobHooks({ ...deps, assets });
+  const presence: Presence = { connectedDevices: () => NO_DEVICES };
+  const capacity: CapacityReader = {
+    snapshot: () => ({ devices: [], queued: { producer: 0, render: 0, tool: 0 } }),
+    waitFor: () => ({ reason: "no_agent" }),
+  };
+  const hooks = createJobHooks({ ...deps, assets, presence, capacity });
   deps.lifecycle.onClose(subscribeJobStatusHooks(deps.bus, hooks));
   const auth = createAuthGuards({ config, clock: deps.clock, sessions, tokens });
   const alert = alertSink(deps);
-  const presence: Presence = { connectedDevices: () => NO_DEVICES };
   const scheduler = createScheduler({
     db: deps.db,
     bus: deps.bus,
@@ -219,6 +223,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
     hooks,
     auth,
     presence,
+    capacity,
     storage,
     assets,
     scheduler,
