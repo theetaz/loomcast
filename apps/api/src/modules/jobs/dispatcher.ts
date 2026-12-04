@@ -1,15 +1,17 @@
 import {
+  BATCH_RESERVE_MIN_SLOTS,
   BRIDGE_TIMINGS,
   CONCURRENCY_CLASSES,
   type ConcurrencyClass,
   type Credits,
   getJobDefinition,
+  JOB_PRIORITIES,
   type JobCredentials,
   type JobType,
   MCP_PATH,
 } from "@loomcast/contracts";
 import { type Database, devices, type JobRow, jobs } from "@loomcast/db";
-import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import { afterCommit, type Transaction, transaction } from "../../lib/db";
@@ -63,13 +65,22 @@ export interface ClaimOptions {
   classes?: readonly ConcurrencyClass[];
   /** At most this many jobs per class, and never more than the agent's credits. */
   limit?: number;
+  /** Only jobs whose priority is below this (keeps `batch` jobs out of the reserved slot). */
+  belowPriority?: number;
 }
+
+/**
+ * The class whose last free slot `batch` jobs leave alone while the fleet has at least
+ * `BATCH_RESERVE_MIN_SLOTS` of it, so an interactive run can always start.
+ */
+export const BATCH_RESERVE_CLASS: ConcurrencyClass = "tool";
 
 export interface Dispatcher {
   /**
    * Claims queued jobs for one agent in a single transaction: `FOR UPDATE SKIP LOCKED` filtered by
    * its job types and device affinity, at most its credits per concurrency class (`producer`,
-   * `render`, `tool`) or `options.limit`, oldest first. Each class is claimed on its own, so a `tool.run` job never
+   * `render`, `tool`) or `options.limit`, in claim order `priority, created_at, id` and skipping
+   * jobs whose `not_before` is still ahead. Each class is claimed on its own, so a `tool.run` job never
    * waits for a chat turn or a render, and a `tool.run` job goes only to an agent that advertised
    * the type and a `tool` credit.
    * The claimed jobs are `dispatched` to the device, with the attempt counted. A job whose type
@@ -81,7 +92,8 @@ export interface Dispatcher {
    * Asks for a dispatch round. A round is fair: for each class it orders the agents by load
    * (`busy / slots`, least first, ties by a rotation that moves each round) and gives each agent
    * **one** job, then repeats these passes until one assigns nothing. Two agents with two free
-   * slots each and two queued jobs get one job each. Calls while a round runs are folded into one more round. */
+   * slots each and two queued jobs get one job each. While the fleet has
+   * `BATCH_RESERVE_MIN_SLOTS` or more `tool` slots, a `batch` job never takes the last free one. Calls while a round runs are folded into one more round. */
   trigger(): void;
   /** Runs dispatch rounds until no trigger is pending. */
   run(): Promise<void>;
@@ -119,6 +131,27 @@ function takesClass(target: DispatchTarget, cls: ConcurrencyClass): boolean {
     target.credits[cls] > 0 &&
     target.jobTypes.some((type) => getJobDefinition(type).concurrencyClass === cls)
   );
+}
+
+/** Slots and free slots of `cls` over every connected agent that runs a job type of the class. */
+function fleetOf(
+  sessions: readonly DispatchSession[],
+  cls: ConcurrencyClass,
+): { slots: number; free: number } {
+  let slots = 0;
+  let free = 0;
+  for (const session of sessions) {
+    const target = session.target();
+    if (
+      target === null ||
+      !target.jobTypes.some((type) => getJobDefinition(type).concurrencyClass === cls)
+    ) {
+      continue;
+    }
+    free += target.credits[cls];
+    slots += Math.max(target.slots?.[cls] ?? target.credits[cls], target.credits[cls]);
+  }
+  return { slots, free };
 }
 
 /**
@@ -171,6 +204,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     if (wanted.length === 0) {
       return [];
     }
+    const now = clock.now();
     return transaction(db, async (tx) => {
       const claimed: JobRow[] = [];
       for (const cls of wanted) {
@@ -192,9 +226,14 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
                 sql`exists (select 1 from ${devices} where ${devices.id} = ${jobs.deviceAffinity} and ${devices.revokedAt} is not null)`,
               ),
               exclude.length === 0 ? undefined : notInArray(jobs.id, [...exclude]),
+              // An automatic retry waits out its backoff.
+              or(isNull(jobs.notBefore), lte(jobs.notBefore, now)),
+              options.belowPriority === undefined
+                ? undefined
+                : lt(jobs.priority, options.belowPriority),
             ),
           )
-          .orderBy(asc(jobs.createdAt), asc(jobs.id))
+          .orderBy(asc(jobs.priority), asc(jobs.createdAt), asc(jobs.id))
           .limit(Math.min(target.credits[cls], options.limit ?? target.credits[cls]))
           .for("update", { of: jobs, skipLocked: true });
         if (candidates.length === 0) {
@@ -220,7 +259,9 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
             ),
           )
           .returning();
-        rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+        // Keep the claim order of the select: `created_at` has microseconds a `Date` drops.
+        const order = new Map(candidates.map((row, index) => [row.id, index]));
+        rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
         claimed.push(...rows);
       }
       const assignments: Assignment[] = [];
@@ -237,12 +278,16 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
    * Claims at most one job of `cls` for `session` and sends it. Returns how many were sent: an
    * assignment that cannot be delivered goes back to the queue and counts as none.
    */
-  async function dispatchOne(session: DispatchSession, cls: ConcurrencyClass): Promise<number> {
+  async function dispatchOne(
+    session: DispatchSession,
+    cls: ConcurrencyClass,
+    belowPriority: number | undefined,
+  ): Promise<number> {
     const target = session.target();
     if (target === null || target.credits[cls] <= 0) {
       return 0;
     }
-    const assignments = await claim(target, { classes: [cls], limit: 1 });
+    const assignments = await claim(target, { classes: [cls], limit: 1, belowPriority });
     let sent = 0;
     for (const { job, credentials } of assignments) {
       if (session.assign(job, credentials)) {
@@ -262,6 +307,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     sessions: readonly DispatchSession[],
   ): Promise<void> {
     const finished = new Set<DispatchSession>();
+    const fleet = fleetOf(sessions, cls);
     for (;;) {
       const ranked: { session: DispatchSession; load: number; rank: number }[] = [];
       for (const [rank, session] of sessions.entries()) {
@@ -279,10 +325,16 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       let sent = 0;
       for (const { session } of ranked) {
         try {
-          const count = await dispatchOne(session, cls);
+          // Taking the fleet's last free slot is for interactive work and follow-ups only.
+          const reserve =
+            cls === BATCH_RESERVE_CLASS &&
+            fleet.slots >= BATCH_RESERVE_MIN_SLOTS &&
+            fleet.free <= 1;
+          const count = await dispatchOne(session, cls, reserve ? JOB_PRIORITIES.batch : undefined);
           if (count === 0) {
             finished.add(session);
           }
+          fleet.free -= count;
           sent += count;
         } catch (error) {
           finished.add(session);

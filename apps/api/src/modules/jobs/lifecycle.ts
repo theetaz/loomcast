@@ -8,7 +8,7 @@ import {
   type ResumeEntry,
 } from "@loomcast/contracts";
 import { type Database, type JobRow, jobEvents, jobs, type NewJobRow } from "@loomcast/db";
-import { and, eq, inArray, lt, notInArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, min, notInArray } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import { afterCommit, type Transaction, transaction } from "../../lib/db";
@@ -130,6 +130,8 @@ export interface JobLifecycle {
    * then sends `job.cancel`). Null when there is no such job.
    */
   requestCancel(jobId: string): Promise<CancelResult | null>;
+  /** The earliest `not_before` still ahead among queued jobs, or null when none is held. */
+  nextNotBefore(): Promise<Date | null>;
 }
 
 export function createJobLifecycle(deps: LifecycleDeps): JobLifecycle {
@@ -492,6 +494,20 @@ export function createJobLifecycle(deps: LifecycleDeps): JobLifecycle {
         }
         return swept;
       });
+    },
+
+    async nextNotBefore() {
+      const [row] = await db
+        .select({ due: min(jobs.notBefore) })
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.status, "queued"),
+            isNull(jobs.cancelRequestedAt),
+            gt(jobs.notBefore, clock.now()),
+          ),
+        );
+      return row?.due ?? null;
     },
 
     requestCancel(jobId) {

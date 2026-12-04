@@ -2,13 +2,15 @@ import {
   getJobDefinition,
   IdSchema,
   isJobType,
+  JOB_PRIORITIES,
+  JobPrioritySchema,
   type JobSummary,
   type JobType,
   type JsonObject,
   parseJobPayload,
 } from "@loomcast/contracts";
 import { type Database, type JobRow, jobs } from "@loomcast/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
 import { afterCommit, type Executor } from "../../lib/db";
 import { validationFailed } from "../../lib/errors";
@@ -27,6 +29,14 @@ export interface EnqueueInput {
   /** Repeating a key for the same `createdBy` returns the first job instead of a new one. */
   idempotencyKey?: string | null;
   createdBy: string;
+  /**
+   * Claim order, lower first (`JOB_PRIORITIES`): `interactive` (the default) for what a person
+   * or a chat turn asked for, `followUp` for automatic retries and chained reviews, `batch` for
+   * research listing and extraction.
+   */
+  priority?: number;
+  /** Not claimed before this time: an automatic retry's backoff. */
+  notBefore?: Date | null;
 }
 
 export interface EnqueueResult {
@@ -46,6 +56,11 @@ export interface JobsService {
   enqueue(tx: Executor, input: EnqueueInput): Promise<EnqueueResult>;
   /** A job by id, or null. */
   get(id: string, executor?: Executor): Promise<JobRow | null>;
+  /**
+   * Clears the `not_before` of a queued job so the next dispatch round may claim it ("Try now"),
+   * and wakes the dispatcher once `tx` commits. Null when the job is not queued or was not held.
+   */
+  releaseNow(tx: Executor, id: string): Promise<JobRow | null>;
 }
 
 export function toJobSummary(row: JobRow): JobSummary {
@@ -85,6 +100,10 @@ export function createJobsService(deps: { db: Database; bus: EventBus }): JobsSe
           "The job payload is not valid.",
         );
       }
+      const priority = input.priority ?? JOB_PRIORITIES.interactive;
+      if (!JobPrioritySchema.safeParse(priority).success) {
+        throw validationFailed([{ path: "priority", message: "Must be an integer from 0 to 100" }]);
+      }
       const key = input.idempotencyKey ?? null;
       if (key !== null && (key.length === 0 || key.length > IDEMPOTENCY_KEY_MAX_LENGTH)) {
         throw validationFailed([
@@ -104,6 +123,8 @@ export function createJobsService(deps: { db: Database; bus: EventBus }): JobsSe
           conversationId: input.conversationId ?? null,
           deviceAffinity: input.deviceAffinity ?? null,
           idempotencyKey: key,
+          priority,
+          notBefore: input.notBefore ?? null,
           maxAttempts: getJobDefinition(input.type).retry.maxAttempts,
           createdBy: input.createdBy,
         })
@@ -138,6 +159,32 @@ export function createJobsService(deps: { db: Database; bus: EventBus }): JobsSe
         throw new Error("idempotent job conflict without an existing job");
       }
       return { job: existing, created: false };
+    },
+
+    async releaseNow(tx, id) {
+      if (!IdSchema.safeParse(id).success) {
+        return null;
+      }
+      const [row] = await tx
+        .update(jobs)
+        .set({ notBefore: null })
+        .where(and(eq(jobs.id, id), eq(jobs.status, "queued"), isNotNull(jobs.notBefore)))
+        .returning();
+      if (row === undefined) {
+        return null;
+      }
+      afterCommit(tx, () =>
+        bus.publish({
+          type: "job.enqueued",
+          payload: {
+            jobId: row.id,
+            type: row.type,
+            workspaceId: row.workspaceId,
+            deviceAffinity: row.deviceAffinity,
+          },
+        }),
+      );
+      return row;
     },
 
     async get(id, executor = db) {

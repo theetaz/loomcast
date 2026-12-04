@@ -108,8 +108,11 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
   const reaper = createReaper({
     lifecycle,
     logger: log,
+    clock,
     intervalMs: options.reaperIntervalMs ?? REAPER_INTERVAL_MS,
     onSwept: (swept) => afterSweep(swept),
+    // A retry held by `not_before` came due.
+    onDue: () => dispatcher.trigger(),
   });
 
   /** Jobs that left their agent on the server side: forget them there and stop them. */
@@ -293,7 +296,11 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
   server.on("upgrade", onUpgrade);
 
   const unsubscribe: Unsubscribe[] = [
-    bus.subscribe("job.enqueued", () => dispatcher.trigger()),
+    bus.subscribe("job.enqueued", () => {
+      dispatcher.trigger();
+      // The new job may be held until a `not_before` earlier than the one the reaper waits for.
+      reaper.wake().catch((error: unknown) => log.error({ err: error }, "due timer failed"));
+    }),
     bus.subscribe("device.revoked", (event) => {
       const session = current.get(event.payload.deviceId);
       if (session !== undefined) {
