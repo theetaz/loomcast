@@ -106,15 +106,21 @@ const NO_AGENTS: CapacitySource = { agents: () => [] };
 
 /**
  * Words for a running job in the "Studio Macs" strip: the tool with spaces (`cm analyze`), the
- * eye review, the skill's name, or the job type.
+ * eye review, the skill's name, research work by what it does (`List @handle`, `Extract a post`),
+ * or the job type.
  */
 export function jobLabel(
   type: string,
-  facts: { tool?: string | null; skill?: string | null } = {},
+  facts: { tool?: string | null; skill?: string | null; handle?: string | null } = {},
 ): string {
   switch (type) {
     case "tool.run":
       return facts.tool ? facts.tool.replaceAll(".", " ") : "Tool run";
+    case "research.run":
+      if (facts.tool === "cm.research.page") {
+        return facts.handle ? `List @${facts.handle}` : "List a page";
+      }
+      return facts.tool === "cm.extract" ? "Extract a post" : "Research";
     case "studio.review":
       return STUDIO_REVIEW_LABEL;
     case "studio.run_skill":
@@ -217,6 +223,7 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
           runId: sql<string | null>`${jobs.payload}->>'runId'`,
           tool: sql<string | null>`${jobs.payload}->>'tool'`,
           skill: sql<string | null>`${jobs.payload}->'skill'->>'name'`,
+          handle: sql<string | null>`${jobs.payload}->'target'->>'handle'`,
           startedAt: jobs.startedAt,
           dispatchedAt: jobs.dispatchedAt,
           createdAt: jobs.createdAt,
@@ -267,7 +274,11 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
                 cls: classOf(job.type),
                 deviceId: job.deviceId,
                 runId: job.runId,
-                label: jobLabel(job.type, { tool: job.tool, skill: job.skill }).slice(0, 200),
+                label: jobLabel(job.type, {
+                  tool: job.tool,
+                  skill: job.skill,
+                  handle: job.handle,
+                }).slice(0, 200),
                 startedAt: (job.startedAt ?? job.dispatchedAt ?? job.createdAt).toISOString(),
               },
             ],

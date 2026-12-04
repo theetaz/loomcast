@@ -176,11 +176,73 @@ describe("capacity snapshot", () => {
     expect(ping.status).toBe("queued");
   });
 
+  it("names a running research job by what it does", async () => {
+    const mac = await pairDevice(testDb.db, fixtures.userId, "Research Mac");
+    const bus = createEventBus();
+    const startedAt = new Date("2026-12-04T11:00:00.000Z");
+    const list = await enqueue(testDb.db, bus, {
+      type: "research.run",
+      payload: {
+        workspaceId: fixtures.workspaceId,
+        taskId: randomUUID(),
+        tool: "cm.research.page",
+        args: { scan: 50 },
+        target: { kind: "profile", platform: "tiktok", handle: "blendmaker" },
+      },
+      workspaceId: fixtures.workspaceId,
+      createdBy: fixtures.userId,
+    });
+    const extract = await enqueue(testDb.db, bus, {
+      type: "research.run",
+      payload: {
+        workspaceId: fixtures.workspaceId,
+        taskId: randomUUID(),
+        tool: "cm.extract",
+        args: { depth: "quick" },
+        target: { kind: "url", url: "https://www.tiktok.com/@blendmaker/video/7301234567890" },
+      },
+      workspaceId: fixtures.workspaceId,
+      createdBy: fixtures.userId,
+    });
+    await testDb.db
+      .update(jobs)
+      .set({ status: "running", claimedByDevice: mac.deviceId, startedAt })
+      .where(eq(jobs.id, list.id));
+    await testDb.db
+      .update(jobs)
+      .set({ status: "running", claimedByDevice: mac.deviceId, startedAt })
+      .where(eq(jobs.id, extract.id));
+    const tracker = createCapacityTracker({
+      db: testDb.db,
+      bus,
+      clock: systemClock,
+      logger: createLogger({ level: "silent" }),
+    });
+    const detach = tracker.attach({
+      agents: () => [load(mac.deviceId, { jobTypes: ["research.run"] })],
+    });
+    await tracker.refresh();
+    const capacity = DevicesCapacitySchema.parse(tracker.snapshot());
+    await detach();
+    expect(
+      byId(capacity, mac.deviceId)
+        ?.running.map((job) => job.label)
+        .sort(),
+    ).toEqual(["Extract a post", "List @blendmaker"]);
+    expect(byId(capacity, mac.deviceId)?.running.every((job) => job.runId === null)).toBe(true);
+  });
+
   it("names a running job by its tool, review, skill or type", () => {
     expect(jobLabel("tool.run", { tool: "cm.research.page" })).toBe("cm research page");
     expect(jobLabel("studio.review")).toBe(STUDIO_REVIEW_LABEL);
     expect(jobLabel("studio.run_skill", { skill: "unfolded-script" })).toBe("unfolded-script");
     expect(jobLabel("producer.chat")).toBe("Chat turn");
+    expect(jobLabel("research.run", { tool: "cm.research.page", handle: "blendmaker" })).toBe(
+      "List @blendmaker",
+    );
+    expect(jobLabel("research.run", { tool: "cm.research.page" })).toBe("List a page");
+    expect(jobLabel("research.run", { tool: "cm.extract", handle: null })).toBe("Extract a post");
+    expect(jobLabel("research.run")).toBe("Research");
     expect(jobLabel("system.ping")).toBe("system.ping");
   });
 });
