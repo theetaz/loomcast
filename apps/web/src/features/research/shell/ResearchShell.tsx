@@ -5,16 +5,13 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { type SectionTab, SectionTabs } from "@/components/SectionTabs";
 import { type ResearchTab, researchTabPath } from "../links";
+import { NicheLine } from "../niche/NicheLine";
 import {
   activeTaskCount,
   researchPagesQueryOptions,
   researchTasksQueryOptions,
   trackedPages,
 } from "../queries";
-
-/** What Research holds, under its title until the workspace names its niche. */
-export const RESEARCH_DESCRIPTION =
-  "Pages worth learning from: what they post, when, and which posts break out.";
 
 /** The tabs' counts: tracked pages, their listed posts, and tasks on their way. */
 function useTabCounts(workspaceId: string) {
@@ -29,9 +26,9 @@ function useTabCounts(workspaceId: string) {
 }
 
 /**
- * The top of every Research tab: the h1, the niche line (or what Research holds), the page's
- * actions, and the line tabs Landscape, Pages, Posts and Activity. `children` is the open tab.
- * The posts list uses it too, with `tab="posts"`.
+ * The top of every Research tab: the h1, the niche line with its Edit, the page's actions, and
+ * the line tabs Landscape, Pages, Posts and Activity. `children` is the open tab. The posts list
+ * uses it too, with `tab="posts"`.
  */
 export function ResearchShell({
   workspace,
@@ -42,7 +39,7 @@ export function ResearchShell({
 }: {
   workspace: Pick<Workspace, "id" | "slug">;
   tab: ResearchTab;
-  /** The line under the title; the niche line on Landscape. */
+  /** The line under the title, in place of the niche line. */
   description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -63,7 +60,7 @@ export function ResearchShell({
     <>
       <PageHeader
         title="Research"
-        description={description ?? RESEARCH_DESCRIPTION}
+        description={description ?? <NicheLine workspaceId={workspace.id} />}
         actions={actions}
       />
       <SectionTabs label="Research views" tabs={tabs} value={tab} onValueChange={open}>

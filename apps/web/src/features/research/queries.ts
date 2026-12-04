@@ -1,11 +1,12 @@
 import {
   isActiveStudioRunStatus,
   type List,
+  type PutWorkspaceNicheRequest,
   type ResearchPage,
   type ResearchTask,
   type ResearchTasksQuery,
 } from "@loomcast/contracts";
-import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 /** Research query keys. Live events and mutations patch the same caches. */
@@ -71,5 +72,30 @@ export function cachePage(queryClient: QueryClient, page: ResearchPage) {
         ? list.items.map((item) => (item.id === page.id ? page : item))
         : [page, ...list.items],
     };
+  });
+}
+
+/** The workspace's niche; the empty niche until someone names it. */
+export function nicheQueryOptions(workspaceId: string) {
+  return queryOptions({
+    queryKey: researchKeys.niche(workspaceId),
+    queryFn: ({ signal }) => api.request("niche.get", { params: { workspaceId }, signal }),
+  });
+}
+
+/**
+ * Replaces the niche. The server recomputes every page's relevance afterwards, so the map and the
+ * pages are read again.
+ */
+export function useSaveNiche(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PutWorkspaceNicheRequest) =>
+      api.request("niche.put", { params: { workspaceId }, body }),
+    onSuccess: (niche) => {
+      queryClient.setQueryData(researchKeys.niche(workspaceId), niche);
+      void queryClient.invalidateQueries({ queryKey: researchKeys.landscape(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.pages(workspaceId) });
+    },
   });
 }
