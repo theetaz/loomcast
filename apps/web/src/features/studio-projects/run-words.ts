@@ -179,3 +179,101 @@ export function waitedLongForMac(run: StudioRun, now: number): boolean {
     now - Date.parse(run.createdAt) >= STUDIO_LIMITS.offlineAffinityHintMs
   );
 }
+
+/** The way on from a failed row, beside Run again and Details. */
+export type FailureAction = "upload_instead" | "run_on_mac" | "analyse_again";
+
+export const FAILURE_ACTION_LABELS: Record<FailureAction, string> = {
+  upload_instead: "Upload the video instead",
+  run_on_mac: "Run it on the Mac",
+  analyse_again: "Analyse again",
+};
+
+export interface FailureView {
+  text: string;
+  actions: FailureAction[];
+  /** "3 outputs were saved before it failed", when some were. */
+  saved: string | null;
+}
+
+/**
+ * What a failed run's row says, by its error kind (spec 4c); the kind decides, never the
+ * message. Kinds the server retries by itself reach here only once no attempt is left. A run
+ * without a kind, or with one this app does not know, shows the message it came with.
+ */
+export function failureView(run: StudioRun, platform: string | null): FailureView {
+  const mac = run.device?.name ?? "The studio Mac";
+  const message = run.error?.message || "The run failed.";
+  const where = (platform && SOURCE_PLATFORM_LABELS[platform]) ?? "The platform";
+  let text: string;
+  let actions: FailureAction[] = [];
+  switch (run.error?.code) {
+    case "login_required":
+      text = "This post needs a login. Loomcast never uses your accounts.";
+      actions = ["upload_instead", "run_on_mac"];
+      break;
+    case "private_or_removed":
+      text = "The post is private or was removed.";
+      break;
+    case "geo_blocked":
+      text = `The post is not available in the country ${run.device?.name ?? "the studio Mac"} is in.`;
+      break;
+    case "rate_limited":
+      text = `${where} kept asking us to slow down (${run.attempt} ${run.attempt === 1 ? "try" : "tries"}). Try again later.`;
+      break;
+    case "network":
+      text = `Network problem on ${run.device?.name ?? "the studio Mac"}.`;
+      break;
+    case "too_long":
+      text = "The video is longer than 15 minutes, the most a run takes.";
+      break;
+    case "too_large":
+      text = "The file is larger than 500 MB, the most a run takes.";
+      break;
+    case "unsupported_link":
+      text = "Paste a link to one post.";
+      break;
+    case "engine_missing":
+      text = `${mac} is missing the breakdown engine (cm analyze setup).`;
+      break;
+    case "item_busy":
+      text = `Another run is using this post on ${run.device?.name ?? "the studio Mac"}.`;
+      break;
+    case "analysis_missing":
+      text = `${mac} no longer has this analysis. Analyse again.`;
+      actions = ["analyse_again"];
+      break;
+    case "timeout":
+      text = message.startsWith("Stopped") ? message : "Stopped at the tool's time limit.";
+      break;
+    case "agent_lost":
+      text = `${mac} stopped answering.`;
+      break;
+    case "upload_failed":
+      text = "Saving the outputs failed.";
+      break;
+    default:
+      // `output_missing`, `cm_failed` (the last line `cm` wrote) and anything else.
+      text = message;
+  }
+  const saved =
+    run.artifactCount > 0
+      ? `${run.artifactCount} ${run.artifactCount === 1 ? "output was" : "outputs were"} saved before it failed.`
+      : null;
+  return { text, actions, saved };
+}
+
+/** What each warning code means, when a warning comes without its own words. */
+const WARNING_WORDS: Record<string, string> = {
+  stems_failed: "Splitting voice and music failed; the mix was kept.",
+  ocr_failed: "On-screen text could not be read.",
+  sfx_failed: "Sound effects could not be found.",
+  no_speech: "No speech was found.",
+  frames_capped: "Only some of the frames were kept.",
+  output_skipped: "An optional output was not saved.",
+};
+
+/** A warning's line: its own message, or the words for its code. */
+export function warningText(warning: { code: string; message: string }): string {
+  return warning.message || WARNING_WORDS[warning.code] || warning.code;
+}

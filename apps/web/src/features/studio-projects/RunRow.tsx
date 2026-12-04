@@ -6,14 +6,22 @@ import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, ClockIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ClockIcon,
+  CopyIcon,
+  LoaderCircleIcon,
+  RotateCwIcon,
+  TriangleAlertIcon,
+  UploadIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { RelativeTime } from "@/components/RelativeTime";
 import { DeviceChip } from "@/features/devices/DeviceChip";
 import { devicesCapacityQueryOptions, onlineMacs } from "@/features/devices/queries";
 import { errorMessage } from "@/lib/api";
-import { formatElapsed, plural, runPercent, runPhase } from "./format";
+import { formatElapsed, plural, runPercent, runPhase, toolCommand } from "./format";
 import {
   projectQueryOptions,
   runDetailQueryOptions,
@@ -21,7 +29,17 @@ import {
   useRetryNow,
   useStartRun,
 } from "./queries";
-import { runLabel, type WaitView, waitedLongForMac, waitView } from "./run-words";
+import {
+  FAILURE_ACTION_LABELS,
+  type FailureAction,
+  failureView,
+  runLabel,
+  type WaitView,
+  waitedLongForMac,
+  waitView,
+  warningText,
+} from "./run-words";
+import { useSourceActions } from "./source-actions";
 
 /** Lines of a failed run's log that "Details" shows. */
 export const DETAIL_LOG_LINES = 20;
@@ -66,6 +84,8 @@ export interface RunRowProps {
   tryingNow?: boolean;
   /** "Analyse again on any Mac" on a review whose Mac is offline. */
   onAnalyseAgain?: () => void;
+  /** The ways on from a failed row its error kind offers; one without a handler is left out. */
+  failureActions?: Partial<Record<FailureAction, () => void>>;
   /** A finished run's rows can be selected to read its outputs. */
   selected?: boolean;
   onSelect?: () => void;
@@ -90,12 +110,15 @@ export function RunRow({
   onTryNow,
   tryingNow = false,
   onAnalyseAgain,
+  failureActions = {},
   selected = false,
   onSelect,
   children,
 }: RunRowProps) {
   const id = useId();
   const [showLog, setShowLog] = useState(false);
+  const [showWarnings, setShowWarnings] = useState(false);
+  const failure = run.status === "failed" ? failureView(run, platform) : null;
   const running = run.status === "running";
   const now = useSecondTicker(running);
   const duration = runDuration(run, now);
@@ -202,20 +225,50 @@ export function RunRow({
         <span className="text-muted-foreground tabular-nums">
           {plural(run.artifactCount, "output", "outputs")}
         </span>
+        {run.warnings.length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={showWarnings}
+            aria-controls={`${id}-warnings`}
+            onClick={() => setShowWarnings((open) => !open)}
+            className="inline-flex h-5 items-center gap-1 rounded-sm px-1 text-status-amber tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <TriangleAlertIcon aria-hidden="true" className="size-3" />
+            {plural(run.warnings.length, "warning", "warnings")}
+          </button>
+        ) : null}
         {chip}
       </>
     );
   } else {
-    const failed = run.status === "failed";
+    const failed = failure !== null;
+    const ways = failure?.actions.filter((action) => failureActions[action]) ?? [];
     body = (
       <>
         <StatusDot tone={failed ? "red" : "gray"} className="size-2" />
         {tool}
-        <span className={cn("min-w-0", failed ? "text-status-red" : "text-muted-foreground")}>
-          {failed ? (run.error?.message ?? "The run failed.") : "Cancelled"}
+        <span
+          data-slot="failure"
+          className={cn("min-w-0", failed ? "text-status-red" : "text-muted-foreground")}
+        >
+          {failure ? failure.text : "Cancelled"}
         </span>
         {chip}
-        <span className="ml-auto flex items-center gap-1">
+        <span className="ml-auto flex flex-wrap items-center gap-1">
+          {readOnly
+            ? null
+            : ways.map((action) => (
+                <Button
+                  key={action}
+                  size="xs"
+                  variant="outline"
+                  onClick={() => failureActions[action]?.()}
+                >
+                  {action === "upload_instead" ? <UploadIcon aria-hidden="true" /> : null}
+                  {action === "run_on_mac" ? <CopyIcon aria-hidden="true" /> : null}
+                  {FAILURE_ACTION_LABELS[action]}
+                </Button>
+              ))}
           {failed ? (
             <Button
               size="xs"
@@ -257,6 +310,26 @@ export function RunRow({
           />
         ) : null}
       </div>
+      {failure?.saved ? (
+        <p className="pl-5 text-small text-muted-foreground tabular-nums">{failure.saved}</p>
+      ) : null}
+      {showWarnings ? (
+        <ul
+          id={`${id}-warnings`}
+          aria-label={`Warnings of ${command}`}
+          className="flex flex-col gap-1 rounded-md bg-status-amber/10 px-3 py-2 text-small text-text-2"
+        >
+          {run.warnings.map((warning, index) => (
+            <li key={`${warning.code}:${index}`} className="flex gap-2">
+              <TriangleAlertIcon
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0 text-status-amber"
+              />
+              {warningText(warning)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {children}
       {showLog ? <RunLog id={`${id}-log`} runId={run.id} /> : null}
     </li>
@@ -372,6 +445,7 @@ export function ProjectRunRow({
     ? project.data?.sources.find((entry) => entry.id === run.sourceId)
     : undefined;
   const fail = (error: unknown) => toast.error(errorMessage(error));
+  const sourceActions = useSourceActions();
   const tool = run.tool;
   const runAgain =
     run.kind === "tool" && isRunnableTool(tool)
@@ -386,21 +460,41 @@ export function ProjectRunRow({
             { onError: fail },
           )
       : undefined;
-  const analyseAgain =
-    run.kind === "review" && run.sourceId
-      ? () =>
-          start.mutate(
-            { tool: "cm.analyze", sourceId: run.sourceId ?? undefined, followUps: ["review"] },
-            {
-              onSuccess: () => toast.success("Analyse queued on any free Mac, then the eye review"),
-              onError: fail,
-            },
-          )
-      : undefined;
+  // A review whose analysis is gone or out of reach: analyse on any Mac, then review there.
+  const sourceId = run.sourceId;
+  const analyseAgain = sourceId
+    ? () =>
+        start.mutate(
+          { tool: "cm.analyze", sourceId, followUps: ["review"] },
+          {
+            onSuccess: () => toast.success("Analyse queued on any free Mac, then the eye review"),
+            onError: fail,
+          },
+        )
+    : undefined;
+  const url = source?.url;
+  const failureActions: Partial<Record<FailureAction, () => void>> = {
+    ...(sourceActions ? { upload_instead: sourceActions.pickFile } : {}),
+    ...(url
+      ? {
+          run_on_mac: () => {
+            // The Mac's own cm can use its browser's login; an agent then records the run.
+            const command = `${toolCommand(tool)} --deep ${url}`;
+            void navigator.clipboard?.writeText(command).then(() =>
+              toast.success("Command copied", {
+                description: `Run ${command} on the Mac. Its agent records the run here.`,
+              }),
+            );
+          },
+        }
+      : {}),
+    ...(analyseAgain ? { analyse_again: analyseAgain } : {}),
+  };
   return (
     <RunRow
       run={run}
       agentOnline={agentOnline}
+      failureActions={failureActions}
       onlineMacs={onlineMacs(capacity.data)}
       platform={source?.platform ?? null}
       readOnly={readOnly}
@@ -409,7 +503,7 @@ export function ProjectRunRow({
       tryingNow={retryNow.isPending}
       onTryNow={() => retryNow.mutate(run.id, { onError: fail })}
       {...(runAgain ? { onRunAgain: runAgain } : {})}
-      {...(analyseAgain ? { onAnalyseAgain: analyseAgain } : {})}
+      {...(analyseAgain && run.kind === "review" ? { onAnalyseAgain: analyseAgain } : {})}
       {...(selected !== undefined ? { selected } : {})}
       {...(onSelect ? { onSelect } : {})}
     >

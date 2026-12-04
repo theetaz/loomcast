@@ -218,7 +218,9 @@ describe("studio project runs", () => {
     expect(within(runRow(ids.decodeDone)).getByText("1m 0s")).toBeVisible();
 
     const failed = runRow(ids.downloadFailed);
-    expect(within(failed).getByText(/Instagram asks for a login/)).toBeVisible();
+    expect(
+      within(failed).getByText("This post needs a login. Loomcast never uses your accounts."),
+    ).toBeVisible();
     await user.click(within(failed).getByRole("button", { name: "Details" }));
     expect(await within(failed).findByLabelText("Last lines of the log")).toHaveTextContent(
       "cm: download failed: login_required",
