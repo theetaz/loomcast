@@ -1,10 +1,13 @@
 import {
+  type CreateResearchPagesRequest,
   isActiveStudioRunStatus,
   type List,
   type PutWorkspaceNicheRequest,
   type ResearchPage,
+  type ResearchScan,
   type ResearchTask,
   type ResearchTasksQuery,
+  type UpdateResearchPageRequest,
 } from "@loomcast/contracts";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -106,5 +109,79 @@ export function researchLandscapeQueryOptions(workspaceId: string) {
     queryKey: researchKeys.landscape(workspaceId),
     queryFn: ({ signal }) =>
       api.request("research.landscape", { params: { workspaceId }, query: {}, signal }),
+  });
+}
+
+/** After pages change: the map, the counts and the tasks a new listing queued. */
+function invalidateWorkspace(queryClient: QueryClient, workspaceId: string) {
+  void queryClient.invalidateQueries({ queryKey: researchKeys.landscape(workspaceId) });
+  void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(workspaceId) });
+  void queryClient.invalidateQueries({ queryKey: researchKeys.usage(workspaceId) });
+}
+
+/** Adds up to 20 pages at once; each one's first listing is queued. */
+export function useAddPages(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateResearchPagesRequest) =>
+      api.request("research.pages.create", { params: { workspaceId }, body }),
+    onSuccess: ({ pages }) => {
+      for (const page of pages) cachePage(queryClient, page);
+      invalidateWorkspace(queryClient, workspaceId);
+    },
+  });
+}
+
+/** Pauses, resumes or archives a page, changes its cadence or pins its judged relevance. */
+export function useUpdatePage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ page, body }: { page: ResearchPage; body: UpdateResearchPageRequest }) =>
+      api.request("research.pages.update", { params: { id: page.id }, body }),
+    onSuccess: (page) => {
+      cachePage(queryClient, page);
+      void queryClient.invalidateQueries({ queryKey: researchKeys.page(page.id), exact: true });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.landscape(page.workspaceId) });
+    },
+  });
+}
+
+/** Removes a page with its posts; its tasks are cancelled. */
+export function useDeletePage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (page: ResearchPage) =>
+      api.request("research.pages.delete", { params: { id: page.id } }),
+    onSuccess: (_data, page) => {
+      queryClient.setQueryData<List<ResearchPage>>(researchKeys.pages(page.workspaceId), (list) =>
+        list ? { items: list.items.filter((item) => item.id !== page.id) } : list,
+      );
+      queryClient.removeQueries({ queryKey: researchKeys.page(page.id) });
+      invalidateWorkspace(queryClient, page.workspaceId);
+    },
+  });
+}
+
+/** Stores the summary of a scan the API started on its page. */
+export function cacheScanOnPage(queryClient: QueryClient, page: ResearchPage, scan: ResearchScan) {
+  const activeScan = {
+    id: scan.id,
+    kind: scan.kind,
+    status: scan.status,
+    counts: scan.counts,
+    createdAt: scan.createdAt,
+  };
+  cachePage(queryClient, { ...page, activeScan });
+  void queryClient.invalidateQueries({ queryKey: researchKeys.page(page.id), exact: true });
+  void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(page.workspaceId) });
+}
+
+/** "Refresh now": a listing of kind `refresh`, refused while a scan runs. */
+export function useRefreshPage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (page: ResearchPage) =>
+      api.request("research.pages.refresh", { params: { id: page.id } }),
+    onSuccess: (scan, page) => cacheScanOnPage(queryClient, page, scan),
   });
 }
