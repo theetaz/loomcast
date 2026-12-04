@@ -80,5 +80,8 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const swept = await research.refresh.sweep({ workspaceId: payload.workspaceId });
     if (swept.refreshed > 0 || swept.held > 0) logger.info(swept, "research pages refreshed");
   });
+  deps.scheduler.register("research.thin_snapshots", async ({ logger }) => {
+    logger.info(await research.thin(), "research snapshots thinned");
+  });
   return registerResearchRoutes(app, deps, research);
 }

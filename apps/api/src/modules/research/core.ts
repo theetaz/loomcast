@@ -14,6 +14,7 @@ import { createRefreshService, type RefreshService } from "./refresh";
 import { recomputeWorkspace } from "./relevance";
 import { createScansService, type ScansService } from "./scans";
 import { createTasksService, type TasksService } from "./tasks";
+import { type Thinned, thinResearch } from "./thinning";
 
 /**
  * Research (phase 3): pages, posts, tasks, scans, intel and frames, for the REST routes, the MCP
@@ -54,6 +55,11 @@ export interface ResearchCore {
    * the workspace; publishes `research.page.updated` for each. Answers the pages recomputed.
    */
   recompute(workspaceId: string): Promise<number>;
+  /**
+   * `research.thin_snapshots` (weekly): thins old post snapshots and deletes research tasks that
+   * ended more than 90 days ago. Answers what it removed.
+   */
+  thin(): Promise<Thinned>;
   /** Resolves when no server-side work started after a commit (official listings) runs. */
   idle(): Promise<void>;
 }
@@ -131,6 +137,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     refresh,
     listings,
     recompute,
+    thin: () => transaction(ctx.db, (tx) => thinResearch(tx, ctx.clock.now())),
     idle: () => ctx.idle(),
   };
 }
