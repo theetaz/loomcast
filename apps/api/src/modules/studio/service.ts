@@ -7,6 +7,7 @@ import { type ArtifactsService, createArtifactsService } from "./artifacts";
 import { createStudioChanges } from "./changes";
 import { type CommentsService, createCommentsService } from "./comments";
 import type { StudioContext } from "./context";
+import { createItemsService, type ItemsService } from "./items";
 import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
@@ -44,6 +45,7 @@ export interface StudioService {
   artifacts: ArtifactsService;
   notes: NotesService;
   comments: CommentsService;
+  items: ItemsService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -64,5 +66,6 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     artifacts: createArtifactsService(ctx),
     notes: createNotesService(ctx),
     comments: createCommentsService(ctx),
+    items: createItemsService(ctx, projects.get),
   };
 }

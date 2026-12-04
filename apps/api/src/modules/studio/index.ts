@@ -41,6 +41,7 @@ export {
 } from "./artifacts";
 export { type CommentsService, commentNotFound } from "./comments";
 export { createRunExecutor } from "./executor";
+export { type ItemsService, linkItemTx } from "./items";
 export { type NotesService, noteNotFound, type UpdateNoteOptions } from "./notes";
 export type { PipelineService } from "./pipeline";
 export {
@@ -126,6 +127,16 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const actor = userStudioActor(c);
     const input = await readJson(c, SetStudioPipelineRequestSchema);
     return c.json(await studio.pipeline.set(idParam(c), input, actor), 200);
+  });
+
+  router.put(routes["studio.projects.linkItem"].path, async (c) => {
+    const actor = userStudioActor(c);
+    return c.json(await studio.items.link(idParam(c), idParam(c, "itemId"), actor), 200);
+  });
+
+  router.delete(routes["studio.projects.unlinkItem"].path, async (c) => {
+    const actor = userStudioActor(c);
+    return c.json(await studio.items.unlink(idParam(c), idParam(c, "itemId"), actor), 200);
   });
 
   router.post(routes["studio.projects.archive"].path, async (c) => {
