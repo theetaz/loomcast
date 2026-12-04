@@ -107,6 +107,7 @@ export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
       studio: seamStudioService({ ...deps, runExecutor: createRunExecutor(deps) }),
       assets: deps.assets,
       workspaces,
+      bus,
     }),
   ];
 }

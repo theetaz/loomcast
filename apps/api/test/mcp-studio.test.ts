@@ -393,6 +393,34 @@ describe("studio runs over mcp", () => {
     failed(missing, "validation_failed");
   });
 
+  it("holds studio.get_run until the run ends, or until waitSeconds pass", async () => {
+    const { project, source } = await newProject();
+    const run = await queuedRun(project.id, source.id);
+
+    // Nothing changes: the answer comes at the limit, still queued.
+    let started = performance.now();
+    const waited = StudioGetRunOutputSchema.parse(
+      ok(await call(reader, "studio.get_run", { runId: run.id, waitSeconds: 1 })),
+    );
+    expect(waited.run.status).toBe("queued");
+    expect(performance.now() - started).toBeGreaterThanOrEqual(950);
+
+    // The run ends while the call waits: the answer comes at once, with the final run.
+    started = performance.now();
+    const pending = call(reader, "studio.get_run", { runId: run.id, waitSeconds: 50 });
+    // Let the wait start listening before the run ends.
+    await call(reader, "studio.get_project", { studioProjectId: project.id });
+    ok(await call(writer, "studio.cancel_run", { runId: run.id }));
+    const ended = StudioGetRunOutputSchema.parse(ok(await pending));
+    expect(ended.run.status).toBe("cancelled");
+    expect(performance.now() - started).toBeLessThan(20_000);
+
+    // A run that has ended answers at once.
+    started = performance.now();
+    ok(await call(reader, "studio.get_run", { runId: run.id, waitSeconds: 50 }));
+    expect(performance.now() - started).toBeLessThan(20_000);
+  });
+
   it("records an external run and its text output", async () => {
     const { project, source } = await newProject();
     const recorded = StudioRecordRunOutputSchema.parse(

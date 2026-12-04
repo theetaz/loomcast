@@ -16,6 +16,7 @@ import {
   studioRuns,
 } from "@loomcast/db";
 import { eq } from "drizzle-orm";
+import type { EventBus } from "../../../lib/bus";
 import { HttpError } from "../../../lib/errors";
 import type { AssetsService } from "../../assets/service";
 import type { SeamStudioService, StudioActor } from "../../studio/seams";
@@ -32,6 +33,8 @@ export interface StudioToolsDeps {
   studio: SeamStudioService;
   assets: Pick<AssetsService, "url">;
   workspaces: Pick<WorkspacesService, "get">;
+  /** `studio.get_run` waits for the run's `studio.run.updated` events. */
+  bus: Pick<EventBus, "subscribe">;
 }
 
 /** Tag that wraps third-party text in `studio.get_artifact`'s text answer. */
@@ -118,7 +121,7 @@ function withoutText(detail: StudioArtifactDetail): StudioArtifact {
 
 /** The `studio.*` MCP tools: everything the web app does with a project. */
 export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
-  const { db, studio, assets, workspaces } = deps;
+  const { db, studio, assets, workspaces, bus } = deps;
 
   async function workspaceOf(ref: string): Promise<string | null> {
     return (await workspaces.get(ref))?.id ?? null;
@@ -376,13 +379,45 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     auditData: ({ run }) => ({ studioProjectId: run.studioProjectId, runId: run.id }),
   });
 
+  /**
+   * Resolves true when the run ends (a `studio.run.updated` event with a final status) and false
+   * when `waitMs` passes first. `stop` drops the listener and the timer.
+   */
+  function runEnd(runId: string, waitMs: number): { promise: Promise<boolean>; stop(): void } {
+    let stop = () => {};
+    const promise = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), waitMs);
+      const unsubscribe = bus.subscribe("studio.run.updated", (event) => {
+        const { run } = event.payload;
+        if (run.id === runId && ENDED.includes(run.status)) resolve(true);
+      });
+      stop = () => {
+        clearTimeout(timer);
+        unsubscribe();
+      };
+    });
+    return { promise, stop };
+  }
+
   const getRun = defineTool(studioTools["studio.get_run"], {
     resolveWorkspace: (input) => runWorkspace(input.runId),
     async handler(input, ctx) {
       bound(ctx, "studio run");
-      const detail = await studio.runs.get(input.runId);
-      if (detail === null) throw new McpToolError("not_found", "No studio run has that id.");
-      return detail;
+      const waitMs = (input.waitSeconds ?? 0) * 1_000;
+      // Listen before reading, so a run that ends between the read and the wait is not missed.
+      const ends = waitMs > 0 ? runEnd(input.runId, waitMs) : null;
+      try {
+        let detail = await studio.runs.get(input.runId);
+        if (detail === null) throw new McpToolError("not_found", "No studio run has that id.");
+        if (ends !== null && !ENDED.includes(detail.run.status)) {
+          if (await ends.promise) {
+            detail = (await studio.runs.get(input.runId)) ?? detail;
+          }
+        }
+        return detail;
+      } finally {
+        ends?.stop();
+      }
     },
     summary: ({ run, artifacts }) => {
       const lines = [describeRun(run)];
