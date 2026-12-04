@@ -27,6 +27,7 @@ export {
   type EnqueueInput,
   type EnqueueResult,
   type JobsService,
+  type RetryInput,
   toJobSummary,
 } from "./service";
 export { isTerminalStatus, type JobAction, nextStatus } from "./transitions";

@@ -1,6 +1,7 @@
 import {
   allowsEventKind,
   getJobDefinition,
+  isStudioErrorKind,
   type JobError,
   type JobEvent,
   type JsonObject,
@@ -32,6 +33,16 @@ export const INTERRUPTED_ERROR: JobError = {
 
 /** Most expired or unaccepted jobs handled per sweep; the next sweep takes the rest. */
 const SWEEP_BATCH = 100;
+
+/**
+ * True when a failed attempt may go straight back to the queue. A studio error kind (other than
+ * `agent_lost`, a lost lease) never does: the run's own hook decides, and queues its next attempt
+ * as a new job with a delay (`scheduleRetry` in `./service`), so `rate_limited` is never retried
+ * at once and a kind like `login_required` never at all.
+ */
+function requeuesAtOnce(error: JobError): boolean {
+  return error.retryable && (!isStudioErrorKind(error.code) || error.code === "agent_lost");
+}
 
 /** Reject reasons that no other attempt can fix: the job fails instead of going back to the queue. */
 function isPermanentRejection(reason: string | undefined): boolean {
@@ -339,7 +350,7 @@ export function createJobLifecycle(deps: LifecycleDeps): JobLifecycle {
         if (job.cancelRequestedAt !== null && error.code === "cancelled") {
           row = await apply(tx, job, "cancel", { ...finished(), error });
         } else if (
-          error.retryable &&
+          requeuesAtOnce(error) &&
           job.cancelRequestedAt === null &&
           getJobDefinition(job.type).retry.onLeaseExpiry === "requeue" &&
           job.attempt < job.maxAttempts

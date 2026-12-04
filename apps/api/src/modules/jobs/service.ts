@@ -8,10 +8,12 @@ import {
   type JobType,
   type JsonObject,
   parseJobPayload,
+  studioRetryDelayMs,
 } from "@loomcast/contracts";
 import { type Database, type JobRow, jobs } from "@loomcast/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
+import { type Clock, systemClock } from "../../lib/clock";
 import { afterCommit, type Executor } from "../../lib/db";
 import { validationFailed } from "../../lib/errors";
 import { issueDetails } from "../../lib/http";
@@ -45,6 +47,17 @@ export interface EnqueueResult {
   created: boolean;
 }
 
+export interface RetryInput {
+  /** The attempt that failed, counting from 1 (the run's attempt, not the job's). */
+  attempt: number;
+  /** Idempotency key of the new job, such as `studio.run:<runId>:<attempt + 1>`. */
+  idempotencyKey: string;
+  /** The new job's payload; defaults to the failed job's. */
+  payload?: unknown;
+  /** Who queues it; defaults to the failed job's creator. */
+  createdBy?: string;
+}
+
 export interface JobsService {
   /**
    * Validates the job against the registry and inserts it as `queued` on `tx`, or returns the
@@ -61,6 +74,14 @@ export interface JobsService {
    * and wakes the dispatcher once `tx` commits. Null when the job is not queued or was not held.
    */
   releaseNow(tx: Executor, id: string): Promise<JobRow | null>;
+  /**
+   * Queues the next attempt of a job that failed with a studio error kind the server retries
+   * (`STUDIO_ERROR_RETRIES`: `rate_limited`, `network`, `item_busy`): a new job of the same
+   * type, workspace, conversation and device affinity, priority `followUp`, held until now plus
+   * `studioRetryDelayMs(code, attempt, error.retryAfterS)`. Null when the job has no error, the
+   * kind never retries or its attempts are used up. A repeated key answers the job queued first.
+   */
+  scheduleRetry(tx: Executor, failed: JobRow, input: RetryInput): Promise<EnqueueResult | null>;
 }
 
 export function toJobSummary(row: JobRow): JobSummary {
@@ -82,10 +103,15 @@ export function toJobSummary(row: JobRow): JobSummary {
   };
 }
 
-export function createJobsService(deps: { db: Database; bus: EventBus }): JobsService {
+export function createJobsService(deps: {
+  db: Database;
+  bus: EventBus;
+  clock?: Clock;
+}): JobsService {
   const { db, bus } = deps;
+  const clock = deps.clock ?? systemClock;
 
-  return {
+  const service: JobsService = {
     async enqueue(tx, input) {
       if (!isJobType(input.type)) {
         throw validationFailed([{ path: "type", message: "Unknown job type" }]);
@@ -187,6 +213,28 @@ export function createJobsService(deps: { db: Database; bus: EventBus }): JobsSe
       return row;
     },
 
+    async scheduleRetry(tx, failed, input) {
+      const error = failed.error;
+      if (error === null) {
+        return null;
+      }
+      const delayMs = studioRetryDelayMs(error.code, input.attempt, error.retryAfterS);
+      if (delayMs === null) {
+        return null;
+      }
+      return service.enqueue(tx, {
+        type: failed.type,
+        payload: input.payload ?? failed.payload,
+        workspaceId: failed.workspaceId,
+        conversationId: failed.conversationId,
+        deviceAffinity: failed.deviceAffinity,
+        idempotencyKey: input.idempotencyKey,
+        createdBy: input.createdBy ?? failed.createdBy,
+        priority: JOB_PRIORITIES.followUp,
+        notBefore: new Date(clock.now().getTime() + delayMs),
+      });
+    },
+
     async get(id, executor = db) {
       if (!IdSchema.safeParse(id).success) {
         return null;
@@ -195,4 +243,5 @@ export function createJobsService(deps: { db: Database; bus: EventBus }): JobsSe
       return row ?? null;
     },
   };
+  return service;
 }
