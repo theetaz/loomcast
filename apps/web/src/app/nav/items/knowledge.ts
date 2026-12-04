@@ -4,8 +4,10 @@ import type { NavItem } from "../registry";
 export const item: NavItem = {
   id: "knowledge",
   label: "Knowledge",
+  description: "Notes, references and decisions the studio agent reads when it writes.",
   icon: LibraryIcon,
   to: "/w/$workspace/kb",
   order: 10,
-  section: "studio",
+  section: "plan",
+  keywords: ["kb", "knowledge base", "notes", "references", "decisions", "brainstorms"],
 };

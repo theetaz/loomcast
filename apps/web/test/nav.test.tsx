@@ -1,13 +1,15 @@
 import { SidebarProvider } from "@loomcast/ui/components/sidebar";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { FileIcon } from "lucide-react";
 import { describe, expect, it } from "vitest";
 import { NavMenu } from "@/app/nav/NavMenu";
-import { type NavItem, navItems, navSection } from "@/app/nav/registry";
+import { NAV_SECTIONS, type NavItem, navHref, navItems, navSection } from "@/app/nav/registry";
+import { APPROVALS_PAGE_SIZE_DEFAULT } from "@/features/approvals/queries";
 import { LAST_SCOPE_KEY, LAST_WORKSPACE_KEY } from "@/features/workspace/home";
-import { mockChannel } from "@/mocks/calendar";
-import { mockContentItem } from "@/mocks/content";
+import { mockChannel, mockPost } from "@/mocks/calendar";
+import { mockContentItem, updateContentItem } from "@/mocks/content";
 import { createMockDb, mockWorkspace } from "@/mocks/db";
+import { fakeStream } from "./support/live";
 import { currentPath, renderApp } from "./support/render";
 
 const RUST = "rust-in-60-seconds";
@@ -47,51 +49,78 @@ async function workspaceSidebar() {
 }
 
 describe("sidebar navigation registry", () => {
-  it("loads every item file once, sorted by order within its section", () => {
+  it("loads every item file once, sorted by section, then by order within it", () => {
     const ids = navItems.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(navSection(navItems, "main").map((item) => item.id)).toEqual([
-      "overview",
-      "calendar",
-      "library",
-      "production",
-      "review",
-      "approvals",
-      "analytics",
-    ]);
-    expect(navSection(navItems, "studio").map((item) => item.id)).toEqual([
-      "chat",
-      "knowledge",
-      "series",
-      "competitors",
-      "workspace-skills",
-    ]);
-    expect(navSection(navItems, "footer").map((item) => item.id)).toEqual([
-      "workspace-settings",
-      "guide",
-      "skills",
-      "settings",
-    ]);
+    const bySection = Object.fromEntries(
+      NAV_SECTIONS.map((section) => [
+        section,
+        navSection(navItems, section).map((item) => item.id),
+      ]),
+    );
+    expect(bySection).toEqual({
+      home: ["overview"],
+      make: ["library", "review"],
+      publish: ["calendar", "analytics"],
+      plan: ["chat", "knowledge", "competitors", "series"],
+      workspace: ["workspace-settings"],
+      portfolio: ["portfolio"],
+      app: ["guide", "skills", "settings"],
+    });
+    expect(ids).toEqual(Object.values(bySection).flat());
   });
 
-  it("defaults to the main section and breaks order ties by id", () => {
-    const item = (id: string, order: number, extra: Partial<NavItem> = {}): NavItem => ({
+  it("describes every item and opens every view on a page of its item", () => {
+    for (const item of navItems) {
+      expect(item.description.trim(), item.id).not.toBe("");
+      for (const view of item.views ?? []) {
+        expect(view.description.trim(), view.id).not.toBe("");
+        expect([item.to, ...(item.activeOn ?? [])], view.id).toContain(view.to);
+      }
+    }
+  });
+
+  it("breaks order ties within a section by id", () => {
+    const item = (id: string, order: number, section: NavItem["section"]): NavItem => ({
       id,
       label: id,
+      description: id,
       icon: FileIcon,
       order,
-      ...extra,
+      section,
     });
-    const items = [item("b", 1), item("a", 1), item("z", 0, { section: "footer" }), item("c", 0)];
-    expect(navSection(items, "main").map((entry) => entry.id)).toEqual(["c", "a", "b"]);
-    expect(navSection(items, "footer").map((entry) => entry.id)).toEqual(["z"]);
+    const items = [
+      item("b", 1, "make"),
+      item("a", 1, "make"),
+      item("z", 0, "app"),
+      item("c", 0, "make"),
+    ];
+    expect(navSection(items, "make").map((entry) => entry.id)).toEqual(["c", "a", "b"]);
+    expect(navSection(items, "app").map((entry) => entry.id)).toEqual(["z"]);
+  });
+
+  it("adds the search of a view to its address", () => {
+    expect(navHref("/w/$workspace/review", RUST, { tab: "missed" })).toBe(
+      `/w/${RUST}/review?tab=missed`,
+    );
+    expect(navHref("/w/$workspace/review", RUST)).toBe(`/w/${RUST}/review`);
+    expect(navHref("/guide", null)).toBe("/guide");
   });
 
   it("renders items without a page as disabled with a Soon badge", () => {
-    const items: NavItem[] = [{ id: "later", label: "Later", icon: FileIcon, order: 0 }];
+    const items: NavItem[] = [
+      {
+        id: "later",
+        label: "Later",
+        description: "Later",
+        icon: FileIcon,
+        order: 0,
+        section: "plan",
+      },
+    ];
     render(
       <SidebarProvider>
-        <NavMenu section="main" items={items} />
+        <NavMenu section="plan" items={items} />
       </SidebarProvider>,
     );
     const button = screen.getByRole("button", { name: "Later" });
@@ -101,28 +130,67 @@ describe("sidebar navigation registry", () => {
 });
 
 describe("app sidebar", () => {
-  it("links the open workspace's pages, its studio and the account", async () => {
+  it("links the open workspace's pages, then the pages that are the same everywhere", async () => {
     const { db } = workspacesDb();
     renderApp(`/w/${RUST}`, db);
     const nav = await workspaceSidebar();
 
     const href = (name: string) => within(nav).getByRole("link", { name }).getAttribute("href");
     expect(href("Overview")).toBe(`/w/${RUST}`);
-    expect(href("Calendar")).toBe(`/w/${RUST}/calendar`);
-    expect(href("Library")).toBe(`/w/${RUST}/library`);
+    expect(href("Videos")).toBe(`/w/${RUST}/library`);
     expect(href("Review")).toBe(`/w/${RUST}/review`);
-    expect(href("Approvals")).toBe(`/w/${RUST}/approvals`);
+    expect(href("Calendar")).toBe(`/w/${RUST}/calendar`);
     expect(href("Analytics")).toBe(`/w/${RUST}/analytics`);
-    expect(href("Chat")).toBe(`/w/${RUST}/chat`);
+    expect(href("Ideas chat")).toBe(`/w/${RUST}/chat`);
     expect(href("Knowledge")).toBe(`/w/${RUST}/kb`);
-    expect(href("Series")).toBe(`/w/${RUST}/series`);
     expect(href("Competitors")).toBe(`/w/${RUST}/competitors`);
-    expect(href("Skills & tools")).toBe(`/w/${RUST}/skills`);
+    expect(href("Series")).toBe(`/w/${RUST}/series`);
     expect(href("Workspace settings")).toBe(`/w/${RUST}/settings`);
     expect(href("Guide")).toBe("/guide");
-    expect(href("Skills")).toBe("/skills");
+    expect(href("Agent skills")).toBe("/skills");
     expect(href("Account settings")).toBe("/settings");
+    for (const name of ["Approvals", "Production", "Chat", "Library", "Skills", "Skills & tools"]) {
+      expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
+    }
     expect(within(nav).getByRole("region", { name: "System status" })).toBeInTheDocument();
+  });
+
+  it("groups the workspace's pages as Make, Publish and Plan, above the general pages", async () => {
+    const { db } = workspacesDb();
+    renderApp(`/w/${RUST}`, db);
+    const nav = await workspaceSidebar();
+    await within(nav).findByRole("list", { name: "Channels" });
+
+    expect(
+      within(nav)
+        .getAllByRole("list")
+        .flatMap((list) => list.getAttribute("aria-label") ?? []),
+    ).toEqual(["Overview", "Make", "Publish", "Channels", "Plan", "Workspace settings", "General"]);
+    const rows = (name: string) =>
+      within(within(nav).getByRole("list", { name }))
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    expect(rows("Make")).toEqual(["Videos", "Review"]);
+    expect(rows("Publish")).toEqual(["Calendar", "Analytics"]);
+    expect(rows("Plan")).toEqual(["Ideas chat", "Knowledge", "Competitors", "Series"]);
+    expect(rows("General")).toEqual(["Guide", "Agent skills", "Account settings"]);
+    // A line keeps the workspace's pages apart from the general ones.
+    const general = within(nav).getByRole("list", { name: "General" });
+    expect(general.parentElement?.querySelector("[data-sidebar=separator]")).not.toBeNull();
+  });
+
+  it("describes a row in a tooltip on focus", async () => {
+    const { db } = workspacesDb();
+    renderApp(`/w/${RUST}`, db);
+    const nav = await workspaceSidebar();
+
+    const review = within(nav).getByRole("link", { name: "Review" });
+    act(() => review.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Approve videos or send them back before they post.",
+    );
+    // The tooltip describes the row; it does not rename it.
+    expect(within(nav).getByRole("link", { name: "Review" })).toBe(review);
   });
 
   it("keeps working in the remembered workspace outside one", async () => {
@@ -200,7 +268,25 @@ describe("app sidebar", () => {
     );
   });
 
-  it("counts the workspace's videos waiting for review and approval", async () => {
+  it("shows no tooltips in the phone's sheet, whose rows are touch-sized", async () => {
+    const width = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 500 });
+    try {
+      const { db } = workspacesDb();
+      const { user } = renderApp(`/w/${RUST}`, db);
+      await user.click(await screen.findByRole("button", { name: "Toggle Sidebar" }));
+      const nav = await workspaceSidebar();
+
+      const review = within(nav).getByRole("link", { name: "Review" });
+      expect(review).toHaveClass("max-md:min-h-11");
+      act(() => review.focus());
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    }
+  });
+
+  it("counts the workspace's videos waiting for review on Review alone", async () => {
     const { db, rust, agents } = workspacesDb();
     for (const [workspace, title] of [
       [rust, "Moves explained"],
@@ -215,31 +301,107 @@ describe("app sidebar", () => {
       db.contentItems.push(item);
       db.contentVersions.push(...versions);
     }
+    // A missed post is not a video waiting for review.
+    const published = mockContentItem({ workspaceId: rust.id, title: "Old", state: "approved" });
+    db.contentItems.push(published.item);
+    db.contentVersions.push(...published.versions);
+    const channel = mockChannel({ workspaceId: rust.id, platform: "threads", displayName: "Rust" });
+    db.channels.push(channel);
+    db.posts.push(
+      mockPost({
+        item: published.item,
+        channel,
+        scheduledAt: new Date(Date.now() - 3_600_000).toISOString(),
+        status: "missed",
+      }),
+    );
     renderApp(`/w/${RUST}`, db);
     const nav = await workspaceSidebar();
 
     const review = within(nav).getByRole("link", { name: "Review" }).closest("li");
     await waitFor(() => expect(review).toHaveTextContent("Review, 2 waiting for review"));
-    const approvals = within(nav).getByRole("link", { name: "Approvals" }).closest("li");
-    await waitFor(() => expect(approvals).toHaveTextContent("Approvals, 2 waiting for approval"));
+    expect(nav.querySelectorAll("[data-sidebar=menu-badge]")).toHaveLength(1);
   });
 
-  it("marks the open page and opens the library from the sidebar", async () => {
+  it("counts every video waiting, past the first page, and nothing at zero", async () => {
+    const { db, rust } = workspacesDb();
+    renderApp(`/w/${RUST}`, db);
+    let nav = await workspaceSidebar();
+    expect(nav.querySelector("[data-sidebar=menu-badge]")).toBeNull();
+
+    cleanup();
+    for (let index = 0; index < APPROVALS_PAGE_SIZE_DEFAULT + 3; index += 1) {
+      const { item, versions } = mockContentItem({
+        workspaceId: rust.id,
+        title: `Video ${index}`,
+        state: "review",
+      });
+      db.contentItems.push(item);
+      db.contentVersions.push(...versions);
+    }
+    renderApp(`/w/${RUST}`, db);
+    nav = await workspaceSidebar();
+    const review = within(nav).getByRole("link", { name: "Review" }).closest("li");
+    await waitFor(() =>
+      expect(review).toHaveTextContent(
+        `Review, ${APPROVALS_PAGE_SIZE_DEFAULT + 3} waiting for review`,
+      ),
+    );
+  });
+
+  it("follows a decision taken elsewhere in the Review count", async () => {
+    const { db, rust } = workspacesDb();
+    const waiting = ["Moves explained", "Slices without the confusion"].map((title) => {
+      const { item, versions } = mockContentItem({ workspaceId: rust.id, title, state: "review" });
+      db.contentItems.push(item);
+      db.contentVersions.push(...versions);
+      return item;
+    });
+    const stream = fakeStream(db);
+    renderApp(`/w/${RUST}/calendar`, db, [], { createEventSource: stream.factory });
+    const nav = await workspaceSidebar();
+    const review = within(nav).getByRole("link", { name: "Review" }).closest("li");
+    await waitFor(() => expect(review).toHaveTextContent("Review, 2 waiting for review"));
+
+    act(() => {
+      updateContentItem(db, waiting[0]?.id ?? "", (item) => {
+        item.state = "approved";
+      });
+    });
+    await waitFor(() => expect(review).toHaveTextContent("Review, 1 waiting for review"));
+  });
+
+  it("marks Videos as the open page on each of its tabs", async () => {
     const { db } = workspacesDb();
     const { user, router } = renderApp(`/w/${RUST}`, db);
     const nav = await sidebar();
-    await user.click(await within(nav).findByRole("link", { name: "Library" }));
+    await user.click(await within(nav).findByRole("link", { name: "Videos" }));
 
-    await screen.findByRole("heading", { name: "Library", level: 1 });
+    await screen.findByRole("heading", { name: "Videos", level: 1 });
     expect(router.state.location.pathname).toBe(`/w/${RUST}/library`);
-    expect(within(nav).getByRole("link", { name: "Library" })).toHaveAttribute(
-      "data-active",
-      "true",
-    );
-    expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveAttribute(
-      "data-active",
-      "true",
-    );
+    const videos = within(nav).getByRole("link", { name: "Videos" });
+    expect(videos).toHaveAttribute("data-active", "true");
+    expect(videos).toHaveAttribute("aria-current", "page");
+    const overview = within(nav).getByRole("link", { name: "Overview" });
+    expect(overview).not.toHaveAttribute("data-active", "true");
+    expect(overview).not.toHaveAttribute("aria-current");
+
+    for (const tab of ["Production", "Skills & tools"]) {
+      await user.click(screen.getByRole("tab", { name: tab }));
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true"),
+      );
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Videos");
+      expect(within(nav).getByRole("link", { name: "Videos" })).toHaveAttribute(
+        "data-active",
+        "true",
+      );
+      expect(within(nav).getByRole("link", { name: "Videos" })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+    }
+    expect(router.state.location.pathname).toBe(`/w/${RUST}/skills`);
   });
 
   it("opens the review queue from the address", async () => {
@@ -332,7 +494,12 @@ describe("all workspaces sidebar", () => {
     expect(within(nav).queryByRole("list", { name: "Channels" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Calendar" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Workspace settings" })).not.toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Guide" })).toBeInTheDocument();
+    for (const name of ["Make", "Publish", "Plan"]) {
+      expect(within(nav).queryByRole("list", { name })).not.toBeInTheDocument();
+    }
+    for (const name of ["Guide", "Agent skills", "Account settings"]) {
+      expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
+    }
   });
 
   it("marks a workspace that needs attention", async () => {
