@@ -1,7 +1,7 @@
 import type { KbSearchHit } from "@loomcast/contracts";
-import { KB_SNIPPET_MATCH_END, KB_SNIPPET_MATCH_START } from "@loomcast/contracts";
+import { KB_SNIPPET_MATCH_END, KB_SNIPPET_MATCH_START, routes } from "@loomcast/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PaletteModule, preloadPalette, resetPaletteLoader } from "@/features/palette/load";
 import { matchScore, rankByMatch } from "@/features/palette/match";
@@ -382,6 +382,22 @@ describe("knowledge-base search", () => {
 
     await user.click(option);
     await waitFor(() => expect(currentPath(router)).toBe(`/w/${rust.slug}/kb/${found.entryId}`));
+  });
+
+  it("holds the videos group's place with a row while its first answer is on its way", async () => {
+    const { db } = setup();
+    const { user } = renderApp("/", db, [
+      http.get(`*${routes["content.list"].path}`, async () => {
+        await delay("infinite");
+      }),
+    ]);
+    await screen.findByRole("button", { name: /search or jump to/i });
+
+    press("k", { metaKey: true });
+    await user.keyboard("own");
+    expect(
+      await within(palette()).findByRole("option", { name: "Searching videos…" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("aborts the request for an older query and never shows its answer", async () => {
