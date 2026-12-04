@@ -4,10 +4,11 @@ import type {
   SkillDraft,
   SkillDraftStatus,
   SkillDraftSummary,
+  UpdateSkillDraftRequest,
 } from "@loomcast/contracts";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useLiveEvent } from "@/lib/live";
+import { useLiveEvent, useLiveReconnect } from "@/lib/live";
 
 /**
  * Skill draft query keys. A draft's detail and its checks are read apart: the checks change on
@@ -69,6 +70,35 @@ export function useCreateSkillDraft(workspaceId: string) {
   });
 }
 
+/** Saves a draft's files (and name) against the version it was read at; a stale one answers 409. */
+export function useUpdateSkillDraft(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateSkillDraftRequest) =>
+      api.request("skillDrafts.update", { params: { id }, body }),
+    onSuccess: (draft) => storeSkillDraft(queryClient, draft),
+  });
+}
+
+/** Discards a draft (it stays, as discarded) and cancels its active author run. */
+export function useDiscardSkillDraft(draft: Pick<SkillDraft, "id" | "workspaceId">) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.request("skillDrafts.delete", { params: { id: draft.id } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: skillDraftKeys.detail(draft.id) });
+      void queryClient.invalidateQueries({ queryKey: skillDraftKeys.lists(draft.workspaceId) });
+    },
+  });
+}
+
+/** The draft as the server has it now, bypassing the cache (to reload or overwrite). */
+export function useFetchLatestDraft() {
+  const queryClient = useQueryClient();
+  return (id: string): Promise<SkillDraft> =>
+    queryClient.fetchQuery({ ...skillDraftQueryOptions(id), staleTime: 0 });
+}
+
 /**
  * Keeps drafts current while a page shows them: an author run, a save in another tab or a
  * publish elsewhere sends `skill_draft.updated`.
@@ -84,4 +114,6 @@ export function useSkillDraftsLive() {
       void queryClient.invalidateQueries({ queryKey: skillDraftKeys.checks(draft.id) });
     }
   });
+  // Events may have been missed while the stream was down.
+  useLiveReconnect(() => void queryClient.invalidateQueries({ queryKey: skillDraftKeys.all }));
 }

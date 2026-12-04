@@ -8,20 +8,13 @@ import {
 } from "@/features/skill-drafts/create";
 import { newSkillDraftHref } from "@/features/skill-drafts/format";
 import { mockStudioRun, STUDIO_MOCK_IDS } from "@/mocks/studio";
-import { mockScriptArtifacts } from "@/mocks/studio-runs";
 import { recordRequests } from "./support/kb";
 import { currentPath, renderApp } from "./support/render";
 import { draftsPath, skillDraftsSetup } from "./support/skill-drafts";
 
 const ids = STUDIO_MOCK_IDS;
 
-function setupWithScripts(options: { empty?: boolean } = {}) {
-  const setup = skillDraftsSetup(options);
-  setup.studio.artifacts.push(...mockScriptArtifacts());
-  return setup;
-}
-
-function projectDetail(studio: ReturnType<typeof setupWithScripts>["studio"], projectId: string) {
+function projectDetail(studio: ReturnType<typeof skillDraftsSetup>["studio"], projectId: string) {
   return {
     sources: studio.sources.filter((source) => source.studioProjectId === projectId),
     runs: studio.runs.filter((run) => run.studioProjectId === projectId),
@@ -31,7 +24,7 @@ function projectDetail(studio: ReturnType<typeof setupWithScripts>["studio"], pr
 
 describe("create a skill draft: defaults", () => {
   it("picks the named analysis, else the newest one checked by eye, else the newest", () => {
-    const { studio, workspace } = setupWithScripts();
+    const { studio, workspace } = skillDraftsSetup();
     const detail = projectDetail(studio, ids.b2);
     expect(pickAnalysisRun(detail)?.id).toBe(ids.analyzeDone);
     expect(pickAnalysisRun(detail, ids.analyzeDone)?.id).toBe(ids.analyzeDone);
@@ -53,7 +46,7 @@ describe("create a skill draft: defaults", () => {
   });
 
   it("ticks the analysis's main outputs, the final script and nothing else", () => {
-    const { studio } = setupWithScripts();
+    const { studio } = skillDraftsSetup();
     const detail = projectDetail(studio, ids.b2);
     const chosen = defaultLearnFrom(detail, pickAnalysisRun(detail));
     const roles = chosen.map((id) => detail.artifacts.find((artifact) => artifact.id === id)?.role);
@@ -98,7 +91,7 @@ describe("create a skill draft: defaults", () => {
 
 describe("create a skill draft: the dialog", () => {
   it("prefills from the project, creates the draft and opens it while the agent drafts", async () => {
-    const { db } = setupWithScripts({ empty: true });
+    const { db } = skillDraftsSetup({ empty: true });
     const requests = recordRequests();
     const { user, router } = renderApp(newSkillDraftHref("unfolded", ids.b2, ids.analyzeDone), db);
     const dialog = await screen.findByRole("dialog", { name: "Create a skill from this analysis" });
@@ -140,7 +133,7 @@ describe("create a skill draft: the dialog", () => {
   });
 
   it("refuses a name an open draft holds, and closes back to the list", async () => {
-    const { db } = setupWithScripts();
+    const { db } = skillDraftsSetup();
     const requests = recordRequests();
     const { user, router } = renderApp(newSkillDraftHref("unfolded", ids.b2), db);
     const dialog = await screen.findByRole("dialog", { name: "Create a skill from this analysis" });

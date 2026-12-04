@@ -1,20 +1,22 @@
-import type {
-  ActorRef,
-  SkillDraft,
-  SkillDraftCheck,
-  SkillDraftMakes,
-  SkillDraftStatus,
-  SkillDraftSummary,
-  SkillFile,
-  SkillManifestInput,
+import {
+  type ActorRef,
+  type SkillDraft,
+  type SkillDraftCheck,
+  type SkillDraftMakes,
+  type SkillDraftStatus,
+  type SkillDraftSummary,
+  type SkillFile,
+  type SkillManifestInput,
+  STUDIO_SKILL_TOOL,
+  type StudioRun,
 } from "@loomcast/contracts";
-import { STUDIO_MOCK_IDS } from "./studio";
-import { STUDIO_RUN_MOCK_IDS } from "./studio-runs";
+import { mockStudioRun, STUDIO_MOCK_IDS } from "./studio";
+import { MOCK_MACBOOK, STUDIO_RUN_MOCK_IDS } from "./studio-runs";
 
 // Fixtures for Studio > Skills > Drafts and the draft review page, written from the spec
 // (section 3g) before the API serves them. One draft per status, drafted from `studioSeed`'s B-2
 // project; the checks cover every level, including the "matches the source" warning with lines.
-// No handlers here; the pages that use them register their own.
+// `skill-draft-handlers.ts` serves them; `runs` are the author runs, added to the mock studio.
 
 /** The fixed ids of `skillDraftsSeed`. */
 export const SKILL_DRAFT_MOCK_IDS = {
@@ -24,7 +26,9 @@ export const SKILL_DRAFT_MOCK_IDS = {
   published: "f1a2b3c4-d5e6-47f8-a901-b2c3d4e5f604",
   discarded: "f1a2b3c4-d5e6-47f8-a901-b2c3d4e5f605",
   authorRun: "f1a2b3c4-d5e6-47f8-a901-b2c3d4e5f6a1",
-} as const satisfies Record<SkillDraftStatus | "authorRun", string>;
+  failedRun: "f1a2b3c4-d5e6-47f8-a901-b2c3d4e5f6a2",
+  doneRun: "f1a2b3c4-d5e6-47f8-a901-b2c3d4e5f6a3",
+} as const satisfies Record<SkillDraftStatus | "authorRun" | "failedRun" | "doneRun", string>;
 
 const OWNER: ActorRef = { kind: "user", userId: null, label: "Nipun" };
 
@@ -114,7 +118,7 @@ export function mockSkillDraft(
     status: "ready",
     basedOn: null,
     sourceArtifactIds: [STUDIO_RUN_MOCK_IDS.scriptFinal],
-    runId: SKILL_DRAFT_MOCK_IDS.authorRun,
+    runId: SKILL_DRAFT_MOCK_IDS.doneRun,
     publishedSkill: null,
     createdBy: OWNER,
     createdAt: at,
@@ -165,10 +169,62 @@ export const MOCK_FAILING_SKILL_DRAFT_CHECKS: SkillDraftCheck[] = [
   { id: "tools", level: "error", message: "cm.teleport is not in the tools catalogue" },
 ];
 
-/** The drafts of one workspace, and the checks of each by draft id. */
+/** The drafts of one workspace, the checks of each by draft id, and their author runs. */
 export interface MockSkillDrafts {
   drafts: SkillDraft[];
   checks: Record<string, SkillDraftCheck[]>;
+  runs?: StudioRun[];
+}
+
+/**
+ * The `skill-author` runs of the seed: one drafting on the MacBook Pro, one that failed, and the
+ * one that wrote the ready drafts.
+ */
+export function mockAuthorRuns(workspaceId: string, now = Date.now()): StudioRun[] {
+  const base = {
+    workspaceId,
+    studioProjectId: STUDIO_MOCK_IDS.b2,
+    kind: "skill" as const,
+    tool: STUDIO_SKILL_TOOL,
+    toolLabel: "skill-author",
+    skill: { name: "skill-author", version: 2 },
+    stage: null,
+    args: { purpose: "skill_draft" },
+    deviceId: MOCK_MACBOOK.id,
+    device: MOCK_MACBOOK,
+  };
+  return [
+    mockStudioRun({
+      ...base,
+      id: SKILL_DRAFT_MOCK_IDS.authorRun,
+      status: "running",
+      progress: { phase: "writing SKILL.md" },
+      createdAt: minutesAgo(1, now),
+      startedAt: minutesAgo(1, now),
+    }),
+    mockStudioRun({
+      ...base,
+      id: SKILL_DRAFT_MOCK_IDS.failedRun,
+      status: "failed",
+      error: {
+        code: "cm_failed",
+        message: "The session ended before it saved SKILL.md.",
+        retryable: true,
+      },
+      createdAt: minutesAgo(65, now),
+      startedAt: minutesAgo(64, now),
+      finishedAt: minutesAgo(60, now),
+    }),
+    mockStudioRun({
+      ...base,
+      id: SKILL_DRAFT_MOCK_IDS.doneRun,
+      status: "succeeded",
+      summary: "Drafted the skill.",
+      createdAt: minutesAgo(40, now),
+      startedAt: minutesAgo(39, now),
+      finishedAt: minutesAgo(18, now),
+    }),
+  ];
 }
 
 /** One draft per status, newest change first. */
@@ -184,6 +240,7 @@ export function skillDraftsSeed(
     name: name("gears-style"),
     files: [],
     status: "drafting",
+    runId: SKILL_DRAFT_MOCK_IDS.authorRun,
     updatedAt: minutesAgo(1, now),
     createdAt: minutesAgo(1, now),
   });
@@ -201,6 +258,7 @@ export function skillDraftsSeed(
     name: name("b2-cutaway-style"),
     files: [],
     status: "failed",
+    runId: SKILL_DRAFT_MOCK_IDS.failedRun,
     updatedAt: minutesAgo(60, now),
     createdAt: minutesAgo(65, now),
   });
@@ -228,5 +286,6 @@ export function skillDraftsSeed(
       [failed.id]: MOCK_FAILING_SKILL_DRAFT_CHECKS,
       [published.id]: mockSkillDraftChecks(published),
     },
+    runs: mockAuthorRuns(workspaceId, now),
   };
 }

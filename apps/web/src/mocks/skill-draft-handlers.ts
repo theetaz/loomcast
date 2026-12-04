@@ -75,9 +75,13 @@ export function mockSkillDraftsOf(db: MockDb): MockSkillDrafts {
   return state;
 }
 
-/** Puts `state` behind the mock API of `db`. */
+/** Puts `state` behind the mock API of `db`, its author runs into the mock studio. */
 export function seedSkillDrafts(db: MockDb, state: MockSkillDrafts): MockSkillDrafts {
   draftsByDb.set(db, state);
+  const studio = mockStudioOf(db);
+  for (const run of state.runs ?? []) {
+    if (!studio.runs.some((entry) => entry.id === run.id)) studio.runs.push(run);
+  }
   return state;
 }
 
