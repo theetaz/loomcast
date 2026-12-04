@@ -79,6 +79,7 @@ A 70-second reel where the viewer builds a machine one problem at a time.
 ## Steps
 1. Hook: a question over the finished machine ("Do you know how…?").
 2. Rungs: "If you… But… So…", one problem per 8 to 10 seconds.
+   If you dig a hole sideways, you have a cave.
 3. Close: "Congratulations! You have built a…".
 
 ## Never copy
@@ -89,7 +90,7 @@ The source's own sentences, jokes or on-screen text.
     {
       path: "samples/hole-breakdown.md",
       content:
-        "| Beat | Time | Problem | Fix |\n|---|---|---|---|\n| 1 | 0:03 | Roof falls | Steel ring |\n",
+        "| Beat | Time | Problem | Fix |\n|---|---|---|---|\n| 1 | 0:03 | But the roof falls in. | Steel ring |\n",
     },
   ];
   if (makes !== "script") {
@@ -150,7 +151,7 @@ export function mockSkillDraftChecks(draft: SkillDraft): SkillDraftCheck[] {
       level: "warning",
       message: "2 lines match the source transcript",
       lines: [
-        { path: "SKILL.md", line: 12, text: "If you dig a hole sideways, you have a cave." },
+        { path: "SKILL.md", line: 14, text: "If you dig a hole sideways, you have a cave." },
         { path: "samples/hole-breakdown.md", line: 3, text: "But the roof falls in." },
       ],
     },

@@ -43,6 +43,7 @@ import { createProgressHandlers } from "./progress";
 import { createReviewQueueHandlers } from "./review-queue";
 import { createSchedulerHandlers } from "./scheduler";
 import { createSeriesHandlers } from "./series";
+import { createSkillDraftHandlers } from "./skill-draft-handlers";
 import { createSkillHandlers } from "./skills";
 import { createStudioHandlers } from "./studio-handlers";
 import { createToolHandlers } from "./tool-handlers";
@@ -317,6 +318,7 @@ export function createHandlers(db: MockDb) {
     ...createProgressHandlers(db),
     ...createCompetitorHandlers(db),
     ...createStudioHandlers(db),
+    ...createSkillDraftHandlers(db),
     // Last, so handlers added for the same routes elsewhere take precedence.
     ...createContentItemHandlers(db),
   ];
