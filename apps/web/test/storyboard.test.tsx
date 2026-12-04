@@ -177,6 +177,27 @@ describe("storyboard scenes", () => {
   });
 });
 
+describe("scene clips", () => {
+  it("offers the times to copy where the browser can't cut", async () => {
+    const { db, items } = itemSetup();
+    const { user } = renderItem(db, items.review.id, "?tab=storyboard");
+    await stageVideo(items.review.title);
+    const first = within(await screen.findByRole("list", { name: "Scenes" })).getAllByRole(
+      "listitem",
+    )[0] as HTMLElement;
+    await user.click(within(first).getByRole("button", { name: "Actions for scene 1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Download clip" }));
+    expect(
+      await screen.findByText(
+        /^This browser can't cut clips\. Download the full video; the scene is 0:00\.0–/,
+      ),
+    ).toBeInTheDocument();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(screen.getByRole("button", { name: "Copy times" }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^0:00\.0–0:0\d\.\d$/));
+  });
+});
+
 describe("script segments", () => {
   it("plays a segment on the stage and seeks to its time", async () => {
     const { db, items } = itemSetup();

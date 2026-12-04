@@ -22,6 +22,7 @@ import {
   PencilIcon,
   PlayIcon,
   RepeatIcon,
+  ScissorsIcon,
 } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -36,6 +37,7 @@ import { assetQueryOptions, contentItemQueryOptions, useEditVersion } from "./qu
 import { SceneStrip } from "./SceneStrip";
 import type { ItemTabProps } from "./tab-props";
 import { formatClock, formatLength, formatSeconds, parseCardId } from "./timing";
+import { useSceneClip } from "./use-scene-clip";
 
 /** The user scrolled the page this recently: the playing row does not pull the view. */
 const USER_SCROLL_HOLD_MS = 3000;
@@ -175,6 +177,7 @@ function Scenes({
   const linkOptions = useItemLinkOptions();
   const router = useRouter();
   const scenes = player.scenes;
+  const downloadClip = useSceneClip(detail.item, version);
   const segments = new Map(version.script?.segments.map((segment) => [segment.id, segment]) ?? []);
 
   // Scrolling by hand holds the view for a moment: playback does not pull it back.
@@ -290,6 +293,7 @@ function Scenes({
               }}
               onSeek={() => player.handle.seek(scene.startMs)}
               onCopyLink={() => void copyLink(scene)}
+              onDownloadClip={() => void downloadClip(scene)}
               onEdit={() => onEdit(frame.id)}
               onDone={() => onEdit(null)}
               storyboard={storyboard}
@@ -318,6 +322,7 @@ function SceneRow({
   onPlayFrom,
   onSeek,
   onCopyLink,
+  onDownloadClip,
   onEdit,
   onDone,
   storyboard,
@@ -338,6 +343,7 @@ function SceneRow({
   onPlayFrom: () => void;
   onSeek: () => void;
   onCopyLink: () => void;
+  onDownloadClip: () => void;
   onEdit: () => void;
   onDone: () => void;
   storyboard: Storyboard;
@@ -449,6 +455,7 @@ function SceneRow({
         onPlay={onPlay}
         onPlayFrom={onPlayFrom}
         onCopyLink={onCopyLink}
+        onDownloadClip={onDownloadClip}
         onEdit={onEdit}
       />
     </li>
@@ -463,6 +470,7 @@ function SceneMenu({
   onPlay,
   onPlayFrom,
   onCopyLink,
+  onDownloadClip,
   onEdit,
 }: {
   number: number;
@@ -472,6 +480,7 @@ function SceneMenu({
   onPlay: (options?: { loop?: boolean }) => void;
   onPlayFrom: () => void;
   onCopyLink: () => void;
+  onDownloadClip: () => void;
   onEdit: () => void;
 }) {
   return (
@@ -509,6 +518,12 @@ function SceneMenu({
           <LinkIcon aria-hidden="true" />
           Copy link to scene
         </DropdownMenuItem>
+        {available ? (
+          <DropdownMenuItem onSelect={onDownloadClip}>
+            <ScissorsIcon aria-hidden="true" />
+            Download clip
+          </DropdownMenuItem>
+        ) : null}
         {canEditSlots ? (
           <DropdownMenuItem onSelect={onEdit}>
             <PencilIcon aria-hidden="true" />
