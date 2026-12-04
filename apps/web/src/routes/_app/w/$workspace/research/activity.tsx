@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ActivityTab } from "@/features/research/activity/ActivityTab";
+import { BudgetsCard } from "@/features/research/settings/Budgets";
 import { ResearchShell } from "@/features/research/shell/ResearchShell";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
@@ -14,7 +15,7 @@ function ActivityRoute() {
     <WorkspacePage title="Research activity">
       {(workspace) => (
         <ResearchShell workspace={workspace} tab="activity">
-          <ActivityTab workspace={workspace} />
+          <ActivityTab workspace={workspace} banner={<BudgetsCard workspaceId={workspace.id} />} />
         </ResearchShell>
       )}
     </WorkspacePage>

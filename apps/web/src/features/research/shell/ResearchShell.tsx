@@ -12,6 +12,7 @@ import {
   researchTasksQueryOptions,
   trackedPages,
 } from "../queries";
+import { OverBudgetBanner } from "../settings/Budgets";
 import { useResearchLive } from "../use-research-live";
 
 /** The tabs' counts: tracked pages, their listed posts, and tasks on their way. */
@@ -27,9 +28,9 @@ function useTabCounts(workspaceId: string) {
 }
 
 /**
- * The top of every Research tab: the h1, the niche line with its Edit, the page's actions, and
- * the line tabs Landscape, Pages, Posts and Activity. `children` is the open tab. The posts list
- * uses it too, with `tab="posts"`.
+ * The top of every Research tab: the h1, the niche line with its Edit, the page's actions, the
+ * line tabs Landscape, Pages, Posts and Activity, and the over-budget banner when a budget is
+ * used up. `children` is the open tab. The posts list uses it too, with `tab="posts"`.
  */
 export function ResearchShell({
   workspace,
@@ -66,6 +67,7 @@ export function ResearchShell({
         actions={actions}
       />
       <SectionTabs label="Research views" tabs={tabs} value={tab} onValueChange={open}>
+        <OverBudgetBanner workspaceId={workspace.id} />
         {children}
       </SectionTabs>
     </>

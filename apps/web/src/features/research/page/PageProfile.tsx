@@ -30,6 +30,7 @@ import {
   researchPageQueryOptions,
   researchScheduleQueryOptions,
 } from "../queries";
+import { OverBudgetBanner } from "../settings/Budgets";
 import { HrefLink } from "../shell/HrefLink";
 import { useResearchLive } from "../use-research-live";
 import { FollowersCard } from "./FollowersCard";
@@ -101,6 +102,7 @@ export function PageProfile({
       <ProfileHeader detail={data} actions={actions?.(data)} />
       {data.page.activeScan ? <ScanProgress page={data.page} scan={data.page.activeScan} /> : null}
       <SourceBanner detail={data} />
+      <OverBudgetBanner workspaceId={workspace.id} />
       <StatTiles detail={data} schedule={schedule.data} />
       <div className={PROFILE_PAIR} data-slot="profile-history">
         <FollowersCard history={history.data} />

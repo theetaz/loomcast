@@ -13,6 +13,7 @@ import {
   type ResearchTask,
   type ResearchTasksQuery,
   type UpdateResearchPageRequest,
+  type UpdateResearchSettingsRequest,
 } from "@loomcast/contracts";
 import {
   infiniteQueryOptions,
@@ -364,5 +365,32 @@ export function useRetryTaskNow(workspaceId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(workspaceId) });
     },
+  });
+}
+
+/** What the workspace used today and in total, against its limits. */
+export function researchUsageQueryOptions(workspaceId: string) {
+  return queryOptions({
+    queryKey: researchKeys.usage(workspaceId),
+    queryFn: ({ signal }) => api.request("research.usage", { params: { workspaceId }, signal }),
+  });
+}
+
+/** The two daily caps. */
+export function useUpdateResearchSettings(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateResearchSettingsRequest) =>
+      api.request("research.settings", { params: { workspaceId }, body }),
+    onSuccess: (usage) => queryClient.setQueryData(researchKeys.usage(workspaceId), usage),
+  });
+}
+
+/** Drops the oldest sprites of posts that are not breakouts, back under 90% of the budget. */
+export function useDropFrames(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.request("research.frames.drop", { params: { workspaceId }, body: {} }),
+    onSuccess: ({ usage }) => queryClient.setQueryData(researchKeys.usage(workspaceId), usage),
   });
 }
