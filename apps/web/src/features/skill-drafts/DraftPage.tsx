@@ -1,4 +1,4 @@
-import type { SkillDraft, StudioRun, StudioRunDevice, Workspace } from "@loomcast/contracts";
+import type { SkillDraft, StudioRun, Workspace } from "@loomcast/contracts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,7 +17,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   FileXIcon,
   GitForkIcon,
-  LaptopIcon,
   LoaderCircleIcon,
   MessageSquareTextIcon,
   RotateCwIcon,
@@ -30,6 +29,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
 import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
+import { DeviceChip } from "@/features/devices/DeviceChip";
 import { runDetailQueryOptions, useCancelRun } from "@/features/studio-projects/queries";
 import { useStudioLive } from "@/features/studio-projects/use-studio-live";
 import { errorMessage, isApiError } from "@/lib/api";
@@ -189,20 +189,6 @@ export function DraftMeta({
 
 function Dot() {
   return <span aria-hidden="true">·</span>;
-}
-
-/** The Mac that ran the author, as a chip with a laptop icon. */
-export function DeviceChip({ device }: { device: StudioRunDevice }) {
-  return (
-    <span
-      data-device-chip=""
-      title={device.online ? `${device.name} is online` : `${device.name} is offline`}
-      className="inline-flex h-5 items-center gap-1 rounded-md bg-secondary px-1.5 font-medium text-text-2 text-xs"
-    >
-      <LaptopIcon aria-hidden="true" className="size-3" />
-      {device.name}
-    </span>
-  );
 }
 
 /** The page's actions for the draft's status. */

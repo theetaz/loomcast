@@ -86,16 +86,5 @@ export function checkedState(run: StudioRun, runs: readonly StudioRun[]): Checke
   return { state: "none" };
 }
 
-/**
- * Where "Create a skill from this analysis" goes: Skills > Drafts, which opens its dialog for the
- * project and the analysis run to learn from (without `runId`, the newest reviewed analysis).
- */
-// TODO(F): replace with `newSkillDraftHref` from `features/skill-drafts/format.ts` on merge.
-export function newSkillDraftHref(
-  workspaceSlug: string,
-  projectId: string,
-  runId?: string,
-): string {
-  const search = new URLSearchParams({ project: projectId, ...(runId ? { run: runId } : {}) });
-  return `/w/${workspaceSlug}/studio/skills/drafts?${search.toString()}`;
-}
+/** Where "Create a skill from this analysis" goes; the drafts page owns the address. */
+export { newSkillDraftHref } from "@/features/skill-drafts/format";
