@@ -75,6 +75,12 @@ const optionalHandlers: readonly OptionalHandler[] = [
     type: "tool.run",
     install: async (registry, deps) => (await import("./tool-run")).installToolRun(registry, deps),
   },
+  // After `tool.run`: it reviews with the same `cm`, and only where the breakdown engine works.
+  {
+    type: "studio.review",
+    install: async (registry, deps) =>
+      (await import("./studio-review")).installStudioReview(registry, deps),
+  },
 ];
 
 /** Builds the fixed allow-list of job handlers. Nothing else can run on this agent. */

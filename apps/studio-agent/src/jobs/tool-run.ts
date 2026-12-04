@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   getRunnableTool,
   isStudioSourceUrl,
+  type JobType,
   type JsonObject,
   TOOL_RUN_DATA_MAX_BYTES,
   type ToolRunPayload,
@@ -139,7 +140,7 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
     }
 
     ctx.emit("status", { state: "uploading", progress: 0 });
-    const artifactIds = await uploadOutputs(ctx, options, payload, collection.outputs);
+    const artifactIds = await uploadRunOutputs(ctx, options, payload, collection.outputs);
     if (collection.missing.length > 0) {
       throw missingOutputs(collection.missing, artifactIds.length);
     }
@@ -256,11 +257,27 @@ async function hasFile(path: string, sha256: string): Promise<boolean> {
   return (await sha256OfFile(path)).sha256 === sha256.toLowerCase();
 }
 
-/** Adds every output to the run, in order, and returns the artifact ids. */
-async function uploadOutputs(
-  ctx: JobContext<"tool.run">,
-  options: ToolRunOptions,
-  payload: ToolRunPayload,
+/** How outputs reach the platform: the job token's client and the object store. */
+export interface OutputTransfer {
+  readonly connect: PlatformConnector;
+  readonly fetch?: FetchLike;
+  readonly sleep?: Sleep;
+}
+
+/** The run that outputs are added to. */
+export interface OutputRun {
+  readonly studioProjectId: string;
+  readonly runId: string;
+}
+
+/**
+ * Adds every output to the run, in order, and returns the artifact ids. A failure after the tool
+ * succeeded is `upload_failed`, which may be retried.
+ */
+export async function uploadRunOutputs(
+  ctx: JobContext<JobType>,
+  options: OutputTransfer,
+  payload: OutputRun,
   outputs: readonly CollectedOutput[],
 ): Promise<string[]> {
   try {
@@ -293,10 +310,10 @@ async function uploadOutputs(
 }
 
 async function uploadOne(
-  ctx: JobContext<"tool.run">,
-  options: ToolRunOptions,
+  ctx: JobContext<JobType>,
+  options: OutputTransfer,
   platform: PlatformClient,
-  payload: ToolRunPayload,
+  payload: OutputRun,
   output: CollectedOutput,
 ): Promise<string> {
   const base = {

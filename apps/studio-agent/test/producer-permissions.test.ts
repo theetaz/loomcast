@@ -244,6 +244,7 @@ describe("permission matrix per job type", () => {
       "content.write_script": productionMcp,
       "content.storyboard": productionMcp,
       "content.revise": productionMcp,
+      "studio.review": [],
     };
     for (const [jobType, allowed] of Object.entries(matrix) as [
       ProducerJobType,
@@ -294,8 +295,11 @@ describe("permission matrix per job type", () => {
         await decide(jobType, "mcp__loomcast__kb_search", {}, { name: "other", source: "user" }),
       ).toBe("deny");
       expect(await decide(jobType, "mcp__loomcast__shell_exec", {}, PLATFORM)).toBe("deny");
-      expect(await decide(jobType, "mcp__loomcast__kb_search", {}, PLATFORM)).toBe("allow");
-      expect(await decide(jobType, "mcp__loomcast__kb_search")).toBe("allow");
+      const search = allowedMcpTools(jobType).includes("mcp__loomcast__kb_search")
+        ? "allow"
+        : "deny";
+      expect(await decide(jobType, "mcp__loomcast__kb_search", {}, PLATFORM)).toBe(search);
+      expect(await decide(jobType, "mcp__loomcast__kb_search")).toBe(search);
     }
   });
 
@@ -370,6 +374,34 @@ describe("permission matrix per job type", () => {
         "deny",
       );
     }
+  });
+
+  it("lets the eye review only look at files inside its analysis folder", async () => {
+    expect(builtinToolsFor("studio.review")).toEqual(["Read", "Glob"]);
+    expect(deniedBuiltinTools("studio.review")).toEqual([
+      "Grep",
+      "Write",
+      "Edit",
+      "WebSearch",
+      "WebFetch",
+      "Bash",
+    ]);
+    expect(allowedMcpTools("studio.review")).toEqual([]);
+    const review = (tool: string, input: Record<string, unknown>) =>
+      decide("studio.review", tool, input);
+    expect(await review("Read", { file_path: join(workspace, "storyboard.jpg") })).toBe("allow");
+    expect(await review("Read", { file_path: "shots/shot_001.jpg" })).toBe("allow");
+    expect(await review("Glob", { pattern: "shots/*.jpg" })).toBe("allow");
+    expect(await review("Read", { file_path: join(outside, "secret.txt") })).toBe("deny");
+    expect(await review("Read", { file_path: "../breakdown.json" })).toBe("deny");
+    expect(await review("Glob", { pattern: "**/*", path: base })).toBe("deny");
+    expect(await review("Grep", { pattern: "x" })).toBe("deny");
+    expect(await review("Write", { file_path: join(workspace, "a.json"), content: "{}" })).toBe(
+      "deny",
+    );
+    expect(await review("Bash", { command: "ls" })).toBe("deny");
+    expect(await review("WebFetch", { url: "https://example.com", prompt: "x" })).toBe("deny");
+    expect(await review("mcp__loomcast__studio_add_artifact", {})).toBe("deny");
   });
 
   it("keeps analysis reads and searches inside the workspace", async () => {

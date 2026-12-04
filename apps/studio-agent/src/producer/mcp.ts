@@ -17,6 +17,7 @@ export const PRODUCER_JOB_TYPES = [
   "content.write_script",
   "content.storyboard",
   "content.revise",
+  "studio.review",
 ] as const;
 export type ProducerJobType = (typeof PRODUCER_JOB_TYPES)[number];
 
@@ -73,6 +74,9 @@ export const MCP_TOOL_ALLOW_LIST = {
   "content.write_script": PRODUCTION_READS,
   "content.storyboard": PRODUCTION_READS,
   "content.revise": PRODUCTION_READS,
+  // The eye review looks at a third-party video's frames and gets no MCP server at all: the agent
+  // writes the answers and uploads the rebuilt reports with the job token itself.
+  "studio.review": [],
 } as const satisfies Record<ProducerJobType, readonly McpToolName[]>;
 
 /** The runtime's form of a name: every character outside `[A-Za-z0-9_-]` becomes `_`. */

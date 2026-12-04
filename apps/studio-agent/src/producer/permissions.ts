@@ -36,6 +36,8 @@ export const BUILTIN_TOOLS = {
   "content.write_script": ["Read", "Glob", "Grep"],
   "content.storyboard": ["Read", "Glob", "Grep", "Bash"],
   "content.revise": ["Read", "Glob", "Grep"],
+  // Looks at the storyboard and contact sheets inside the analysis folder, nothing more.
+  "studio.review": ["Read", "Glob"],
 } as const satisfies Record<ProducerJobType, readonly ProducerTool[]>;
 
 const SESSION_LABELS: Record<ProducerJobType, string> = {
@@ -45,6 +47,7 @@ const SESSION_LABELS: Record<ProducerJobType, string> = {
   "content.write_script": "script session, which is read-only",
   "content.storyboard": "storyboard session, which is read-only",
   "content.revise": "revision session, which is read-only",
+  "studio.review": "eye review session, which is read-only",
 };
 
 /** Sessions whose reads and searches may not leave the workspace folder. */
@@ -54,6 +57,7 @@ const CONFINED_READ_JOBS: ReadonlySet<ProducerJobType> = new Set<ProducerJobType
   "content.write_script",
   "content.storyboard",
   "content.revise",
+  "studio.review",
 ]);
 
 /** The longest a guarded command may run, in milliseconds. */
