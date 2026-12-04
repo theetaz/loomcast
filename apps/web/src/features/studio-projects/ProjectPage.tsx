@@ -5,7 +5,13 @@ import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArchiveIcon, FolderXIcon, LinkIcon, MessageSquareIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  FolderXIcon,
+  LinkIcon,
+  MessageSquareIcon,
+  MessagesSquareIcon,
+} from "lucide-react";
 import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
@@ -146,6 +152,18 @@ function ProjectView({
           project={project}
           readOnly={readOnly}
           canRestore={workspace.status === "active"}
+          actions={
+            <Button asChild variant="outline">
+              <Link
+                to="/w/$workspace/chat"
+                params={{ workspace: workspace.slug }}
+                search={{ project: project.id }}
+              >
+                <MessagesSquareIcon aria-hidden="true" />
+                Open in Chat
+              </Link>
+            </Button>
+          }
           menuItems={
             <DropdownMenuItem disabled={readOnly} onSelect={() => setLinking(true)}>
               <LinkIcon aria-hidden="true" />
