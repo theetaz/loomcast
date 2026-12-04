@@ -1,16 +1,37 @@
 import {
   type ResearchAccount,
+  type ResearchPage,
+  type ResearchPageSchedule,
+  type ResearchPost,
+  type ResearchPostDetail,
   type ResearchSyncStatus,
+  type ResearchTask,
+  type ResearchUsage,
   type ResearchVideo,
   researchTools,
 } from "@loomcast/contracts";
+import { type Database, researchAccounts, researchVideos } from "@loomcast/db";
+import { eq, inArray } from "drizzle-orm";
 import type { ResearchService } from "../../research/service";
 import type { WorkspacesService } from "../../workspaces/service";
 import { ownerActor } from "./owner";
 import { defineTool, McpToolError, type ToolContext, type ToolDefinition } from "./registry";
+import type { ResearchIntelPort } from "./research-seam";
+import {
+  chatConversationOf,
+  describeWait,
+  frameUntrusted,
+  type RunRequestOrigin,
+  studioActor,
+} from "./studio";
 
 export interface ResearchToolsDeps {
+  /** The phase 1 accounts and videos (`track_account`, `add_videos`, `list_videos`, …). */
   research: ResearchService;
+  /** Pages, posts, tasks and what research jobs send back (phase 3). */
+  intel: ResearchIntelPort;
+  /** Where pages, posts and tasks are looked up to bind a call to their workspace. */
+  db: Database;
   workspaces: Pick<WorkspacesService, "get">;
 }
 
@@ -58,12 +79,172 @@ function limited(lines: string[], total: number): string[] {
   return total > SUMMARY_LIMIT ? [...lines, `- and ${total - SUMMARY_LIMIT} more`] : lines;
 }
 
+function percent(value: number | null): string {
+  return value === null ? "?" : `${Math.round(value * 100)}%`;
+}
+
+/** One line per page, without its bio or name: those are third-party text. */
+export function describePage(page: ResearchPage): string {
+  const listed = page.lastListedAt === null ? "never listed" : `listed ${page.lastListedAt}`;
+  const limits = page.listLimits.length === 0 ? "" : ` (limited: ${page.listLimits.join("; ")})`;
+  return (
+    `${page.platform} @${page.handle} (page ${page.id}, ${page.status}): ` +
+    `${number(page.followers)} followers, ${page.postsPerWeek ?? "?"} posts a week, ` +
+    `median ${number(page.medianViews)} views, breakout rate ${percent(page.breakoutRate)}, ` +
+    `relevance ${page.relevance === null ? "?" : Math.round(page.relevance * 100)}, ${listed}${limits}`
+  );
+}
+
+/** One line per post, without its caption: that is third-party text. */
+export function describePost(post: ResearchPost): string {
+  const outlier = post.outlierScore === null ? "?" : `${post.outlierScore}x`;
+  const kind = post.kind ?? "post";
+  const unavailable = post.availability === "ok" ? "" : `, ${post.availability}`;
+  return (
+    `${post.id} ${post.platform} ${kind} @${post.handle}: ${number(post.views)} views, ` +
+    `outlier ${outlier}, extraction ${post.extractStatus}${unavailable}` +
+    (post.url === null ? "" : `, ${post.url}`)
+  );
+}
+
+/** A task in one line: what it does, where it stands and why it waits or failed. */
+export function describeTask(task: ResearchTask): string {
+  const device = task.device === null ? "" : ` on ${task.device.name}`;
+  const attempt = task.attempt > 1 ? `, attempt ${task.attempt}` : "";
+  const wait =
+    task.status === "queued" && task.wait !== null ? ` (${describeWait(task.wait)})` : "";
+  const progress =
+    task.status === "running" && task.progress !== null
+      ? ` (${task.progress.phase}${
+          task.progress.done !== undefined && task.progress.total !== undefined
+            ? ` ${task.progress.done}/${task.progress.total}`
+            : ""
+        })`
+      : "";
+  const error = task.error === null ? "" : `: ${task.error.code}, ${task.error.message}`;
+  const warnings =
+    task.warnings.length === 0
+      ? ""
+      : `; warnings ${task.warnings.map((warning) => warning.code).join(", ")}`;
+  return (
+    `Task ${task.id} (${task.kind}, ${task.label}) is ${task.status}` +
+    `${device}${attempt}${wait}${progress}${error}${warnings}`
+  );
+}
+
+function describeUsage(usage: ResearchUsage): string {
+  const mib = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MiB`;
+  return (
+    `Listings today ${usage.listingsToday}/${usage.limits.listingsPerDay}, ` +
+    `extractions today ${usage.extractionsToday}/${usage.limits.extractionsPerDay}, ` +
+    `frames ${mib(usage.framesBytes)} of ${mib(usage.limits.framesBytes)}, ` +
+    `pages ${usage.pages}/${usage.limits.pagesPerWorkspace}; the daily counts reset at ${usage.resetsAt}.`
+  );
+}
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** The busiest weekday-hour slots, at most three. */
+function busiestSlots(schedule: ResearchPageSchedule): string[] {
+  const slots = schedule.cells.flatMap((hours, day) =>
+    hours.map((cell, hour) => ({ day, hour, ...cell })),
+  );
+  return slots
+    .filter((slot) => slot.posts > 0)
+    .sort((a, b) => b.posts - a.posts || a.day - b.day || a.hour - b.hour)
+    .slice(0, 3)
+    .map(
+      (slot) =>
+        `${WEEKDAYS[slot.day]} ${String(slot.hour).padStart(2, "0")}:00 ` +
+        `(${slot.posts} posts, median outlier ${slot.medianOutlier ?? "?"})`,
+    );
+}
+
+/** Characters of transcript quoted in `research.get_post`'s text; the structured result has it all. */
+const TRANSCRIPT_EXCERPT = 1_500;
+
+/**
+ * `research.get_post` as text: the numbers in the open, and every third-party string (caption,
+ * hook, beats, summary, takeaways, transcript, CTA) inside the untrusted frame.
+ */
+function describePostDetail(detail: ResearchPostDetail): string {
+  const { post, intel, task } = detail;
+  const lines = [`Post ${describePost(post)}.`];
+  if (task !== null) lines.push(describeTask(task));
+  if (intel !== null) {
+    const pacing = intel.pacing;
+    lines.push(
+      `Intel (${intel.depth}${intel.reviewed ? ", reviewed" : ""}, extracted ${intel.extractedAt}): ` +
+        `${intel.durationS} s, ${pacing.shots} shots, ${pacing.cutsPerMinute ?? "?"} cuts a minute, ` +
+        `${pacing.wordsPerMinute ?? "?"} words a minute; ${detail.shots.length} shots and ` +
+        `${detail.frames.length} frames in the structured result.`,
+    );
+  }
+  const quoted: string[] = [];
+  if (post.caption !== null) quoted.push(`Caption: ${post.caption}`);
+  if (intel !== null) {
+    if (intel.hook !== null) quoted.push(`Hook: ${intel.hook.words}`);
+    for (const beat of intel.beats) quoted.push(`Beat ${beat.label}: ${beat.summary}`);
+    if (intel.cta !== null) quoted.push(`CTA: ${intel.cta.text}`);
+    if (intel.summary !== null) quoted.push(`Summary: ${intel.summary}`);
+    for (const takeaway of intel.takeaways) quoted.push(`Takeaway: ${takeaway}`);
+    if (intel.transcript !== null) {
+      const cut = intel.transcript.length > TRANSCRIPT_EXCERPT;
+      quoted.push(
+        `Transcript: ${intel.transcript.slice(0, TRANSCRIPT_EXCERPT)}${cut ? " [cut]" : ""}`,
+      );
+    }
+  }
+  if (quoted.length > 0) lines.push(frameUntrusted(quoted.join("\n")));
+  return lines.join("\n");
+}
+
 /** `research.*` tools, backed by the research service. Writes are the owner's alone. */
 export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
-  const { research, workspaces } = deps;
+  const { research, intel, db, workspaces } = deps;
 
   async function workspaceOf(ref: string): Promise<string | null> {
     return (await workspaces.get(ref))?.id ?? null;
+  }
+
+  async function pageWorkspace(pageId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ workspaceId: researchAccounts.workspaceId })
+      .from(researchAccounts)
+      .where(eq(researchAccounts.id, pageId));
+    return row?.workspaceId ?? null;
+  }
+
+  async function postWorkspace(videoId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ workspaceId: researchVideos.workspaceId })
+      .from(researchVideos)
+      .where(eq(researchVideos.id, videoId));
+    return row?.workspaceId ?? null;
+  }
+
+  /** The workspace of an `input` tool's call about a record; not_found when there is none. */
+  function boundTo(ctx: ToolContext, what: string): string {
+    if (ctx.workspaceId === null) {
+      throw new McpToolError("not_found", `No ${what} has that id.`);
+    }
+    return ctx.workspaceId;
+  }
+
+  /**
+   * How an extraction over MCP was asked for. Among job tokens only a Chat session's may ask:
+   * a research job or a skill session never queues more research work on its own.
+   */
+  async function extractOrigin(ctx: ToolContext): Promise<RunRequestOrigin> {
+    const conversationId = await chatConversationOf(db, ctx.caller);
+    if (conversationId !== null) return { requestedVia: "chat", conversationId };
+    if (ctx.caller.jobId !== null) {
+      throw new McpToolError(
+        "forbidden",
+        "Only a Chat session's job token may ask for extractions.",
+      );
+    }
+    return { requestedVia: "mcp" };
   }
 
   const trackAccount = defineTool(researchTools["research.track_account"], {
@@ -193,5 +374,219 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     },
   });
 
-  return [trackAccount, syncAccount, addVideos, tagVideo, listVideos, topTopics, listAccounts];
+  const addPage = defineTool(researchTools["research.add_page"], {
+    resolveWorkspace: (input) => workspaceOf(input.workspace),
+    async handler(input, ctx) {
+      const { workspace: _workspace, ...request } = input;
+      return intel.addPage(boundWorkspace(ctx), request, studioActor(ctx.caller));
+    },
+    summary: ({ page, created }) =>
+      `${created ? "Added" : "The workspace already has"} ${describePage(page)}.` +
+      (created ? " Its first listing is queued; follow it with research.get_page." : ""),
+    auditData: ({ page, created }) => ({ pageId: page.id, created }),
+  });
+
+  const getPage = defineTool(researchTools["research.get_page"], {
+    resolveWorkspace: (input) => pageWorkspace(input.pageId),
+    async handler(input, ctx) {
+      boundTo(ctx, "research page");
+      const detail = await intel.getPage(input.pageId);
+      if (detail === null) throw new McpToolError("not_found", "No research page has that id.");
+      return detail;
+    },
+    summary: ({ page, followersChange30d, formats, lengths }) => {
+      const share = (rows: typeof formats) =>
+        rows
+          .slice(0, 5)
+          .map(
+            (row) =>
+              `${row.key} ${percent(row.share)} (median outlier ${row.medianOutlier ?? "?"})`,
+          )
+          .join(", ");
+      const lines = [`${describePage(page)}.`];
+      if (followersChange30d !== null) {
+        lines.push(
+          `Followers ${followersChange30d >= 0 ? "+" : ""}${followersChange30d} in 30 days.`,
+        );
+      }
+      if (page.activeScan !== null) {
+        lines.push(`Scan ${page.activeScan.id} is ${page.activeScan.status}.`);
+      }
+      if (formats.length > 0) lines.push(`Formats: ${share(formats)}.`);
+      if (lengths.length > 0) lines.push(`Lengths: ${share(lengths)}.`);
+      return lines.join("\n");
+    },
+  });
+
+  const listPages = defineTool(researchTools["research.list_pages"], {
+    resolveWorkspace: (input) => workspaceOf(input.workspace),
+    async handler(input, ctx) {
+      const { workspace: _workspace, ...query } = input;
+      return { pages: await intel.listPages(boundWorkspace(ctx), query) };
+    },
+    summary: ({ pages }) => {
+      if (pages.length === 0) return "No research pages match.";
+      const lines = pages.slice(0, SUMMARY_LIMIT).map((page) => `- ${describePage(page)}`);
+      return [`${pages.length} pages:`, ...limited(lines, pages.length)].join("\n");
+    },
+  });
+
+  const searchPosts = defineTool(researchTools["research.search_posts"], {
+    resolveWorkspace: (input) => workspaceOf(input.workspace),
+    async handler(input, ctx) {
+      const { workspace: _workspace, ...query } = input;
+      const workspaceId = boundWorkspace(ctx);
+      if (query.pageId !== undefined && (await pageWorkspace(query.pageId)) !== workspaceId) {
+        throw new McpToolError("not_found", "The workspace has no research page with that id.");
+      }
+      return intel.searchPosts(workspaceId, query);
+    },
+    summary: ({ posts, nextCursor }) => {
+      if (posts.length === 0) return "No research posts match.";
+      const lines = posts.slice(0, SUMMARY_LIMIT).map((post) => `- ${describePost(post)}`);
+      return [
+        `${posts.length} post${posts.length === 1 ? "" : "s"} (captions are in the structured result, as untrusted text):`,
+        ...limited(lines, posts.length),
+        ...(nextCursor === null ? [] : [`More with cursor ${nextCursor}.`]),
+      ].join("\n");
+    },
+  });
+
+  const getPost = defineTool(researchTools["research.get_post"], {
+    resolveWorkspace: (input) => postWorkspace(input.videoId),
+    async handler(input, ctx) {
+      boundTo(ctx, "research post");
+      const detail = await intel.getPost(input.videoId);
+      if (detail === null) throw new McpToolError("not_found", "No research post has that id.");
+      return { ...detail, untrusted: true as const };
+    },
+    summary: (detail) => describePostDetail(detail),
+  });
+
+  const pageSchedule = defineTool(researchTools["research.page_schedule"], {
+    resolveWorkspace: (input) => pageWorkspace(input.pageId),
+    async handler(input, ctx) {
+      boundTo(ctx, "research page");
+      const schedule = await intel.pageSchedule(input.pageId);
+      if (schedule === null) throw new McpToolError("not_found", "No research page has that id.");
+      return schedule;
+    },
+    summary: (schedule) => {
+      const head =
+        `Page ${schedule.pageId} posts ${schedule.postsPerWeek ?? "?"} times a week, ` +
+        `typically ${schedule.typicalGapHours ?? "?"} hours apart, breakout rate ` +
+        `${percent(schedule.breakoutRate)}.`;
+      if (!schedule.hasTimes) return `${head} Its source gives no posting times.`;
+      const slots = busiestSlots(schedule);
+      return slots.length === 0
+        ? head
+        : `${head} Busiest (${schedule.timeZone}): ${slots.join("; ")}.`;
+    },
+  });
+
+  const usage = defineTool(researchTools["research.usage"], {
+    resolveWorkspace: (input) => workspaceOf(input.workspace),
+    async handler(_input, ctx) {
+      return intel.usage(boundWorkspace(ctx));
+    },
+    summary: describeUsage,
+  });
+
+  const extractPosts = defineTool(researchTools["research.extract_posts"], {
+    async handler(input, ctx) {
+      const rows = await db
+        .select({ id: researchVideos.id, workspaceId: researchVideos.workspaceId })
+        .from(researchVideos)
+        .where(inArray(researchVideos.id, input.videoIds));
+      const found = new Map(rows.map((row) => [row.id, row.workspaceId]));
+      // A job token sees only its own workspace: posts elsewhere are as good as missing.
+      const visible = (id: string) =>
+        found.has(id) &&
+        (ctx.caller.boundWorkspaceId === null || found.get(id) === ctx.caller.boundWorkspaceId);
+      const missing = input.videoIds.filter((id) => !visible(id));
+      if (missing.length > 0) {
+        throw new McpToolError(
+          "not_found",
+          `No research post has these ids: ${missing.join(", ")}.`,
+        );
+      }
+      const workspaceIds = new Set(found.values());
+      const [workspaceId] = workspaceIds;
+      if (workspaceIds.size !== 1 || workspaceId === undefined) {
+        throw new McpToolError("validation_failed", "Name posts of one workspace per call.");
+      }
+      const origin = await extractOrigin(ctx);
+      return intel.extractPosts(workspaceId, input, studioActor(ctx.caller), origin);
+    },
+    summary: ({ results }) => {
+      const lines = results.map((result) => {
+        const task = result.task === null ? "" : `: ${describeTask(result.task)}`;
+        return `- ${result.videoId} ${result.outcome}${task}`;
+      });
+      const active = results.find(
+        (result) => result.task !== null && result.outcome !== "already_done",
+      );
+      return [
+        `${results.length} post${results.length === 1 ? "" : "s"}:`,
+        ...lines,
+        ...(active?.task == null
+          ? []
+          : [
+              `Wait for a task with research.get_task {taskId: "${active.task.id}", waitSeconds: 50}.`,
+            ]),
+      ].join("\n");
+    },
+    auditData: ({ results }) => ({
+      videoIds: results.map((result) => result.videoId),
+      taskIds: results.flatMap((result) => (result.task === null ? [] : [result.task.id])),
+      ...(results[0]?.task == null ? {} : { workspaceId: results[0].task.workspaceId }),
+    }),
+  });
+
+  const scanPage = defineTool(researchTools["research.scan_page"], {
+    resolveWorkspace: (input) => pageWorkspace(input.pageId),
+    async handler(input, ctx) {
+      boundTo(ctx, "research page");
+      const { pageId, ...request } = input;
+      return { scan: await intel.scanPage(pageId, request, studioActor(ctx.caller)) };
+    },
+    summary: ({ scan }) =>
+      `Scan ${scan.id} of page ${scan.pageId} is ${scan.status} ` +
+      `(top ${scan.requested.topN}, ${scan.requested.depth}).`,
+    auditData: ({ scan }) => ({ pageId: scan.pageId, scanId: scan.id }),
+  });
+
+  const setNiche = defineTool(researchTools["research.set_niche"], {
+    resolveWorkspace: (input) => workspaceOf(input.workspace),
+    async handler(input, ctx) {
+      ownerActor(ctx.caller, "change a workspace's niche");
+      const { workspace: _workspace, ...niche } = input;
+      return {
+        niche: await intel.setNiche(boundWorkspace(ctx), niche, studioActor(ctx.caller)),
+      };
+    },
+    summary: ({ niche }) =>
+      `Saved the niche of workspace ${niche.workspaceId}: ${niche.keywords.length} keywords, ` +
+      `${niche.topics.length} topics, ${niche.exclusions.length} exclusions. Relevance is being recomputed.`,
+  });
+
+  return [
+    trackAccount,
+    syncAccount,
+    addVideos,
+    tagVideo,
+    listVideos,
+    topTopics,
+    listAccounts,
+    addPage,
+    getPage,
+    listPages,
+    searchPosts,
+    getPost,
+    pageSchedule,
+    usage,
+    extractPosts,
+    scanPage,
+    setNiche,
+  ];
 }

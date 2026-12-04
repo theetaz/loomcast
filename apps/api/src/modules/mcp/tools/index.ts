@@ -27,6 +27,7 @@ import { createPostTools } from "./posts";
 import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
+import { type ResearchIntelPort, researchIntelSeam } from "./research-seam";
 import { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 import { createSkillTools } from "./skills";
 import { createStudioTools, type StudioToolsDeps } from "./studio";
@@ -54,6 +55,12 @@ export {
   type ToolImplementation,
 } from "./registry";
 export { createResearchTools, type ResearchToolsDeps } from "./research";
+export {
+  type ResearchFrameUpload,
+  type ResearchIntelPort,
+  type ResearchTaskRef,
+  researchIntelSeam,
+} from "./research-seam";
 export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
 export {
@@ -70,6 +77,7 @@ export interface McpToolOverrides {
   library?: StudioToolsDeps["library"];
   capacity?: StudioToolsDeps["capacity"];
   skillDrafts?: SkillDraftToolsDeps["drafts"];
+  researchIntel?: ResearchIntelPort;
 }
 
 /**
@@ -113,7 +121,13 @@ export function createMcpTools(
       assets: deps.assets,
     }),
     ...createProgressTools({ progress: progressServiceFor(deps), workspaces }),
-    ...createResearchTools({ research: researchServiceFor(deps), workspaces }),
+    ...createResearchTools({
+      research: researchServiceFor(deps),
+      // TODO(A): the research service's pages, posts, tasks and ingest in place of the seam.
+      intel: overrides.researchIntel ?? researchIntelSeam(),
+      db,
+      workspaces,
+    }),
     ...createAnalyticsTools({ analytics: createAnalyticsService(db), workspaces }),
     ...createCatalogTools({
       tools: toolCatalogServiceFor(deps),
