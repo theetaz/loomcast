@@ -94,7 +94,7 @@ export class SdkProducerRuntime implements ProducerRuntime {
   options(
     input: Pick<
       ProducerRunInput,
-      "cwd" | "resumeId" | "jobType" | "mcp" | "brief" | "skills" | "commandScope"
+      "cwd" | "resumeId" | "jobType" | "mcp" | "brief" | "skills" | "commandScope" | "mcpScope"
     >,
     abort: AbortController,
   ): Options {
@@ -104,6 +104,7 @@ export class SdkProducerRuntime implements ProducerRuntime {
       protectedDirs: this.#protectedDirs,
       jobType,
       commandScope: input.commandScope,
+      ...(input.mcpScope === undefined ? {} : { mcpScope: input.mcpScope }),
     };
     return {
       cwd: input.cwd,

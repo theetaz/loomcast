@@ -11,6 +11,8 @@ import {
   type ContentUploadAssetInput,
   type ContentUploadAssetOutput,
   ContentUploadAssetOutputSchema,
+  type SkillGetDraftInputSchema,
+  SkillGetDraftOutputSchema,
   type SkillPullInput,
   type SkillPullOutput,
   SkillPullOutputSchema,
@@ -18,6 +20,9 @@ import {
   StudioAddArtifactOutputSchema,
   type StudioArtifactIdInputSchema,
   StudioArtifactOutputSchema,
+  StudioGetArtifactOutputSchema,
+  type StudioGetRunInputSchema,
+  StudioGetRunOutputSchema,
 } from "@loomcast/contracts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -31,6 +36,11 @@ export type StudioAddArtifactInput = z.input<typeof StudioAddArtifactInputSchema
 export type StudioAddArtifactOutput = z.output<typeof StudioAddArtifactOutputSchema>;
 export type StudioArtifactIdInput = z.input<typeof StudioArtifactIdInputSchema>;
 export type StudioArtifactOutput = z.output<typeof StudioArtifactOutputSchema>;
+export type StudioGetArtifactOutput = z.output<typeof StudioGetArtifactOutputSchema>;
+export type StudioGetRunInput = z.input<typeof StudioGetRunInputSchema>;
+export type StudioGetRunOutput = z.output<typeof StudioGetRunOutputSchema>;
+export type SkillGetDraftInput = z.input<typeof SkillGetDraftInputSchema>;
+export type SkillGetDraftOutput = z.output<typeof SkillGetDraftOutputSchema>;
 
 /**
  * What production jobs read from and write to the platform. Every call goes through the
@@ -47,6 +57,12 @@ export interface PlatformClient {
   addStudioArtifact(input: StudioAddArtifactInput): Promise<StudioAddArtifactOutput>;
   /** Finishes an artifact's upload once its bytes are stored (`studio.finalize_artifact`). */
   finalizeStudioArtifact(input: StudioArtifactIdInput): Promise<StudioArtifactOutput>;
+  /** One artifact with its text or a download link, and whether it is untrusted. */
+  getStudioArtifact(input: StudioArtifactIdInput): Promise<StudioGetArtifactOutput>;
+  /** A run with its artifacts (`studio.get_run`). */
+  getStudioRun(input: StudioGetRunInput): Promise<StudioGetRunOutput>;
+  /** A skill draft with its files and checks (`skill.get_draft`). */
+  getSkillDraft(input: SkillGetDraftInput): Promise<SkillGetDraftOutput>;
   close(): Promise<void>;
 }
 
@@ -160,6 +176,10 @@ export function createPlatformClient(
       invoke("studio.add_artifact", input, StudioAddArtifactOutputSchema),
     finalizeStudioArtifact: (input) =>
       invoke("studio.finalize_artifact", input, StudioArtifactOutputSchema),
+    getStudioArtifact: (input) =>
+      invoke("studio.get_artifact", input, StudioGetArtifactOutputSchema),
+    getStudioRun: (input) => invoke("studio.get_run", input, StudioGetRunOutputSchema),
+    getSkillDraft: (input) => invoke("skill.get_draft", input, SkillGetDraftOutputSchema),
     close,
   };
 }

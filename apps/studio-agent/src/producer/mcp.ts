@@ -18,6 +18,7 @@ export const PRODUCER_JOB_TYPES = [
   "content.storyboard",
   "content.revise",
   "studio.review",
+  "studio.run_skill",
 ] as const;
 export type ProducerJobType = (typeof PRODUCER_JOB_TYPES)[number];
 
@@ -51,6 +52,29 @@ export const CHAT_STUDIO_TOOLS = [
   "skill.list",
 ] as const satisfies readonly McpToolName[];
 
+/** The read-only research and graph tools a job token may call (phases 3 and 4 add them). */
+const RESEARCH_READS: readonly McpToolName[] = (Object.keys(mcpTools) as McpToolName[]).filter(
+  (name) =>
+    (name.startsWith("research.") || name.startsWith("graph.")) &&
+    mcpTools[name].scope === "mcp:read" &&
+    mcpTools[name].jobTokens === "allow",
+);
+
+/**
+ * What a skill run's session may do: read its project and artifacts, add text artifacts and notes
+ * to its own project and run (the permission guard checks the ids), search the knowledge base and
+ * read research. It never runs a tool, schedules or publishes.
+ */
+export const SKILL_RUN_TOOLS: readonly McpToolName[] = [
+  "studio.get_project",
+  "studio.get_artifact",
+  "studio.add_artifact",
+  "studio.add_note",
+  "kb.search",
+  "kb.get",
+  ...RESEARCH_READS,
+];
+
 /**
  * The platform MCP tools each job type may call. Every other MCP tool, and every other MCP
  * server, is denied. A reference analysis only reads: its transcript is untrusted, so the session
@@ -77,7 +101,15 @@ export const MCP_TOOL_ALLOW_LIST = {
   // The eye review looks at a third-party video's frames and gets no MCP server at all: the agent
   // writes the answers and uploads the rebuilt reports with the job token itself.
   "studio.review": [],
+  "studio.run_skill": SKILL_RUN_TOOLS,
 } as const satisfies Record<ProducerJobType, readonly McpToolName[]>;
+
+/** The platform tool a qualified name stands for, or undefined for any other name. */
+export function platformToolOf(qualified: string): McpToolName | undefined {
+  return (Object.keys(mcpTools) as McpToolName[]).find(
+    (name) => qualifiedToolName(name) === qualified,
+  );
+}
 
 /** The runtime's form of a name: every character outside `[A-Za-z0-9_-]` becomes `_`. */
 export function normalizeMcpName(name: string): string {

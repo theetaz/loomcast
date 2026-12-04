@@ -460,6 +460,82 @@ export class FakePlatform implements PlatformClient {
     return { artifact: structuredClone(stored.artifact) };
   }
 
+  /** Artifacts whose text came from a third-party post. */
+  readonly untrusted = new Set<string>();
+
+  async getStudioArtifact(input: { artifactId: string }) {
+    this.calls.push({ tool: "studio.get_artifact", input });
+    const stored = this.artifacts.get(input.artifactId);
+    if (stored === undefined) {
+      throw new PlatformError("studio.get_artifact", "not_found", "No artifact has that id.");
+    }
+    const asset = stored.artifact.asset;
+    return {
+      artifact: structuredClone(stored.artifact),
+      text: stored.text,
+      untrusted: this.untrusted.has(input.artifactId),
+      download:
+        asset === null
+          ? null
+          : { url: `${STORE_URL}/${asset.id}`, expiresAt: "2026-10-13T09:00:00.000Z" },
+    };
+  }
+
+  async getStudioRun(input: { runId: string }) {
+    this.calls.push({ tool: "studio.get_run", input });
+    const artifacts = [...this.artifacts.values()]
+      .filter((stored) => stored.artifact.runId === input.runId)
+      .map((stored) => structuredClone(stored.artifact));
+    // The fake's run is not checked against the contract; only `artifacts` is read.
+    return { run: { id: input.runId } as never, artifacts, log: [] };
+  }
+
+  /** Skill drafts by id, as `skill.save_draft` left them. */
+  readonly drafts = new Map<string, { id: string; files: { path: string; content: string }[] }>();
+
+  async getSkillDraft(input: { draftId: string }) {
+    this.calls.push({ tool: "skill.get_draft", input });
+    const draft = this.drafts.get(input.draftId);
+    if (draft === undefined) {
+      throw new PlatformError("skill.get_draft", "not_found", "No draft has that id.");
+    }
+    return { draft: structuredClone(draft) as never, checks: [] } as never;
+  }
+
+  /** Adds a text artifact to a project, as a run or a person made it. */
+  addTextArtifact(input: {
+    studioProjectId: string;
+    role: string;
+    title: string;
+    text: string;
+    runId?: string;
+    untrusted?: boolean;
+  }): string {
+    const id = randomUUID();
+    this.artifacts.set(id, {
+      artifact: {
+        id,
+        studioProjectId: input.studioProjectId,
+        runId: input.runId ?? null,
+        sourceId: null,
+        kind: "document",
+        role: input.role,
+        title: input.title,
+        hasText: true,
+        textBytes: Buffer.byteLength(input.text),
+        asset: null,
+        origin: input.runId === undefined ? "user" : "run",
+        pinned: false,
+        position: 0,
+        createdBy: { kind: "agent", userId: null, label: "studio agent" },
+        createdAt: "2026-10-13T08:00:00.000Z",
+      },
+      text: input.text,
+    });
+    if (input.untrusted === true) this.untrusted.add(id);
+    return id;
+  }
+
   async close(): Promise<void> {
     this.closed += 1;
   }

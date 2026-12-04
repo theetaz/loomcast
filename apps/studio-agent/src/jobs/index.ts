@@ -67,6 +67,10 @@ const optionalHandlers: readonly OptionalHandler[] = [
     async () => (await import("./content-render")).createContentRenderHandler,
   ),
   optionalHandler(
+    "studio.run_skill",
+    async () => (await import("./studio-run-skill")).createStudioRunSkillHandler,
+  ),
+  optionalHandler(
     "skills.sync",
     async () => (await import("./skills-sync")).createSkillsSyncHandler,
   ),

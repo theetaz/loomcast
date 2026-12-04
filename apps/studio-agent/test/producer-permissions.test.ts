@@ -161,6 +161,11 @@ describe("producer tool guard", () => {
 });
 
 const PLATFORM: McpToolOrigin = { name: "loomcast", source: "dynamic" };
+const SCOPE = {
+  studioProjectId: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+  runId: "8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e",
+};
+const SCOPED_INPUT = { ...SCOPE, text: "x", role: "script.draft", kind: "document" };
 
 async function decide(
   jobType: ProducerJobType,
@@ -235,6 +240,20 @@ describe("permission matrix per job type", () => {
   ];
   const analysisMcp = ["kb.search", "kb.get", "workspace.get"];
   const productionMcp = ["content.get", "format.get_rules", "kb.search", "kb.get", "workspace.get"];
+  const skillRunMcp = [
+    "studio.get_project",
+    "studio.get_artifact",
+    "studio.add_artifact",
+    "studio.add_note",
+    "kb.search",
+    "kb.get",
+    // The read-only research and graph tools, once they exist.
+    ...Object.keys(mcpTools).filter(
+      (tool) =>
+        (tool.startsWith("research.") || tool.startsWith("graph.")) &&
+        mcpTools[tool as keyof typeof mcpTools].scope === "mcp:read",
+    ),
+  ];
 
   it("allows exactly the allow-listed platform tools for each job type", async () => {
     const matrix: Record<ProducerJobType, readonly string[]> = {
@@ -245,6 +264,7 @@ describe("permission matrix per job type", () => {
       "content.storyboard": productionMcp,
       "content.revise": productionMcp,
       "studio.review": [],
+      "studio.run_skill": skillRunMcp,
     };
     for (const [jobType, allowed] of Object.entries(matrix) as [
       ProducerJobType,
@@ -252,10 +272,14 @@ describe("permission matrix per job type", () => {
     ][]) {
       for (const tool of Object.keys(mcpTools)) {
         const expected = allowed.includes(tool) ? "allow" : "deny";
-        expect(
-          await decide(jobType, qualifiedToolName(tool), {}, PLATFORM),
-          `${jobType} ${tool}`,
-        ).toBe(expected);
+        // A call with valid arguments for the session's own project and run.
+        const decision = await checkToolUse(
+          { ...guard, jobType, mcpScope: SCOPE },
+          qualifiedToolName(tool),
+          { ...SCOPED_INPUT },
+          PLATFORM,
+        );
+        expect(decision.behavior, `${jobType} ${tool}`).toBe(expected);
       }
       expect(allowedMcpTools(jobType)).toEqual(allowed.map(qualifiedToolName));
       expect(deniedMcpTools(jobType)).toHaveLength(Object.keys(mcpTools).length - allowed.length);
@@ -264,7 +288,7 @@ describe("permission matrix per job type", () => {
 
   it("gives the studio tools to chat sessions only, never Bash or a scheduling tool", async () => {
     for (const jobType of PRODUCER_JOB_TYPES) {
-      for (const tool of studioMcp) {
+      for (const tool of studioMcp.filter((name) => !skillRunMcp.includes(name))) {
         expect(await decide(jobType, qualifiedToolName(tool), {}, PLATFORM), tool).toBe(
           jobType === "producer.chat" ? "allow" : "deny",
         );
@@ -374,6 +398,62 @@ describe("permission matrix per job type", () => {
         "deny",
       );
     }
+  });
+
+  it("confines a skill run's platform calls to its own project and run, text only", async () => {
+    const PROJECT = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const RUN = "8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
+    const OTHER = "9c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e6f";
+    const scoped = async (tool: string, input: Record<string, unknown>) =>
+      (
+        await checkToolUse(
+          {
+            ...guard,
+            jobType: "studio.run_skill",
+            mcpScope: { studioProjectId: PROJECT, runId: RUN },
+          },
+          qualifiedToolName(tool),
+          input,
+          PLATFORM,
+        )
+      ).behavior;
+    const text = { studioProjectId: PROJECT, runId: RUN, kind: "document", role: "script.draft" };
+    expect(await scoped("studio.add_artifact", { ...text, title: "v1", text: "Hook" })).toBe(
+      "allow",
+    );
+    expect(
+      await scoped("studio.add_artifact", { ...text, studioProjectId: OTHER, text: "x" }),
+    ).toBe("deny");
+    expect(await scoped("studio.add_artifact", { ...text, runId: OTHER, text: "x" })).toBe("deny");
+    expect(await scoped("studio.add_artifact", { ...text, runId: undefined, text: "x" })).toBe(
+      "deny",
+    );
+    expect(
+      await scoped("studio.add_artifact", {
+        ...text,
+        upload: { filename: "a.mp4", mime: "video/mp4", bytes: 1, sha256: "0".repeat(64) },
+      }),
+    ).toBe("deny");
+    expect(await scoped("studio.add_note", { studioProjectId: PROJECT, bodyMd: "n" })).toBe(
+      "allow",
+    );
+    expect(await scoped("studio.add_note", { studioProjectId: OTHER, bodyMd: "n" })).toBe("deny");
+    expect(await scoped("studio.get_project", { studioProjectId: OTHER })).toBe("deny");
+    expect(await scoped("studio.get_artifact", { artifactId: OTHER })).toBe("allow");
+    expect(await scoped("kb.search", { query: "hooks" })).toBe("allow");
+    for (const tool of [
+      "studio.run_tool",
+      "studio.run_skill",
+      "skill.save_draft",
+      "post.schedule",
+    ]) {
+      expect(await scoped(tool, {}), tool).toBe("deny");
+    }
+    expect(builtinToolsFor("studio.run_skill")).toEqual(["Read", "Glob", "Grep"]);
+    expect(await decide("studio.run_skill", "Read", { file_path: "/etc/hosts" })).toBe("deny");
+    expect(
+      await decide("studio.run_skill", "Write", { file_path: join(workspace, "x"), content: "" }),
+    ).toBe("deny");
   });
 
   it("lets the eye review only look at files inside its analysis folder", async () => {
