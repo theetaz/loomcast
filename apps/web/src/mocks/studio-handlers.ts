@@ -1,18 +1,23 @@
 import {
   type ApiError,
   type AssetDetail,
+  CreateStudioProjectRequestSchema,
   DEFAULT_STUDIO_PROJECT_SORT,
+  detectReferencePlatform,
+  emptyStudioPipeline,
   isActiveStudioRunStatus,
   PageStudioProjectsQuerySchema,
   PROGRESS_STEPS,
   routes,
   type StudioProject,
   type StudioProjectSort,
+  type StudioSource,
+  studioPipelineStage,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
-import { type MockDb, publish } from "./db";
-import { type MockStudio, studioSeed, toStudioRunSummary } from "./studio";
+import { type MockDb, mockId, publish } from "./db";
+import { type MockStudio, studioProjectDetail, studioSeed, toStudioRunSummary } from "./studio";
 
 // The mock API of Studio > Projects, over the fixtures in `studio.ts`. It answers like the API
 // in section 7 of the studio spec: the same statuses, the same 404 and 409 rules, and the live
@@ -147,6 +152,55 @@ function compareProjects(sort: StudioProjectSort) {
   };
 }
 
+const projectNotFound = () => apiError(404, "not_found", "No project has that id.");
+
+/** A source of `projectId` from a link or a ready `reference_media` asset of the workspace. */
+function newSource(
+  db: MockDb,
+  project: StudioProject,
+  input: { url: string } | { assetId: string; title: string },
+): StudioSource | { error: Response } {
+  const base = {
+    id: mockId(),
+    studioProjectId: project.id,
+    assetId: null,
+    itemId: null,
+    kbEntryId: null,
+    note: null,
+    facts: {},
+    createdAt: new Date().toISOString(),
+  };
+  if ("url" in input) {
+    const url = input.url.trim();
+    return {
+      ...base,
+      kind: "link",
+      url,
+      platform: detectReferencePlatform(new URL(url).hostname),
+      title: url.replace(/^https:\/\/(www\.|m\.)?/, ""),
+    };
+  }
+  const asset = db.assets.find((entry) => entry.id === input.assetId);
+  if (
+    !asset ||
+    asset.workspaceId !== project.workspaceId ||
+    asset.kind !== "reference_media" ||
+    asset.status !== "ready"
+  ) {
+    return {
+      error: apiError(422, "unsupported_source", "Upload the file before adding it as a source."),
+    };
+  }
+  return {
+    ...base,
+    kind: "upload",
+    url: null,
+    platform: null,
+    assetId: asset.id,
+    title: input.title,
+  };
+}
+
 export function createStudioHandlers(db: MockDb) {
   const studio = () => mockStudioOf(db);
 
@@ -184,6 +238,63 @@ export function createStudioHandlers(db: MockDb) {
         pageSize,
         pageCount,
       });
+    }),
+
+    http.post(path("studio.projects.create"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const workspace = db.workspaces.find(
+        (entry) => entry.id === params.workspaceId || entry.slug === params.workspaceId,
+      );
+      if (!workspace) return apiError(404, "not_found", "No workspace has that id.");
+      if (workspace.status !== "active") {
+        return apiError(409, "conflict", "This workspace is archived.");
+      }
+      const parsed = CreateStudioProjectRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const input = parsed.data;
+      const now = new Date().toISOString();
+      const pipeline = emptyStudioPipeline();
+      const project: StudioProject = {
+        id: mockId(),
+        workspaceId: workspace.id,
+        title: input.title,
+        brief: input.brief || null,
+        status: "active",
+        pipeline,
+        ...studioPipelineStage(pipeline),
+        recipe: input.skill ?? null,
+        seriesId: input.seriesId ?? null,
+        itemIds: input.itemId ? [input.itemId] : [],
+        format: null,
+        cover: null,
+        localPath: null,
+        conversationId: null,
+        counts: { sources: 0, runs: 0, activeRuns: 0, artifacts: 0, notes: 0, openComments: 0 },
+        activeRun: null,
+        createdVia: "ui",
+        createdBy: db.user.id,
+        createdAt: now,
+        updatedAt: now,
+        archivedAt: null,
+      };
+      if (input.source) {
+        const source = newSource(db, project, input.source);
+        if ("error" in source) return source.error;
+        studio().sources.push(source);
+      }
+      studio().projects.unshift(project);
+      const created = touchStudioProject(db, project.id);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+
+    http.get(path("studio.projects.get"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const detail = studioProjectDetail(studio(), String(params.id));
+      if (!detail) return projectNotFound();
+      const items = db.contentItems.filter((item) => detail.project.itemIds.includes(item.id));
+      return HttpResponse.json({ ...detail, items });
     }),
   ];
 }

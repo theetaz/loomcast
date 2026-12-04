@@ -3,9 +3,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import { mockStudioProject, mockStudioRun } from "@/mocks/studio";
+import { recordRequests } from "./support/kb";
 import { fakeStream } from "./support/live";
 import { currentPath, renderApp } from "./support/render";
-import { ids, projectsPath, studioSetup } from "./support/studio";
+import { ids, projectPath, projectsPath, studioSetup } from "./support/studio";
 
 function cards() {
   return within(screen.getByRole("list", { name: "Projects" }))
@@ -146,5 +147,83 @@ describe("studio projects list", () => {
       },
     });
     expect(await within(tunnel).findByText("cm decode · 30%")).toBeInTheDocument();
+  });
+});
+
+describe("new studio project", () => {
+  it("creates a project from a link, adds the source, starts no run and opens it", async () => {
+    const { db, studio } = studioSetup();
+    const requests = recordRequests();
+    const { user, router } = renderApp(projectsPath, db);
+    await user.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+
+    await user.type(within(dialog).getByLabelText("Title"), "How a lock is picked");
+    await user.type(within(dialog).getByLabelText(/Base idea/), "One pin at a time.");
+    await user.click(within(dialog).getByRole("radio", { name: "A link" }));
+    await user.type(within(dialog).getByLabelText("Post link"), "http://example.com/reel");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/public https link/);
+
+    await user.clear(within(dialog).getByLabelText("Post link"));
+    await user.type(
+      within(dialog).getByLabelText("Post link"),
+      "https://www.instagram.com/reel/DLock123/",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    const project = studio.projects.find((entry) => entry.title === "How a lock is picked");
+    await waitFor(() => expect(project).toBeDefined());
+    await waitFor(() => expect(currentPath(router)).toBe(projectPath(project?.id ?? "")));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "How a lock is picked" }),
+    ).toBeInTheDocument();
+    const create = requests.find((request) => request.method === "POST");
+    expect(create?.body).toEqual({
+      title: "How a lock is picked",
+      brief: "One pin at a time.",
+      source: { url: "https://www.instagram.com/reel/DLock123/" },
+    });
+    expect(studio.sources.filter((source) => source.studioProjectId === project?.id)).toHaveLength(
+      1,
+    );
+    expect(studio.runs.some((run) => run.studioProjectId === project?.id)).toBe(false);
+    expect(requests.some((request) => request.path.endsWith("/runs"))).toBe(false);
+  });
+
+  it("sends the chosen skill", async () => {
+    const { db } = studioSetup();
+    const requests = recordRequests();
+    const { user } = renderApp(projectsPath, db);
+    await user.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    await user.type(within(dialog).getByLabelText("Title"), "Explainer on radar");
+    await user.click(within(dialog).getByRole("radio", { name: "A skill" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Skill" }));
+    await user.click(await screen.findByRole("option", { name: "vertical-explainer" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Explainer on radar" });
+    const create = requests.find((request) => request.method === "POST");
+    expect(create?.body).toEqual({
+      title: "Explainer on radar",
+      skill: { name: "vertical-explainer", version: null },
+    });
+  });
+
+  it("needs a title and is not offered in an archived workspace", async () => {
+    const { db, workspace } = studioSetup();
+    const { user, unmount } = renderApp(projectsPath, db);
+    await user.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(within(dialog).getByText("Give the project a title.")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Title")).toHaveFocus();
+    unmount();
+
+    workspace.status = "archived";
+    renderApp(projectsPath, db);
+    await screen.findByRole("article", { name: "B-2 Spirit build ladder" });
+    expect(screen.queryByRole("button", { name: "New project" })).not.toBeInTheDocument();
   });
 });

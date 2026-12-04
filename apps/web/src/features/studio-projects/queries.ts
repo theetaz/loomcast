@@ -1,4 +1,5 @@
 import {
+  type CreateStudioProjectInput,
   isActiveStudioRunStatus,
   type OffsetPage,
   type PageStudioProjectsQuery,
@@ -6,7 +7,7 @@ import {
   type StudioRun,
   type StudioRunSummary,
 } from "@loomcast/contracts";
-import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 /**
@@ -83,5 +84,25 @@ export function runOnCards(queryClient: QueryClient, run: StudioRun) {
       return { ...project, activeRun: runSummary(run) };
     }
     return project.activeRun?.id === run.id ? { ...project, activeRun: null } : project;
+  });
+}
+
+/** Everything on a project's page. A 404 is an error the page shows as "not found". */
+export function projectQueryOptions(projectId: string) {
+  return queryOptions({
+    queryKey: studioKeys.detail(projectId),
+    queryFn: ({ signal }) =>
+      api.request("studio.projects.get", { params: { id: projectId }, signal }),
+  });
+}
+
+/** Creates a project; the list pages read again so it shows where it belongs. */
+export function useCreateProject(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioProjectInput) =>
+      api.request("studio.projects.create", { params: { workspaceId }, body }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: studioKeys.pages(workspaceId) }),
   });
 }
