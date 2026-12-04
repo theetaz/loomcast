@@ -46,6 +46,8 @@ case "$1" in
       printf '[{"name":"ffmpeg","ok":false,"detail":"not on PATH"},{"name":"workspace","ok":true,"detail":"%s"}]\\n' "$CM_ROOT"
     fi
     exit 1 ;;
+  tools)
+    if [ -f "$CM_ROOT/../catalog.json" ]; then cat "$CM_ROOT/../catalog.json"; else echo "cm: unknown command "tools"" >&2; exit 2; fi ;;
   *)
     for a in "$@"; do printf '%s\\n' "$a"; done > "$CM_ROOT/../argv-$1.txt"
     echo '{"phase":"shots","done":1,"total":4,"message":"shots (1/4)"}' >&2
@@ -416,7 +418,59 @@ describe("tool.run", () => {
       setCmRoot: false,
       cmVersion: "1.4.0",
       analyzeReady: true,
+      commands: [],
     });
+  });
+
+  it("lists the built catalogue commands of cm tools ls", async () => {
+    const s = setup();
+    writeCatalog(s, [
+      { id: "cm.signature", status: "done" },
+      { id: "cm.extract", status: "done" },
+      { id: "cm.research.discover", status: "planned" },
+      { id: "Not An Id", status: "done" },
+    ]);
+    const probe = await probeCm({ cmPath: s.cmPath, cmRoot: s.cmRoot, env: BASE_ENV });
+    expect(probe.commands).toEqual(["cm.extract", "cm.signature"]);
+  });
+
+  it("offers the research tools only when cm lists cm.extract and cm.signature as built", async () => {
+    const cases: [{ id: string; status: string }[] | null, string[]][] = [
+      [null, []],
+      [[{ id: "cm.extract", status: "done" }], []],
+      [
+        [
+          { id: "cm.extract", status: "done" },
+          { id: "cm.signature", status: "planned" },
+        ],
+        [],
+      ],
+      [
+        [
+          { id: "cm.extract", status: "done" },
+          { id: "cm.signature", status: "done" },
+        ],
+        ["cm.research.page", "cm.extract"],
+      ],
+    ];
+    for (const [catalog, research] of cases) {
+      const s = setup();
+      if (catalog !== null) writeCatalog(s, catalog);
+      const registry = await createHandlers(
+        {
+          config: testConfig({
+            cmPath: s.cmPath,
+            cmRoot: s.cmRoot,
+            workspaceRoot: s.workspaceRoot,
+          }),
+          paths: tempAgentPaths(),
+          log: silentLogger,
+        },
+        [toolRunEntry(platform())],
+      );
+      expect(registry.cm.researchTools()).toEqual(research);
+      expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode", "cm.analyze", ...research]);
+    }
   });
 
   it("records cm and its tools on the registry for hello", async () => {
@@ -464,6 +518,11 @@ describe("tool.run", () => {
     expect(registry.cm.tools()).toEqual([]);
   });
 });
+
+/** The catalogue the fake `cm tools ls --json` prints. */
+function writeCatalog(s: Setup, tools: { id: string; status: string }[]): void {
+  write(join(s.base, "catalog.json"), JSON.stringify({ source: "content-machine", tools }));
+}
 
 function toolRunEntry(
   fake: FakePlatform,
