@@ -19,3 +19,16 @@
     scrollbar-gutter: stable;
   }
 }
+
+/*
+ * Radix locks scrolling under a dialog, menu or select with react-remove-scroll, which hides the
+ * scrollbar and gives its width back as a right margin on <body>. The stable gutter above already
+ * keeps that space, so the margin would narrow the page by a second scrollbar's width and move it
+ * sideways on every open. Keep the gutter and drop the margin. Unlayered, and more specific than
+ * the library's own unlayered rule, so it wins.
+ */
+html body[data-scroll-locked] {
+  /* biome-ignore lint/complexity/noImportantStyles: must beat react-remove-scroll's !important. */
+  margin-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px;
+}
