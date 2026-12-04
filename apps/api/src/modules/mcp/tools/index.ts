@@ -26,12 +26,15 @@ import { createPostTools } from "./posts";
 import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
+import { createSkillDraftTools } from "./skill-drafts";
 import { createSkillTools } from "./skills";
 import { createStudioTools } from "./studio";
 import {
   type DeviceCapacityReader,
   pendingDeviceCapacity,
+  pendingSkillDrafts,
   pendingStudioFlowService,
+  type SkillDraftsService,
   type StudioFlowService,
 } from "./studio-flow-seams";
 import { createWorkspaceTools } from "./workspaces";
@@ -58,13 +61,16 @@ export {
   type ToolImplementation,
 } from "./registry";
 export { createResearchTools, type ResearchToolsDeps } from "./research";
+export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
 export { createStudioTools, type StudioToolsDeps } from "./studio";
 export {
   type DeviceCapacityReader,
   pendingDeviceCapacity,
+  pendingSkillDrafts,
   pendingStudioFlowService,
   type RunRequestOrigin,
+  type SkillDraftsService,
   type StudioFlowService,
 } from "./studio-flow-seams";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
@@ -73,6 +79,7 @@ export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./w
 export interface McpToolOverrides {
   flow?: StudioFlowService;
   capacity?: DeviceCapacityReader;
+  skillDrafts?: SkillDraftsService;
 }
 
 /**
@@ -132,6 +139,12 @@ export function createMcpTools(
       // TODO(A), TODO(B): the phase 2 services, once they exist.
       flow: overrides.flow ?? pendingStudioFlowService(studio),
       capacity: overrides.capacity ?? pendingDeviceCapacity,
+    }),
+    // TODO(A): workstream A's skill drafts service, once it exists.
+    ...createSkillDraftTools({
+      db,
+      workspaces,
+      drafts: overrides.skillDrafts ?? pendingSkillDrafts,
     }),
   ];
 }
