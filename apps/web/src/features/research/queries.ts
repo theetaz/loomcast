@@ -1,15 +1,23 @@
 import {
   type CreateResearchPagesRequest,
+  type ExtractResearchPostsRequest,
   isActiveStudioRunStatus,
   type List,
   type PutWorkspaceNicheRequest,
+  RESEARCH_BREAKOUT_OUTLIER,
   type ResearchPage,
   type ResearchScan,
   type ResearchTask,
   type ResearchTasksQuery,
   type UpdateResearchPageRequest,
 } from "@loomcast/contracts";
-import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 /** Research query keys. Live events and mutations patch the same caches. */
@@ -207,5 +215,65 @@ export function researchScheduleQueryOptions(id: string) {
   return queryOptions({
     queryKey: researchKeys.schedule(id),
     queryFn: ({ signal }) => api.request("research.pages.schedule", { params: { id }, signal }),
+  });
+}
+
+/** The page's breakouts we hold, best first: the profile's cover grid. */
+export const BREAKOUTS_SHOWN = 12;
+
+export function researchBreakoutsQueryOptions(workspaceId: string, pageId: string) {
+  return queryOptions({
+    queryKey: [...researchKeys.posts(workspaceId), { pageId, breakouts: true }] as const,
+    queryFn: ({ signal }) =>
+      api.request("research.posts.list", {
+        params: { workspaceId },
+        query: {
+          pageId,
+          minOutlier: RESEARCH_BREAKOUT_OUTLIER,
+          sort: "outlier",
+          limit: BREAKOUTS_SHOWN,
+        },
+        signal,
+      }),
+  });
+}
+
+/** Rows of a page's posts table per load. */
+export const PAGE_POSTS_SIZE = 20;
+
+/** A page's posts, newest first, a page of rows at a time. */
+export function researchPagePostsQueryOptions(workspaceId: string, pageId: string) {
+  return infiniteQueryOptions({
+    queryKey: [...researchKeys.posts(workspaceId), { pageId }] as const,
+    queryFn: ({ signal, pageParam }) =>
+      api.request("research.posts.list", {
+        params: { workspaceId },
+        query: {
+          pageId,
+          sort: "recent",
+          limit: PAGE_POSTS_SIZE,
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        signal,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+/**
+ * Extracts up to 20 posts. A post already on its way answers its task (`reused`), a post with a
+ * breakdown is left alone (`already_done`), images and text posts are `skipped`.
+ */
+export function useExtractPosts(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ExtractResearchPostsRequest) =>
+      api.request("research.posts.extract", { body }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: researchKeys.posts(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.usage(workspaceId) });
+    },
   });
 }
