@@ -1,4 +1,3 @@
-import { Skeleton } from "@loomcast/ui/components/skeleton";
 import {
   browserTimeZone,
   cadenceSummary,
@@ -9,15 +8,31 @@ import {
 import { PUBLISH_MODE_COPY } from "@/features/formats/publish-mode";
 import { useNow } from "@/lib/use-now";
 import type { SeriesCard, SeriesCardProps } from "../registry";
-import { SeriesCardFrame } from "../SeriesCardFrame";
+import { FactsSkeleton, LineSkeleton, SeriesCardFrame } from "../SeriesCardFrame";
+
+const SLOT_BARS = ["w-40", "w-36", "w-40", "w-32", "w-36"] as const;
 
 function CadenceCard({ series, format }: SeriesCardProps) {
   const now = useNow();
   if (!format) {
+    // The card's own lines: the summary, two facts and, under "Next slots", the five slots an
+    // active series lists (one line otherwise), so the cards under it stay put when it loads.
     return (
       <SeriesCardFrame title="Cadence">
-        <Skeleton aria-hidden="true" className="h-3 w-48" />
-        <Skeleton aria-hidden="true" className="h-3 w-32" />
+        <LineSkeleton className="text-body" bar="w-48" />
+        <FactsSkeleton rows={2} />
+        <div aria-hidden="true" className="flex flex-col gap-1 border-divider border-t pt-2.5">
+          <p className="font-medium text-small text-text-2">Next slots</p>
+          {series.status === "active" ? (
+            <div className="flex flex-col gap-0.5">
+              {SLOT_BARS.map((bar) => (
+                <LineSkeleton key={bar} className="font-mono text-xs" bar={bar} />
+              ))}
+            </div>
+          ) : (
+            <LineSkeleton className="text-small" bar="w-40" />
+          )}
+        </div>
       </SeriesCardFrame>
     );
   }
