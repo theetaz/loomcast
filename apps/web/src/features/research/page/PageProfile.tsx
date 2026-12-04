@@ -31,9 +31,11 @@ import {
   researchScheduleQueryOptions,
 } from "../queries";
 import { HrefLink } from "../shell/HrefLink";
+import { useResearchLive } from "../use-research-live";
 import { FollowersCard } from "./FollowersCard";
 import { breakoutCountText, typicalGapText } from "./numbers";
 import { RelevancePopover } from "./RelevancePopover";
+import { ScanProgress } from "./ScanControls";
 import { ScheduleCard } from "./ScheduleCard";
 
 /** The profile's two-column blocks: they stack under `lg` and end level from it. */
@@ -64,6 +66,7 @@ export function PageProfile({
   actions?: (detail: ResearchPageDetail) => ReactNode;
   children?: (detail: ResearchPageDetail) => ReactNode;
 }) {
+  useResearchLive(workspace.id);
   const detail = useQuery(researchPageQueryOptions(pageId));
   const history = useQuery(researchHistoryQueryOptions(pageId));
   const schedule = useQuery(researchScheduleQueryOptions(pageId));
@@ -96,6 +99,7 @@ export function PageProfile({
   return (
     <>
       <ProfileHeader detail={data} actions={actions?.(data)} />
+      {data.page.activeScan ? <ScanProgress page={data.page} scan={data.page.activeScan} /> : null}
       <SourceBanner detail={data} />
       <StatTiles detail={data} schedule={schedule.data} />
       <div className={PROFILE_PAIR} data-slot="profile-history">
@@ -190,6 +194,13 @@ function SourceBanner({ detail }: { detail: ResearchPageDetail }) {
       key: "error",
       tone: "warning",
       text: `The last listing failed: ${page.listError.message}`,
+    });
+  }
+  if (page.platform === "facebook" && page.status !== "archived") {
+    notes.push({
+      key: "manual",
+      tone: "info",
+      text: "Facebook doesn't let Loomcast list a page's posts. Scan now with links to the posts you want.",
     });
   }
   if (page.listLimits.length > 0) {

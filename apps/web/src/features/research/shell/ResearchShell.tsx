@@ -12,6 +12,7 @@ import {
   researchTasksQueryOptions,
   trackedPages,
 } from "../queries";
+import { useResearchLive } from "../use-research-live";
 
 /** The tabs' counts: tracked pages, their listed posts, and tasks on their way. */
 function useTabCounts(workspaceId: string) {
@@ -45,6 +46,7 @@ export function ResearchShell({
   children: ReactNode;
 }) {
   const navigate = useNavigate();
+  useResearchLive(workspace.id);
   const counts = useTabCounts(workspace.id);
   const tabs: SectionTab[] = [
     { value: "landscape", label: "Landscape" },

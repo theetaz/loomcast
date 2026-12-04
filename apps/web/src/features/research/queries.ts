@@ -1,11 +1,14 @@
 import {
   type CreateResearchPagesRequest,
+  type CreateResearchScanRequest,
   type ExtractResearchPostsRequest,
+  isActiveResearchScanStatus,
   isActiveStudioRunStatus,
   type List,
   type PutWorkspaceNicheRequest,
   RESEARCH_BREAKOUT_OUTLIER,
   type ResearchPage,
+  type ResearchPageDetail,
   type ResearchScan,
   type ResearchTask,
   type ResearchTasksQuery,
@@ -19,6 +22,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { SCAN_POLL_MS } from "./page/polling";
 
 /** Research query keys. Live events and mutations patch the same caches. */
 export const researchKeys = {
@@ -75,6 +79,9 @@ export function trackedPages(pages: readonly ResearchPage[]): ResearchPage[] {
 
 /** Stores a page the API returned in its workspace's list and its profile. */
 export function cachePage(queryClient: QueryClient, page: ResearchPage) {
+  queryClient.setQueryData<ResearchPageDetail>(researchKeys.page(page.id), (detail) =>
+    detail ? { ...detail, page } : detail,
+  );
   queryClient.setQueryData<List<ResearchPage>>(researchKeys.pages(page.workspaceId), (list) => {
     if (!list) return list;
     const present = list.items.some((item) => item.id === page.id);
@@ -274,6 +281,46 @@ export function useExtractPosts(workspaceId: string) {
       void queryClient.invalidateQueries({ queryKey: researchKeys.posts(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: researchKeys.usage(workspaceId) });
+    },
+  });
+}
+
+/**
+ * A scan with its tasks, oldest first. Read again every few seconds while it is active, besides
+ * the live events.
+ */
+export function researchScanQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: researchKeys.scan(id),
+    queryFn: ({ signal }) => api.request("research.scans.get", { params: { id }, signal }),
+    refetchInterval: (query) =>
+      query.state.data && isActiveResearchScanStatus(query.state.data.scan.status)
+        ? SCAN_POLL_MS
+        : false,
+  });
+}
+
+/** "Scan now": list the page, extract the top N at a depth (or the pasted links), then report. */
+export function useScanPage(page: ResearchPage) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateResearchScanRequest) =>
+      api.request("research.pages.scan", { params: { id: page.id }, body }),
+    onSuccess: (scan) => cacheScanOnPage(queryClient, page, scan),
+  });
+}
+
+/** Cancels a scan's queued and running tasks. */
+export function useCancelScan(page: ResearchPage) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (scanId: string) =>
+      api.request("research.scans.cancel", { params: { id: scanId } }),
+    onSuccess: (scan) => {
+      cachePage(queryClient, { ...page, activeScan: null });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.page(page.id), exact: true });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.scan(scan.id) });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(page.workspaceId) });
     },
   });
 }
