@@ -32,13 +32,16 @@ The agent calls `POST /api/bridge/pair` and stores the result in `~/.config/loom
   "deviceId": "…",
   "token": "lc_dev_…",
   "workspaceRoot": "/Users/me/Loomcast",
-  "concurrency": { "producer": 1, "render": 1 }
+  "concurrency": { "producer": 1, "render": 1, "tool": 1 }
 }
 ```
 
 - The server URL must use `https`. Plain `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, so the token never travels unencrypted.
-- Pairing again replaces the device id and token but keeps `workspaceRoot`, `concurrency` and `ytDlpPath`.
+- Pairing again replaces the device id and token but keeps `workspaceRoot`, `concurrency`, `ytDlpPath`, `cmPath` and `cmRoot`.
 - `ytDlpPath` (optional, added by hand) is the `yt-dlp` binary used for competitor research: an absolute path, or a name looked up on `PATH`. It defaults to `yt-dlp`.
+- `concurrency` holds the job slots per class: `producer` (chat turns and producer steps), `render` (voice, render, skills sync) and `tool` (studio tool runs, `cm`). An agent paired before the `tool` class reads it as 1. Set `"tool": 0` on a Mac that should never run studio tools; the server then gives them to another paired Mac.
+- `cmPath` (optional, added by hand) is the Content Machine `cm` binary for studio tool runs: an absolute path, or a name looked up on `PATH`. It defaults to `cm`.
+- `cmRoot` (optional, added by hand) is the Content Machine workspace `cm` runs in; it is passed to `cm` as `CM_ROOT` and is its working directory. Without it, `cm` finds its own workspace (the one its binary lives in) and the agent reads that folder from `cm doctor`.
 - `LOOMCAST_AGENT_HOME` moves the whole state directory (used by tests and for running a second agent).
 
 ## Running
