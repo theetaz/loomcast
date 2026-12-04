@@ -3,6 +3,9 @@ import { jobs, studioRuns } from "@loomcast/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CapacityReader } from "../src/deps";
+import { createEventBus } from "../src/lib/bus";
+import { createLogger } from "../src/lib/logger";
+import { createCapacityTracker } from "../src/modules/devices/capacity";
 import { createStudioService, type RunExecutor } from "../src/modules/studio";
 import {
   createPipelineHarness,
@@ -177,5 +180,58 @@ describe("why a queued run waits", () => {
       retryOf: run.id,
       parentRunId: null,
     });
+  });
+});
+
+describe("the wait reason from the devices module's tracker", () => {
+  it("follows the tracker the bridge hub installs into the shared capacity reader", async () => {
+    const mini = await insertDevice(h, "Mac mini (tracker)");
+    // As in the app: one reader object whose methods the hub replaces in place.
+    const capacity: CapacityReader = {
+      snapshot: () => ({ devices: [], queued: { producer: 0, render: 0, tool: 0 } }),
+      waitFor: () => ({ reason: "no_agent" }),
+    };
+    const studio = createStudioService({
+      ...h.deps,
+      runExecutor: executor,
+      presence: { connectedDevices: () => new Set([mini]) },
+      capacity,
+    });
+    const run = await queuedRun(studio);
+    expect(run.wait).toEqual({ reason: "no_agent" });
+
+    const tracker = createCapacityTracker({
+      db: h.db,
+      bus: createEventBus(),
+      clock: h.deps.clock,
+      logger: createLogger({ level: "silent" }),
+    });
+    const detach = tracker.attach({
+      agents: () => [
+        {
+          deviceId: mini,
+          agentVersion: "0.9.0",
+          jobTypes: ["tool.run"],
+          slots: { producer: 0, render: 0, tool: 1 },
+          free: { producer: 0, render: 0, tool: 0 },
+          cm: { version: "0.20.0" },
+          tools: ["cm.analyze"],
+        },
+      ],
+    });
+    capacity.snapshot = () => tracker.snapshot();
+    capacity.waitFor = (job) => tracker.waitFor(job);
+    await tracker.refresh();
+    try {
+      // The test executor's job names no tool, so the tracker finds no Mac that lists it.
+      expect((await studio.runs.get(run.id))?.run.wait).toEqual({
+        reason: "no_capable_agent",
+        deviceId: mini,
+        deviceName: "Mac mini (tracker)",
+      });
+      expect(capacity.snapshot().devices.map((device) => device.id)).toContain(mini);
+    } finally {
+      await detach();
+    }
   });
 });
