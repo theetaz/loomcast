@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { WebSocketServer } from "ws";
 import type { ModuleDeps } from "../../deps";
 import type { Unsubscribe } from "../../lib/bus";
+import { type CapacityTracker, createCapacityTracker } from "../devices/capacity";
 import { createDispatcher, type Dispatcher } from "../jobs/dispatcher";
 import { createJobLifecycle, type JobLifecycle, type SweptJob } from "../jobs/lifecycle";
 import { createReaper, REAPER_INTERVAL_MS, type Reaper } from "../jobs/reaper";
@@ -45,6 +46,8 @@ export interface BridgeHub {
   readonly lifecycle: JobLifecycle;
   readonly dispatcher: Dispatcher;
   readonly reaper: Reaper;
+  /** The devices' capacity, installed into `deps.capacity` while the hub runs. */
+  readonly capacity: CapacityTracker;
   /**
    * One safety-net pass: re-queues jobs not accepted within the accept timeout, applies expired
    * leases, stops those jobs on their previous agent and runs a dispatch round.
@@ -95,6 +98,7 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
   let closed = false;
 
   const lifecycle = createJobLifecycle(deps);
+  const capacity = createCapacityTracker({ db, bus, clock, logger: log });
   const dispatcher = createDispatcher({
     db,
     bus,
@@ -235,6 +239,7 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
       timings,
       previous: () => previous?.drained() ?? Promise.resolve(),
       ready: (ready, hello) => markOnline(ready, hello),
+      capacityChanged: () => capacity.changed(),
     });
     current.set(deviceId, session);
     sessions.add(session);
@@ -282,6 +287,7 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
     }
     const now = clock.now();
     await db.update(devices).set({ lastSeenAt: now }).where(eq(devices.id, session.deviceId));
+    capacity.changed();
     if (session.closeCode !== CLOSE_CODES.revoked) {
       // The devices module publishes the offline status of a revoked device itself.
       bus.publish({
@@ -294,6 +300,17 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
   // ---------------------------------------------------------------- wiring
 
   server.on("upgrade", onUpgrade);
+
+  // The devices' capacity reads this hub's ready connections; `deps.capacity` keeps its object
+  // and answers from the tracker from now on.
+  deps.capacity.snapshot = () => capacity.snapshot();
+  const detachCapacity = capacity.attach({
+    agents: () =>
+      [...current.values()].flatMap((session) => {
+        const load = session.ready ? session.load() : null;
+        return load === null ? [] : [load];
+      }),
+  });
 
   const unsubscribe: Unsubscribe[] = [
     bus.subscribe("job.enqueued", () => {
@@ -354,6 +371,7 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
     lifecycle,
     dispatcher,
     reaper,
+    capacity,
     async sweep() {
       const unaccepted = await sweepUnaccepted();
       const expired = await reaper.sweep();
@@ -367,6 +385,7 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
         for (const stop of unsubscribe) {
           stop();
         }
+        const capacityDetached = detachCapacity();
         clearInterval(pingTimer);
         if (dispatchTimer !== null) {
           clearInterval(dispatchTimer);
@@ -390,6 +409,7 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
         }
         await new Promise<void>((resolve) => wss.close(() => resolve()));
         await Promise.all([...detaching]);
+        await capacityDetached;
       })();
       return closing;
     },

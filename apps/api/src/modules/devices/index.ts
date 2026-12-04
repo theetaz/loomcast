@@ -13,6 +13,14 @@ import type { AppEnv } from "../../types";
 import { currentUser } from "../auth/guards";
 import { createDevicesService } from "./service";
 
+export {
+  type AgentLoad,
+  CAPACITY_EVENT_INTERVAL_MS,
+  type CapacitySource,
+  type CapacityTracker,
+  createCapacityTracker,
+  jobLabel,
+} from "./capacity";
 export { generatePairingCode, hashPairingCode } from "./codes";
 export {
   createDevicesService,
@@ -37,6 +45,8 @@ export const PAIRING_LIMITS = {
  * - `POST /api/devices/pairing-codes` (session): a single-use code, valid for 10 minutes.
  * - `POST /api/bridge/pair` (public): the studio agent exchanges the code for a device token.
  * - `GET /api/devices` (session): paired devices with their live connection state.
+ * - `GET /api/devices/capacity` (session): each device's slots, load and running jobs, and the
+ *   queue per class; `devices.capacity.changed` carries the same picture live.
  * - `DELETE /api/devices/:id` (session): revokes the device and its token.
  *
  * Loomcast is one workspace: every signed-in user sees and manages every device, as any device
@@ -83,6 +93,11 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   router.get(routes["devices.list"].path, async (c) => {
     c.header("Cache-Control", "no-store");
     return c.json({ items: await service.list() }, 200);
+  });
+
+  router.get(routes["devices.capacity"].path, async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(deps.capacity.snapshot(), 200);
   });
 
   router.delete(routes["devices.revoke"].path, async (c) => {
