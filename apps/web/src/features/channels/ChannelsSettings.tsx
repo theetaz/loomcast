@@ -77,7 +77,6 @@ export function ChannelsSettings({ workspace }: { workspace: Workspace }) {
 
   return (
     <div className="flex flex-col gap-(--grid-gap)">
-      <PublisherBanner />
       <SettingsCard
         title="Channels"
         count={query.isSuccess ? channels.length : null}
@@ -149,6 +148,9 @@ export function ChannelsSettings({ workspace }: { workspace: Workspace }) {
         Dry run records the exact request a post would send without publishing it. Approval makes
         every post on the channel wait for a person, whatever the series' publish mode.
       </p>
+      {/* Below the list, not above it: the note arrives with the server's status, after the
+          channels may already be drawn, and here it pushes nothing down. */}
+      <PublisherBanner />
 
       <GoLiveDialog
         channel={goingLive}

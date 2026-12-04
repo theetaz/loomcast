@@ -49,7 +49,10 @@ describe("channel settings", () => {
     expect(within(row(X)).getByText("Dry-run only")).toBeInTheDocument();
     expect(within(row(PLANNING)).getByText(/Planning channel/)).toBeInTheDocument();
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/^Dry-run mode\./);
+    const banner = await screen.findByRole("status");
+    expect(banner).toHaveTextContent(/^Dry-run mode\./);
+    // Below the list, where its late arrival pushes nothing down.
+    expect(list.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const connect = screen.getByRole("button", { name: "Connect" });
     expect(connect).not.toHaveAttribute("aria-disabled");
     expect(connect).toHaveAttribute("aria-haspopup", "menu");
