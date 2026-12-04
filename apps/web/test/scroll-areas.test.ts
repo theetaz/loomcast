@@ -10,12 +10,10 @@ const sources = [join(root, "apps/web/src"), join(root, "packages/ui/src")];
 
 /**
  * Popups whose content only scrolls when the window is too short to fit it. Radix positions and
- * focuses their items, and wrapping them in a ScrollArea breaks keyboard navigation.
+ * focuses their items, and wrapping them in a ScrollArea breaks keyboard navigation. The dropdown
+ * and context menus share their content classes from lib/menu.
  */
-const allowed = new Set([
-  "packages/ui/src/components/dropdown-menu.tsx",
-  "packages/ui/src/components/select.tsx",
-]);
+const allowed = new Set(["packages/ui/src/lib/menu.ts", "packages/ui/src/components/select.tsx"]);
 
 const nativeScroll = /\boverflow-(?:[xy]-)?(?:auto|scroll)\b/;
 

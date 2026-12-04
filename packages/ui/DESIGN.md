@@ -55,7 +55,7 @@ theme.
 | Status | `StatusPill` (label beside a tone dot), `StatusDot` (`kind`+`status`, or `tone`) |
 | Empty places | `empty` primitives; in the app, `EmptyState` / `ErrorState` |
 | Forms | `input`, `input-group` (icons, hints, buttons inside the field), `textarea`, `select`, `checkbox`, `radio-group`, `switch`, `label` |
-| Overlays | `dialog`, `alert-dialog`, `sheet`, `popover`, `hover-card` (previews only), `dropdown-menu`, `tooltip`, `command` |
+| Overlays | `dialog`, `alert-dialog`, `sheet`, `popover`, `hover-card` (previews only), `dropdown-menu`, `context-menu` (same items on right-click), `tooltip`, `command` |
 | Misc | `badge` (counts), `kbd`, `progress`, `breadcrumb`, `avatar`, `skeleton`, `separator`, `scroll-area` (every scrolling region) |
 
 App-level blocks (`apps/web/src/components/`): `PageHeader`, `EmptyState`, `ErrorState`,
