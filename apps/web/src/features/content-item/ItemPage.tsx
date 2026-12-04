@@ -514,13 +514,32 @@ function ItemTabs({
 }
 
 /** The header, then cards in the layout the width will have: stage, tabs and chat. */
+/**
+ * The page before the item answers. The header is built like `ItemHeader`: the back link's row,
+ * the series line, the title with the actions beside it (under it below `lg`) and the status row,
+ * each the height of what it stands in for, so the body under it doesn't drop when it loads.
+ */
 function ItemPageSkeleton() {
   return (
     <>
-      <div aria-hidden="true" className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-7 w-96 max-w-full" />
-        <Skeleton className="h-4 w-64 max-w-full" />
+      <div aria-hidden="true" data-skeleton="" className="flex flex-col gap-3">
+        <div className="flex h-(--control-h-sm) items-center">
+          <Skeleton className="h-4 w-32" />
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex h-[1lh] items-center text-sm">
+            <Skeleton className="h-3 w-40" />
+          </div>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+            <div className="flex h-[1lh] min-w-0 flex-1 items-center text-display">
+              <Skeleton className="h-7 w-96 max-w-full" />
+            </div>
+            <Skeleton className="h-(--control-h) w-48 rounded-md" />
+          </div>
+          <div className="flex h-[1lh] items-center text-sm">
+            <Skeleton className="h-3 w-64 max-w-full" />
+          </div>
+        </div>
       </div>
       <div aria-hidden="true" style={BODY_STYLE} className="@container/item">
         <div className="grid gap-(--grid-gap) @min-[860px]/item:grid-cols-[clamp(16.5rem,30cqw,21.25rem)_minmax(0,1fr)] @min-[1240px]/item:grid-cols-[clamp(18rem,26cqw,23.75rem)_minmax(0,1fr)_var(--rail-w)]">
