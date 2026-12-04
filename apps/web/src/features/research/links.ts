@@ -1,3 +1,5 @@
+import type { ResearchLengthBucket } from "@loomcast/contracts";
+
 // Addresses of the Research area. The posts list and the post page belong to the posts workstream
 // and join the route tree with it; their addresses are fixed by the spec (5a), so the rest of
 // Research links to them by path.
@@ -29,10 +31,15 @@ export function researchPagePath(
   return `/w/${workspace}/research/pages/${pageId}${query(search)}`;
 }
 
-/** The posts list, optionally filtered, such as one page's posts. */
+/** The posts list, optionally filtered, such as one page's posts (`PostsSearch`'s names). */
 export function researchPostsPath(
   workspace: string,
-  search: { pageId?: string; extracted?: boolean; minOutlier?: number } = {},
+  search: {
+    pageId?: string;
+    extracted?: "yes" | "no";
+    outlier?: number;
+    length?: ResearchLengthBucket;
+  } = {},
 ): string {
   return `/w/${workspace}/research/posts${query(search)}`;
 }

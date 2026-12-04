@@ -1,9 +1,11 @@
 import {
   IdSchema,
   RESEARCH_BREAKOUT_OUTLIER,
+  RESEARCH_LENGTH_BUCKETS,
   RESEARCH_PLATFORMS,
   RESEARCH_POST_KINDS,
   RESEARCH_POST_SORTS,
+  type ResearchLengthBucket,
   type ResearchPlatform,
   type ResearchPostKind,
   type ResearchPostsQueryInput,
@@ -70,6 +72,7 @@ export const PostsSearchSchema = z.object({
   platform: z.enum(RESEARCH_PLATFORMS).optional().catch(undefined),
   pageId: IdSchema.optional().catch(undefined),
   kind: z.enum(RESEARCH_POST_KINDS).optional().catch(undefined),
+  length: z.enum(RESEARCH_LENGTH_BUCKETS).optional().catch(undefined),
   outlier: outlierParam.optional().catch(undefined),
   since: z.enum(SINCE_FILTERS).optional().catch(undefined),
   extracted: z.enum(EXTRACTED_FILTERS).optional().catch(undefined),
@@ -85,6 +88,8 @@ export interface PostsFilter {
   platform: ResearchPlatform | null;
   pageId: string | null;
   kind: ResearchPostKind | null;
+  /** One length bucket of "Formats and length"; posts without a known length never match. */
+  length: ResearchLengthBucket | null;
   outlier: OutlierFilter | null;
   since: SinceFilter | null;
   extracted: ExtractedFilter | null;
@@ -96,6 +101,7 @@ export const EMPTY_POSTS_FILTER: PostsFilter = {
   platform: null,
   pageId: null,
   kind: null,
+  length: null,
   outlier: null,
   since: null,
   extracted: null,
@@ -108,6 +114,7 @@ export function filterFromSearch(search: PostsSearch): PostsFilter {
     platform: search.platform ?? null,
     pageId: search.pageId ?? null,
     kind: search.kind ?? null,
+    length: search.length ?? null,
     outlier: search.outlier ?? null,
     since: search.since ?? null,
     extracted: search.extracted ?? null,
@@ -127,6 +134,7 @@ export function searchFromFilter(
     ...(filter.platform ? { platform: filter.platform } : {}),
     ...(filter.pageId ? { pageId: filter.pageId } : {}),
     ...(filter.kind ? { kind: filter.kind } : {}),
+    ...(filter.length ? { length: filter.length } : {}),
     ...(filter.outlier !== null ? { outlier: filter.outlier } : {}),
     ...(filter.since ? { since: filter.since } : {}),
     ...(filter.extracted ? { extracted: filter.extracted } : {}),
@@ -141,6 +149,7 @@ export function hasFilters(filter: PostsFilter): boolean {
     filter.platform !== null ||
     filter.pageId !== null ||
     filter.kind !== null ||
+    filter.length !== null ||
     filter.outlier !== null ||
     filter.since !== null ||
     filter.extracted !== null
@@ -164,6 +173,7 @@ export function postsQuery(
     ...(filter.platform ? { platform: filter.platform } : {}),
     ...(filter.pageId ? { pageId: filter.pageId } : {}),
     ...(filter.kind ? { kind: filter.kind } : {}),
+    ...(filter.length ? { length: filter.length } : {}),
     ...(filter.outlier !== null ? { minOutlier: filter.outlier } : {}),
     ...(filter.since
       ? { since: new Date(day - SINCE_DAYS[filter.since] * 86_400_000).toISOString() }

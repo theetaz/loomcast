@@ -1,7 +1,9 @@
 import {
+  RESEARCH_LENGTH_BUCKETS,
   RESEARCH_PLATFORMS,
   RESEARCH_POST_KINDS,
   RESEARCH_POST_SORTS,
+  type ResearchLengthBucket,
   type ResearchPlatform,
   type ResearchPost,
   type ResearchPostKind,
@@ -24,7 +26,13 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { useDebouncedValue } from "@/features/kb/use-debounced-value";
 import { useRememberedCount } from "@/lib/remembered-count";
-import { handleText, POST_KIND_LABELS, plural, RESEARCH_PLATFORM_LABELS } from "./format";
+import {
+  handleText,
+  LENGTH_BUCKET_LABELS,
+  POST_KIND_LABELS,
+  plural,
+  RESEARCH_PLATFORM_LABELS,
+} from "./format";
 import { PathLink, researchPagesHref } from "./links";
 import { PostGrid, PostGridSkeleton } from "./PostGrid";
 import { PostsTable, PostsTableSkeleton } from "./PostsTable";
@@ -384,6 +392,16 @@ function PostsFilters({
         anyLabel="Every format"
         options={RESEARCH_POST_KINDS.map((value) => ({ value, label: POST_KIND_LABELS[value] }))}
         onChange={(kind) => onChange({ ...filter, kind })}
+      />
+      <FilterSelect<ResearchLengthBucket>
+        label="Length"
+        value={filter.length}
+        anyLabel="Any length"
+        options={RESEARCH_LENGTH_BUCKETS.map((value) => ({
+          value,
+          label: LENGTH_BUCKET_LABELS[value],
+        }))}
+        onChange={(length) => onChange({ ...filter, length })}
       />
       <FilterSelect<`${OutlierFilter}`>
         label="Outlier"

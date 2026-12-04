@@ -33,6 +33,7 @@ describe("posts filters in the address", () => {
       platform: "tiktok",
       pageId: "f2031425-3647-4859-9aab-000000000001",
       kind: "reel",
+      length: "15_30s",
       outlier: 3,
       since: "30d",
       extracted: "yes",
@@ -55,6 +56,7 @@ describe("posts filters in the address", () => {
         pageId: "nope",
         size: 7,
         extracted: "maybe",
+        length: "forever",
       }),
     ).toEqual({
       platform: undefined,
@@ -65,6 +67,7 @@ describe("posts filters in the address", () => {
       extracted: undefined,
       q: undefined,
       kind: undefined,
+      length: undefined,
       sort: undefined,
       view: undefined,
     });
@@ -86,6 +89,11 @@ describe("posts filters in the address", () => {
       extracted: "false",
     });
     expect(postsQuery(EMPTY_POSTS_FILTER, 10, now)).toEqual({ limit: 10, sort: "recent" });
+    expect(postsQuery({ ...EMPTY_POSTS_FILTER, length: "30_60s" }, 10, now)).toEqual({
+      limit: 10,
+      sort: "recent",
+      length: "30_60s",
+    });
   });
 });
 
@@ -181,6 +189,32 @@ describe("posts list", () => {
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     await waitFor(() => expect(currentPath(router)).toBe(postsPath));
     await screen.findByText("10 posts");
+  });
+
+  it("filters by length bucket through the address", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const requests = recordRequests();
+    const { user, router } = renderApp(postsPath, db, [
+      pagesListHandler(Object.values(seed.pages)),
+    ]);
+    await screen.findByRole("table", { name: "Posts" });
+    const expected = Object.values(seed.posts).filter(
+      (post) => post.durationS !== null && post.durationS >= 60 && post.durationS < 180,
+    ).length;
+
+    await user.click(screen.getByRole("combobox", { name: "Length" }));
+    await user.click(await screen.findByRole("option", { name: "1 to 3 min" }));
+    await waitFor(() => expect(currentPath(router)).toBe(`${postsPath}?length=60_180s`));
+    await waitFor(() =>
+      expect(
+        requests
+          .filter((request) => request.path.endsWith("/research/posts"))
+          .at(-1)
+          ?.query.get("length"),
+      ).toBe("60_180s"),
+    );
+    expect(expected).toBeGreaterThan(0);
+    await screen.findByText(new RegExp(`^${expected} posts?`));
   });
 
   it("searches captions, hooks and transcripts", async () => {
