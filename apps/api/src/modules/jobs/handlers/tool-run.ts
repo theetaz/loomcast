@@ -99,12 +99,12 @@ export function createStudioRunHooks(
   options: StudioRunHooksOptions,
 ): JobTypeHooks {
   const { db, bus } = deps;
-  const jobsService = createJobsService({ db, bus });
+  const jobsService = createJobsService({ db, bus, clock: deps.clock });
   // Its runs service queues follow-ups (reviews) through the jobs service; tool runs are never
   // started here, so it needs no run executor.
   const studio = createStudioService({ ...deps, jobs: jobsService });
   const runs = deps.runs ?? studio.runs;
-  const retries = deps.retries ?? createRunRetries({ clock: deps.clock, jobs: jobsService, runs });
+  const retries = deps.retries ?? createRunRetries({ jobs: jobsService, runs });
 
   /** Applies `patch` to the job's run while the run has not ended. */
   async function follow(

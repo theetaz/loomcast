@@ -235,9 +235,10 @@ while `queued`, `wait`:
 
 A failure's kind is the job error's `code` (`STUDIO_ERROR_KINDS`), copied from `cm`'s
 `{"ok": false, "error": {"kind", "message", "retryAfterS"}}`. Three kinds are retried as the
-**same run**: a new job keyed `studio.run:<runId>:<attempt>`, priority 5 and `not_before` after the
-delay (or the tool's `retryAfterS`), while the run goes back to `queued` with `attempt` up by one
-and the failure kept as its error.
+**same run**: the run's job hook asks the jobs service for the next attempt
+(`jobs.scheduleRetry`: a new job keyed `studio.run:<runId>:<attempt>`, priority 5 and `not_before`
+after the delay or the tool's `retryAfterS`), and the run goes back to `queued` with `attempt` up
+by one and the failure kept as its error.
 
 | Kind | Attempts | Waits |
 |---|---|---|
@@ -246,9 +247,10 @@ and the failure kept as its error.
 | `item_busy` | 2 | 2 min |
 
 Any other kind, or the last attempt, fails the run. "Try now" (`studio.runs.retryNow`) clears the
-waiting job's `not_before` and wakes the dispatcher. The agent sends these kinds with
-`retryable: false`; `retryable: true` makes the job lifecycle requeue the job at once, which stays
-for `upload_failed`.
+waiting job's `not_before` (`jobs.releaseNow`) and wakes the dispatcher. That is the only retry of
+these kinds: the job lifecycle never puts a job that failed with a studio error kind straight back
+in the queue, whatever its `retryable`, except `agent_lost` (a lost lease) and `upload_failed`
+(whose next attempt skips `cm`'s work).
 
 ## Warnings and partial outputs
 

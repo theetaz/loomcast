@@ -33,7 +33,7 @@ export interface StudioServiceDeps {
   /** Why queued jobs wait; without it every queued run waits for an agent. */
   capacity?: CapacityReader;
   /** Queues the jobs of reviews and skill runs; without it they stay `queued` with no job. */
-  jobs?: Pick<JobsService, "enqueue">;
+  jobs?: Pick<JobsService, "enqueue" | "releaseNow">;
   /** Makes Library items for "Send to Library"; without it that answers 503. */
   content?: Pick<ContentService, "create" | "createVersion">;
 }

@@ -1,7 +1,7 @@
 import { BRIDGE_TIMINGS, type JobError } from "@loomcast/contracts";
 import { jobs, studioRuns } from "@loomcast/db";
 import { createTestDb, type TestDb } from "@loomcast/db/testing";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, like, ne } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEventBus } from "../src/lib/bus";
 import { createLogger } from "../src/lib/logger";
@@ -39,10 +39,18 @@ function setup() {
     config: { assetVerifyMaxBytes: 1024 },
   });
   const hooks = createJobHooks({ db, bus, clock, logger, assets });
-  const jobsService = createJobsService({ db, bus });
+  const jobsService = createJobsService({ db, bus, clock });
   const lifecycle = createJobLifecycle({ db, bus, clock, hooks });
   const runExecutor = createRunExecutor({ db, bus, clock, hooks, jobs: jobsService });
-  const studio = createStudioService({ db, bus, clock, logger, assets, runExecutor });
+  const studio = createStudioService({
+    db,
+    bus,
+    clock,
+    logger,
+    assets,
+    runExecutor,
+    jobs: jobsService,
+  });
   const dispatcher = createDispatcher({ db, bus, clock, logger, lifecycle, sessions: () => [] });
   return { hooks, lifecycle, studio, dispatcher };
 }
@@ -158,6 +166,36 @@ describe("automatic retries", () => {
       });
     });
   });
+
+  it.each([false, true])(
+    "holds exactly one retry for one rate limit (retryable %s)",
+    async (retryable) => {
+      const run = await queuedAnalysis();
+      await failJob(run.jobId ?? "", { ...rateLimited, retryable });
+      const second = await vi.waitFor(async () => {
+        const row = await runRow(run.id);
+        expect(row).toMatchObject({ status: "queued", attempt: 2 });
+        return row;
+      });
+      // Let any other path that could retry it run first.
+      await vi.waitFor(async () => {
+        expect((await jobRow(run.jobId ?? "")).status).toBe("failed");
+      });
+      const ofRun = await testDb.db
+        .select()
+        .from(jobs)
+        .where(like(jobs.idempotencyKey, `${runAttemptJobKey(run.id, 1)}%`));
+      expect(ofRun.map((job) => job.status).sort()).toEqual(["failed", "queued"]);
+      const held = ofRun.find((job) => job.status === "queued");
+      expect(held).toMatchObject({
+        id: second.jobId,
+        priority: 5,
+        attempt: 0,
+        idempotencyKey: runAttemptJobKey(run.id, 2),
+        notBefore: new Date(clock.now().getTime() + 5 * MINUTE),
+      });
+    },
+  );
 
   it("waits as long as the tool asks", async () => {
     const run = await queuedAnalysis();

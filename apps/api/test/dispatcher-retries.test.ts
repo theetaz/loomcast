@@ -174,15 +174,16 @@ describe("a failed attempt with a studio error kind", () => {
     createJobLifecycle({ db: testDb.db, bus: createEventBus(), clock: createTestClock() });
 
   it("fails the job, leaving the delayed retry to the run", async () => {
-    for (const code of ["rate_limited", "network", "item_busy", "upload_failed"]) {
+    for (const code of ["rate_limited", "network", "item_busy"]) {
       const { job, deviceId } = await dispatched();
       const outcome = await lifecycle().fail(deviceId, job.id, error(code));
       expect(outcome.job).toMatchObject({ status: "failed", error: { code } });
     }
   });
 
-  it("still goes straight back to the queue for a lost agent or another retryable code", async () => {
-    for (const code of ["agent_lost", "interrupted"]) {
+  it("still goes straight back to the queue for a lost agent, a failed upload or another retryable code", async () => {
+    // A failed upload's next attempt skips cm's work (spec 4c: retried as before).
+    for (const code of ["agent_lost", "upload_failed", "interrupted"]) {
       const { job, deviceId } = await dispatched();
       const outcome = await lifecycle().fail(deviceId, job.id, error(code));
       expect(outcome.job).toMatchObject({ status: "queued", claimedByDevice: null });

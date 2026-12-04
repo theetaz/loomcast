@@ -34,14 +34,25 @@ export const INTERRUPTED_ERROR: JobError = {
 /** Most expired or unaccepted jobs handled per sweep; the next sweep takes the rest. */
 const SWEEP_BATCH = 100;
 
+/** Studio error kinds a retryable failure may still requeue at once. */
+const REQUEUED_STUDIO_KINDS: readonly string[] = [
+  // A lost lease.
+  "agent_lost",
+  // The object store refused an output: the next attempt skips `cm`'s work and uploads again.
+  "upload_failed",
+];
+
 /**
- * True when a failed attempt may go straight back to the queue. A studio error kind (other than
- * `agent_lost`, a lost lease) never does: the run's own hook decides, and queues its next attempt
- * as a new job with a delay (`scheduleRetry` in `./service`), so `rate_limited` is never retried
- * at once and a kind like `login_required` never at all.
+ * True when a failed attempt may go straight back to the queue. Any other studio error kind never
+ * does: the run's own hook decides, and queues its next attempt as a new job with a delay
+ * (`scheduleRetry` in `./service`), so `rate_limited` is never retried at once and a kind like
+ * `login_required` never at all.
  */
 function requeuesAtOnce(error: JobError): boolean {
-  return error.retryable && (!isStudioErrorKind(error.code) || error.code === "agent_lost");
+  return (
+    error.retryable &&
+    (!isStudioErrorKind(error.code) || REQUEUED_STUDIO_KINDS.includes(error.code))
+  );
 }
 
 /** Reject reasons that no other attempt can fix: the job fails instead of going back to the queue. */

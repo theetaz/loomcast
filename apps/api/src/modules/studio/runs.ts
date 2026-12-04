@@ -53,7 +53,6 @@ import type { StudioContext } from "./context";
 import { runJobKey } from "./executor";
 import { loadArtifacts, toStudioRuns } from "./mappers";
 import { findProjectRow, projectNotFound, writableProject } from "./projects";
-import { clearRetryWait } from "./retries";
 import { mergeSourceFactsTx } from "./sources";
 
 /**
@@ -391,10 +390,8 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
       deviceAffinity: job.deviceAffinity ?? null,
       idempotencyKey: runJobKey(row.id),
       createdBy: row.requestedByUser,
+      ...(job.priority === undefined ? {} : { priority: job.priority }),
     });
-    if ((job.priority ?? 0) !== 0) {
-      await tx.update(jobs).set({ priority: job.priority }).where(eq(jobs.id, queued.id));
-    }
     const [updated] = await tx
       .update(studioRuns)
       .set({ jobId: queued.id })
@@ -925,7 +922,12 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
           row.status === "queued" && row.jobId !== null
             ? await tx.select().from(jobs).where(eq(jobs.id, row.jobId)).for("update")
             : [];
-        if (job === undefined || !(await clearRetryWait(tx, ctx.bus, ctx.clock, job))) {
+        const waiting =
+          job !== undefined &&
+          job.notBefore !== null &&
+          job.notBefore.getTime() > ctx.clock.now().getTime();
+        // The jobs service clears `not_before` and wakes the dispatcher once this commits.
+        if (!waiting || ctx.jobs === null || (await ctx.jobs.releaseNow(tx, job.id)) === null) {
           throw conflict("The run does not wait for a retry.");
         }
         await changes.run(tx, row);
