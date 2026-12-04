@@ -56,9 +56,11 @@ export {
 } from "./registry";
 export { createResearchTools, type ResearchToolsDeps } from "./research";
 export {
+  type ResearchCoreForMcp,
   type ResearchFrameUpload,
   type ResearchIntelPort,
   type ResearchTaskRef,
+  researchIntelFromCore,
   researchIntelSeam,
 } from "./research-seam";
 export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";

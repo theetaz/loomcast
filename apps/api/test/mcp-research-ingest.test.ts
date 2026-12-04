@@ -66,6 +66,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   intel.state.framesBudgetFull = false;
+  intel.state.refuseIngest = undefined;
 });
 
 afterAll(async () => {
@@ -211,6 +212,20 @@ describe("research ingest tools with the task's own job token", () => {
     intel.state.framesBudgetFull = true;
     failed(await call(client, "research.put_frames", frame(taskId, "sprite")), "frames_budget");
     ok(await call(client, "research.put_frames", frame(taskId, "cover")));
+  });
+
+  it("answers the service's own task checks as the tools do", async () => {
+    const { taskId, client } = await extractTask();
+    intel.state.refuseIngest = "not_your_task";
+    failed(
+      await call(client, "research.ingest_intel", { taskId, intel: postIntel() }),
+      "forbidden",
+    );
+    intel.state.refuseIngest = "task_ended";
+    failed(await call(client, "research.ingest_intel", { taskId, intel: postIntel() }), "conflict");
+    expect(intel.calls.ingestIntel.at(-1)).toMatchObject({
+      actor: { kind: "token", userId: ownerId },
+    });
   });
 
   it("refuses a frame over its cap before the service sees it", async () => {

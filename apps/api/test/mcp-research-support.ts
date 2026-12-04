@@ -332,7 +332,7 @@ export interface IntelCalls {
   scanPage: { pageId: string; request: unknown }[];
   setNiche: { workspaceId: string; niche: unknown }[];
   ingestListing: { task: ResearchTaskRef }[];
-  ingestIntel: { task: ResearchTaskRef }[];
+  ingestIntel: { task: ResearchTaskRef; actor: StudioActor }[];
   putFrame: { task: ResearchTaskRef; frame: string }[];
   finalizeFrames: { task: ResearchTaskRef; assetIds: readonly string[] }[];
   searchResearch: { q: string; workspaceId?: string; limit: number }[];
@@ -350,6 +350,8 @@ export function fakeIntel() {
     searchHits: [] as ResearchSearchHit[],
     /** When true, a sprite is refused as over the workspace's frames budget. */
     framesBudgetFull: false,
+    /** A `409` reason the service's own checks answer `ingest_intel` with, such as `task_ended`. */
+    refuseIngest: undefined as string | undefined,
     /** Called on every task read, so a test knows a waiting call has started listening. */
     onGetTask: undefined as ((taskId: string) => void) | undefined,
   };
@@ -426,8 +428,11 @@ export function fakeIntel() {
       calls.ingestListing.push({ task: ref });
       return { pageId: ref.pageId, created: 1, updated: 0, snapshots: 1, queuedExtractions: 0 };
     },
-    async ingestIntel(ref) {
-      calls.ingestIntel.push({ task: ref });
+    async ingestIntel(ref, _intel, actor) {
+      calls.ingestIntel.push({ task: ref, actor });
+      if (state.refuseIngest !== undefined) {
+        throw conflict("The service refused the task.", { reason: state.refuseIngest });
+      }
       return { videoId: ref.postId ?? "", written: true };
     },
     async putFrame(ref, frame) {

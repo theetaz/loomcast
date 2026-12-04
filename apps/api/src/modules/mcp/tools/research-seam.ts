@@ -101,9 +101,11 @@ export interface ResearchIntelPort {
     niche: PutWorkspaceNicheRequest,
     actor: StudioActor,
   ): Promise<WorkspaceNiche>;
+  /** `actor` is the job token's: the service checks it against the task again as it writes. */
   ingestListing(
     task: ResearchTaskRef,
     listing: ProfileListing,
+    actor: StudioActor,
   ): Promise<{
     pageId: string;
     created: number;
@@ -114,15 +116,18 @@ export interface ResearchIntelPort {
   ingestIntel(
     task: ResearchTaskRef,
     intel: PostIntel,
+    actor: StudioActor,
   ): Promise<{ videoId: string; written: boolean }>;
   /** Refuses a sprite over the workspace's frames budget with `409 frames_budget`. */
   putFrame(
     task: ResearchTaskRef,
     frame: ResearchFrameUpload,
+    actor: StudioActor,
   ): Promise<{ assetId: string; upload: UploadInstructions | null }>;
   finalizeFrames(
     task: ResearchTaskRef,
     assetIds: readonly string[],
+    actor: StudioActor,
   ): Promise<{ frames: { assetId: string; frame: "cover" | "sprite"; status: AssetStatus }[] }>;
   /**
    * Research posts whose caption, hook or transcript match `q`, best first, within one workspace
@@ -139,8 +144,8 @@ export interface ResearchIntelPort {
  * Stands in for the research service until workstream A serves pages, posts, tasks and ingest.
  * Every call answers `unavailable`, so a client is told plainly instead of getting empty data.
  *
- * TODO(A): delete once `researchIntelFor(deps)` (or its equivalent) exists; `tools/index.ts`
- * wires the real service in its place.
+ * TODO(A): once `researchCoreFor(deps)` lands, `tools/index.ts` wires
+ * `researchIntelFromCore(researchCoreFor(deps))` in its place and this function goes.
  */
 export function researchIntelSeam(): ResearchIntelPort {
   const unavailable = (): never => {
@@ -166,5 +171,125 @@ export function researchIntelSeam(): ResearchIntelPort {
     putFrame: async () => unavailable(),
     finalizeFrames: async () => unavailable(),
     searchResearch: async () => unavailable(),
+  };
+}
+
+type Maybe<T> = Promise<T | null>;
+
+/**
+ * The part of workstream A's `ResearchCore` (`modules/research/core.ts`, published in the phase 3
+ * context) the MCP tools use, written structurally so this file does not import it before it
+ * lands. TODO(A): replace with `Pick<ResearchCore, …>` once `ResearchCore` is exported.
+ */
+export interface ResearchCoreForMcp {
+  niche: {
+    put(
+      workspaceId: string,
+      input: PutWorkspaceNicheRequest,
+      actor: StudioActor,
+    ): Maybe<WorkspaceNiche>;
+  };
+  pages: {
+    list(workspaceId: string, query?: ResearchPagesQuery): Maybe<ResearchPage[]>;
+    add(
+      workspaceId: string,
+      input: {
+        input: string;
+        platform?: ResearchPlatform;
+        refreshCadence?: ResearchRefreshCadence;
+        extractPolicy?: ResearchExtractPolicy;
+      },
+      actor: StudioActor,
+    ): Maybe<{ page: ResearchPage; created: boolean }>;
+    detail(id: string): Maybe<ResearchPageDetail>;
+    schedule(id: string): Maybe<ResearchPageSchedule>;
+  };
+  posts: {
+    list(
+      workspaceId: string,
+      query: ResearchPostsQuery,
+    ): Maybe<{ items: ResearchPost[]; nextCursor: string | null }>;
+    get(id: string): Maybe<ResearchPostDetail>;
+    extract(
+      input: ExtractResearchPostsRequest,
+      actor: StudioActor,
+      options?: { interactive?: boolean },
+    ): Promise<ExtractResearchPostsResponse>;
+    search(input: {
+      workspaceId?: string;
+      query: string;
+      limit?: number;
+    }): Promise<ResearchSearchHit[]>;
+  };
+  scans: {
+    create(
+      pageId: string,
+      input: CreateResearchScanRequest,
+      actor: StudioActor,
+    ): Maybe<ResearchScan>;
+  };
+  tasks: { get(id: string): Maybe<ResearchTask> };
+  ingest: {
+    listing(
+      taskId: string,
+      listing: ProfileListing,
+      actor: StudioActor,
+    ): ReturnType<ResearchIntelPort["ingestListing"]>;
+    intel(
+      taskId: string,
+      intel: PostIntel,
+      actor: StudioActor,
+    ): ReturnType<ResearchIntelPort["ingestIntel"]>;
+    putFrame(
+      taskId: string,
+      input: ResearchFrameUpload,
+      actor: StudioActor,
+    ): ReturnType<ResearchIntelPort["putFrame"]>;
+    finalizeFrames(
+      taskId: string,
+      assetIds: string[],
+      actor: StudioActor,
+    ): ReturnType<ResearchIntelPort["finalizeFrames"]>;
+  };
+  usage: { get(workspaceId: string): Maybe<ResearchUsage> };
+}
+
+/** The research tools' port over A's research core. A null for a workspace is `not_found`. */
+export function researchIntelFromCore(core: ResearchCoreForMcp): ResearchIntelPort {
+  const workspaceMissing = (): never => {
+    throw new McpToolError("not_found", "No workspace has that id or slug.");
+  };
+  const pageMissing = (): never => {
+    throw new McpToolError("not_found", "No research page has that id.");
+  };
+  return {
+    addPage: async (workspaceId, request, actor) =>
+      (await core.pages.add(workspaceId, request, actor)) ?? workspaceMissing(),
+    getPage: (pageId) => core.pages.detail(pageId),
+    listPages: async (workspaceId, query) =>
+      (await core.pages.list(workspaceId, query)) ?? workspaceMissing(),
+    pageSchedule: (pageId) => core.pages.schedule(pageId),
+    scanPage: async (pageId, request, actor) =>
+      (await core.scans.create(pageId, request, actor)) ?? pageMissing(),
+    async searchPosts(workspaceId, query) {
+      const page = (await core.posts.list(workspaceId, query)) ?? workspaceMissing();
+      return { posts: page.items, nextCursor: page.nextCursor };
+    },
+    getPost: (videoId) => core.posts.get(videoId),
+    // TODO(A): the core takes no conversation yet; Chat's extractions should be filed under
+    // `origin.conversationId` so the conversation hears when their tasks end.
+    extractPosts: (_workspaceId, request, actor, _origin) =>
+      core.posts.extract(request, actor, { interactive: true }),
+    getTask: (taskId) => core.tasks.get(taskId),
+    usage: async (workspaceId) => (await core.usage.get(workspaceId)) ?? workspaceMissing(),
+    setNiche: async (workspaceId, niche, actor) =>
+      (await core.niche.put(workspaceId, niche, actor)) ?? workspaceMissing(),
+    ingestListing: (task, listing, actor) => core.ingest.listing(task.id, listing, actor),
+    ingestIntel: (task, intel, actor) => core.ingest.intel(task.id, intel, actor),
+    putFrame: (task, frame, actor) => core.ingest.putFrame(task.id, frame, actor),
+    finalizeFrames: (task, assetIds, actor) =>
+      core.ingest.finalizeFrames(task.id, [...assetIds], actor),
+    searchResearch: ({ q, workspaceId, limit }) =>
+      core.posts.search({ query: q, limit, ...(workspaceId === undefined ? {} : { workspaceId }) }),
   };
 }

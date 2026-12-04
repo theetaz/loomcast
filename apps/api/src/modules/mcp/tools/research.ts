@@ -94,17 +94,25 @@ const REASON_CODES = new Set([
   "duplicate",
   "limit",
   "scan_in_progress",
+  "archived",
   "upload_missing",
   "not_ready",
 ]);
 
-/** A `409` with one of `REASON_CODES` comes back as that code, such as `frames_budget: …`. */
+/**
+ * A `409` with one of `REASON_CODES` comes back as that code, such as `frames_budget: …`. The
+ * service's own task checks answer as the tools' do: `not_your_task` is `forbidden` and
+ * `task_ended` a `conflict`.
+ */
 async function mapErrors<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {
     if (error instanceof HttpError && error.status === 409) {
       const reason = (error.details as { reason?: unknown } | undefined)?.reason;
+      if (reason === "not_your_task") {
+        throw new McpToolError("forbidden", "This job token belongs to another task.");
+      }
       if (typeof reason === "string" && REASON_CODES.has(reason)) {
         throw new McpToolError(reason, error.message);
       }
@@ -723,7 +731,7 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => taskWorkspace(input.taskId),
     async handler(input, ctx) {
       const task = await ownTask(ctx, input.taskId, "list");
-      return mapErrors(() => intel.ingestListing(task, input.listing));
+      return mapErrors(() => intel.ingestListing(task, input.listing, studioActor(ctx.caller)));
     },
     summary: ({ pageId, created, updated, snapshots, queuedExtractions }) =>
       `Stored the listing of page ${pageId}: ${created} new and ${updated} updated posts, ` +
@@ -735,7 +743,7 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => taskWorkspace(input.taskId),
     async handler(input, ctx) {
       const task = await ownTask(ctx, input.taskId, "extract");
-      return mapErrors(() => intel.ingestIntel(task, input.intel));
+      return mapErrors(() => intel.ingestIntel(task, input.intel, studioActor(ctx.caller)));
     },
     summary: ({ videoId, written }) =>
       written
@@ -749,7 +757,7 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     async handler(input, ctx) {
       const task = await ownTask(ctx, input.taskId, "extract");
       const { taskId: _taskId, ...frame } = input;
-      return mapErrors(() => intel.putFrame(task, frame));
+      return mapErrors(() => intel.putFrame(task, frame, studioActor(ctx.caller)));
     },
     summary: ({ assetId, upload }) =>
       upload === null
@@ -763,7 +771,7 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => taskWorkspace(input.taskId),
     async handler(input, ctx) {
       const task = await ownTask(ctx, input.taskId, "extract");
-      return mapErrors(() => intel.finalizeFrames(task, input.assetIds));
+      return mapErrors(() => intel.finalizeFrames(task, input.assetIds, studioActor(ctx.caller)));
     },
     summary: ({ frames }) =>
       frames
