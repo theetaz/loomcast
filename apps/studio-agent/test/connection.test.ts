@@ -19,7 +19,7 @@ const hello: HelloPayload = {
   agentVersion: "0.1.0",
   platform: "darwin-arm64",
   jobTypes: ["system.ping"],
-  credits: { producer: 1, render: 1 },
+  credits: { producer: 1, render: 1, tool: 0 },
   resume: [],
 };
 

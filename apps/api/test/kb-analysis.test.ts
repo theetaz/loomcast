@@ -47,7 +47,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   // One credit per job: hand it back after every test so the next job is dispatched.
-  agent.send({ type: "credits", payload: { producer: 1, render: 1 } });
+  agent.send({ type: "credits", payload: { producer: 1, render: 1, tool: 0 } });
 });
 
 afterAll(async () => {
@@ -214,7 +214,7 @@ describe("reference analysis", () => {
     });
     await waitForStatus(reference.id, "failed");
 
-    agent.send({ type: "credits", payload: { producer: 1, render: 1 } });
+    agent.send({ type: "credits", payload: { producer: 1, render: 1, tool: 0 } });
     const retry = await analyzed(reference.id);
     expect(retry.id).not.toBe(job.id);
     const [row] = await testDb.db.select().from(jobs).where(eq(jobs.id, retry.id));
@@ -262,7 +262,7 @@ describe("reference analysis", () => {
     expect(after.bodyMd).toBe("");
 
     // The current analysis still completes normally.
-    agent.send({ type: "credits", payload: { producer: 1, render: 1 } });
+    agent.send({ type: "credits", payload: { producer: 1, render: 1, tool: 0 } });
     await acceptAssignment(second.id);
     agent.send({
       type: "job.complete",

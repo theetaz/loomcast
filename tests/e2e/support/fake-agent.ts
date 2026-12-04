@@ -454,7 +454,7 @@ export function bridgeUrl(serverUrl: string): string {
 export class FakeStudioAgent {
   readonly #options: FakeAgentOptions;
   #ws: WebSocket | null = null;
-  #credits: Credits = { producer: 1, render: 1 };
+  #credits: Credits = { producer: 1, render: 1, tool: 0 };
   /** Every frame received, parsed. */
   readonly received: ServerToAgent[] = [];
   /** Payloads of the `producer.chat` jobs this agent ran, in order. */

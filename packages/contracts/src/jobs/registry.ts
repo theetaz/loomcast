@@ -1,7 +1,17 @@
 import { z } from "zod";
-import { KB_LIKED_REASON_MAX_LENGTH, ReferenceUrlSchema, TranscriptSchema } from "../api/kb";
+import {
+  isPlainText,
+  KB_LIKED_REASON_MAX_LENGTH,
+  ReferenceUrlSchema,
+  TranscriptSchema,
+} from "../api/kb";
 import { REVIEW_COMMENT_MAX_LENGTH } from "../api/reviews";
-import { IdSchema, MAX_ASSISTANT_TEXT_LENGTH, MessageTextSchema } from "../common";
+import {
+  IdSchema,
+  JsonObjectSchema,
+  MAX_ASSISTANT_TEXT_LENGTH,
+  MessageTextSchema,
+} from "../common";
 import {
   CompetitorPlatformSchema,
   JOB_TYPES,
@@ -28,7 +38,10 @@ import {
   VoiceIdSchema,
 } from "../pipeline/format-rules";
 import { SkillNameSchema, SkillVersionNumberSchema } from "../pipeline/skills";
+import { checkToolArgs, RUNNABLE_TOOLS, toolRegistry } from "../studio/tools";
 import { COMPETITOR_HANDLE_RE, isPublicVideoUrl } from "../util/competitor-url";
+import { StudioSourceUrlSchema } from "../util/source-url";
+import { utf8ByteLength } from "../util/utf8";
 import type { ConcurrencyClass } from "./concurrency";
 import type { JobEventKind } from "./durable-events";
 
@@ -341,6 +354,73 @@ export const SkillsSyncResultSchema = z.object({
 });
 export type SkillsSyncResult = z.infer<typeof SkillsSyncResultSchema>;
 
+/** Largest `data` of a tool run, serialised as JSON, in UTF-8 bytes. */
+export const TOOL_RUN_DATA_MAX_BYTES = 64 * 1024;
+
+/** A file name without folders, for an uploaded source the agent downloads. */
+const ToolRunFilenameSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine(
+    (name) => !/[/\\\t\n\r]/.test(name) && name !== "." && name !== ".." && isPlainText(name),
+    {
+      message: "Use a file name without folders or control characters",
+    },
+  );
+
+/**
+ * What a tool runs on: a public post link (checked again by the agent with `isStudioSourceUrl`),
+ * a ready asset the agent downloads through `asset.get_url`, or nothing.
+ */
+export const ToolRunTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("url"), url: StudioSourceUrlSchema }),
+  z.object({ kind: z.literal("asset"), assetId: IdSchema, filename: ToolRunFilenameSchema }),
+  z.object({ kind: z.literal("none") }),
+]);
+export type ToolRunTarget = z.infer<typeof ToolRunTargetSchema>;
+
+/**
+ * Runs one tool of the studio tool registry for a project run. `args` are re-parsed with the
+ * tool's own schema, and the target must suit the tool. Never carries a command or a secret.
+ */
+export const ToolRunPayloadSchema = z
+  .object({
+    workspaceId: IdSchema,
+    studioProjectId: IdSchema,
+    runId: IdSchema,
+    tool: z.enum(RUNNABLE_TOOLS),
+    args: JsonObjectSchema,
+    target: ToolRunTargetSchema,
+  })
+  .superRefine((payload, ctx) => {
+    checkToolArgs(payload.tool, payload.args, ctx);
+    const wantsSource = toolRegistry[payload.tool].target === "source";
+    if (wantsSource !== (payload.target.kind !== "none")) {
+      ctx.addIssue({
+        code: "custom",
+        message: wantsSource
+          ? `${payload.tool} runs on a source`
+          : `${payload.tool} takes no source`,
+        path: ["target"],
+      });
+    }
+  });
+export type ToolRunPayload = z.infer<typeof ToolRunPayloadSchema>;
+
+/** What a tool run produced; its artifacts were uploaded and finalized before `job.complete`. */
+export const ToolRunResultSchema = z.object({
+  summary: z.string().trim().min(1).max(2_000),
+  /** Small facts for the source and the run row: duration, shots, reviewed, the `cm` item path. */
+  data: JsonObjectSchema.refine(
+    (data) => utf8ByteLength(JSON.stringify(data)) <= TOOL_RUN_DATA_MAX_BYTES,
+    { message: "Tool run data must be at most 64 KiB" },
+  ),
+  artifactIds: z.array(IdSchema).max(200),
+  cmVersion: z.string().max(64),
+});
+export type ToolRunResult = z.infer<typeof ToolRunResultSchema>;
+
 const PRODUCER_STEP_EVENTS = ["status", "session", "tool.activity", "usage", "log"] as const;
 const RENDER_STEP_EVENTS = ["status", "log"] as const;
 
@@ -438,6 +518,19 @@ export const jobRegistry = {
     retry: { maxAttempts: 3, onLeaseExpiry: "requeue" },
     concurrencyClass: "render",
     mcpAccess: "read",
+  },
+  /**
+   * Requeueing is safe: `cm` skips work already done, and artifacts are deduplicated by role and
+   * SHA-256 within a run. The job token uploads the outputs (`studio.add_artifact`).
+   */
+  "tool.run": {
+    payload: ToolRunPayloadSchema,
+    result: ToolRunResultSchema,
+    durableEventKinds: RENDER_STEP_EVENTS,
+    timeoutMs: 45 * 60_000,
+    retry: { maxAttempts: 2, onLeaseExpiry: "requeue" },
+    concurrencyClass: "tool",
+    mcpAccess: "read_write",
   },
 } as const satisfies { readonly [T in JobType]: JobDefinition };
 

@@ -304,7 +304,7 @@ export class FakeAgent {
         agentVersion: "0.1.0-test",
         platform: "darwin-arm64",
         jobTypes: options.jobTypes ?? ["system.ping", "producer.chat"],
-        credits: { producer: 1, render: 1, ...options.credits },
+        credits: { producer: 1, render: 1, tool: 0, ...options.credits },
         resume: options.resume ?? [],
       },
     });

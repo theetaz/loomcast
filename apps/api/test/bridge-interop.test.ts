@@ -72,7 +72,7 @@ function runAgent(
       deviceId: device.deviceId,
       token: device.secret,
       workspaceRoot: join(paths.home, "workspace"),
-      concurrency: { producer: 2, render: 1 },
+      concurrency: { producer: 2, render: 1, tool: 0 },
     },
     paths,
     handlers,

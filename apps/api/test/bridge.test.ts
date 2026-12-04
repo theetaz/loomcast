@@ -161,7 +161,7 @@ describe("bridge protocol handling", () => {
     const server = await start();
     const device = await pairDevice(testDb.db, fixtures.userId);
     const agent = await connect(server, device);
-    agent.send({ type: "credits", payload: { producer: 1, render: 1 } });
+    agent.send({ type: "credits", payload: { producer: 1, render: 1, tool: 0 } });
     expect((await agent.closed).code).toBe(CLOSE_CODES.malformedMessage);
     expect(agent.received).toEqual([]);
   });
@@ -186,7 +186,7 @@ describe("bridge protocol handling", () => {
           agentVersion: "9.0.0",
           platform: "darwin-arm64",
           jobTypes: [],
-          credits: { producer: 1, render: 1 },
+          credits: { producer: 1, render: 1, tool: 0 },
           resume: [],
         },
       }),
@@ -309,7 +309,7 @@ describe("dispatch", () => {
       );
     }
     const agent = await connect(server, device);
-    await agent.hello({ credits: { producer: 2, render: 4 } });
+    await agent.hello({ credits: { producer: 2, render: 4, tool: 0 } });
     const first = await agent.next("job.assign");
     const second = await agent.next("job.assign");
     expect([first.payload.job.id, second.payload.job.id]).toEqual([queued[0]?.id, queued[1]?.id]);
@@ -320,7 +320,7 @@ describe("dispatch", () => {
 
     agent.accept(first.payload.job.id);
     agent.accept(second.payload.job.id);
-    agent.send({ type: "credits", payload: { producer: 0, render: 4 } });
+    agent.send({ type: "credits", payload: { producer: 0, render: 4, tool: 0 } });
     await waitForJob(second.payload.job.id, (row) => row.status === "running");
     await server.hub.dispatcher.run();
     expect(agent.all("job.assign")).toHaveLength(2);
@@ -336,7 +336,7 @@ describe("dispatch", () => {
         },
       },
     });
-    agent.send({ type: "credits", payload: { producer: 1, render: 4 } });
+    agent.send({ type: "credits", payload: { producer: 1, render: 4, tool: 0 } });
     const third = await agent.next("job.assign");
     expect(third.payload.job.id).toBe(queued[2]?.id);
     expect((await jobRow(first.payload.job.id)).status).toBe("succeeded");
@@ -415,7 +415,7 @@ describe("dispatch", () => {
     // No credits until the agent reports some again.
     await server.hub.dispatcher.run();
     expect(agent.all("job.assign")).toHaveLength(1);
-    agent.send({ type: "credits", payload: { producer: 1, render: 1 } });
+    agent.send({ type: "credits", payload: { producer: 1, render: 1, tool: 0 } });
     expect((await agent.next("job.assign")).payload.job.attempt).toBe(1);
   });
 
@@ -450,7 +450,7 @@ describe("dispatch", () => {
     expect((await jobRow(job.id)).status).toBe("dispatched");
 
     // With no free slot, the sweep's dispatch round cannot hand the job straight back.
-    agent.send({ type: "credits", payload: { producer: 0, render: 0 } });
+    agent.send({ type: "credits", payload: { producer: 0, render: 0, tool: 0 } });
     await agent.sync();
     server.clock.advance(2);
     const swept = await server.hub.sweep();
@@ -541,7 +541,7 @@ describe("durable events", () => {
     });
     expect((await agent.next("ack")).payload).toEqual({ jobId: job.id, upToSeq: 1 });
 
-    agent.send({ type: "credits", payload: { producer: 1, render: 1 } });
+    agent.send({ type: "credits", payload: { producer: 1, render: 1, tool: 0 } });
     await agent.next("job.assign");
     agent.accept(job.id);
     agent.send({
@@ -934,7 +934,7 @@ describe("conversation turns through the messages route", () => {
         result: { sdkSessionId: sessionId, finalText: "Sure.", numTurns: 1, durationMs: 10 },
       },
     });
-    agent.send({ type: "credits", payload: { producer: 1, render: 1 } });
+    agent.send({ type: "credits", payload: { producer: 1, render: 1, tool: 0 } });
     await waitForJob(first.job.id, (row) => row.status === "succeeded");
 
     const listed = await send(server.app, "GET", `/api/conversations/${conversationId}/messages`, {

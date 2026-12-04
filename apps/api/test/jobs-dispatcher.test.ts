@@ -60,7 +60,7 @@ describe("dispatcher", () => {
           (index % 2 === 0 ? first : second).claim({
             deviceId: device.deviceId,
             jobTypes: ["system.ping", "producer.chat"],
-            credits: { producer: 3, render: 3 },
+            credits: { producer: 3, render: 3, tool: 0 },
           }),
         ),
       );
@@ -113,7 +113,7 @@ describe("dispatcher", () => {
     const claimed = await dispatcher.claim({
       deviceId: device.deviceId,
       jobTypes: ["system.ping"],
-      credits: { producer: 5, render: 0 },
+      credits: { producer: 5, render: 0, tool: 0 },
       exclude: [a.id],
     });
     expect(claimed.map(({ job }) => job.id)).toEqual([c.id]);
@@ -121,7 +121,7 @@ describe("dispatcher", () => {
       await dispatcher.claim({
         deviceId: device.deviceId,
         jobTypes: ["system.ping"],
-        credits: { producer: 0, render: 5 },
+        credits: { producer: 0, render: 5, tool: 0 },
       }),
     ).toEqual([]);
     await testDb.db.delete(jobs);
@@ -138,7 +138,7 @@ describe("dispatcher", () => {
       deviceId: device.deviceId,
       // Known to the contracts; the job_type enum may not have it until its migration lands.
       jobTypes: ["system.ping", "kb.analyze_reference"],
-      credits: { producer: 2, render: 0 },
+      credits: { producer: 2, render: 0, tool: 0 },
     });
     expect(claimed.map(({ job: row }) => row.id)).toEqual([job.id]);
     await testDb.db.delete(jobs);
@@ -151,7 +151,7 @@ describe("dispatcher", () => {
       target: () => ({
         deviceId: device.deviceId,
         jobTypes: ["system.ping"],
-        credits: { producer: 1, render: 0 },
+        credits: { producer: 1, render: 0, tool: 0 },
       }),
       assign: () => false,
     };

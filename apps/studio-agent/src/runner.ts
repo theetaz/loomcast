@@ -140,7 +140,11 @@ export class JobRunner {
 
   /** Free slots per concurrency class. */
   credits(): Credits {
-    return { producer: this.#free("producer"), render: this.#free("render") };
+    return {
+      producer: this.#free("producer"),
+      render: this.#free("render"),
+      tool: this.#free("tool"),
+    };
   }
 
   /** The `hello.resume` list. */

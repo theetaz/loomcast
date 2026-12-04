@@ -599,7 +599,7 @@ describe("job credentials", () => {
     const assignments = await dispatcher.claim({
       deviceId: device.deviceId,
       jobTypes: payloads.map(([type]) => type),
-      credits: { producer: 10, render: 10 },
+      credits: { producer: 10, render: 10, tool: 0 },
     });
     expect(assignments.map((a) => a.job.id).sort()).toEqual([...ids].sort());
     for (const assignment of assignments) {

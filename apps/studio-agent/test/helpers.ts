@@ -45,7 +45,7 @@ export function testConfig(overrides: Partial<AgentConfig> = {}): AgentConfig {
     deviceId: ids.device,
     token: TEST_TOKEN,
     workspaceRoot: "/tmp/loomcast-workspace",
-    concurrency: { producer: 1, render: 1 },
+    concurrency: { producer: 1, render: 1, tool: 0 },
     ...overrides,
   };
 }

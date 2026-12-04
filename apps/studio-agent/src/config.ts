@@ -19,7 +19,7 @@ import {
 import { normalizeServerUrl } from "./server-url";
 
 /** Jobs run at the same time per concurrency class, unless the config says otherwise. */
-export const DEFAULT_CONCURRENCY: Credits = { producer: 1, render: 1 };
+export const DEFAULT_CONCURRENCY: Credits = { producer: 1, render: 1, tool: 1 };
 
 /** `~/Loomcast`: producer sessions work in `<workspaceRoot>/projects/<workspaceId>`. */
 export function defaultWorkspaceRoot(): string {

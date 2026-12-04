@@ -85,7 +85,7 @@ export class BridgeSession implements DispatchSession {
   #missedPongs = 0;
   #jobTypes = new Set<JobType>();
   /** Free slots the agent last reported. */
-  #credits: Credits = { producer: 0, render: 0 };
+  #credits: Credits = { producer: 0, render: 0, tool: 0 };
   /** Jobs sent with `job.assign` and not yet accepted or rejected, with their class. */
   readonly #pending = new Map<string, ConcurrencyClass>();
   /** Jobs this agent was told to stop, with the time the entry expires. */

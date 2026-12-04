@@ -6,12 +6,13 @@ import { STUDIO_COMMENT_TARGETS, StudioCommentSchema } from "../studio/comment";
 import { STUDIO_LIMITS } from "../studio/limits";
 import { StudioNoteSchema } from "../studio/note";
 import { SkillRefSchema, StudioProjectSchema } from "../studio/project";
-import { StudioRunSchema, StudioRunToolSchema } from "../studio/run";
+import { StudioRunSchema } from "../studio/run";
 import { StudioSourceSchema } from "../studio/source";
+import { checkToolArgs, RunnableToolSchema } from "../studio/tools";
+import { StudioSourceUrlSchema } from "../util/source-url";
 import { checkUploadFile, UploadFileFields, UploadInstructionsSchema } from "./assets";
 import { OffsetPageQuerySchema } from "./common";
 import { ContentItemSchema } from "./content";
-import { ReferenceUrlSchema } from "./kb";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -44,8 +45,8 @@ export const PageStudioProjectsQuerySchema = OffsetPageQuerySchema.extend({
 });
 export type PageStudioProjectsQuery = z.infer<typeof PageStudioProjectsQuerySchema>;
 
-/** A public post link, as pasted. The server also checks it with `isStudioSourceUrl`. */
-export const StudioLinkSourceInputSchema = z.strictObject({ url: ReferenceUrlSchema });
+/** A public post link (`isStudioSourceUrl`); the server stores it normalised. */
+export const StudioLinkSourceInputSchema = z.strictObject({ url: StudioSourceUrlSchema });
 /** A ready `reference_media` asset of the workspace, uploaded first through `assets.createUpload`. */
 export const StudioUploadSourceInputSchema = z.strictObject({
   assetId: IdSchema,
@@ -117,16 +118,18 @@ export const SetStudioPipelineRequestSchema = z.object({
 export type SetStudioPipelineRequest = z.infer<typeof SetStudioPipelineRequestSchema>;
 
 /**
- * Starts a tool run (`queued` until a studio agent takes it). `args` are checked against the
- * tool's schema; `sourceId` names the source a tool that takes one runs on; `stage` defaults to
- * the tool's own stage.
+ * Starts a tool run (`queued` until a studio agent takes it). Only a runnable tool
+ * (`RUNNABLE_TOOLS`) can be started, and `args` are checked against its schema. `sourceId` names
+ * the source a tool that takes one runs on; `stage` defaults to the tool's own stage.
  */
-export const CreateStudioRunRequestSchema = z.object({
-  tool: StudioRunToolSchema,
-  args: JsonObjectSchema.optional(),
-  sourceId: IdSchema.optional(),
-  stage: ProgressStepKeySchema.optional(),
-});
+export const CreateStudioRunRequestSchema = z
+  .object({
+    tool: RunnableToolSchema,
+    args: JsonObjectSchema.optional(),
+    sourceId: IdSchema.optional(),
+    stage: ProgressStepKeySchema.optional(),
+  })
+  .superRefine((request, ctx) => checkToolArgs(request.tool, request.args, ctx));
 export type CreateStudioRunRequest = z.infer<typeof CreateStudioRunRequestSchema>;
 
 /** `GET /api/studio/runs/:id`: the run, its artifacts and the last lines of its log. */

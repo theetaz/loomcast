@@ -18,6 +18,10 @@ export const JOB_ERROR_CODES = [
   "unsupported_job_type",
   /** The producer runtime on the workstation is not logged in. */
   "producer_not_authenticated",
+  /** A studio tool needs a login to fetch the post; run it on the Mac and record it instead. */
+  "login_required",
+  /** A studio tool ran, but uploading its outputs failed; the next attempt skips the tool's work. */
+  "upload_failed",
   /** Any other failure inside the handler. */
   "internal",
 ] as const;

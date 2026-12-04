@@ -67,7 +67,7 @@ describe("studio agent over the bridge", () => {
       agentVersion: AGENT_VERSION,
       platform: detectPlatform(),
       jobTypes: ["system.ping"],
-      credits: { producer: 1, render: 1 },
+      credits: { producer: 1, render: 1, tool: 0 },
       resume: [],
     });
 
@@ -85,8 +85,8 @@ describe("studio agent over the bridge", () => {
       "credits",
     ]);
     expect(bridge.messages("credits").map((message) => message.payload)).toEqual([
-      { producer: 0, render: 1 },
-      { producer: 1, render: 1 },
+      { producer: 0, render: 1, tool: 0 },
+      { producer: 1, render: 1, tool: 0 },
     ]);
   });
 
@@ -123,7 +123,7 @@ describe("studio agent over the bridge", () => {
     bridge.rejectUpgradesWith = null;
     const hello = await bridge.waitFor("hello", () => true, before);
     expect(hello.payload.resume).toEqual([{ jobId: ids.job, lastAckedSeq: 1 }]);
-    expect(hello.payload.credits).toEqual({ producer: 0, render: 1 });
+    expect(hello.payload.credits).toEqual({ producer: 0, render: 1, tool: 0 });
 
     await bridge.waitFor("job.event", (message) => message.payload.seq === 3, before);
     const replayed = bridge.received

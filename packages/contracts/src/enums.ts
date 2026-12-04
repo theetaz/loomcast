@@ -81,6 +81,7 @@ export const JOB_TYPES = [
   "content.voice",
   "content.render",
   "skills.sync",
+  "tool.run",
 ] as const;
 export const JobTypeSchema = z.enum(JOB_TYPES);
 export type JobType = (typeof JOB_TYPES)[number];

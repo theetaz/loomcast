@@ -70,6 +70,7 @@ describe("job registry", () => {
       "content.voice": "read_write",
       "content.render": "read_write",
       "skills.sync": "read",
+      "tool.run": "read_write",
     });
     expect(MCP_ACCESS_SCOPES).toEqual({
       none: [],
