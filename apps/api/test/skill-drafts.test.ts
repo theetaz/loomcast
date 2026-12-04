@@ -9,7 +9,7 @@ import {
   workspaces,
 } from "@loomcast/db";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { skillDraftsServiceFor } from "../src/modules/skill-drafts";
 import type { StudioActor } from "../src/modules/studio";
 import {
@@ -337,6 +337,18 @@ describe("skill drafts", () => {
     const { draft: again, run } = await service.revise(draft.id, "Try again.", studioUser(h));
     expect(again.status).toBe("drafting");
     expect(run?.id).toBe(again.runId);
+  });
+
+  it("fails when its author run is cancelled, as the drafts page's Cancel does", async () => {
+    const { draft } = await createDraft(`${slug}-forge-style`);
+    const response = await call(h, "POST", `/api/studio/runs/${draft.runId}/cancel`);
+    expect(response.status).toBe(200);
+    // The queued job ends at once; its hooks end the run, then settle the draft.
+    await vi.waitFor(async () => {
+      const read = await json<SkillDraft>(await call(h, "GET", `/api/skill-drafts/${draft.id}`));
+      expect(read).toMatchObject({ status: "failed", runId: draft.runId });
+    });
+    expect((await studioOf(h).runs.get(draft.runId ?? ""))?.run.status).toBe("cancelled");
   });
 
   it("forks a published skill into a ready draft", async () => {
