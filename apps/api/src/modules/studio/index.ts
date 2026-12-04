@@ -240,6 +240,12 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     return c.json(await studio.comments.reopen(idParam(c), userStudioActor(c)), 200);
   });
 
+  // A linked item's new progress report changes the project's stages.
+  const unsubscribe = deps.bus.subscribe("content.progress.updated", async (event) => {
+    await studio.projects.itemChanged(event.payload.progress.itemId);
+  });
+  deps.lifecycle.onClose(unsubscribe);
+
   app.route("/", router);
   return router;
 }

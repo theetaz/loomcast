@@ -55,7 +55,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     clock: deps.clock,
     logger: deps.logger,
     assets: deps.assets,
-    changes: createStudioChanges(),
+    changes: createStudioChanges(deps.bus),
   };
   const projects = createProjectsService(ctx);
   return {

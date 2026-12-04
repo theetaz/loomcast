@@ -256,7 +256,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
           })
           .returning();
         if (row === undefined) throw new Error("the artifact was not inserted");
-        await changes.project(tx, project.id);
+        await changes.artifact(tx, project.workspaceId, project.id, row.id);
         return { artifact: await listed(tx, row.id), upload: null, created: true };
       });
     },
@@ -315,7 +315,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
           })
           .returning();
         if (row === undefined) throw new Error("the artifact was not inserted");
-        await changes.project(tx, project.id);
+        await changes.artifact(tx, project.workspaceId, project.id, row.id);
         return { artifact: await listed(tx, row.id), upload, created: true };
       });
     },
@@ -332,7 +332,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
         await ctx.assets.finalize(row.assetId, {}, assetActor);
       }
       return transaction(db, async (tx) => {
-        await ctx.changes.project(tx, row.studioProjectId);
+        await ctx.changes.artifact(tx, row.workspaceId, row.studioProjectId, id);
         return listed(tx, id);
       });
     },
@@ -354,7 +354,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
             ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
           })
           .where(eq(studioArtifacts.id, id));
-        await changes.project(tx, row.studioProjectId);
+        await changes.artifact(tx, row.workspaceId, row.studioProjectId, id);
         return listed(tx, id);
       });
     },
@@ -365,7 +365,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
         if (row === null) throw artifactNotFound();
         await writableProject(tx, row.studioProjectId);
         await tx.delete(studioArtifacts).where(eq(studioArtifacts.id, id));
-        await changes.project(tx, row.studioProjectId);
+        await changes.artifact(tx, row.workspaceId, row.studioProjectId, id);
       });
     },
   };

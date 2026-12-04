@@ -79,7 +79,7 @@ export function createCommentsService(ctx: StudioContext): CommentsService {
     return transaction(db, async (tx) => {
       const row = await findCommentRow(tx, id);
       if (row === null) throw commentNotFound();
-      await writableProject(tx, row.studioProjectId);
+      const project = await writableProject(tx, row.studioProjectId);
       const [updated] = await tx
         .update(studioComments)
         .set(
@@ -90,7 +90,7 @@ export function createCommentsService(ctx: StudioContext): CommentsService {
         .where(eq(studioComments.id, id))
         .returning();
       if (updated === undefined) throw commentNotFound();
-      await changes.project(tx, row.studioProjectId);
+      await changes.comment(tx, project.workspaceId, project.id);
       return mapped(tx, updated);
     });
   }
@@ -118,7 +118,7 @@ export function createCommentsService(ctx: StudioContext): CommentsService {
           })
           .returning();
         if (row === undefined) throw new Error("the comment was not inserted");
-        await changes.project(tx, project.id);
+        await changes.comment(tx, project.workspaceId, project.id);
         return mapped(tx, row);
       });
     },

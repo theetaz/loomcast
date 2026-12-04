@@ -71,7 +71,7 @@ export function createNotesService(ctx: StudioContext): NotesService {
           })
           .returning();
         if (row === undefined) throw new Error("the note was not inserted");
-        await changes.project(tx, project.id);
+        await changes.note(tx, project.workspaceId, project.id);
         return mapped(tx, row);
       });
     },
@@ -80,7 +80,7 @@ export function createNotesService(ctx: StudioContext): NotesService {
       return transaction(db, async (tx) => {
         const row = await findNoteRow(tx, id);
         if (row === null) throw noteNotFound();
-        await writableProject(tx, row.studioProjectId);
+        const project = await writableProject(tx, row.studioProjectId);
         if (options.ownOnly === true && !isAuthor(row, actor)) {
           throw forbidden("Only the note's author can change it.");
         }
@@ -95,7 +95,7 @@ export function createNotesService(ctx: StudioContext): NotesService {
           .where(eq(studioNotes.id, id))
           .returning();
         if (updated === undefined) throw noteNotFound();
-        await changes.project(tx, row.studioProjectId);
+        await changes.note(tx, project.workspaceId, project.id);
         return mapped(tx, updated);
       });
     },
@@ -104,9 +104,9 @@ export function createNotesService(ctx: StudioContext): NotesService {
       await transaction(db, async (tx) => {
         const row = await findNoteRow(tx, id);
         if (row === null) throw noteNotFound();
-        await writableProject(tx, row.studioProjectId);
+        const project = await writableProject(tx, row.studioProjectId);
         await tx.delete(studioNotes).where(eq(studioNotes.id, id));
-        await changes.project(tx, row.studioProjectId);
+        await changes.note(tx, project.workspaceId, project.id);
       });
     },
   };

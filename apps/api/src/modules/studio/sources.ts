@@ -197,7 +197,7 @@ export function createSourcesService(ctx: StudioContext): SourcesService {
       return transaction(ctx.db, async (tx) => {
         const project = await writableProject(tx, studioProjectId);
         const { row, created } = await insertSourceTx(ctx, tx, project, input, actor);
-        if (created) await ctx.changes.project(tx, project.id);
+        if (created) await ctx.changes.source(tx, project.workspaceId, project.id);
         return { source: toStudioSource(row), created };
       });
     },
@@ -208,7 +208,7 @@ export function createSourcesService(ctx: StudioContext): SourcesService {
         if (row === null) throw sourceNotFound();
         await writableProject(tx, row.studioProjectId);
         await tx.delete(studioSources).where(eq(studioSources.id, id));
-        await ctx.changes.project(tx, row.studioProjectId);
+        await ctx.changes.source(tx, row.workspaceId, row.studioProjectId);
       });
     },
   };

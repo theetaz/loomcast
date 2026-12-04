@@ -229,7 +229,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
     if (updated.status === "succeeded" && row.status !== "succeeded" && updated.sourceId !== null) {
       await mergeSourceFactsTx(tx, updated.sourceId, updated.data);
     }
-    await changes.project(tx, updated.studioProjectId);
+    await changes.run(tx, updated);
     return updated;
   }
 
@@ -267,7 +267,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
         : ((
             await tx.update(studioRuns).set({ jobId }).where(eq(studioRuns.id, row.id)).returning()
           )[0] ?? row);
-    await changes.project(tx, project.id);
+    await changes.run(tx, queued);
     return mapped(tx, queued);
   }
 

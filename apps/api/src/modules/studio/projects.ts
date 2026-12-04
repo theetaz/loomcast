@@ -26,6 +26,7 @@ import {
   studioArtifacts,
   studioComments,
   studioNotes,
+  studioProjectItems,
   studioProjects,
   studioRuns,
   studioSources,
@@ -128,6 +129,11 @@ export interface ProjectsService {
   archive(id: string, actor: StudioActor): Promise<StudioProject>;
   /** Makes an archived project active again. */
   restore(id: string, actor: StudioActor): Promise<StudioProject>;
+  /**
+   * A linked item changed outside the studio (a new progress report): its project is published
+   * again, since its stages may follow the report. Nothing happens for an item of no project.
+   */
+  itemChanged(itemId: string): Promise<void>;
 }
 
 const STATUS_FILTERS: Record<string, readonly StudioProjectRow["status"][] | null> = {
@@ -436,6 +442,18 @@ export function createProjectsService(ctx: StudioContext): ProjectsService {
           await changes.project(tx, id);
         }
         return mustGet(tx, id);
+      });
+    },
+
+    async itemChanged(itemId) {
+      if (!IdSchema.safeParse(itemId).success) return;
+      await transaction(db, async (tx) => {
+        const [link] = await tx
+          .select({ studioProjectId: studioProjectItems.studioProjectId })
+          .from(studioProjectItems)
+          .where(eq(studioProjectItems.itemId, itemId))
+          .limit(1);
+        if (link !== undefined) await changes.project(tx, link.studioProjectId);
       });
     },
 
