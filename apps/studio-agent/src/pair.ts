@@ -9,10 +9,12 @@ import { AGENT_VERSION, detectPlatform } from "./agent-info";
 import {
   type AgentConfig,
   ConfigError,
+  type ConfigKey,
   DEFAULT_CONCURRENCY,
   defaultWorkspaceRoot,
   loadConfig,
   saveConfig,
+  setConfigValue,
 } from "./config";
 import type { AgentPaths } from "./paths";
 import { normalizeServerUrl } from "./server-url";
@@ -26,6 +28,12 @@ export interface PairOptions {
   readonly code: string;
   /** The device name shown in Settings. */
   readonly name: string;
+  /** Where producer sessions and studio runs keep their files; `~` is expanded. */
+  readonly workspaceRoot?: string;
+  /** The `cm` binary: an absolute path or a name on PATH. */
+  readonly cmPath?: string;
+  /** The Content Machine workspace `cm` works in. */
+  readonly cmRoot?: string;
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
 }
@@ -38,10 +46,12 @@ export class PairingError extends Error {
 /**
  * Exchanges a pairing code for a device token (`POST /api/bridge/pair`) and stores the result in
  * the config file. The workspace root, concurrency, `yt-dlp` and `cm` settings of an earlier
- * pairing are kept.
+ * pairing are kept, unless `workspaceRoot`, `cmPath` or `cmRoot` set them now. Those values are
+ * checked before the code is used, so a typo does not spend it.
  */
 export async function pairDevice(options: PairOptions, paths: AgentPaths): Promise<AgentConfig> {
   const serverUrl = normalizeServerUrl(options.server);
+  const settings = pairSettings(options);
   const request = PairRequestSchema.safeParse({
     code: options.code,
     name: options.name,
@@ -80,7 +90,7 @@ export async function pairDevice(options: PairOptions, paths: AgentPaths): Promi
   }
 
   const previous = loadPreviousConfig(paths);
-  const config: AgentConfig = {
+  let config: AgentConfig = {
     serverUrl,
     deviceId: pair.data.deviceId,
     token: pair.data.token,
@@ -90,8 +100,39 @@ export async function pairDevice(options: PairOptions, paths: AgentPaths): Promi
     ...(previous?.cmPath === undefined ? {} : { cmPath: previous.cmPath }),
     ...(previous?.cmRoot === undefined ? {} : { cmRoot: previous.cmRoot }),
   };
+  for (const [key, value] of settings) {
+    config = setConfigValue(config, key, value);
+  }
   saveConfig(paths, config);
   return config;
+}
+
+/** The settings given with `pair`, checked up front. */
+function pairSettings(options: PairOptions): [ConfigKey, string][] {
+  const settings: [ConfigKey, string][] = [];
+  if (options.workspaceRoot !== undefined) settings.push(["workspaceRoot", options.workspaceRoot]);
+  if (options.cmPath !== undefined) settings.push(["cmPath", options.cmPath]);
+  if (options.cmRoot !== undefined) settings.push(["cmRoot", options.cmRoot]);
+  // A throwaway config, only to run the same checks `config set` runs.
+  let probe = { concurrency: DEFAULT_CONCURRENCY } as AgentConfig;
+  for (const [key, value] of settings) {
+    try {
+      probe = setConfigValue(probe, key, value);
+    } catch (error) {
+      throw new PairingError((error as Error).message);
+    }
+  }
+  return settings;
+}
+
+/**
+ * Whether a pairing would share the production agent's default workspace root with a local
+ * server, whose workspace ids differ.
+ */
+export function sharesDefaultWorkspace(config: AgentConfig): boolean {
+  const host = new URL(config.serverUrl).hostname;
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  return loopback && config.workspaceRoot === defaultWorkspaceRoot();
 }
 
 async function readJson(response: Response): Promise<unknown> {

@@ -8,9 +8,10 @@ Build once, then use the `studio-agent` bin (`dist/cli.mjs`). From the repositor
 
 | Command | Purpose |
 |---|---|
-| `studio-agent pair --server <url> --code <code> [--name <name>]` | Pair this Mac with a server |
+| `studio-agent pair --server <url> --code <code> [--name <name>] [--workspace-root <dir>] [--cm-path <path>] [--cm-root <dir>]` | Pair this Mac with a server, optionally setting where it works |
 | `studio-agent run [--log-level debug\|info\|warn\|error]` | Connect and run jobs until stopped |
 | `studio-agent status` | Show the configuration; the device token is redacted |
+| `studio-agent config set <key> <value>` / `config unset <key>` | Change `workspaceRoot`, `cmPath`, `cmRoot`, `ytDlpPath` or `concurrency.producer\|render\|tool` |
 | `studio-agent service install\|uninstall\|status` | Manage the launchd agent |
 | `studio-agent secrets set\|unset voice-provider-key` | Store or remove the TTS provider key |
 
@@ -37,12 +38,14 @@ The agent calls `POST /api/bridge/pair` and stores the result in `~/.config/loom
 ```
 
 - The server URL must use `https`. Plain `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, so the token never travels unencrypted.
-- Pairing again replaces the device id and token but keeps `workspaceRoot`, `concurrency`, `ytDlpPath`, `cmPath` and `cmRoot`.
-- `ytDlpPath` (optional, added by hand) is the `yt-dlp` binary used for competitor research: an absolute path, or a name looked up on `PATH`. It defaults to `yt-dlp`.
+- Pairing again replaces the device id and token but keeps `workspaceRoot`, `concurrency`, `ytDlpPath`, `cmPath` and `cmRoot`, unless `--workspace-root`, `--cm-path` or `--cm-root` set them. Those values are checked before the code is sent, so a typo does not spend the code.
+- `studio-agent config set <key> <value>` changes one setting later (`config unset` removes `cmPath`, `cmRoot` or `ytDlpPath`). Folders must be absolute after `~` is expanded; programs are absolute paths or plain names on `PATH`; slots are 0 to 64. The server, the device and the token change only by pairing again, and the command never prints the token. Restart the agent to use a new value.
+- `ytDlpPath` (optional) is the `yt-dlp` binary used for competitor research: an absolute path, or a name looked up on `PATH`. It defaults to `yt-dlp`.
 - `concurrency` holds the job slots per class: `producer` (chat turns and producer steps), `render` (voice, render, skills sync) and `tool` (studio tool runs, `cm`). An agent paired before the `tool` class reads it as 1. Set `"tool": 0` on a Mac that should never run studio tools; the server then gives them to another paired Mac.
-- `cmPath` (optional, added by hand) is the Content Machine `cm` binary for studio tool runs: an absolute path, or a name looked up on `PATH`. It defaults to `cm`.
-- `cmRoot` (optional, added by hand) is the Content Machine workspace `cm` runs in; it is passed to `cm` as `CM_ROOT` and is its working directory. Without it, `cm` finds its own workspace (the one its binary lives in) and the agent reads that folder from `cm doctor`.
-- `LOOMCAST_AGENT_HOME` moves the whole state directory (used by tests and for running a second agent).
+- `cmPath` (optional) is the Content Machine `cm` binary for studio tool runs: an absolute path, or a name looked up on `PATH`. It defaults to `cm`.
+- `cmRoot` (optional) is the Content Machine workspace `cm` runs in; it is passed to `cm` as `CM_ROOT` and is its working directory. Without it, `cm` finds its own workspace (the one its binary lives in) and the agent reads that folder from `cm doctor`.
+- `LOOMCAST_AGENT_HOME` moves the whole state directory (used by tests and for running a second agent). A second agent needs its own `workspaceRoot` too: `pair` warns when an agent of a server on this Mac would share the default `~/Loomcast`.
+- `run` prints one line first, such as `server http://localhost:8790 · home ~/.config/loomcast-agent-local · workspace ~/Loomcast-local · cm v0.20.0`, so a wrong home or server is obvious.
 
 ## Running
 

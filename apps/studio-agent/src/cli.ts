@@ -1,25 +1,33 @@
 #!/usr/bin/env node
 import { existsSync, realpathSync } from "node:fs";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { startAgent } from "./agent";
 import { AGENT_VERSION, detectPlatform } from "./agent-info";
 import {
+  type AgentConfig,
+  CONFIG_KEYS,
   configIsShared,
+  isConfigKey,
   isSecretName,
+  isUnsettableConfigKey,
   loadConfig,
   readSecret,
   redactConfig,
   SECRET_NAMES,
+  saveConfig,
   secretsFile,
+  setConfigValue,
   setSecret,
+  UNSETTABLE_CONFIG_KEYS,
+  unsetConfigValue,
   unsetSecret,
 } from "./config";
 import { createHandlers } from "./jobs";
 import { createLogger, isLogLevel, LOG_LEVELS } from "./logger";
-import { pairDevice } from "./pair";
-import { resolveAgentPaths } from "./paths";
+import { pairDevice, sharesDefaultWorkspace } from "./pair";
+import { type AgentPaths, resolveAgentPaths } from "./paths";
 import {
   currentServiceEnvironment,
   installService,
@@ -28,6 +36,7 @@ import {
   serviceStatus,
   uninstallService,
 } from "./service";
+import type { CmProbe } from "./tools/availability";
 
 /** Where a command writes its output; replaced in tests. */
 export interface CliIo {
@@ -46,11 +55,14 @@ export interface CliIo {
 const USAGE = `Usage: studio-agent <command> [options]
 
 Commands:
-  pair --server <url> --code <code> [--name <name>]
+  pair --server <url> --code <code> [--name <name>] [--workspace-root <dir>]
+       [--cm-path <path>] [--cm-root <dir>]
                          Pair this Mac with a Loomcast server
   run [--log-level <level>]
                          Connect to the server and run jobs until stopped
   status                 Show the configuration (the device token is redacted)
+  config set <key> <value> | config unset <key>
+                         Change a setting: ${CONFIG_KEYS.join(", ")}
   service install|uninstall|status
                          Manage the launchd agent that keeps \`run\` going in the background
   secrets set|unset voice-provider-key
@@ -64,6 +76,7 @@ Options:
 type Command = (args: readonly string[], io: CliIo) => Promise<number>;
 
 const commands: Readonly<Record<string, Command>> = {
+  config: configCommand,
   pair: pairCommand,
   run: runCommand,
   secrets: secretsCommand,
@@ -102,23 +115,46 @@ async function pairCommand(args: readonly string[], io: CliIo): Promise<number> 
       server: { type: "string" },
       code: { type: "string" },
       name: { type: "string" },
+      "workspace-root": { type: "string" },
+      "cm-path": { type: "string" },
+      "cm-root": { type: "string" },
     },
     strict: true,
   });
   if (values.server === undefined || values.code === undefined) {
-    io.stderr("Usage: studio-agent pair --server <url> --code <code> [--name <name>]\n");
+    io.stderr(
+      "Usage: studio-agent pair --server <url> --code <code> [--name <name>] [--workspace-root <dir>] [--cm-path <path>] [--cm-root <dir>]\n",
+    );
     return 1;
   }
   const paths = resolveAgentPaths(io.env);
   const config = await pairDevice(
-    { server: values.server, code: values.code, name: values.name ?? hostname() },
+    {
+      server: values.server,
+      code: values.code,
+      name: values.name ?? hostname(),
+      ...(values["workspace-root"] === undefined
+        ? {}
+        : { workspaceRoot: values["workspace-root"] }),
+      ...(values["cm-path"] === undefined ? {} : { cmPath: values["cm-path"] }),
+      ...(values["cm-root"] === undefined ? {} : { cmRoot: values["cm-root"] }),
+    },
     paths,
   );
   io.stdout(
     `Paired with ${config.serverUrl} as device ${config.deviceId}.\n` +
       `The device token is stored in ${paths.configFile}.\n` +
+      `Workspace: ${config.workspaceRoot}\n` +
+      (config.cmPath === undefined ? "" : `cm: ${config.cmPath}\n`) +
+      (config.cmRoot === undefined ? "" : `cm workspace: ${config.cmRoot}\n`) +
       "Start the agent with `studio-agent run`.\n",
   );
+  if (sharesDefaultWorkspace(config)) {
+    io.stderr(
+      `Warning: this agent talks to a server on this Mac but uses ${config.workspaceRoot}, the production agent's workspace root. ` +
+        "Give it its own with `studio-agent config set workspaceRoot ~/Loomcast-local`.\n",
+    );
+  }
   const service = io.service ?? currentServiceEnvironment(io.env);
   if (existsSync(servicePaths(service.homeDir).plist)) {
     io.stdout(
@@ -150,6 +186,8 @@ async function runCommand(args: readonly string[], io: CliIo): Promise<number> {
   }
   const log = createLogger({ level, write: io.stderr });
   const handlers = await createHandlers({ config, paths, log });
+  // One line, so a wrong agent home or server is obvious at a glance.
+  io.stderr(`${startLine(config, paths, handlers.cm.probe())}\n`);
   const agent = startAgent({ config, paths, handlers, log });
 
   const onSignal = (signal: NodeJS.Signals): void => {
@@ -164,6 +202,70 @@ async function runCommand(args: readonly string[], io: CliIo): Promise<number> {
   log.info("studio agent stopped", { reason });
   // Every stop reason is final: restarting cannot fix a revoked token or a superseded connection,
   // so the exit is clean and launchd does not restart the agent.
+  return 0;
+}
+
+/** `server … · home … · workspace … · cm v…`, with the home directory shortened to `~`. */
+export function startLine(
+  config: AgentConfig,
+  paths: AgentPaths,
+  cm: CmProbe | null,
+  home: string = homedir(),
+): string {
+  const tilde = (path: string) =>
+    path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+  const cmPart = cm === null ? "cm not available" : `cm v${cm.cmVersion.replace(/^v/, "")}`;
+  return `server ${config.serverUrl} · home ${tilde(paths.home)} · workspace ${tilde(config.workspaceRoot)} · ${cmPart}`;
+}
+
+const CONFIG_USAGE = `Usage: studio-agent config set <key> <value>
+       studio-agent config unset <key>
+Keys: ${CONFIG_KEYS.join(", ")} (unset: ${UNSETTABLE_CONFIG_KEYS.join(", ")})
+The server, device and token change only by pairing again.
+`;
+
+async function configCommand(args: readonly string[], io: CliIo): Promise<number> {
+  const { positionals } = parseArgs({
+    args: [...args],
+    options: {},
+    allowPositionals: true,
+    strict: true,
+  });
+  const [action, key, value, ...extra] = positionals;
+  const paths = resolveAgentPaths(io.env);
+  const config = loadConfig(paths);
+  if (config === null) {
+    io.stderr("This Mac is not paired. Run `studio-agent pair --server <url> --code <code>`.\n");
+    return 1;
+  }
+  let next: AgentConfig;
+  if (
+    action === "set" &&
+    key !== undefined &&
+    isConfigKey(key) &&
+    value !== undefined &&
+    extra.length === 0
+  ) {
+    next = setConfigValue(config, key, value);
+  } else if (
+    action === "unset" &&
+    key !== undefined &&
+    isUnsettableConfigKey(key) &&
+    value === undefined
+  ) {
+    next = unsetConfigValue(config, key);
+  } else {
+    io.stderr(CONFIG_USAGE);
+    return 1;
+  }
+  saveConfig(paths, next);
+  const shown =
+    action === "unset"
+      ? `Removed ${key}`
+      : `Set ${key} to ${key?.startsWith("concurrency.") ? next.concurrency[key.slice(12) as keyof AgentConfig["concurrency"]] : next[key as "workspaceRoot"]}`;
+  io.stdout(
+    `${shown} in ${paths.configFile}.\nRestart the agent (\`studio-agent run\`, or \`studio-agent service install\`) to use it.\n`,
+  );
   return 0;
 }
 
