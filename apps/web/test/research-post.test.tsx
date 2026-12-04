@@ -1,0 +1,317 @@
+import { routes, STUDIO_WAIT_REASONS } from "@loomcast/contracts";
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  beatSegments,
+  failureOf,
+  frameRole,
+  madeWithLabel,
+  taskWaitText,
+  unavailableText,
+} from "@/features/research/post/words";
+import { recordRequests } from "./support/kb";
+import { renderApp } from "./support/render";
+import { postPath, researchPostsSetup } from "./support/research-posts";
+
+const NOW = "2026-12-04T12:00:00.000Z";
+
+beforeEach(() => {
+  // Only the clock is fixed; timers stay real for the router, MSW and user-event.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(NOW));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function extraction() {
+  return screen.getByRole("region", { name: "Extraction" });
+}
+
+describe("post page words", () => {
+  it("lays the beats on a bar as long as the post", () => {
+    const beats = [
+      { label: "Fix", role: "info", startS: 30, endS: 60, summary: "" },
+      { label: "Setup", role: "hook", startS: 0, endS: 2.4, summary: "" },
+      { label: "Late", role: null, startS: 70, endS: 90, summary: "" },
+    ] as const;
+    expect(beatSegments(beats, 80)).toEqual([
+      { label: "Setup", role: "hook", left: 0, width: 3, startS: 0, endS: 2.4 },
+      { label: "Fix", role: "info", left: 37.5, width: 37.5, startS: 30, endS: 60 },
+      // Past the post's end, clipped.
+      { label: "Late", role: null, left: 87.5, width: 12.5, startS: 70, endS: 90 },
+    ]);
+    // A post without a length is as long as its last beat; no beats, no bar.
+    expect(beatSegments([{ ...beats[0] }], null)[0]).toMatchObject({ left: 50, width: 50 });
+    expect(beatSegments([], 60)).toEqual([]);
+  });
+
+  it("names production classes and frame roles", () => {
+    expect(madeWithLabel("3d_render")).toBe("3D render");
+    expect(madeWithLabel("screen_recording")).toBe("Screen recording");
+    expect(madeWithLabel("ai_video")).toBe("AI video");
+    expect(madeWithLabel(null)).toBe("Unknown");
+    const shots = [{ role: "proof" }] as never;
+    expect(frameRole({ role: "shot", shotIdx: 0 }, shots)).toBe("proof");
+    expect(frameRole({ role: "hook", shotIdx: 0 }, shots)).toBe("hook");
+    expect(frameRole({ role: "shot", shotIdx: 4 }, shots)).toBe("shot");
+  });
+
+  it("says why a queued extraction waits, for every reason", () => {
+    const { seed } = researchPostsSetup(Date.parse(NOW));
+    const words = Object.fromEntries(
+      STUDIO_WAIT_REASONS.map((reason) => [
+        reason,
+        taskWaitText(seed.tasks.waiting[reason], Date.parse(NOW)),
+      ]),
+    );
+    expect(words).toEqual({
+      no_agent: "No studio Mac is online. It starts when one connects.",
+      no_capable_agent:
+        "A studio Mac is online but cannot extract posts. It starts when a Mac with cm extract connects.",
+      busy: "Waiting for a free studio Mac. 2 tasks ahead.",
+      device_offline: "Waits for Mac mini, which is offline.",
+      device_busy: "Waits for Mac mini, which is busy.",
+      backoff: expect.stringMatching(/^The platform asked us to slow down\. It tries again at /),
+    });
+    const overCap = { ...seed.tasks.waiting.backoff, error: null, attempt: 1 };
+    expect(taskWaitText(overCap, Date.parse(NOW))).toMatch(
+      /^Today's extractions are used up\. It starts at \d\d:\d\d\.$/,
+    );
+  });
+
+  it("words each failure with the way on", () => {
+    const { seed } = researchPostsSetup(Date.parse(NOW));
+    const detail = (post: typeof seed.posts.done) => ({ ...seed.postDetailListedOnly, post });
+    expect(failureOf(detail(seed.posts.failedLogin))).toEqual({
+      title: "TikTok wants a login for this post",
+      message:
+        "We never sign in to platforms. Paste the link into a project and upload the video file to study it there.",
+      way: "paste_into_project",
+    });
+    expect(failureOf(detail(seed.posts.failedNetwork))).toEqual({
+      title: "The download was cut off",
+      message: "The connection was reset while downloading.",
+      way: "extract_again",
+    });
+    expect(failureOf(detail(seed.posts.done))).toBeNull();
+    expect(unavailableText(detail(seed.posts.unavailable))).toBe(
+      "The post was removed or made private on 2 Dec 2026. What we measured is kept.",
+    );
+    expect(unavailableText(detail(seed.posts.done))).toBeNull();
+  });
+});
+
+describe("post page", () => {
+  it("shows the keyframes, hook, beats and shots of an extracted post", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const { user } = renderApp(postPath(seed.posts.done.id), db);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "How a hole becomes a tunnel" }),
+    ).toBeVisible();
+    expect(screen.getByText("We keep the link, not the video.")).toBeVisible();
+    expect(screen.getByText("47×")).toBeVisible();
+    expect(screen.getByText("Breakdown: full · checked by eye")).toBeVisible();
+    expect(screen.getByText(/cm v0\.21\.0 ·/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open original" })).toHaveAttribute(
+      "href",
+      seed.posts.done.url,
+    );
+    expect(screen.getByRole("link", { name: "@mildly.elsewhere · TikTok" })).toHaveAttribute(
+      "href",
+      `/w/unfolded/research/pages/${seed.pages.tiktok.id}`,
+    );
+    expect(screen.queryByRole("region", { name: "Extraction" })).not.toBeInTheDocument();
+
+    // Eight frames from the sprite, each with its time and the role of its shot.
+    const strip = screen.getByRole("list", { name: "Keyframes" });
+    const frames = within(strip).getAllByRole("button");
+    expect(frames).toHaveLength(8);
+    expect(frames[0]).toHaveAccessibleName("Enlarge the frame at 0.5 s, hook");
+    expect(frames[2]).toHaveAccessibleName("Enlarge the frame at 0:18, context");
+    expect(frames[7]).toHaveAccessibleName("Enlarge the frame at 1:10, end");
+    const cell = frames[7]?.querySelector<HTMLElement>("[data-slot=sprite-frame]");
+    expect(cell?.style.backgroundPosition).toBe("20% 100%");
+    expect(cell?.style.aspectRatio).toBe("320 / 568");
+
+    await user.click(frames[2] as HTMLElement);
+    const dialog = await screen.findByRole("dialog", { name: "Frame at 0:18" });
+    expect(within(dialog).getByRole("img", { name: "0:18, context" })).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    const hook = screen.getByRole("region", { name: /^Hook · first 2 seconds/ });
+    expect(within(hook).getByText("“If you dig a hole sideways, you have a cave.”")).toBeVisible();
+    expect(within(hook).getByText("A shovel cutting into a hillside")).toBeVisible();
+    expect(within(hook).getByText("HOW A HOLE BECOMES A TUNNEL")).toBeVisible();
+    expect(within(hook).getByText("if-you")).toBeVisible();
+
+    const beats = screen.getByRole("region", { name: /^Beats and shots/ });
+    expect(within(beats).getByText("6 shots · 5.1 cuts a minute")).toBeVisible();
+    const timeline = within(beats).getByRole("list", { name: "Beats" });
+    const segments = within(timeline).getAllByRole("listitem");
+    expect(segments.map((segment) => segment.getAttribute("aria-label"))).toEqual([
+      "Setup, 0.0 s–2.4 s",
+      "Problem, 2.4 s–0:30",
+      "Fix, 0:30–1:00",
+      "Payoff, 1:00–1:11",
+    ]);
+    expect(segments[2]).toHaveStyle({ left: "42.25%", width: "42.26%" });
+
+    const shots = within(beats).getByRole("table", { name: "Shots" });
+    const rows = within(shots).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(6);
+    expect(within(rows[0] as HTMLElement).getByText("3D render")).toBeVisible();
+    expect(within(rows[0] as HTMLElement).getByText("with blender")).toBeVisible();
+    expect(within(rows[1] as HTMLElement).getByText("Screen recording")).toBeVisible();
+
+    const transcript = within(beats).getByRole("button", { name: "Transcript (19 words)" });
+    expect(transcript).toHaveAttribute("aria-expanded", "false");
+    expect(within(beats).getByRole("list", { name: "Transcript", hidden: true })).not.toBeVisible();
+    await user.click(transcript);
+    expect(within(beats).getByRole("list", { name: "Transcript" })).toBeVisible();
+    expect(within(beats).getByText("But caves collapse.")).toBeVisible();
+  });
+
+  it("keeps the last card of the column growing so the page ends level", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const { container } = renderApp(postPath(seed.posts.done.id), db);
+    await screen.findByRole("list", { name: "Keyframes" });
+    const main = container.querySelector("[data-slot=post-main]");
+    expect(main).toHaveClass("flex", "flex-col", "*:last:flex-1");
+  });
+
+  it("offers an extraction for a post only listed", async () => {
+    const { db, seed, state } = researchPostsSetup(Date.parse(NOW));
+    const requests = recordRequests();
+    const { user } = renderApp(postPath(seed.posts.listedOnly.id), db);
+
+    expect(await screen.findByText("Extract to see how it was made")).toBeVisible();
+    expect(screen.getByRole("region", { name: /^Caption/ })).toHaveTextContent(
+      "How a hole becomes a tunnel",
+    );
+    await user.click(screen.getByRole("button", { name: "Extract" }));
+    await waitFor(() => expect(within(extraction()).getByText("Extraction queued")).toBeVisible());
+    expect(
+      within(extraction()).getByText("Waiting for a free studio Mac. It is next."),
+    ).toBeVisible();
+    expect(
+      requests.find((request) => request.path === routes["research.posts.extract"].path)?.body,
+    ).toEqual({ videoIds: [seed.posts.listedOnly.id] });
+    expect(state.posts.find((post) => post.id === seed.posts.listedOnly.id)?.extractStatus).toBe(
+      "queued",
+    );
+  });
+
+  it("says why a queued extraction waits", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    renderApp(postPath(seed.posts.queued.id), db);
+    await screen.findByRole("region", { name: "Extraction" });
+    expect(within(extraction()).getByText("Extraction queued")).toBeVisible();
+    expect(
+      within(extraction()).getByText("Waiting for a free studio Mac. 2 tasks ahead."),
+    ).toBeVisible();
+  });
+
+  it("shows how far an extraction is and on which Mac", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    renderApp(postPath(seed.posts.extracting.id), db);
+    await screen.findByRole("region", { name: "Extraction" });
+    expect(within(extraction()).getByText("Extracting")).toBeVisible();
+    expect(within(extraction()).getByText(/Step: signature/)).toHaveTextContent(
+      "Step: signature · 62%",
+    );
+    expect(within(extraction()).getByRole("button", { name: "Mac mini" })).toBeVisible();
+    expect(
+      within(extraction()).getByRole("progressbar", { name: "Extraction progress" }),
+    ).toBeVisible();
+  });
+
+  it("offers to take a post behind a login wall in by hand", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    renderApp(postPath(seed.posts.failedLogin.id), db);
+    await screen.findByRole("region", { name: "Extraction" });
+    expect(within(extraction()).getByText("TikTok wants a login for this post")).toBeVisible();
+    expect(
+      within(extraction()).getByRole("link", { name: "Paste into a project" }),
+    ).toHaveAttribute("href", "/w/unfolded/studio/projects?new=1");
+    // It can still be tried again.
+    expect(screen.getByRole("button", { name: "Extract again" })).toBeVisible();
+  });
+
+  it("shows a network failure with the server's words and Extract again", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const { user } = renderApp(postPath(seed.posts.failedNetwork.id), db);
+    await screen.findByRole("region", { name: "Extraction" });
+    expect(within(extraction()).getByText("The download was cut off")).toBeVisible();
+    expect(
+      within(extraction()).getByText("The connection was reset while downloading."),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Extract again" }));
+    await waitFor(() => expect(within(extraction()).getByText("Extraction queued")).toBeVisible());
+  });
+
+  it("says why keyframes are missing when the frames budget refused them", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    renderApp(postPath(seed.posts.doneWithWarnings.id), db);
+    expect(await screen.findByText("No keyframes kept")).toBeVisible();
+    expect(
+      within(extraction()).getByText(
+        "Keyframes were not kept: the workspace's frames budget is full. The cover was.",
+      ),
+    ).toBeVisible();
+    // The rest of the breakdown is there.
+    expect(screen.getByRole("table", { name: "Shots" })).toBeVisible();
+  });
+
+  it("keeps what we measured of a removed post", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    renderApp(postPath(seed.posts.unavailable.id), db);
+    await screen.findByRole("region", { name: "Extraction" });
+    expect(
+      within(extraction()).getByText(
+        "The post was removed or made private on 2 Dec 2026. What we measured is kept.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("list", { name: "Keyframes" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Extract/ })).not.toBeInTheDocument();
+  });
+
+  it("saves a post to Knowledge once", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const { user } = renderApp(postPath(seed.posts.done.id), db);
+    await screen.findByRole("list", { name: "Keyframes" });
+
+    await user.click(screen.getByRole("button", { name: "Save to Knowledge" }));
+    expect(await screen.findByText("Saved to Knowledge as a reference")).toBeVisible();
+    const entry = db.kbEntries.find((candidate) => candidate.sourceUrl === seed.posts.done.url);
+    expect(entry).toMatchObject({ kind: "reference", tags: ["research"] });
+
+    await user.click(screen.getByRole("button", { name: "Save to Knowledge" }));
+    expect(await screen.findByText("Already in Knowledge")).toBeVisible();
+    expect(
+      db.kbEntries.filter((candidate) => candidate.sourceUrl === seed.posts.done.url),
+    ).toHaveLength(1);
+  });
+
+  it("says when a post does not exist", async () => {
+    const { db } = researchPostsSetup(Date.parse(NOW));
+    renderApp(postPath("f3142536-4758-496a-8bbc-0000000fffff"), db);
+    expect(await screen.findByRole("heading", { name: "Post not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All posts" })).toHaveAttribute(
+      "href",
+      "/w/unfolded/research/posts",
+    );
+  });
+
+  it("extracts nothing in an archived workspace", async () => {
+    const { db, seed, workspace } = researchPostsSetup(Date.parse(NOW));
+    workspace.status = "archived";
+    renderApp(postPath(seed.posts.listedOnly.id), db);
+    expect(await screen.findByText("Extract to see how it was made")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Extract/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "Save to Knowledge" })).not.toBeInTheDocument();
+  });
+});

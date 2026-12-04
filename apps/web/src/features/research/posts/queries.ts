@@ -131,3 +131,10 @@ export function patchPost(
   const detail = queryClient.getQueryData<ResearchPostDetail>(researchPostKeys.detail(videoId));
   if (detail) storePost(queryClient, change(detail.post));
 }
+
+/** "Save to Knowledge": a reference entry for the post, or the one already made. */
+export function useSaveToKnowledge(videoId: string) {
+  return useMutation({
+    mutationFn: () => api.request("research.posts.toKnowledge", { params: { id: videoId } }),
+  });
+}

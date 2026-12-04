@@ -2,6 +2,7 @@ import {
   type ApiError,
   ExtractResearchPostsRequestSchema,
   type ExtractResearchPostsResponse,
+  RESEARCH_PLATFORMS,
   type ResearchPage,
   type ResearchPost,
   type ResearchPostDetail,
@@ -13,6 +14,7 @@ import {
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
 import { type MockDb, mockId, publish } from "./db";
+import { mockKbEntry, mockReferenceDetail } from "./kb";
 import { type MockResearch, mockResearchTask, researchSeed, toPageRef } from "./research";
 
 // The mock API of Research > Posts and the post page (workstream E): the posts list with its
@@ -253,6 +255,45 @@ export function createResearchPostHandlers(db: MockDb) {
         }
       }
       return HttpResponse.json({ results });
+    }),
+
+    http.get(path("research.posts.get"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = state();
+      const post = rows.posts.find((entry) => entry.id === params.id);
+      const detail = post ? detailOf(rows, post) : null;
+      return detail ? HttpResponse.json(detail) : notFound();
+    }),
+
+    http.post(path("research.posts.toKnowledge"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = state();
+      const post = rows.posts.find((entry) => entry.id === params.id);
+      const workspaceId = post ? workspaceOf(rows, post) : null;
+      if (!post || !workspaceId) return notFound();
+      const known = rows.references[post.id];
+      if (known && db.kbEntries.some((entry) => entry.id === known)) {
+        return HttpResponse.json({ entryId: known, created: false });
+      }
+      const platform = (RESEARCH_PLATFORMS as readonly string[]).includes(post.platform)
+        ? post.platform
+        : "other";
+      const entry = mockKbEntry({
+        workspaceId,
+        kind: "reference",
+        title: post.caption?.split("\n")[0]?.slice(0, 120) || `Post by @${post.handle}`,
+        sourceUrl: post.url,
+        bodyMd: post.caption ?? "",
+        tags: ["research"],
+        reference: mockReferenceDetail({
+          url: post.url ?? "",
+          platform,
+          author: `@${post.handle}`,
+        }),
+      });
+      db.kbEntries.push(entry);
+      rows.references[post.id] = entry.id;
+      return HttpResponse.json({ entryId: entry.id, created: true });
     }),
   ];
 }
