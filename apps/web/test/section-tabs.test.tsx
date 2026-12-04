@@ -29,4 +29,27 @@ describe("section tabs", () => {
     ).toHaveClass("text-destructive");
     expect(screen.getByText("Open section")).toBeInTheDocument();
   });
+
+  it("keeps a loading count's place without announcing it", () => {
+    render(
+      <SectionTabs
+        label="Review sections"
+        tabs={[
+          { value: "waiting", label: "To review", count: null },
+          { value: "missed", label: "Missed posts", count: 0 },
+        ]}
+        value="waiting"
+        onValueChange={vi.fn()}
+      >
+        <p>Open section</p>
+      </SectionTabs>,
+    );
+    const waiting = screen.getByRole("tab", { name: "To review" });
+    const slot = waiting.querySelector("[data-count-pending]");
+    expect(slot).toHaveClass("invisible", "ml-1.5", "text-xs");
+    expect(slot).toHaveAttribute("aria-hidden", "true");
+    expect(waiting.querySelector("[data-count]")).toBeNull();
+    const missed = screen.getByRole("tab", { name: "Missed posts" });
+    expect(missed.querySelector("[data-count-pending]")).toBeNull();
+  });
 });

@@ -77,14 +77,15 @@ export function ApprovalsInbox({
   const { byId: seriesById } = useSeriesOptions(workspaceId);
   const channelById = new Map((channels.data?.items ?? []).map((channel) => [channel.id, channel]));
 
-  const missedTotal = waiting.data?.missedTotal ?? 0;
+  // `null` until the first answer: the tabs keep the counts' place while they load.
+  const missedTotal = waiting.data ? waiting.data.missedTotal : null;
   const tabs: SectionTab[] = [
-    { value: "waiting", label: "To review", count: waiting.data?.total ?? 0 },
+    { value: "waiting", label: "To review", count: waiting.data ? waiting.data.total : null },
     {
       value: "missed",
       label: "Missed posts",
       count: missedTotal,
-      ...(missedTotal > 0 ? { countTone: "destructive" as const } : {}),
+      ...(missedTotal ? { countTone: "destructive" as const } : {}),
     },
   ];
 
