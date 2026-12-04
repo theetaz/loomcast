@@ -148,12 +148,17 @@ export function ReelPlayer({
     };
   }, [engine]);
 
-  const [canFullscreen, setCanFullscreen] = useState(false);
+  // Known before the first paint, so the full-screen button is drawn with the rest of the
+  // controls rather than added beside them a frame later. iOS has no element full screen; its
+  // videos have their own (`webkitEnterFullscreen`, on the element's prototype).
+  const [canFullscreen] = useState(
+    () =>
+      typeof document !== "undefined" &&
+      (document.fullscreenEnabled === true ||
+        typeof (HTMLVideoElement.prototype as FullscreenVideo).webkitEnterFullscreen ===
+          "function"),
+  );
   useEffect(() => {
-    setCanFullscreen(
-      document.fullscreenEnabled === true ||
-        typeof (videoRef.current as FullscreenVideo | null)?.webkitEnterFullscreen === "function",
-    );
     const onChange = () =>
       setFullscreen(frameRef.current !== null && document.fullscreenElement === frameRef.current);
     document.addEventListener("fullscreenchange", onChange);

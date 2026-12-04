@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { createRef, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { playerKeyAction } from "@/features/player/keys";
 import {
@@ -344,5 +345,20 @@ describe("player keys and time", () => {
     expect(formatPlayerTime(3_725_000)).toBe("1:02:05");
     expect(formatPlayerTime(Number.NaN)).toBe("0:00");
     expect(playerValueText(12_000, 58_000)).toBe("0:12 of 0:58");
+  });
+});
+
+describe("reel player first frame", () => {
+  it("draws the full-screen button with the first frame, not a frame later", () => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    try {
+      // Only the first render: no effect has run, as before the browser's first paint.
+      const html = renderToStaticMarkup(
+        withQueries(<ReelPlayer assetId={mockId()} title="Toast lands" fps={30} />),
+      );
+      expect(html).toContain('aria-label="Full screen"');
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenEnabled");
+    }
   });
 });
