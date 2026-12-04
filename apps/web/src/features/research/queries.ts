@@ -185,3 +185,27 @@ export function useRefreshPage() {
     onSuccess: (scan, page) => cacheScanOnPage(queryClient, page, scan),
   });
 }
+
+/** A page with what its profile shows beside the tables. */
+export function researchPageQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: researchKeys.page(id),
+    queryFn: ({ signal }) => api.request("research.pages.get", { params: { id }, signal }),
+  });
+}
+
+/** The page's account snapshots and posts per week. */
+export function researchHistoryQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: researchKeys.history(id),
+    queryFn: ({ signal }) => api.request("research.pages.history", { params: { id }, signal }),
+  });
+}
+
+/** When the page posts: weekday by hour in the workspace's time zone. */
+export function researchScheduleQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: researchKeys.schedule(id),
+    queryFn: ({ signal }) => api.request("research.pages.schedule", { params: { id }, signal }),
+  });
+}
