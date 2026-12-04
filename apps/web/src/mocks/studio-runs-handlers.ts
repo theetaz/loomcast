@@ -18,6 +18,7 @@ import {
   utf8ByteLength,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
+import { mockConversation } from "./conversations";
 import { type MockDb, mockId, publish } from "./db";
 import { skillCatalogItems } from "./skills";
 import { mockStudioRun, withoutText } from "./studio";
@@ -171,6 +172,28 @@ export function createStudioRunHandlers(db: MockDb) {
         createdAt: new Date().toISOString(),
       });
       return HttpResponse.json(saveMockRun(db, run), { status: 201 });
+    }),
+
+    http.post(path("studio.projects.conversation"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      const existing = db.conversations.find(
+        (conversation) => conversation.id === project.conversationId,
+      );
+      if (existing) return HttpResponse.json(existing);
+      // Created on first use, named after the project, and kept on it.
+      const conversation = mockConversation({
+        workspaceId: project.workspaceId,
+        createdBy: db.user.id,
+        title: project.title,
+      });
+      db.conversations.push(conversation);
+      touchStudioProject(db, project.id, (current) => ({
+        ...current,
+        conversationId: conversation.id,
+      }));
+      return HttpResponse.json(conversation);
     }),
 
     http.post(path("studio.skillRuns.create"), async ({ params, request }) => {

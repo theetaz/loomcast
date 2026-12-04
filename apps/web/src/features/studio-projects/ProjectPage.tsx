@@ -2,6 +2,7 @@ import type { StudioProjectDetail, Workspace } from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { DropdownMenuItem } from "@loomcast/ui/components/dropdown-menu";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -19,6 +20,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
 import { type SectionTab, SectionTabs } from "@/components/SectionTabs";
+import { ProjectChat } from "@/features/conversation/ProjectChat";
 import {
   devicesQueryOptions,
   summarizeStudio,
@@ -50,17 +52,51 @@ import { useStudioLive } from "./use-studio-live";
 
 /** Where the Discussion column appears beside the cards (Tailwind's `lg`). */
 export const WIDE_QUERY = "(min-width: 1024px)";
+/** Where the Discussion column can switch to the project's Chat (Tailwind's `xl`). */
+export const CHAT_COLUMN_QUERY = "(min-width: 1280px)";
 
-/** Whether the window is at least `lg` wide, kept current as it resizes. */
-export function useWide(): boolean {
+/** Whether a media query matches, kept current as the window resizes. */
+function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     (onChange) => {
-      const list = window.matchMedia(WIDE_QUERY);
+      const list = window.matchMedia(query);
       list.addEventListener("change", onChange);
       return () => list.removeEventListener("change", onChange);
     },
-    () => window.matchMedia(WIDE_QUERY).matches,
+    () => window.matchMedia(query).matches,
     () => true,
+  );
+}
+
+/** Whether the window is at least `lg` wide, kept current as it resizes. */
+export function useWide(): boolean {
+  return useMediaQuery(WIDE_QUERY);
+}
+
+/** What the column beside the cards shows at `xl`. */
+type SideColumn = "discussion" | "chat";
+
+/** The Discussion | Chat switch in the column's header at `xl`. */
+function ColumnSwitch({
+  value,
+  onChange,
+}: {
+  value: SideColumn;
+  onChange: (value: SideColumn) => void;
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      size="sm"
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next as SideColumn);
+      }}
+      aria-label="Show in the column"
+    >
+      <ToggleGroupItem value="discussion">Discussion</ToggleGroupItem>
+      <ToggleGroupItem value="chat">Chat</ToggleGroupItem>
+    </ToggleGroup>
   );
 }
 
@@ -121,9 +157,13 @@ function ProjectView({
   const archived = project.status === "archived";
   const readOnly = archived || workspace.status !== "active";
   const wide = useWide();
+  const chatColumn = useMediaQuery(CHAT_COLUMN_QUERY);
   const tab: ProjectTab = search.tab ?? "workspace";
-  // At `lg` Discussion is a column, not a tab.
-  const shown: ProjectTab = wide && tab === "discussion" ? "workspace" : tab;
+  // At `lg` Discussion is a column, not a tab; at `xl` that column switches to Chat.
+  const [side, setSide] = useState<SideColumn>(tab === "chat" ? "chat" : "discussion");
+  const column: SideColumn = chatColumn ? side : "discussion";
+  const shown: ProjectTab =
+    (wide && tab === "discussion") || (chatColumn && tab === "chat") ? "workspace" : tab;
   const tabs: SectionTab[] = [
     { value: "workspace", label: "Workspace" },
     { value: "pipeline", label: "Pipeline" },
@@ -131,7 +171,17 @@ function ProjectView({
     ...(wide
       ? []
       : [{ value: "discussion", label: "Discussion", count: project.counts.openComments }]),
+    ...(chatColumn ? [] : [{ value: "chat", label: "Chat" }]),
   ];
+  /** "Ask in chat": the Chat column at `xl`, the Chat tab under it. */
+  const openChat = () => {
+    if (chatColumn) {
+      setSide("chat");
+      if (tab !== "workspace") onSearchChange({ ...search, tab: undefined });
+    } else {
+      onSearchChange({ ...search, tab: "chat" });
+    }
+  };
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
   // The analysis a new skill learns from by default: the newest that succeeded.
@@ -142,6 +192,7 @@ function ProjectView({
   const [focusRequest, setFocusRequest] = useState(0);
   const focusComposer = () => {
     if (!wide && tab !== "discussion") onSearchChange({ ...search, tab: "discussion" });
+    if (chatColumn) setSide("discussion");
     setFocusRequest((count) => count + 1);
   };
   const devices = useQuery(devicesQueryOptions());
@@ -220,6 +271,8 @@ function ProjectView({
         >
           {shown === "pipeline" ? (
             <PipelineTab detail={detail} readOnly={readOnly} />
+          ) : shown === "chat" ? (
+            <ProjectChat project={project} className="h-[min(48rem,calc(100svh-14rem))]" />
           ) : shown === "outputs" ? (
             <OutputsTab detail={detail} readOnly={readOnly} onLink={() => setLinking(true)} />
           ) : (
@@ -272,19 +325,30 @@ function ProjectView({
                     }
                   />
                   {hasScriptCard(detail) ? (
-                    <ScriptCard detail={detail} readOnly={readOnly} />
+                    <ScriptCard detail={detail} readOnly={readOnly} onAskInChat={openChat} />
                   ) : null}
                   <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
                 </>
               }
               discussion={
-                <Discussion
-                  detail={detail}
-                  readOnly={readOnly}
-                  composerRef={composerRef}
-                  focusRequest={focusRequest}
-                  visible={wide || shown === "discussion"}
-                />
+                column === "chat" ? (
+                  <ProjectChat
+                    project={project}
+                    className="h-full"
+                    headerAction={<ColumnSwitch value={column} onChange={setSide} />}
+                  />
+                ) : (
+                  <Discussion
+                    detail={detail}
+                    readOnly={readOnly}
+                    composerRef={composerRef}
+                    focusRequest={focusRequest}
+                    visible={wide || shown === "discussion"}
+                    {...(chatColumn
+                      ? { headerAction: <ColumnSwitch value={column} onChange={setSide} /> }
+                      : {})}
+                  />
+                )
               }
               showDiscussion={shown === "discussion"}
             />

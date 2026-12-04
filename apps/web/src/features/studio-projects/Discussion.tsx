@@ -9,7 +9,16 @@ import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { cn } from "@loomcast/ui/lib/cn";
 import { CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import { type FormEvent, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { RelativeTime } from "@/components/RelativeTime";
 import { errorMessage } from "@/lib/api";
@@ -64,6 +73,7 @@ export function Discussion({
   composerRef,
   focusRequest,
   visible,
+  headerAction,
 }: {
   detail: StudioProjectDetail;
   readOnly: boolean;
@@ -71,6 +81,8 @@ export function Discussion({
   focusRequest: number;
   /** False while the card is hidden (another tab is open under `lg`); focus waits for it. */
   visible: boolean;
+  /** Beside the title, such as the Discussion | Chat switch. */
+  headerAction?: ReactNode;
 }) {
   const headingId = useId();
   const selection = useProjectSelection();
@@ -138,6 +150,7 @@ export function Discussion({
             ? plural(open.length, "open comment", "open comments")
             : "No open comments"}
         </span>
+        {headerAction ? <div className="ml-auto shrink-0">{headerAction}</div> : null}
       </div>
 
       <div className="flex flex-1 flex-col gap-3 px-(--card-pad) pb-3">

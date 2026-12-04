@@ -107,8 +107,11 @@ export function pageQuery(
   };
 }
 
-/** The project page's tabs. Discussion is a tab only under `lg`, where it has no column. */
-export const PROJECT_TABS = ["workspace", "pipeline", "outputs", "discussion"] as const;
+/**
+ * The project page's tabs. Discussion is a tab only under `lg`, where it has no column; Chat only
+ * under `xl`, where the Discussion column switches to it instead.
+ */
+export const PROJECT_TABS = ["workspace", "pipeline", "outputs", "discussion", "chat"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 export const ProjectSearchSchema = z.object({
