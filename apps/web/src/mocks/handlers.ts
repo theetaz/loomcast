@@ -9,6 +9,7 @@ import {
   routes,
   SetWorkspaceIconSchema,
   slugify,
+  UpdateClocksRequestSchema,
   UpdateWorkspaceSchema,
   type Workspace,
 } from "@loomcast/contracts";
@@ -114,6 +115,20 @@ export function createHandlers(db: MockDb) {
     }),
 
     http.get(path("auth.me"), () => (db.signedIn ? HttpResponse.json(db.user) : unauthorized())),
+
+    http.put(path("auth.updateClocks"), async ({ request }) => {
+      if (!db.signedIn) return unauthorized();
+      const parsed = UpdateClocksRequestSchema.safeParse(await request.json());
+      if (!parsed.success) {
+        return apiError(
+          400,
+          "validation_failed",
+          parsed.error.issues[0]?.message ?? "Check the time zones.",
+        );
+      }
+      db.user = { ...db.user, clockTimeZones: parsed.data.timeZones };
+      return HttpResponse.json(db.user);
+    }),
 
     http.get(path("workspaces.list"), () =>
       db.signedIn ? HttpResponse.json({ items: db.workspaces }) : unauthorized(),

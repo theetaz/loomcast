@@ -148,6 +148,7 @@ export const MOCK_USER: Me = {
   role: "owner",
   createdAt: "2026-09-01T08:00:00.000Z",
   lastLoginAt: "2026-10-12T08:00:00.000Z",
+  clockTimeZones: [],
 };
 
 export const MOCK_PASSWORD = "loomcast-demo-password";

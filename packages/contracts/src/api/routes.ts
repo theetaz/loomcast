@@ -39,7 +39,12 @@ import {
   FinalizeAssetRequestSchema,
   ListItemAssetsQuerySchema,
 } from "./assets";
-import { ChangePasswordRequestSchema, LoginRequestSchema, MeSchema } from "./auth";
+import {
+  ChangePasswordRequestSchema,
+  LoginRequestSchema,
+  MeSchema,
+  UpdateClocksRequestSchema,
+} from "./auth";
 import {
   ApprovalsInboxSchema,
   ApprovalsQuerySchema,
@@ -241,6 +246,15 @@ export const routes = {
     method: "GET",
     path: "/api/auth/me",
     auth: "session",
+    response: MeSchema,
+    status: 200,
+  }),
+  /** Replaces the signed-in user's extra clock time zones; answers the updated user. */
+  "auth.updateClocks": route({
+    method: "PUT",
+    path: "/api/auth/me/clocks",
+    auth: "session",
+    body: UpdateClocksRequestSchema,
     response: MeSchema,
     status: 200,
   }),
