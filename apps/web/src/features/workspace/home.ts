@@ -15,12 +15,38 @@ export function readLastWorkspace(): string | null {
   }
 }
 
-export function rememberWorkspace(id: string) {
+/**
+ * Where the app was last used, per browser: inside one workspace, or across all of them on the
+ * "All workspaces" page. `/` and the app-wide pages (settings, the guide) follow it.
+ */
+export const LAST_SCOPE_KEY = "loomcast.scope.last";
+export type LastScope = "all" | "workspace";
+
+export function readLastScope(): LastScope | null {
   try {
-    window.localStorage.setItem(LAST_WORKSPACE_KEY, id);
+    const value = window.localStorage.getItem(LAST_SCOPE_KEY);
+    return value === "all" || value === "workspace" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
   } catch {
     // Storage can be full or blocked; the app then opens the most recent workspace.
   }
+}
+
+export function rememberWorkspace(id: string) {
+  store(LAST_WORKSPACE_KEY, id);
+  store(LAST_SCOPE_KEY, "workspace");
+}
+
+/** The "All workspaces" page was opened: `/` goes back to it. */
+export function rememberAllWorkspaces() {
+  store(LAST_SCOPE_KEY, "all");
 }
 
 /**

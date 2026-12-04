@@ -11,23 +11,30 @@ import {
   TableRow,
 } from "@loomcast/ui/components/table";
 import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { cn } from "@loomcast/ui/lib/cn";
+import { useQuery } from "@tanstack/react-query";
 import { CircleCheckIcon, ClockIcon, RotateCcwIcon } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
+import { StaleListPill } from "@/components/StaleListPill";
+import { TablePagination } from "@/components/TablePagination";
 import { PublisherBanner } from "@/features/channels/PublisherBanner";
 import { publisherStatusQueryOptions } from "@/features/channels/queries";
 import { SettingsCard, TableSkeleton } from "@/features/settings/SettingsCard";
 import { Fact, Facts, IconTile } from "@/features/settings/SettingsSection";
 import { errorMessage } from "@/lib/api";
+import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
+import { clearListStale } from "@/lib/stale-lists";
 import { useNow } from "@/lib/use-now";
 import {
   retryRefusal,
+  TASK_PAGE_SIZE,
   taskKindLabel,
-  tasksQueryOptions,
+  taskListKey,
+  tasksPageQueryOptions,
   taskTarget,
   useRetryTask,
   useSchedulerLive,
@@ -60,36 +67,53 @@ const STALE_TICK_MS = 5 * 60_000;
 export function SchedulerSettings({
   view,
   onViewChange,
+  paging,
 }: {
   view: TaskView;
   onViewChange: (view: TaskView) => void;
+  /** The page and rows per page in the address. */
+  paging: PageSearch;
 }) {
   useSchedulerLive();
-  const query = useInfiniteQuery(tasksQueryOptions(view));
-  const tasks = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const { page, pageSize } = pageOf(paging, TASK_PAGE_SIZE);
+  const query = usePagedQuery((target) => tasksPageQueryOptions(view, target, pageSize), page);
+  const tasks = query.data?.items ?? [];
+  const total = query.data?.total ?? 0;
+  const listKey = taskListKey(view);
+  const readAt = query.isPlaceholderData ? 0 : query.dataUpdatedAt;
+  useEffect(() => {
+    if (readAt > 0) clearListStale(listKey);
+  }, [readAt, listKey]);
 
   return (
     <div className="flex flex-col gap-(--grid-gap)">
       <SchedulerHealth />
       <SettingsCard
         title="Tasks needing attention"
-        count={query.isSuccess ? tasks.length : null}
-        busy={query.isPending}
+        count={query.isSuccess ? total : null}
+        busy={query.isPending || query.isPlaceholderData}
         action={
-          <ToggleGroup
-            type="single"
-            aria-label="Task status"
-            value={view}
-            onValueChange={(value) => {
-              if (isTaskView(value)) onViewChange(value);
-            }}
-          >
-            {TASK_VIEWS.map((entry) => (
-              <ToggleGroupItem key={entry} value={entry} className="px-3">
-                {VIEW_LABELS[entry]}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center gap-2">
+            <StaleListPill
+              listKey={listKey}
+              onRefresh={() => void query.refetch()}
+              refreshing={query.isRefetching}
+            />
+            <ToggleGroup
+              type="single"
+              aria-label="Task status"
+              value={view}
+              onValueChange={(value) => {
+                if (isTaskView(value)) onViewChange(value);
+              }}
+            >
+              {TASK_VIEWS.map((entry) => (
+                <ToggleGroupItem key={entry} value={entry} className="px-3">
+                  {VIEW_LABELS[entry]}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
         }
       >
         {query.isPending ? (
@@ -110,7 +134,13 @@ export function SchedulerSettings({
             description={EMPTY[view].description}
           />
         ) : (
-          <Table aria-label={`${VIEW_LABELS[view]} tasks`} className="table-fixed">
+          <Table
+            aria-label={`${VIEW_LABELS[view]} tasks`}
+            className={cn(
+              "table-fixed transition-opacity duration-150 motion-reduce:transition-none",
+              query.isPlaceholderData && "pointer-events-none opacity-60",
+            )}
+          >
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-1/3 md:w-1/4">Task</TableHead>
@@ -130,17 +160,16 @@ export function SchedulerSettings({
             </TableBody>
           </Table>
         )}
-        {query.hasNextPage ? (
-          <div className="flex justify-center border-divider border-t px-(--card-pad) py-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {query.isFetchingNextPage ? "Loading…" : "Load more"}
-            </Button>
-          </div>
+        {query.data && tasks.length > 0 ? (
+          <TablePagination
+            page={page}
+            pageSize={pageSize}
+            defaultSize={TASK_PAGE_SIZE}
+            total={total}
+            pageCount={Math.max(1, Math.ceil(total / pageSize))}
+            noun={["task", "tasks"]}
+            pending={query.isPlaceholderData}
+          />
         ) : null}
       </SettingsCard>
     </div>

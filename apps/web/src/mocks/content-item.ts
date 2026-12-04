@@ -24,7 +24,7 @@ import {
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
-import { activeJobs, runSingleStep, updateContentItem } from "./content";
+import { activeJobs, mockPreview, runSingleStep, updateContentItem } from "./content";
 import { mockConversation, mockJob } from "./conversations";
 import { type MockDb, mockId, publish } from "./db";
 
@@ -480,6 +480,7 @@ export function createContentItemHandlers(db: MockDb) {
         entry.format = next.format;
         entry.durationMs = next.renderAssetId ? entry.durationMs : null;
         entry.posterAssetId = next.posterAssetId;
+        entry.preview = mockPreview(next);
       });
       return HttpResponse.json({ item: updated, version: next }, { status: 201 });
     }),

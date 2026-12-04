@@ -17,6 +17,10 @@ export const queryKeys = {
   jobs: {
     detail: (id: string) => ["jobs", id] as const,
   },
+  portfolio: {
+    all: ["portfolio"] as const,
+    range: (query: { from: string; to: string }) => ["portfolio", query] as const,
+  },
   analytics: {
     all: ["analytics"] as const,
     overview: (query: { from: string; to: string; workspaceId?: string }) =>

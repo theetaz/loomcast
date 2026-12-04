@@ -280,6 +280,7 @@ describe("calendar and publishing routes", () => {
       "scheduledPosts.reschedule",
       "scheduler.retryTask",
       "scheduler.tasks",
+      "scheduler.tasksPage",
       "series.channels",
       "series.setChannels",
     ]);

@@ -149,10 +149,12 @@ describe("scheduler admin", () => {
     expect(await screen.findByText("No failed tasks")).toBeInTheDocument();
   });
 
-  it("adds a task to the list the moment the scheduler gives up on it", async () => {
+  it("offers a task the moment the scheduler gives up on it", async () => {
     const { db, tasks } = schedulerSetup();
     const stream = fakeStream(db);
-    renderApp("/settings/scheduler", db, [], { createEventSource: stream.factory });
+    const { user } = renderApp("/settings/scheduler", db, [], {
+      createEventSource: stream.factory,
+    });
     await screen.findByRole("table", { name: "Dead tasks" }, { timeout: 5000 });
 
     const refresh = mockTask({
@@ -163,6 +165,8 @@ describe("scheduler admin", () => {
     });
     killTask(db, refresh);
 
+    // The rows on screen stay put; the new dead task arrives with a refresh.
+    await user.click(await screen.findByRole("button", { name: "1 new · Refresh" }));
     await waitFor(() =>
       expect(taskRows()).toEqual([refresh.id, tasks.publish.id, tasks.verify.id]),
     );

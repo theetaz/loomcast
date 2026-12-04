@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { LIBRARY_VIEW_KEY } from "@/features/library/view-preference";
 import { preloadPalette } from "@/features/palette/load";
 import { mockContentItem, updateContentItem } from "@/mocks/content";
-import { publish } from "@/mocks/db";
+import { MOCK_USER, publish } from "@/mocks/db";
 import { recordRequests } from "./support/kb";
-import { librarySetup } from "./support/library";
+import { at, librarySetup } from "./support/library";
 import { fakeStream } from "./support/live";
 import { renderApp } from "./support/render";
 
@@ -55,7 +55,7 @@ describe("library table", () => {
     expect(screen.getByText("4 videos")).toBeInTheDocument();
   });
 
-  it("reads filters from the address and sends them to content.list", async () => {
+  it("reads filters from the address and sends them to content.page", async () => {
     const { db, items, series, rust } = librarySetup();
     const requests = recordRequests();
     renderLibrary(
@@ -65,7 +65,10 @@ describe("library table", () => {
     const grid = await table();
     await waitFor(() => expect(rowTitles(grid)).toEqual([items.moves.title]));
 
-    const list = requests.find((request) => request.path === "/api/content");
+    const list = requests.find((request) => request.path === "/api/content/pages");
+    expect(list?.query.get("page")).toBe("1");
+    expect(list?.query.get("pageSize")).toBe("15");
+    expect(list?.query.get("sort")).toBe("-updated");
     expect(list?.query.get("states")).toBe("script,review");
     expect(list?.query.get("seriesId")).toBe(series.ownership.id);
     expect(list?.query.get("q")).toBe("moves");
@@ -176,25 +179,100 @@ describe("library table", () => {
       ]),
     );
     expect(
-      requests.find((request) => request.path === "/api/content")?.query.get("workspaceId"),
+      requests.find((request) => request.path === "/api/content/pages")?.query.get("workspaceId"),
     ).toBe(rust.id);
+  });
+});
+
+/** The library setup plus `count` ideas in the first workspace, "Idea 1" the newest. */
+function manyItems(count: number) {
+  const setup = librarySetup();
+  for (let index = 1; index <= count; index += 1) {
+    const { item, versions } = mockContentItem({
+      workspaceId: setup.rust.id,
+      title: `Idea ${index}`,
+      createdBy: MOCK_USER.id,
+      createdAt: at(0),
+      updatedAt: at(1_000 - index),
+    });
+    setup.db.contentItems.push(item);
+    setup.db.contentVersions.push(...versions);
+  }
+  return setup;
+}
+
+describe("pages", () => {
+  it("reads numbered pages from the address and walks them with history", async () => {
+    // 60 ideas plus the setup's 4 live Rust items.
+    const { db } = manyItems(60);
+    const { user, router, history } = renderLibrary(db, `${LIBRARY}?page=2`);
+    const grid = await table();
+    // 15 a page by default.
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 16"));
+    expect(rowTitles(grid)).toHaveLength(15);
+    const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
+    expect(nav).toHaveTextContent("16–30 of 64 videos");
+    expect(screen.getByText("64 videos")).toBeInTheDocument();
+
+    // A page link is a real link that keeps the other params; clicking it pushes history.
+    await user.click(within(nav).getByRole("link", { name: "Previous page" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 1"));
+    act(() => history.back());
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }));
+    await waitFor(() => expect(rowTitles(grid)[0]).toBe("Idea 16"));
+  });
+
+  it("starts again on page 1 when a filter or the sort changes, keeping the size", async () => {
+    const { db } = manyItems(60);
+    const { user, router } = renderLibrary(db, `${LIBRARY}?page=2&size=25`);
+    await table();
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2, size: 25 }));
+    await user.click(screen.getByRole("button", { name: "Title" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ sort: "title", size: 25 }));
+    await user.type(screen.getByRole("searchbox", { name: "Search titles and pitches" }), "Idea");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ sort: "title", size: 25, q: "Idea" }),
+    );
+  });
+
+  it("answers a page past the end with the last page and corrects the address", async () => {
+    const { db } = manyItems(60);
+    const { router } = renderLibrary(db, `${LIBRARY}?page=9&size=25`);
+    const grid = await table();
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 3, size: 25 }));
+    expect(rowTitles(grid)[0]).toBe("Idea 51");
+  });
+
+  it("drops bad paging params and hides the footer when everything fits", async () => {
+    const { db } = librarySetup();
+    const { router } = renderLibrary(db, `${LIBRARY}?page=abc&size=37`);
+    await table();
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(screen.queryByRole("navigation", { name: "Pagination, videos" })).toBeNull();
   });
 });
 
 describe("live updates", () => {
   it("patches rows from content.item events", async () => {
     const { db, items, rust } = librarySetup();
-    renderLibrary(db, `${LIBRARY}?states=idea,script`);
+    const { user } = renderLibrary(db, `${LIBRARY}?states=idea,script`);
     const grid = await table();
     await waitFor(() =>
       expect(rowTitles(grid)).toEqual([items.borrow.title, items.question.title]),
     );
 
-    // A new idea from another writer appears at the top.
+    // A new idea from another writer does not push rows around: the reader is offered it.
     const created = mockContentItem({ workspaceId: rust.id, title: "Iterators are lazy" });
     db.contentItems.push(created.item);
     act(() => publish(db, { type: "content.item.created", payload: { item: created.item } }));
+    const pill = await screen.findByRole("button", { name: "1 new · Refresh" });
+    expect(rowTitles(grid)).toEqual([items.borrow.title, items.question.title]);
+    await user.click(pill);
     await waitFor(() => expect(rowTitles(grid)[0]).toBe("Iterators are lazy"));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Refresh$/ })).not.toBeInTheDocument(),
+    );
 
     // An idea gets its script: it changes in place.
     act(() => {
@@ -208,17 +286,81 @@ describe("live updates", () => {
     );
     expect(within(rowOf(items.borrow.title)).getByText("v2")).toBeInTheDocument();
 
-    // The script moves on to storyboard: it leaves this filtered list.
+    // The script moves on to storyboard: its row stays, showing the new state, until a refresh.
     act(() => {
       updateContentItem(db, items.question.id, (item) => {
         item.state = "storyboard";
       });
     });
     await waitFor(() =>
+      expect(within(rowOf(items.question.title)).getByText("Storyboard")).toBeVisible(),
+    );
+    await user.click(await screen.findByRole("button", { name: "List changed · Refresh" }));
+    await waitFor(() =>
       expect(screen.queryByRole("link", { name: items.question.title })).not.toBeInTheDocument(),
     );
-    // Rows stay newest change first: the edited idea is now the newest.
+    // Rows are newest change first again: the edited idea is now the newest.
     expect(rowTitles(grid)).toEqual([items.borrow.title, "Iterators are lazy"]);
+  });
+});
+
+describe("grid", () => {
+  it("draws the page as cards, pages like the table and remembers the view", async () => {
+    const { db, items } = manyItems(20);
+    const requests = recordRequests();
+    const { user, router, unmount } = renderLibrary(db);
+    await table();
+
+    await user.click(screen.getByRole("radio", { name: "Grid" }));
+    const grid = await screen.findByRole("list", { name: "Videos, sorted by updated, descending" });
+    // 20 ideas and the setup's 4 live Rust items: 15 cards on the first page.
+    await waitFor(() => expect(within(grid).getAllByRole("listitem")).toHaveLength(15));
+    expect(within(grid).getByRole("link", { name: "Idea 1" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/content/"),
+    );
+    expect(window.localStorage.getItem(LIBRARY_VIEW_KEY)).toBe("grid");
+    expect(requests.at(-1)?.path).toBe("/api/content/pages");
+
+    const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
+    await user.click(within(nav).getByRole("link", { name: "Next page" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }));
+    await waitFor(() => expect(within(grid).getAllByRole("listitem")).toHaveLength(9));
+    expect(within(grid).getByRole("link", { name: items.borrow.title })).toBeInTheDocument();
+
+    unmount();
+    renderLibrary(db);
+    expect(
+      await screen.findByRole("list", { name: "Videos, sorted by updated, descending" }),
+    ).toBeInTheDocument();
+  });
+
+  it("sorts with the sort menu, starting again on page 1", async () => {
+    window.localStorage.setItem(LIBRARY_VIEW_KEY, "grid");
+    const { db } = manyItems(20);
+    const { user, router } = renderLibrary(db, `${LIBRARY}?page=2&size=10`);
+    await screen.findByRole("list", { name: /^Videos, sorted by/ });
+    // The table sorts by its headers, so only the other views show the menu.
+    await user.click(screen.getByRole("button", { name: "Sort: Updated, descending" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Title" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ sort: "title", size: 10 }));
+    await user.click(screen.getByRole("button", { name: "Sort: Title, ascending" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Descending" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ sort: "-title", size: 10 }));
+    expect(
+      await screen.findByRole("list", { name: "Videos, sorted by title, descending" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Table" }));
+    await table();
+    expect(screen.queryByRole("button", { name: /^Sort:/ })).not.toBeInTheDocument();
+  });
+
+  it("falls back to the table for an unknown stored view", async () => {
+    window.localStorage.setItem(LIBRARY_VIEW_KEY, "mosaic");
+    const { db } = librarySetup();
+    renderLibrary(db);
+    expect(await table()).toBeInTheDocument();
   });
 });
 

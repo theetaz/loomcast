@@ -3,6 +3,7 @@ import {
   type ContentItem,
   DEFAULT_PAGE_LIMIT,
   MAX_PAGE_LIMIT,
+  ReviewQueuePageQuerySchema,
   ReviewQueueQuerySchema,
   routes,
 } from "@loomcast/contracts";
@@ -46,6 +47,26 @@ export function createReviewQueueHandlers(db: MockDb) {
       const items = all.slice(offset, offset + limit).map((item) => ({ ...item }));
       const next = offset + limit;
       return HttpResponse.json({ items, nextCursor: next < all.length ? String(next) : null });
+    }),
+
+    http.get(path("reviews.queuePage"), ({ request }) => {
+      if (!db.signedIn) return apiError(401, "unauthorized", "Sign in to continue.");
+      const url = new URL(request.url);
+      const parsed = ReviewQueuePageQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) return apiError(400, "validation_failed", "The request is not valid.");
+      const query = parsed.data;
+      const all = db.contentItems
+        .filter(
+          (item) =>
+            item.state === "review" &&
+            (!query.workspaceId || item.workspaceId === query.workspaceId),
+        )
+        .sort(queueOrder);
+      const pageSize = query.pageSize ?? DEFAULT_PAGE_LIMIT;
+      const pageCount = Math.max(1, Math.ceil(all.length / pageSize));
+      const page = Math.min(query.page ?? 1, pageCount);
+      const items = all.slice((page - 1) * pageSize, page * pageSize).map((item) => ({ ...item }));
+      return HttpResponse.json({ items, total: all.length, page, pageSize, pageCount });
     }),
   ];
 }

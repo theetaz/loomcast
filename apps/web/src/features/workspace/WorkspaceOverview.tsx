@@ -2,6 +2,7 @@ import { toLocalDateTime, type Workspace } from "@loomcast/contracts";
 import { Badge } from "@loomcast/ui/components/badge";
 import { Button } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SlidersHorizontalIcon } from "lucide-react";
@@ -44,6 +45,9 @@ const longDay = (zone: string) =>
  * and what the workspace is, where it publishes and what changed lately. On wide screens the
  * day and the work sit in the main column and the state of things in a rail beside it.
  */
+/** A grid cell whose card fills it, so cards in one row (or the last of a column) end level. */
+const cell = "flex min-w-0 flex-col *:flex-1";
+
 export function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
   useCalendarLive();
   useApprovalsLive();
@@ -87,34 +91,38 @@ export function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
         summary={calendar.isSuccess ? todaySentence(tiles) : null}
       />
 
-      <div className="grid items-start gap-(--grid-gap) lg:grid-cols-2 wide:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
-        {/* Below `wide` both columns dissolve into one flow, ordered by `order-*`. */}
+      {/*
+       * Two columns from `wide` up: the main column, and a rail beside it. Below `wide` both
+       * dissolve into one flow ordered by `order-*` (two-up from `lg`). Every cell stretches to its
+       * row and the last card of each column grows, so the columns always end level.
+       */}
+      <div className="grid gap-(--grid-gap) lg:grid-cols-2 wide:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
         <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-(--grid-gap)">
-          <div className="order-1 min-w-0 lg:col-span-2">
+          <div className={cn(cell, "order-1 lg:col-span-2")}>
             <TodayCard workspace={workspace} tiles={tiles} next={next} query={calendar} />
           </div>
-          <div className="order-4 min-w-0 empty:hidden lg:col-span-2">
+          <div className={cn(cell, "order-4 empty:hidden lg:col-span-2")}>
             <PerformanceCard workspace={workspace} />
           </div>
           <div className="order-5 grid min-w-0 gap-(--grid-gap) lg:col-span-2 lg:grid-cols-2">
             <KnowledgeAndStats workspace={workspace} />
           </div>
+          <div className={cn(cell, "order-6 wide:flex-1")}>
+            <AboutCard workspace={workspace} />
+          </div>
         </div>
         <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-(--grid-gap)">
-          <div className="order-2 min-w-0">
+          <div className={cn(cell, "order-2")}>
             <NeedsAttention
               workspace={workspace}
               entries={attention}
               pending={approvals.isPending || channels.isPending}
             />
           </div>
-          <div className="order-3 min-w-0">
+          <div className={cn(cell, "order-3")}>
             <ProductionSummary workspaceId={workspace.id} workspaceSlug={workspace.slug} />
           </div>
-          <div className="order-6 min-w-0">
-            <AboutCard workspace={workspace} />
-          </div>
-          <div className="order-7 min-w-0">
+          <div className={cn(cell, "order-7 wide:flex-1")}>
             <ChannelsCard workspace={workspace} />
           </div>
         </div>

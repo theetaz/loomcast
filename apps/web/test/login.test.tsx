@@ -25,7 +25,9 @@ describe("login", () => {
     await user.type(await screen.findByLabelText("Email"), ` ${MOCK_USER.email} `);
     await user.type(screen.getByLabelText("Password"), `${MOCK_PASSWORD}{Enter}`);
 
-    expect(await screen.findByRole("link", { name: /rust in 60 seconds/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "All workspaces", level: 1 }),
+    ).toBeInTheDocument();
     expect(currentPath(router)).toBe("/workspaces");
     expect(body).toEqual({ email: MOCK_USER.email, password: MOCK_PASSWORD });
     expect(db.signedIn).toBe(true);

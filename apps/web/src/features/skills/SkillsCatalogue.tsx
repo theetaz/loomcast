@@ -15,7 +15,7 @@ import { PuzzleIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { Page, PageHeader } from "@/components/PageHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import {
   type CatalogueRow,
@@ -44,7 +44,7 @@ export function SkillsCatalogue() {
   );
 
   return (
-    <Page>
+    <>
       <PageHeader
         title="Skills"
         description="The skills and recipes producers load, their versions, and the content they helped make."
@@ -100,7 +100,7 @@ export function SkillsCatalogue() {
         )}
       </SectionCard>
       {unregistered.length > 0 ? <Unregistered usage={unregistered} /> : null}
-    </Page>
+    </>
   );
 }
 

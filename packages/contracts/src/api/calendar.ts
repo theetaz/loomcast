@@ -42,6 +42,7 @@ export const PostItemSchema = ContentItemSchema.pick({
   state: true,
   format: true,
   posterAssetId: true,
+  preview: true,
 });
 export type PostItem = z.infer<typeof PostItemSchema>;
 

@@ -3,10 +3,10 @@ import { Button } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { Link, Outlet, useLocation, useRouter } from "@tanstack/react-router";
 import { FolderXIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { Page } from "@/components/PageHeader";
+import { PageState } from "@/components/layout/PageColumn";
 import { useKbLive } from "@/features/kb/use-kb-live";
 import { isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
@@ -33,7 +33,7 @@ export function WorkspaceLayout({ param }: { param: string }) {
 
   if (query.isPending) {
     return (
-      <Page className="flex-1">
+      <div className="flex flex-1 flex-col gap-(--grid-gap)">
         <WorkspaceTitle page="Workspace" />
         <div aria-hidden="true" className="flex items-start gap-3">
           <Skeleton className="mt-1 size-6 rounded-md" />
@@ -43,14 +43,14 @@ export function WorkspaceLayout({ param }: { param: string }) {
           </div>
         </div>
         <Skeleton aria-hidden="true" className="min-h-80 flex-1 rounded-xl" />
-      </Page>
+      </div>
     );
   }
 
   if (query.isError) {
     if (isApiError(query.error, 404)) {
       return (
-        <Page className="flex-1 justify-center">
+        <PageState>
           <WorkspaceTitle page="Workspace not found" />
           <h1 className="sr-only">Workspace not found</h1>
           <EmptyState
@@ -63,11 +63,11 @@ export function WorkspaceLayout({ param }: { param: string }) {
               </Button>
             }
           />
-        </Page>
+        </PageState>
       );
     }
     return (
-      <Page className="flex-1 justify-center">
+      <PageState>
         <WorkspaceTitle page="Workspace" />
         <ErrorState
           title="Couldn't load this workspace"
@@ -75,7 +75,7 @@ export function WorkspaceLayout({ param }: { param: string }) {
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
         />
-      </Page>
+      </PageState>
     );
   }
 
@@ -106,29 +106,25 @@ function WorkspaceTitle({ page }: { page: string }) {
 }
 
 /**
- * A page of the open workspace in the usual content column. It sets the document title to
- * `<title> · <workspace>`; pages that name themselves (an entry, say) pass `title={null}` and set
- * it with `useTitle`.
+ * A page of the open workspace. It sets the document title to `<title> · <workspace>` and renders
+ * its sections straight into the app's content column; pages that name themselves (an entry, say)
+ * pass `title={null}` and set it with `useTitle`.
  */
 export function WorkspacePage({
   title,
-  width,
-  className,
   children,
 }: {
   title?: string | null;
-  width?: ComponentProps<typeof Page>["width"];
-  className?: string;
   children: (workspace: Workspace) => ReactNode;
 }) {
   const workspace = useCurrentWorkspace();
   return (
-    <Page width={width} className={className}>
+    <>
       {title === null ? null : (
         <WorkspaceTitle page={title ? `${title} · ${workspace.name}` : workspace.name} />
       )}
       {children(workspace)}
-    </Page>
+    </>
   );
 }
 

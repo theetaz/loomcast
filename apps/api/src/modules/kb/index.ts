@@ -3,6 +3,7 @@ import {
   CreateKbEntrySchema,
   KbSearchQuerySchema,
   ListKbQuerySchema,
+  PageKbQuerySchema,
   routes,
   UpdateKbEntrySchema,
 } from "@loomcast/contracts";
@@ -86,6 +87,20 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
       throw validationFailed(issueDetails(query.error));
     }
     const page = await kb.list(workspaceId, query.data);
+    if (page === null) {
+      throw workspaceNotFound();
+    }
+    return c.json(page, 200);
+  });
+
+  router.get(routes["kb.page"].path, async (c) => {
+    currentUser(c);
+    const workspaceId = idParam(c, "workspaceId");
+    const query = PageKbQuerySchema.safeParse(queryObject(c, ["kinds"]));
+    if (!query.success) {
+      throw validationFailed(issueDetails(query.error));
+    }
+    const page = await kb.page(workspaceId, query.data);
     if (page === null) {
       throw workspaceNotFound();
     }

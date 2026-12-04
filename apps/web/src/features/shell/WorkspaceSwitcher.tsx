@@ -1,4 +1,3 @@
-import type { Workspace } from "@loomcast/contracts";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,11 +15,13 @@ import {
   useSidebar,
 } from "@loomcast/ui/components/sidebar";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronsUpDownIcon, FolderIcon, LayersIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { channelsQueryOptions } from "@/features/channels/queries";
+import type { ShellScope } from "@/features/workspace/current";
 import { WorkspaceAvatar } from "@/features/workspace/WorkspaceAvatar";
 import { NewWorkspaceDialog } from "@/features/workspaces/NewWorkspaceDialog";
 import { workspacesQueryOptions } from "@/features/workspaces/queries";
@@ -37,12 +38,29 @@ function ChannelCount({ workspaceId }: { workspaceId: string }) {
   return <>{total === 0 ? "No channels yet" : count(total, "channel", "channels")}</>;
 }
 
+/** The neutral tile that stands for every workspace at once. */
+function AllWorkspacesTile({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-logo bg-accent text-muted-foreground",
+        className,
+      )}
+    >
+      <LayersIcon aria-hidden="true" />
+    </span>
+  );
+}
+
 /**
- * The sidebar header: the workspace the app works in, with its logo, and a menu to see every
- * workspace, switch to another active one or create one. One logo per row, never a stack. The
- * menu opens like every other dropdown, keyboard included; picking a workspace opens its overview.
+ * The sidebar header: what the app works in (one workspace with its logo, or all of them) and a
+ * menu to see every workspace at once, switch to an active one or create one. One logo per row,
+ * never a stack. The menu opens like every other dropdown, keyboard included; picking a workspace
+ * opens its overview, and "All workspaces" the dashboard of them all.
  */
-export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }) {
+export function WorkspaceSwitcher({ scope }: { scope: ShellScope }) {
+  const all = scope.kind === "all";
+  const workspace = scope.kind === "workspace" ? scope.workspace : null;
   const { isMobile, setOpenMobile } = useSidebar();
   const [creating, setCreating] = useState(false);
   const list = useQuery(workspacesQueryOptions());
@@ -58,10 +76,16 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }
               size="lg"
               className="gap-2.5 px-1.5"
               aria-label={
-                workspace ? `Workspace: ${workspace.name}. Switch workspace` : "Choose a workspace"
+                all
+                  ? "All workspaces. Switch workspace"
+                  : workspace
+                    ? `Workspace: ${workspace.name}. Switch workspace`
+                    : "Choose a workspace"
               }
             >
-              {workspace ? (
+              {all ? (
+                <AllWorkspacesTile className="size-8" />
+              ) : workspace ? (
                 <WorkspaceAvatar workspace={workspace} className="size-8 text-sm" />
               ) : (
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-logo bg-accent text-muted-foreground">
@@ -70,10 +94,12 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }
               )}
               <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
                 <span className="truncate font-medium text-base text-foreground">
-                  {workspace?.name ?? (list.isPending ? "" : "No workspace")}
+                  {all
+                    ? "All workspaces"
+                    : (workspace?.name ?? (list.isPending ? "" : "No workspace"))}
                 </span>
                 <span className="flex h-4 items-center truncate text-muted-foreground text-xs">
-                  {workspace ? (
+                  {!all && workspace ? (
                     <ChannelCount workspaceId={workspace.id} />
                   ) : list.isSuccess ? (
                     count(active.length, "workspace", "workspaces")
@@ -87,6 +113,19 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }
             align="start"
             className="w-(--radix-dropdown-menu-trigger-width) min-w-64"
           >
+            <DropdownMenuItem asChild>
+              <Link to="/workspaces" onClick={close}>
+                <AllWorkspacesTile className="size-6" />
+                <span className="min-w-0 flex-1 truncate">All workspaces</span>
+                {all ? (
+                  <>
+                    <CheckIcon aria-hidden="true" className="ml-auto text-foreground!" />
+                    <span className="sr-only">, open</span>
+                  </>
+                ) : null}
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
             {active.length === 0 ? (
               <DropdownMenuItem disabled>
@@ -116,14 +155,6 @@ export function WorkspaceSwitcher({ workspace }: { workspace: Workspace | null }
               </ScrollArea>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link to="/workspaces" onClick={close}>
-                <span className="flex size-6 items-center justify-center rounded-logo bg-accent">
-                  <LayersIcon aria-hidden="true" />
-                </span>
-                All workspaces
-              </Link>
-            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setCreating(true)}>
               <span className="flex size-6 items-center justify-center">
                 <PlusIcon aria-hidden="true" />

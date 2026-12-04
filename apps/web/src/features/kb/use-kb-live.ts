@@ -8,7 +8,9 @@ import { patchKbDetail, removeKbEntry, upsertKbEntry } from "./queries";
  */
 export function useKbLive() {
   const queryClient = useQueryClient();
-  useLiveEvent("kb.entry.created", (event) => upsertKbEntry(queryClient, event.payload.entry));
+  useLiveEvent("kb.entry.created", (event) =>
+    upsertKbEntry(queryClient, event.payload.entry, "created"),
+  );
   useLiveEvent("kb.entry.updated", (event) => {
     upsertKbEntry(queryClient, event.payload.entry);
     patchKbDetail(queryClient, event.payload.entry);

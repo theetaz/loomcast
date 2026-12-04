@@ -14,7 +14,7 @@ import { FileQuestionIcon, HistoryIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { Page } from "@/components/PageHeader";
+import { PageState } from "@/components/layout/PageColumn";
 import { ScheduleDialog } from "@/features/composer/ScheduleDialog";
 import { useContentLive } from "@/features/library/use-content-live";
 import { useCurrentWorkspace } from "@/features/workspace/current";
@@ -116,7 +116,7 @@ export function ItemPage({ itemId, search, onSearchChange }: ItemPageProps) {
   }
   if (query.isError) {
     return (
-      <Page className="flex-1 justify-center">
+      <PageState>
         {isApiError(query.error, 404) ? (
           <EmptyState
             icon={FileQuestionIcon}
@@ -138,7 +138,7 @@ export function ItemPage({ itemId, search, onSearchChange }: ItemPageProps) {
             retrying={query.isFetching}
           />
         )}
-      </Page>
+      </PageState>
     );
   }
   return <ItemView detail={query.data} search={search} onSearchChange={onSearchChange} />;
@@ -195,7 +195,7 @@ function ItemView({
   const railCards = itemCards("rail");
 
   return (
-    <Page className="max-w-(--content-max)">
+    <>
       <ItemHeader
         item={item}
         series={format.series}
@@ -320,7 +320,7 @@ function ItemView({
         version={currentVersion}
         onClose={() => setScheduling(false)}
       />
-    </Page>
+    </>
   );
 }
 
@@ -354,7 +354,7 @@ function ItemTabs({
 
 function ItemPageSkeleton() {
   return (
-    <Page className="max-w-(--content-max)">
+    <>
       <div aria-hidden="true" className="flex flex-col gap-2">
         <Skeleton className="h-6 w-80 max-w-full" />
         <Skeleton className="h-4 w-56" />
@@ -363,6 +363,6 @@ function ItemPageSkeleton() {
         <Skeleton aria-hidden="true" className="h-96 rounded-xl" />
         <Skeleton aria-hidden="true" className="h-64 rounded-xl" />
       </div>
-    </Page>
+    </>
   );
 }

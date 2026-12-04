@@ -2,7 +2,7 @@ import { z } from "zod";
 import { IdSchema, JsonObjectSchema, TimestampSchema } from "../common";
 import { TaskStatusSchema } from "../enums";
 import { ScheduledTaskKindSchema } from "../scheduler/tasks";
-import { CursorPageQuerySchema } from "./common";
+import { CursorPageQuerySchema, OffsetPageQuerySchema } from "./common";
 
 /** The last failure of a scheduled task. */
 export const TaskErrorSchema = z.object({
@@ -36,3 +36,10 @@ export const ListScheduledTasksQuerySchema = CursorPageQuerySchema.extend({
   kind: ScheduledTaskKindSchema.optional(),
 });
 export type ListScheduledTasksQuery = z.infer<typeof ListScheduledTasksQuerySchema>;
+
+/** Scheduled tasks in numbered pages with a total, latest run first. */
+export const PageScheduledTasksQuerySchema = OffsetPageQuerySchema.extend({
+  status: TaskStatusSchema.optional(),
+  kind: ScheduledTaskKindSchema.optional(),
+});
+export type PageScheduledTasksQuery = z.infer<typeof PageScheduledTasksQuerySchema>;

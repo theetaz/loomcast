@@ -56,7 +56,7 @@ import {
   UpdateChannelRequestSchema,
   UpdateSeriesChannelsRequestSchema,
 } from "./channels";
-import { CursorPageQuerySchema, cursorPageSchema, listSchema } from "./common";
+import { CursorPageQuerySchema, cursorPageSchema, listSchema, offsetPageSchema } from "./common";
 import {
   CompetitorScanSchema,
   CompetitorSchema,
@@ -66,6 +66,8 @@ import {
 } from "./competitors";
 import {
   ContentActionRequestSchema,
+  ContentCountsSchema,
+  ContentFilterQuerySchema,
   ContentItemDetailSchema,
   ContentItemSchema,
   ContentVersionSchema,
@@ -74,6 +76,7 @@ import {
   EditVersionRequestSchema,
   EditVersionResponseSchema,
   ListContentQuerySchema,
+  PageContentQuerySchema,
   SubmitContentRequestSchema,
   UpdateContentItemRequestSchema,
 } from "./content";
@@ -101,6 +104,7 @@ import {
   KbSearchQuerySchema,
   KbTagCountSchema,
   ListKbQuerySchema,
+  PageKbQuerySchema,
   UpdateKbEntrySchema,
 } from "./kb";
 import {
@@ -112,14 +116,20 @@ import {
   type OAuthStartQuery,
   OAuthStartQuerySchema,
 } from "./oauth";
+import { PortfolioQuerySchema, PortfolioSchema } from "./portfolio";
 import { PublishAttemptSchema, PublisherStatusSchema } from "./publisher";
 import {
   CreateReviewRequestSchema,
   CreateReviewResponseSchema,
+  ReviewQueuePageQuerySchema,
   ReviewQueueQuerySchema,
   ReviewSchema,
 } from "./reviews";
-import { ListScheduledTasksQuerySchema, ScheduledTaskSchema } from "./scheduler";
+import {
+  ListScheduledTasksQuerySchema,
+  PageScheduledTasksQuerySchema,
+  ScheduledTaskSchema,
+} from "./scheduler";
 import {
   CreateSeriesRequestSchema,
   ListSeriesQuerySchema,
@@ -207,7 +217,9 @@ const ConnectionAccountParamsSchema = z.object({
 /**
  * Every REST route of the API. The web client and the API both build on this map.
  *
- * `kb.search` (`/api/kb/search`) must be registered before the `/api/kb/:id` routes.
+ * `kb.search` (`/api/kb/search`) must be registered before the `/api/kb/:id` routes, and
+ * `content.page` and `content.counts` before `/api/content/:id`, and every `*Page` route before
+ * the routes beside it that take an id.
  */
 export const routes = {
   "auth.login": route({
@@ -516,6 +528,16 @@ export const routes = {
     response: cursorPageSchema(KbEntrySchema),
     status: 200,
   }),
+  /** The same entries in numbered pages with a total, for the knowledge list. */
+  "kb.page": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/kb/pages",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: PageKbQuerySchema,
+    response: offsetPageSchema(KbEntrySchema),
+    status: 200,
+  }),
   "kb.create": route({
     method: "POST",
     path: "/api/workspaces/:workspaceId/kb",
@@ -719,6 +741,24 @@ export const routes = {
     response: cursorPageSchema(ContentItemSchema),
     status: 200,
   }),
+  /** The same list in numbered pages with a total and a column sort, for the library table. */
+  "content.page": route({
+    method: "GET",
+    path: "/api/content/pages",
+    auth: "session",
+    query: PageContentQuerySchema,
+    response: offsetPageSchema(ContentItemSchema),
+    status: 200,
+  }),
+  /** How many items the filters match, in all and per state, for the board's columns. */
+  "content.counts": route({
+    method: "GET",
+    path: "/api/content/counts",
+    auth: "session",
+    query: ContentFilterQuerySchema,
+    response: ContentCountsSchema,
+    status: 200,
+  }),
   "content.create": route({
     method: "POST",
     path: "/api/workspaces/:workspaceId/content",
@@ -874,6 +914,15 @@ export const routes = {
     auth: "session",
     query: ReviewQueueQuerySchema,
     response: cursorPageSchema(ContentItemSchema),
+    status: 200,
+  }),
+  /** The review queue in numbered pages with a total. */
+  "reviews.queuePage": route({
+    method: "GET",
+    path: "/api/reviews/queue/pages",
+    auth: "session",
+    query: ReviewQueuePageQuerySchema,
+    response: offsetPageSchema(ContentItemSchema),
     status: 200,
   }),
 
@@ -1122,6 +1171,15 @@ export const routes = {
     response: AnalyticsOverviewSchema,
     status: 200,
   }),
+  /** Every workspace side by side for a range of at most 92 days: output, schedule, pipeline, health and tasks. */
+  "portfolio.get": route({
+    method: "GET",
+    path: "/api/portfolio",
+    auth: "session",
+    query: PortfolioQuerySchema,
+    response: PortfolioSchema,
+    status: 200,
+  }),
   "system.features": route({
     method: "GET",
     path: "/api/system/features",
@@ -1198,6 +1256,15 @@ export const routes = {
     auth: "session",
     query: ListScheduledTasksQuerySchema,
     response: cursorPageSchema(ScheduledTaskSchema),
+    status: 200,
+  }),
+  /** Scheduled tasks in numbered pages with a total, for the scheduler settings. */
+  "scheduler.tasksPage": route({
+    method: "GET",
+    path: "/api/scheduler/tasks/pages",
+    auth: "session",
+    query: PageScheduledTasksQuerySchema,
+    response: offsetPageSchema(ScheduledTaskSchema),
     status: 200,
   }),
   /**

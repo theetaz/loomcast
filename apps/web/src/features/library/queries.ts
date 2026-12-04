@@ -1,8 +1,10 @@
 import type {
   ContentItem,
   ContentItemDetail,
+  ContentSort,
   CreateContentItemRequest,
   CursorPage,
+  OffsetPage,
   Series,
   Workspace,
 } from "@loomcast/contracts";
@@ -19,6 +21,7 @@ import {
 import { useMemo } from "react";
 import { workspacesQueryOptions } from "@/features/workspaces/queries";
 import { api } from "@/lib/api";
+import { markListStale } from "@/lib/stale-lists";
 import { contentListQuery, endOfDay, type LibraryFilter, startOfDay } from "./search";
 
 /** Items per page of the library. */
@@ -29,8 +32,18 @@ export const contentKeys = {
   all: ["content"] as const,
   lists: ["content", "list"] as const,
   list: (filter: LibraryFilter) => ["content", "list", filter] as const,
+  pages: ["content", "page"] as const,
+  page: (filter: LibraryFilter, sort: ContentSort, page: number, pageSize: number) =>
+    ["content", "page", filter, sort, page, pageSize] as const,
+  counts: ["content", "counts"] as const,
+  count: (filter: LibraryFilter) => ["content", "counts", filter] as const,
   detail: (id: string) => ["content", "detail", id] as const,
 };
+
+/** The key a filter's paged table is marked stale under, whatever its page, sort or size. */
+export function libraryListKey(filter: LibraryFilter): string {
+  return JSON.stringify(["library", filter]);
+}
 
 /** Raw `series.list` pages by workspace (every status), shared by every screen that names series. */
 export const seriesKeys = {
@@ -55,6 +68,39 @@ export function contentListQueryOptions(filter: LibraryFilter) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
+}
+
+/** One numbered page of the library table, sorted on the server. */
+export function contentPageQueryOptions(
+  filter: LibraryFilter,
+  sort: ContentSort,
+  page: number,
+  pageSize: number,
+) {
+  return queryOptions({
+    queryKey: contentKeys.page(filter, sort, page, pageSize),
+    queryFn: ({ signal }) =>
+      api.request("content.page", {
+        query: { ...contentListQuery(filter), sort, page, pageSize },
+        signal,
+      }),
+    staleTime: 0,
+  });
+}
+
+/** How many items a filter matches, in all and per state, for the board's columns. */
+export function contentCountsQueryOptions(filter: LibraryFilter) {
+  return queryOptions({
+    queryKey: contentKeys.count(filter),
+    queryFn: ({ signal }) =>
+      api.request("content.counts", { query: contentListQuery(filter), signal }),
+  });
+}
+
+/** Reads every library table page and count again: after the reader's own change. */
+export function refreshLibraryPages(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: contentKeys.pages });
+  void queryClient.invalidateQueries({ queryKey: contentKeys.counts });
 }
 
 export function contentItemQueryOptions(id: string) {
@@ -135,6 +181,56 @@ export function matchesFilter(item: ContentItem, filter: LibraryFilter): boolean
   return true;
 }
 
+type ContentPage = OffsetPage<ContentItem>;
+
+/**
+ * Applies a live change to the paged tables without moving their rows: a row on a loaded page is
+ * replaced where it is, even when it no longer matches; anything else that may belong to a list
+ * marks that list stale, so the reader can refresh when they choose. Counts are read again.
+ */
+function applyToPages(queryClient: QueryClient, item: ContentItem, change: "created" | "changed") {
+  for (const [queryKey, data] of queryClient.getQueriesData<ContentPage>({
+    queryKey: contentKeys.pages,
+  })) {
+    const filter = filterOfKey(queryKey);
+    if (!data || !filter) continue;
+    const cached = data.items.find((entry) => entry.id === item.id);
+    if (cached) {
+      if (cached.updatedAt > item.updatedAt) continue;
+      // Patched, not read: the page keeps the time it was read, so it does not count as current.
+      queryClient.setQueryData<ContentPage>(
+        queryKey,
+        { ...data, items: data.items.map((entry) => (entry.id === item.id ? item : entry)) },
+        { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0 },
+      );
+      // A row that left the list, or whose sort value moved, belongs elsewhere after a refresh.
+      const sort = queryKey[3] as ContentSort | undefined;
+      if (matchesFilter(item, filter) === false || (sort && sortValueChanged(cached, item, sort))) {
+        markListStale(libraryListKey(filter), "changed");
+      }
+    } else if (matchesFilter(item, filter) !== false) {
+      markListStale(libraryListKey(filter), change);
+    }
+  }
+  void queryClient.invalidateQueries({ queryKey: contentKeys.counts });
+}
+
+/** Whether the column `sort` orders by differs between two copies of an item. */
+function sortValueChanged(before: ContentItem, after: ContentItem, sort: ContentSort): boolean {
+  const key = sort.replace(/^-/, "");
+  const fields: Record<string, (item: ContentItem) => unknown> = {
+    title: (item) => item.title,
+    series: (item) => item.seriesId,
+    state: (item) => item.state,
+    version: (item) => item.versionNo,
+    target: (item) => item.targetAt,
+    duration: (item) => item.durationMs,
+    updated: (item) => item.updatedAt,
+  };
+  const read = fields[key];
+  return read !== undefined && read(before) !== read(after);
+}
+
 function filterOfKey(queryKey: readonly unknown[]): LibraryFilter | null {
   const filter = queryKey[2] as LibraryFilter | undefined;
   return filter && Array.isArray(filter.states) ? filter : null;
@@ -156,7 +252,12 @@ function mapPages(
  * change first). An older copy than the cached one is ignored. Searched lists that may now match
  * are refetched, since only the server knows what a search finds.
  */
-export function upsertContentItem(queryClient: QueryClient, item: ContentItem) {
+export function upsertContentItem(
+  queryClient: QueryClient,
+  item: ContentItem,
+  change: "created" | "changed" = "changed",
+) {
+  applyToPages(queryClient, item, change);
   for (const [queryKey, data] of queryClient.getQueriesData<ContentPages>({
     queryKey: contentKeys.lists,
   })) {
@@ -211,7 +312,9 @@ export function useCreateIdea() {
       api.request("content.create", { params: { workspaceId }, body }),
     onSuccess: (detail) => {
       queryClient.setQueryData(contentKeys.detail(detail.item.id), detail);
-      upsertContentItem(queryClient, detail.item);
+      upsertContentItem(queryClient, detail.item, "created");
+      // The reader's own new idea shows at once.
+      refreshLibraryPages(queryClient);
     },
   });
 }
@@ -231,6 +334,9 @@ export function useArchiveItem() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (item: ContentItem) => api.request("content.archive", { params: { id: item.id } }),
-    onSuccess: (item) => upsertContentItem(queryClient, item),
+    onSuccess: (item) => {
+      upsertContentItem(queryClient, item);
+      refreshLibraryPages(queryClient);
+    },
   });
 }

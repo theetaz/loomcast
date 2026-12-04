@@ -9,34 +9,47 @@ import {
 } from "@loomcast/ui/components/sidebar";
 import { ChannelsSection } from "@/app/nav/channels-section";
 import { NavMenu } from "@/app/nav/NavMenu";
-import { useShellWorkspace } from "@/features/workspace/current";
+import { WorkspacesSection } from "@/app/nav/workspaces-section";
+import { useShellScope } from "@/features/workspace/current";
 import { SearchButton } from "./SearchButton";
 import { SystemStatus } from "./SystemStatus";
 import { UserMenu } from "./UserMenu";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /**
- * The sidebar, organised by workspace: the switcher and search, the open workspace's pages, its
- * studio tools and its channels, then the app-wide pages, the quiet system status and the
- * account. Outside a workspace (Account settings, the guide) it keeps working in the remembered
- * one. On wide screens it sits beside the main sheet; below `md` it opens as a sheet and search
- * moves to the top bar. Its items come from the nav registry (`src/app/nav/items`).
+ * The sidebar, organised by scope. In a workspace: the switcher and search, the workspace's pages,
+ * its studio tools and its channels. On "All workspaces": the portfolio's pages and every active
+ * workspace with its health. Then the app-wide pages, the quiet system status and the account.
+ * The app-wide pages (Account settings, the guide) keep the scope the app was last used in. On
+ * wide screens it sits beside the main sheet; below `md` it opens as a sheet and search moves to
+ * the top bar. Its items come from the nav registry (`src/app/nav/items`).
  */
 export function AppSidebar() {
-  const workspace = useShellWorkspace();
+  const scope = useShellScope();
+  const workspace = scope.kind === "workspace" ? scope.workspace : null;
   const { isMobile } = useSidebar();
 
   return (
     <Sidebar variant="inset">
       {/* One landmark for the whole sidebar, on desktop and in the mobile sheet. */}
-      <nav aria-label="Workspace" className="flex min-h-0 flex-1 flex-col">
+      <nav
+        aria-label={scope.kind === "all" ? "All workspaces" : "Workspace"}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <SidebarHeader className="gap-3">
-          <WorkspaceSwitcher workspace={workspace} />
+          <WorkspaceSwitcher scope={scope} />
           {isMobile ? null : <SearchButton />}
         </SidebarHeader>
 
         <SidebarContent>
-          {workspace ? (
+          {scope.kind === "all" ? (
+            <>
+              <SidebarGroup>
+                <NavMenu section="portfolio" label="Pages" />
+              </SidebarGroup>
+              <WorkspacesSection />
+            </>
+          ) : workspace ? (
             <>
               <SidebarGroup>
                 <NavMenu section="main" workspace={workspace} label="Pages" />

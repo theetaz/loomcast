@@ -10,7 +10,7 @@ import {
 } from "../enums";
 import { ReferenceAnalysisSchema } from "../kb/analysis";
 import { normalizeReferenceUrl, REFERENCE_URL_MAX_LENGTH } from "../util/reference-url";
-import { CursorPageQuerySchema } from "./common";
+import { CursorPageQuerySchema, OffsetPageQuerySchema } from "./common";
 
 export const KB_TITLE_MAX_LENGTH = 200;
 
@@ -302,6 +302,18 @@ export const ListKbQuerySchema = CursorPageQuerySchema.extend({
   tag: KbTagSchema.optional(),
 });
 export type ListKbQuery = z.infer<typeof ListKbQuerySchema>;
+
+/** Orders of a knowledge page: most recently changed first, or newest first (the decision log). */
+export const KB_PAGE_SORTS = ["-updated", "-created"] as const;
+export type KbPageSort = (typeof KB_PAGE_SORTS)[number];
+
+/** The same entries in numbered pages with a total. */
+export const PageKbQuerySchema = OffsetPageQuerySchema.extend({
+  kinds: KbKindsQuerySchema.optional(),
+  tag: KbTagSchema.optional(),
+  sort: z.enum(KB_PAGE_SORTS).optional(),
+});
+export type PageKbQuery = z.infer<typeof PageKbQuerySchema>;
 
 /** Full-text search over titles, tags and bodies. Without `workspaceId` it searches every workspace. */
 export const KbSearchQuerySchema = z.object({

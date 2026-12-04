@@ -43,6 +43,7 @@ export function useCreateWorkspace() {
       );
       queryClient.setQueryData(queryKeys.workspaces.detail(workspace.id), workspace);
       void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.list });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all });
     },
   });
 }

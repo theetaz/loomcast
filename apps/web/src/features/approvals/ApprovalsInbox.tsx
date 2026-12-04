@@ -228,7 +228,7 @@ function ApprovalRow({
       aria-label={item.title}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-(--card-pad) py-3">
-        <Poster assetId={item.posterAssetId} format={item.format} className="w-10" />
+        <Poster preview={item.preview} format={item.format} className="w-10" />
         <div className="flex min-w-0 flex-1 basis-52 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
             <Link

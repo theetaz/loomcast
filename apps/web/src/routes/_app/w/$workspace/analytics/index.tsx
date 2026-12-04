@@ -38,7 +38,7 @@ function AnalyticsPage() {
       replace: true,
     });
   return (
-    <WorkspacePage title="Analytics" className="max-w-(--content-max)">
+    <WorkspacePage title="Analytics">
       {(workspace) => (
         <>
           <PageHeader

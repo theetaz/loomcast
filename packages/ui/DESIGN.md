@@ -21,7 +21,7 @@ motion rules and holds no values (a test checks this).
 | Fonts and type | `--lc-font-sans/mono`, `--lc-text-2xs` 11 · `xs` 12 · `sm` 13 · `base` 14 · `lg` 15 · `xl` 20 · `2xl` 26 | `text-xs` … `text-2xl`; roles `text-display` (page title), `text-title`, `text-heading` (card title), `text-body`, `text-control`, `text-small`, `text-mono` |
 | Shape | `--radius` (cards); `rounded-md` = 0.8×, `rounded-sm` = 0.6×, `rounded-xl` = 1.2×; `--lc-radius-logo` | `rounded-*`, `rounded-logo` |
 | Density | `--lc-spacing-unit` (every `p-*`, `gap-*`, `size-*`), `--control-h(-sm/-lg)`, `--control-px`, `--nav-item-h`, `--menu-item-h`, `--row-h`, `--topbar-h`, `--card-pad`, `--page-pad`, `--grid-gap` | `h-(--control-h)`, `p-(--card-pad)`, `gap-(--grid-gap)` |
-| Layout | `--sidebar-w(-mobile/-icon)`, `--content-max`, `--content-narrow`, `--rail-w`, `--chart-h(-sm/-lg)`, `--spark-h` | `max-w-(--content-max)`, `h-(--chart-h)` |
+| Layout | `--sidebar-w(-mobile/-icon)`, `--content-max`, `--rail-w`, `--chart-h(-sm/-lg)`, `--spark-h` | `max-w-(--content-max)`, `h-(--chart-h)` |
 | Shadows | `--lc-shadow-card` (includes the hairline), `-pop`, `-raised`, `-button`, `-media` | `shadow-card`, `shadow-pop`, … |
 | Motion | `--lc-ease*`, `--lc-duration-*` | `duration-menu-in`, `ease-out`, `pressable` |
 
@@ -58,13 +58,15 @@ theme.
 | Overlays | `dialog`, `alert-dialog`, `sheet`, `popover`, `hover-card` (previews only), `dropdown-menu`, `tooltip`, `command` |
 | Misc | `badge` (counts), `kbd`, `progress`, `breadcrumb`, `avatar`, `skeleton`, `separator`, `scroll-area` (every scrolling region) |
 
-App-level blocks (`apps/web/src/components/`): `PageHeader`, `Page` (`width="narrow" | "wide"`),
-`EmptyState`, `ErrorState`, `RelativeTime`.
+App-level blocks (`apps/web/src/components/`): `PageHeader`, `EmptyState`, `ErrorState`,
+`RelativeTime`, and `layout/PageColumn` (`PageColumn`, `PageState`, `columnBleed`).
 
 ## Page patterns
 
-- **Page**: `<Page width="wide">` then `<PageHeader title description actions />`. One h1 per
-  page (`text-display`), one line of context in `text-muted-foreground`.
+- **Page**: the app layout renders every page inside the one content column (`PageColumn`), so a
+  page starts with `<PageHeader title description actions />` and never sets its own width. One
+  h1 per page (`text-display`), one line of context in `text-muted-foreground`. A page that is a
+  single state (loading, not found, an error) wraps it in `PageState` to centre it.
 - **Rhythm**: sections are `gap-(--grid-gap)` apart; inside a card, content is
   `p-(--card-pad)`; rows inside a card are split by `border-divider` hairlines, not boxes.
 - **Section card**: `SectionCard title="Needs attention" note="5" action={<Button variant="ghost" size="sm">Open</Button>}`.

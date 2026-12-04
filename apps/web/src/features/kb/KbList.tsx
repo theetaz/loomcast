@@ -1,9 +1,9 @@
 import {
-  type CursorPage,
   KB_SEARCH_MAX_LIMIT,
   KB_SEARCH_QUERY_MAX_LENGTH,
   type KbEntry,
   type KbSearchHit,
+  type OffsetPage,
   type Workspace,
 } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
@@ -11,21 +11,18 @@ import { Input } from "@loomcast/ui/components/input";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@loomcast/ui/components/tabs";
 import { cn } from "@loomcast/ui/lib/cn";
-import {
-  type InfiniteData,
-  keepPreviousData,
-  type UseInfiniteQueryResult,
-  type UseQueryResult,
-  useInfiniteQuery,
-  useQuery,
-} from "@tanstack/react-query";
+import { keepPreviousData, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { type LucideIcon, SearchIcon, SearchXIcon, TagIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { StaleListPill } from "@/components/StaleListPill";
+import { TablePagination } from "@/components/TablePagination";
+import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
+import { clearListStale } from "@/lib/stale-lists";
 import { KbHitRow, KbRow, KbRowsSkeleton } from "./KbRow";
 import { filterLabel, KB_FILTERS, type KbFilter, KIND_META } from "./kinds";
-import { kbListQueryOptions, kbSearchQueryOptions, kbTagsQueryOptions } from "./queries";
+import { kbListKey, kbPageQueryOptions, kbSearchQueryOptions, kbTagsQueryOptions } from "./queries";
 import { useDebouncedValue } from "./use-debounced-value";
 
 /** Search waits this long after the last keystroke. */
@@ -47,21 +44,27 @@ export interface KbListProps {
   workspaceParam: string;
   state: KbListState;
   onStateChange: (next: KbListState) => void;
+  /** The page and rows per page in the address, for the list without a search. */
+  paging: PageSearch;
   /** The next step in an empty list, such as a "New brainstorm" button. */
   emptyAction?: (kind: KbFilter) => ReactNode;
   /** Replaces the rows for one kind, such as the decision timeline. */
   renderKind?: Partial<Record<KbFilter, () => ReactNode>>;
 }
 
+const NOUN = ["entry", "entries"] as const;
+
 /**
  * The knowledge card: a kind filter, search and tag chips over dense rows. Without a query it
- * pages through `kb.list` ("Load more"); with one it shows `kb.search` hits and their snippets.
+ * reads `kb.page` in numbered pages whose page and size live in the address; with one it shows
+ * the best `kb.search` hits and their snippets.
  */
 export function KbList({
   workspace,
   workspaceParam,
   state,
   onStateChange,
+  paging,
   emptyAction,
   renderKind,
 }: KbListProps) {
@@ -87,10 +90,20 @@ export function KbList({
   }, [state.q]);
 
   const filter = { kind: state.kind, tag: state.tag };
-  const list = useInfiniteQuery({
-    ...kbListQueryOptions(workspace.id, filter),
-    enabled: !searching,
-  });
+  const custom = !searching && state.tag === null ? renderKind?.[state.kind] : undefined;
+  const { page, pageSize } = pageOf(paging);
+  const list = usePagedQuery(
+    (target) => ({
+      ...kbPageQueryOptions(workspace.id, filter, target, pageSize),
+      enabled: !searching && custom === undefined,
+    }),
+    page,
+  );
+  const listKey = kbListKey(workspace.id, filter);
+  const readAt = list.isPlaceholderData ? 0 : list.dataUpdatedAt;
+  useEffect(() => {
+    if (readAt > 0) clearListStale(listKey);
+  }, [readAt, listKey]);
   const search = useQuery({
     ...kbSearchQueryOptions(workspace.id, q, state.kind),
     enabled: searching,
@@ -102,8 +115,6 @@ export function KbList({
     setInput("");
     onStateChange({ ...state, q: "" });
   };
-
-  const custom = !searching && state.tag === null ? renderKind?.[state.kind] : undefined;
 
   return (
     <section
@@ -167,6 +178,15 @@ export function KbList({
               onSelect={(tag) => onStateChange({ ...state, tag })}
             />
           )}
+          {!searching && custom === undefined ? (
+            <div className="shrink-0 sm:ms-auto">
+              <StaleListPill
+                listKey={listKey}
+                onRefresh={() => void list.refetch()}
+                refreshing={list.isRefetching}
+              />
+            </div>
+          ) : null}
         </div>
 
         <TabsContent value={state.kind} className="min-h-54" tabIndex={-1}>
@@ -176,7 +196,7 @@ export function KbList({
                 ? `${search.data.length} ${search.data.length === 1 ? "match" : "matches"}`
                 : ""
               : list.data
-                ? `${list.data.pages.reduce((sum, page) => sum + page.items.length, 0)} entries`
+                ? `${list.data.total} ${list.data.total === 1 ? NOUN[0] : NOUN[1]}`
                 : ""}
           </p>
           {searching ? (
@@ -191,6 +211,8 @@ export function KbList({
           ) : (
             <ListBody
               list={list}
+              page={page}
+              pageSize={pageSize}
               state={state}
               workspaceParam={workspaceParam}
               onClearTag={() => onStateChange({ ...state, tag: null })}
@@ -266,12 +288,16 @@ function TagFilter({
 
 function ListBody({
   list,
+  page,
+  pageSize,
   state,
   workspaceParam,
   onClearTag,
   emptyAction,
 }: {
-  list: UseInfiniteQueryResult<InfiniteData<CursorPage<KbEntry>, unknown>>;
+  list: UseQueryResult<OffsetPage<KbEntry>> & { isPlaceholderData: boolean };
+  page: number;
+  pageSize: number;
   state: KbListState;
   workspaceParam: string;
   onClearTag: () => void;
@@ -290,7 +316,8 @@ function ListBody({
     );
   }
 
-  const entries = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const entries = list.data?.items ?? [];
+  const total = list.data?.total ?? 0;
   if (entries.length === 0) {
     if (state.tag !== null) {
       return (
@@ -325,24 +352,27 @@ function ListBody({
 
   return (
     <>
-      <ul aria-label={`${filterLabel(state.kind)} entries`} className="divide-y divide-divider">
+      <ul
+        aria-label={`${filterLabel(state.kind)} entries`}
+        className={cn(
+          "divide-y divide-divider transition-opacity duration-150 motion-reduce:transition-none",
+          list.isPlaceholderData && "pointer-events-none opacity-60",
+        )}
+      >
         {entries.map((entry) => (
           <li key={entry.id}>
             <KbRow entry={entry} workspaceParam={workspaceParam} />
           </li>
         ))}
       </ul>
-      {list.hasNextPage ? (
-        <div className="flex justify-center border-divider border-t p-2">
-          <Button
-            variant="ghost"
-            onClick={() => void list.fetchNextPage()}
-            disabled={list.isFetchingNextPage}
-          >
-            {list.isFetchingNextPage ? "Loading…" : "Load more"}
-          </Button>
-        </div>
-      ) : null}
+      <TablePagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        pageCount={Math.max(1, Math.ceil(total / pageSize))}
+        noun={NOUN}
+        pending={list.isPlaceholderData}
+      />
     </>
   );
 }

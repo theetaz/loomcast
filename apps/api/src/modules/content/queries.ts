@@ -8,7 +8,7 @@ import {
   type JobRow,
   jobs,
 } from "@loomcast/db";
-import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { Executor, Transaction } from "../../lib/db";
 import {
   type ItemRow,
@@ -39,6 +39,17 @@ export function selectItemsWith<E extends Record<string, SQL.Aliased | SQL>>(
     .from(contentItems)
     .innerJoin(contentVersions, eq(contentVersions.id, contentItems.currentVersionId))
     .leftJoin(assets, eq(assets.id, contentVersions.renderAssetId));
+}
+
+/** How many items `where` matches, over the same tables as `selectItems`. */
+export async function countItems(executor: Executor, where: SQL | undefined): Promise<number> {
+  const [row] = await executor
+    .select({ total: count() })
+    .from(contentItems)
+    .innerJoin(contentVersions, eq(contentVersions.id, contentItems.currentVersionId))
+    .leftJoin(assets, eq(assets.id, contentVersions.renderAssetId))
+    .where(where);
+  return row?.total ?? 0;
 }
 
 /** An item with its derived columns, or null. */

@@ -641,6 +641,7 @@ Owner only. Cancel a post that has not started publishing. An item left without 
 | `post.item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
 | `post.item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `post.item.posterAssetId` | string (uuid) \| null | yes |  |
+| `post.item.preview` | object \| null | yes |  |
 | `post.createdAt` | string (date-time) | yes |  |
 | `post.updatedAt` | string (date-time) | yes |  |
 
@@ -724,6 +725,7 @@ Owner only. List the posts scheduled between two times (at most 62 days) and the
 | `posts[].item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
 | `posts[].item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `posts[].item.posterAssetId` | string (uuid) \| null | yes |  |
+| `posts[].item.preview` | object \| null | yes |  |
 | `posts[].createdAt` | string (date-time) | yes |  |
 | `posts[].updatedAt` | string (date-time) | yes |  |
 | `slots` | object[] | yes |  |
@@ -783,6 +785,7 @@ Owner only. Move a planned, queued, failed or missed post to a new time at least
 | `post.item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
 | `post.item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `post.item.posterAssetId` | string (uuid) \| null | yes |  |
+| `post.item.preview` | object \| null | yes |  |
 | `post.createdAt` | string (date-time) | yes |  |
 | `post.updatedAt` | string (date-time) | yes |  |
 
@@ -846,6 +849,7 @@ Owner only. Schedule an approved item on a channel at a time at least two minute
 | `post.item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
 | `post.item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `post.item.posterAssetId` | string (uuid) \| null | yes |  |
+| `post.item.preview` | object \| null | yes |  |
 | `post.createdAt` | string (date-time) | yes |  |
 | `post.updatedAt` | string (date-time) | yes |  |
 
@@ -996,6 +1000,7 @@ Get a content item with one version (the current one by default), its script and
 | `item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `item.durationMs` | integer \| null | yes | at least 0 |
 | `item.posterAssetId` | string (uuid) \| null | yes |  |
+| `item.preview` | object \| null | yes |  |
 | `item.targetAt` | string (date-time) \| null | yes |  |
 | `item.autopilotTarget` | "script" \| "storyboard" \| "voice" \| "render" \| "review" \| null | yes |  |
 | `item.lastError` | object \| null | yes |  |
@@ -1428,6 +1433,7 @@ Owner only. Save a new version of a composed post: its format, its files in orde
 | `item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `item.durationMs` | integer \| null | yes | at least 0 |
 | `item.posterAssetId` | string (uuid) \| null | yes |  |
+| `item.preview` | object \| null | yes |  |
 | `item.targetAt` | string (date-time) \| null | yes |  |
 | `item.autopilotTarget` | "script" \| "storyboard" \| "voice" \| "render" \| "review" \| null | yes |  |
 | `item.lastError` | object \| null | yes |  |
@@ -1500,6 +1506,7 @@ Owner only. Create a composed post in a workspace: a photo (image), carousel, st
 | `item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `item.durationMs` | integer \| null | yes | at least 0 |
 | `item.posterAssetId` | string (uuid) \| null | yes |  |
+| `item.preview` | object \| null | yes |  |
 | `item.targetAt` | string (date-time) \| null | yes |  |
 | `item.autopilotTarget` | "script" \| "storyboard" \| "voice" \| "render" \| "review" \| null | yes |  |
 | `item.lastError` | object \| null | yes |  |
@@ -1640,6 +1647,7 @@ Owner only. Schedule an item on one or more channels at one time, at least two m
 | `posts[].item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
 | `posts[].item.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" | yes |  |
 | `posts[].item.posterAssetId` | string (uuid) \| null | yes |  |
+| `posts[].item.preview` | object \| null | yes |  |
 | `posts[].createdAt` | string (date-time) | yes |  |
 | `posts[].updatedAt` | string (date-time) | yes |  |
 

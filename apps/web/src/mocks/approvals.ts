@@ -33,6 +33,7 @@ function joined(db: MockDb, post: ScheduledPost): ScheduledPost {
           state: item.state,
           format: item.format,
           posterAssetId: item.posterAssetId,
+          preview: item.preview,
         },
       }
     : { ...post };

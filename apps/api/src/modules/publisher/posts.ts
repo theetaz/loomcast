@@ -19,6 +19,7 @@ import {
 } from "@loomcast/db";
 import { eq, inArray, sql } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
+import { itemPreviewSql } from "../content/mappers";
 
 // Scheduled posts as the API shows them. Workspace, platform and publish mode come from joins: the
 // item's workspace, the channel's platform, and `effectivePublishMode` of the series format and the
@@ -79,6 +80,7 @@ export async function loadScheduledPosts(
       state: contentItems.state,
       format: contentVersions.format,
       posterAssetId: contentVersions.posterAssetId,
+      preview: itemPreviewSql,
       platform: channels.platform,
       requiresApproval: channels.requiresApproval,
       formatMode: sql<unknown>`${formatVersions.rules} -> 'publishMode'`,
@@ -102,6 +104,7 @@ export async function loadScheduledPosts(
         state: row.state,
         format: row.format,
         posterAssetId: row.posterAssetId,
+        preview: row.preview,
       },
     }),
   );

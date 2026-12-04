@@ -1,4 +1,9 @@
-import { CreateReviewRequestSchema, ReviewQueueQuerySchema, routes } from "@loomcast/contracts";
+import {
+  CreateReviewRequestSchema,
+  ReviewQueuePageQuerySchema,
+  ReviewQueueQuerySchema,
+  routes,
+} from "@loomcast/contracts";
 import { Hono } from "hono";
 import type { ModuleDeps } from "../../deps";
 import { notFound, validationFailed } from "../../lib/errors";
@@ -41,6 +46,19 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
       throw validationFailed(issueDetails(query.error));
     }
     const page = await service.queue(query.data);
+    if (page === null) {
+      throw notFound("Workspace not found.");
+    }
+    return c.json(page, 200);
+  });
+
+  router.get(routes["reviews.queuePage"].path, async (c) => {
+    currentUser(c);
+    const query = ReviewQueuePageQuerySchema.safeParse(c.req.query());
+    if (!query.success) {
+      throw validationFailed(issueDetails(query.error));
+    }
+    const page = await service.queuePage(query.data);
     if (page === null) {
       throw notFound("Workspace not found.");
     }

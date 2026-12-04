@@ -1,4 +1,4 @@
-import type { ContentItem, PipelineState } from "@loomcast/contracts";
+import type { ContentCounts, ContentItem, PipelineState } from "@loomcast/contracts";
 import { statusStyle } from "@loomcast/ui/components/StatusPill";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -19,13 +19,18 @@ export interface PipelineBoardProps {
   states: PipelineState[];
   seriesName: (id: string) => string | undefined;
   actions?: (item: ContentItem) => ReactNode;
+  /**
+   * Every item per state from the server, so a column counts what it holds, not only what is
+   * loaded. Without it the loaded cards are counted.
+   */
+  counts?: ContentCounts["byState"] | undefined;
 }
 
 /**
  * The pipeline as columns, one per state. It is read-only: items move between columns through
  * production and review, never by dragging. Columns scroll sideways on narrow screens.
  */
-export function PipelineBoard({ items, states, seriesName, actions }: PipelineBoardProps) {
+export function PipelineBoard({ items, states, seriesName, actions, counts }: PipelineBoardProps) {
   const now = useNow();
   const columns = groupByState(items, states);
 
@@ -38,42 +43,43 @@ export function PipelineBoard({ items, states, seriesName, actions }: PipelineBo
       viewportClassName="snap-x snap-mandatory sm:snap-none"
     >
       <ol className="flex w-max items-start gap-3 pb-3">
-        {columns.map((column) => (
-          <li
-            key={column.state}
-            aria-label={`${statusStyle("pipeline", column.state).label}, ${column.items.length} ${column.items.length === 1 ? "item" : "items"}`}
-            data-state={column.state}
-            className={cn(
-              "flex shrink-0 snap-start flex-col gap-1.5 rounded-xl border bg-muted/50 p-1.5",
-              // Empty columns stay narrow, so the ones with work in them get the room.
-              column.items.length > 0 ? "w-[min(80vw,--spacing(66))]" : "w-44",
-            )}
-          >
-            <h3 className="flex items-baseline gap-2 px-2.5 pt-2 pb-1.5 font-semibold text-sm">
-              {statusStyle("pipeline", column.state).label}
-              <span className="font-normal text-muted-foreground tabular-nums">
-                {column.items.length}
-              </span>
-            </h3>
-            {column.items.length > 0 ? (
-              <ul className="flex flex-col gap-1.5">
-                {column.items.map((item) => (
-                  <BoardCard
-                    key={item.id}
-                    item={item}
-                    series={item.seriesId ? seriesName(item.seriesId) : undefined}
-                    now={now}
-                    actions={actions?.(item)}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="flex h-14 items-center justify-center rounded-lg border border-dashed text-muted-foreground text-xs">
-                Nothing here
-              </p>
-            )}
-          </li>
-        ))}
+        {columns.map((column) => {
+          const count = Math.max(counts?.[column.state] ?? 0, column.items.length);
+          return (
+            <li
+              key={column.state}
+              aria-label={`${statusStyle("pipeline", column.state).label}, ${count} ${count === 1 ? "item" : "items"}`}
+              data-state={column.state}
+              className={cn(
+                "flex shrink-0 snap-start flex-col gap-1.5 rounded-xl border bg-muted/50 p-1.5",
+                // Empty columns stay narrow, so the ones with work in them get the room.
+                column.items.length > 0 ? "w-[min(80vw,--spacing(66))]" : "w-44",
+              )}
+            >
+              <h3 className="flex items-baseline gap-2 px-2.5 pt-2 pb-1.5 font-semibold text-sm">
+                {statusStyle("pipeline", column.state).label}
+                <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+              </h3>
+              {column.items.length > 0 ? (
+                <ul className="flex flex-col gap-1.5">
+                  {column.items.map((item) => (
+                    <BoardCard
+                      key={item.id}
+                      item={item}
+                      series={item.seriesId ? seriesName(item.seriesId) : undefined}
+                      now={now}
+                      actions={actions?.(item)}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="flex h-14 items-center justify-center rounded-lg border border-dashed text-muted-foreground text-xs">
+                  Nothing here
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </ScrollArea>
   );
@@ -105,8 +111,8 @@ function BoardCard({
         "has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring",
       )}
     >
-      {item.posterAssetId ? (
-        <Poster assetId={item.posterAssetId} format={item.format} className="w-11 self-start" />
+      {item.preview ? (
+        <Poster preview={item.preview} format={item.format} className="w-11 self-start" />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <Link

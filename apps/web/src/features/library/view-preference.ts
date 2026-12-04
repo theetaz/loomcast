@@ -1,21 +1,23 @@
 import { useCallback, useState } from "react";
 
-export const LIBRARY_VIEWS = ["table", "board"] as const;
+export const LIBRARY_VIEWS = ["table", "board", "grid"] as const;
 export type LibraryView = (typeof LIBRARY_VIEWS)[number];
 
-/** Where the table or board choice is kept, per browser. */
+/** Where the table, board or grid choice is kept, per browser. */
 export const LIBRARY_VIEW_KEY = "loomcast.library.view";
 
 export function readLibraryView(): LibraryView {
   try {
     const stored = window.localStorage.getItem(LIBRARY_VIEW_KEY);
-    return stored === "board" ? "board" : "table";
+    return (LIBRARY_VIEWS as readonly (string | null)[]).includes(stored)
+      ? (stored as LibraryView)
+      : "table";
   } catch {
     return "table";
   }
 }
 
-/** The table or board view, remembered across visits. */
+/** The table, board or grid view, remembered across visits. */
 export function useLibraryView(): [LibraryView, (view: LibraryView) => void] {
   const [view, setView] = useState<LibraryView>(readLibraryView);
   const change = useCallback((next: LibraryView) => {

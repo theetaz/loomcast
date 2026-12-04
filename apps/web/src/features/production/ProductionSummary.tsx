@@ -173,11 +173,7 @@ function ActiveRow({ item, workspaceSlug }: { item: ContentProgress; workspaceSl
         className="flex items-center gap-3 px-(--card-pad) py-3 outline-none transition-colors hover:bg-secondary focus-visible:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span className="w-9 shrink-0">
-          {item.previewAssetId ? (
-            <ProgressPreview assetId={item.previewAssetId} title={item.title} />
-          ) : (
-            <span aria-hidden="true" className="block aspect-9/16 w-full rounded-sm bg-secondary" />
-          )}
+          <ProgressPreview assetId={item.previewAssetId} title={item.title} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="line-clamp-2 font-medium text-foreground text-sm leading-snug">

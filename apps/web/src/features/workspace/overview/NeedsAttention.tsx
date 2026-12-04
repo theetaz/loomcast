@@ -116,8 +116,7 @@ function AttentionRow({ entry, workspace }: { entry: AttentionEntry; workspace: 
             {entry.thumbs.map((thumb) => (
               <PostThumb
                 key={thumb.itemId}
-                itemId={thumb.itemId}
-                posterAssetId={thumb.posterAssetId}
+                preview={thumb.preview}
                 format={thumb.format}
                 className="w-8 rounded-sm [&_svg]:size-3.5"
               />

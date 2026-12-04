@@ -49,6 +49,7 @@ import {
   schedulerCheck,
   storageCheck,
 } from "./modules/ops";
+import { register as registerPortfolio } from "./modules/portfolio";
 import { register as registerProduction } from "./modules/production";
 import { register as registerProgress } from "./modules/progress";
 import { register as registerPublisher } from "./modules/publisher";
@@ -336,6 +337,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   registerPublisher(app, moduleDeps);
   registerInsights(app, moduleDeps);
   registerAnalytics(app, moduleDeps);
+  registerPortfolio(app, moduleDeps);
   registerScheduler(app, moduleDeps);
   registerStream(app, moduleDeps);
   registerDevices(app, moduleDeps);

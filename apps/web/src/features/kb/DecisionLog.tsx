@@ -1,16 +1,20 @@
 import type { KbEntry, Workspace } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { cn } from "@loomcast/ui/lib/cn";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon, ReplaceIcon } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { TablePagination } from "@/components/TablePagination";
 import { formatDateTime } from "@/lib/format";
+import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
 import { DecisionPill, decisionOf } from "./decisions";
 import { KbRowsSkeleton } from "./KbRow";
 import { KIND_META } from "./kinds";
-import { kbListQueryOptions } from "./queries";
+import { kbPageQueryOptions } from "./queries";
+
+const NOUN = ["decision", "decisions"] as const;
+const DECISIONS = { kind: "decision", tag: null } as const;
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   month: "short",
@@ -19,17 +23,24 @@ const dateFormat = new Intl.DateTimeFormat("en", {
 });
 
 /**
- * The workspace's decisions as a timeline, newest first. Active decisions can be superseded;
- * superseded ones link to what replaced them.
+ * The workspace's decisions as a timeline, newest first, in numbered pages whose page and size
+ * live in the address. Active decisions can be superseded; superseded ones link to what replaced
+ * them (named when the replacement is on the same page).
  */
 export function DecisionLog({
   workspace,
   workspaceParam,
+  paging,
 }: {
   workspace: Workspace;
   workspaceParam: string;
+  paging: PageSearch;
 }) {
-  const list = useInfiniteQuery(kbListQueryOptions(workspace.id, { kind: "decision", tag: null }));
+  const { page, pageSize } = pageOf(paging);
+  const list = usePagedQuery(
+    (target) => kbPageQueryOptions(workspace.id, DECISIONS, target, pageSize, "-created"),
+    page,
+  );
 
   if (list.isPending) return <KbRowsSkeleton rows={4} />;
   if (list.isError) {
@@ -44,9 +55,9 @@ export function DecisionLog({
     );
   }
 
-  const decisions = list.data.pages
-    .flatMap((page) => page.items)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const decisions = list.data.items;
+  const total = list.data.total;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const titles = new Map(decisions.map((entry) => [entry.id, entry.title]));
   const record = (
     <Button asChild>
@@ -78,8 +89,10 @@ export function DecisionLog({
   return (
     <div className="flex flex-col">
       <div className="flex items-center gap-3 border-divider border-b px-3.5 py-2.5">
-        <p className="min-w-0 flex-1 text-small text-muted-foreground">
-          {active} active · {decisions.length - active} superseded
+        <p className="min-w-0 flex-1 text-small text-muted-foreground tabular-nums">
+          {pageCount === 1
+            ? `${active} active · ${decisions.length - active} superseded`
+            : `${new Intl.NumberFormat().format(total)} decisions`}
         </p>
         <Button asChild variant="outline" size="sm">
           <Link
@@ -92,7 +105,13 @@ export function DecisionLog({
           </Link>
         </Button>
       </div>
-      <ol aria-label="Decision log" className="flex flex-col px-3.5 pt-4">
+      <ol
+        aria-label="Decision log"
+        className={cn(
+          "flex flex-col px-3.5 pt-4 transition-opacity duration-150 motion-reduce:transition-none",
+          list.isPlaceholderData && "pointer-events-none opacity-60",
+        )}
+      >
         {decisions.map((entry, index) => (
           <DecisionItem
             key={entry.id}
@@ -103,17 +122,14 @@ export function DecisionLog({
           />
         ))}
       </ol>
-      {list.hasNextPage ? (
-        <div className="flex justify-center border-divider border-t p-2">
-          <Button
-            variant="ghost"
-            onClick={() => void list.fetchNextPage()}
-            disabled={list.isFetchingNextPage}
-          >
-            {list.isFetchingNextPage ? "Loading…" : "Load more"}
-          </Button>
-        </div>
-      ) : null}
+      <TablePagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        pageCount={pageCount}
+        noun={NOUN}
+        pending={list.isPlaceholderData}
+      />
     </div>
   );
 }

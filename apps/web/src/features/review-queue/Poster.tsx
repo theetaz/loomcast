@@ -1,51 +1,50 @@
-import type { PostFormat } from "@loomcast/contracts";
+import type { ItemPreview, PostFormat } from "@loomcast/contracts";
 import { cn } from "@loomcast/ui/lib/cn";
-import { useQuery } from "@tanstack/react-query";
 import { FilmIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef } from "react";
 import { FORMAT_ICONS } from "@/features/post-formats/FormatBadge";
-import { assetUrlQueryOptions } from "./queries";
+import { type PreviewFit, usePreviewMedia } from "./preview-media";
 
 /**
- * A video's poster, from a presigned URL that is refreshed before it expires. It is 9:16 unless
- * `className` sets another aspect ratio, and the image covers the box. Without a poster, or while
- * it loads, a quiet placeholder keeps the shape; a composed post (which has no poster) shows its
- * format's icon there. The image is decorative: the row or card around it names the video.
+ * An item's preview: its poster, first photo, or the opening frame of its video (see
+ * `ContentItem.preview`), from a presigned URL that is refreshed before it expires. It is 9:16
+ * unless `className` sets another aspect ratio, and the picture covers the box. Without a preview,
+ * or while it loads, a quiet placeholder keeps the shape: the format's icon, or a film for a reel.
+ * The picture is decorative: the row or card around it names the video.
  */
 export function Poster({
-  assetId,
+  preview,
   format,
   className,
+  fit = "cover",
+  iconClassName,
 }: {
-  assetId: string | null;
+  preview: ItemPreview | null;
   format?: PostFormat;
   className?: string;
+  /** Crop the picture to the box (default), or show it whole inside it. */
+  fit?: PreviewFit;
+  /** Classes for the placeholder icon, such as a larger size in a big box. */
+  iconClassName?: string;
 }) {
   const Placeholder = format && format !== "reel" ? FORMAT_ICONS[format] : FilmIcon;
-  const url = useQuery({ ...assetUrlQueryOptions(assetId ?? ""), enabled: assetId !== null });
-  const [failed, setFailed] = useState<string | null>(null);
-  const src = url.data?.url;
-  const show = src !== undefined && failed !== src;
+  const ref = useRef<HTMLSpanElement>(null);
+  const { media } = usePreviewMedia(preview, ref, fit);
 
   return (
     <span
+      ref={ref}
       data-slot="poster"
       className={cn(
         "relative flex aspect-reel shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted ring-1 ring-border",
         className,
       )}
     >
-      {show ? (
-        <img
-          src={src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed(src)}
-          className="absolute inset-0 size-full object-cover"
+      {media ?? (
+        <Placeholder
+          aria-hidden="true"
+          className={cn("size-3.5 text-muted-foreground", iconClassName)}
         />
-      ) : (
-        <Placeholder aria-hidden="true" className="size-3.5 text-muted-foreground" />
       )}
     </span>
   );

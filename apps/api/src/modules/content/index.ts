@@ -1,7 +1,9 @@
 import {
+  ContentFilterQuerySchema,
   CreateContentItemRequestSchema,
   EditVersionRequestSchema,
   ListContentQuerySchema,
+  PageContentQuerySchema,
   routes,
   SubmitContentRequestSchema,
   UpdateContentItemRequestSchema,
@@ -91,6 +93,33 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
       throw notFound("Workspace not found.");
     }
     return c.json(page, 200);
+  });
+
+  // Registered before `content.get`, whose `/api/content/:id` would otherwise match these paths.
+  router.get(routes["content.page"].path, async (c) => {
+    currentUser(c);
+    const query = PageContentQuerySchema.safeParse(queryObject(c, ["states"]));
+    if (!query.success) {
+      throw validationFailed(issueDetails(query.error));
+    }
+    const page = await content.page(query.data);
+    if (page === null) {
+      throw notFound("Workspace not found.");
+    }
+    return c.json(page, 200);
+  });
+
+  router.get(routes["content.counts"].path, async (c) => {
+    currentUser(c);
+    const query = ContentFilterQuerySchema.safeParse(queryObject(c, ["states"]));
+    if (!query.success) {
+      throw validationFailed(issueDetails(query.error));
+    }
+    const counts = await content.counts(query.data);
+    if (counts === null) {
+      throw notFound("Workspace not found.");
+    }
+    return c.json(counts, 200);
   });
 
   router.post(routes["content.create"].path, async (c) => {

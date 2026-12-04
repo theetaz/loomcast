@@ -145,7 +145,7 @@ export function ReadyToSchedule({
                 params={{ workspace: workspaceSlug, itemId: item.id }}
                 className="flex items-center gap-3 rounded-md p-2.5 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Poster assetId={item.posterAssetId} format={item.format} className="w-9" />
+                <Poster preview={item.preview} format={item.format} className="w-9" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="line-clamp-2 font-medium text-foreground text-sm leading-snug">
                     {item.title}

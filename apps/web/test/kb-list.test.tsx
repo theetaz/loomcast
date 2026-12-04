@@ -39,7 +39,7 @@ describe("knowledge list", () => {
     expect(router.state.location.search).toEqual({ kind: "note" });
     expect(
       requests.some(
-        (request) => request.path.endsWith("/kb") && request.query.get("kinds") === "note",
+        (request) => request.path.endsWith("/kb/pages") && request.query.get("kinds") === "note",
       ),
     ).toBe(true);
   });
@@ -109,7 +109,7 @@ describe("knowledge list", () => {
     expect(await screen.findByText("No session summaries yet")).toBeInTheDocument();
   });
 
-  it("pages with Load more", async () => {
+  it("reads numbered pages, with the page in the address", async () => {
     const { db } = kbSetup((workspace) =>
       Array.from({ length: 52 }, (_, index) =>
         mockKbEntry({
@@ -121,18 +121,24 @@ describe("knowledge list", () => {
         }),
       ),
     );
-    const { user } = renderKb(db);
+    const { user, router } = renderKb(db);
 
     const list = await screen.findByRole("list", { name: "All entries" });
     expect(within(list).getAllByRole("link")).toHaveLength(50);
-    await user.click(screen.getByRole("button", { name: "Load more" }));
-    await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(56));
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Pagination, entries" });
+    expect(nav).toHaveTextContent("1–50 of 56 entries");
+    await user.click(within(nav).getByRole("link", { name: "Next page" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }));
+    await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(6));
+
+    // A new kind starts again on the first page.
+    await user.click(screen.getByRole("tab", { name: /notes/i }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ kind: "note" }));
   });
 
   it("applies live created, updated and deleted events", async () => {
     const { db, workspace, note } = kbSetup();
-    renderKb(db);
+    const { user } = renderKb(db);
     const list = await screen.findByRole("list", { name: "All entries" });
 
     const created = mockKbEntry({
@@ -145,6 +151,8 @@ describe("knowledge list", () => {
       db.kbEntries.push(created);
       publish(db, { type: "kb.entry.created", payload: { entry: listedEntry(created) } });
     });
+    // Rows do not move on their own: the reader is offered the new entry.
+    await user.click(await screen.findByRole("button", { name: "1 new · Refresh" }));
     await waitFor(() =>
       expect(rowTitles(list)[0]).toEqual(expect.stringContaining("Captured by a producer session")),
     );

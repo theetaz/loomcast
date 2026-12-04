@@ -3,6 +3,7 @@ import {
   DEFAULT_PAGE_LIMIT,
   ListScheduledTasksQuerySchema,
   MAX_PAGE_LIMIT,
+  PageScheduledTasksQuerySchema,
   routes,
   type ScheduledTask,
 } from "@loomcast/contracts";
@@ -68,6 +69,22 @@ export function createSchedulerHandlers(db: MockDb) {
       const items = all.slice(offset, offset + size).map((task) => ({ ...task }));
       const next = offset + size;
       return HttpResponse.json({ items, nextCursor: next < all.length ? String(next) : null });
+    }),
+
+    http.get(path("scheduler.tasksPage"), ({ request }) => {
+      if (!db.signedIn) return unauthorized();
+      const url = new URL(request.url);
+      const parsed = PageScheduledTasksQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) return apiError(400, "validation_failed", "The request is not valid.");
+      const { status, kind } = parsed.data;
+      const all = db.tasks
+        .filter((task) => (!status || task.status === status) && (!kind || task.kind === kind))
+        .sort((a, b) => b.runAt.localeCompare(a.runAt) || b.id.localeCompare(a.id));
+      const pageSize = parsed.data.pageSize ?? DEFAULT_PAGE_LIMIT;
+      const pageCount = Math.max(1, Math.ceil(all.length / pageSize));
+      const page = Math.min(parsed.data.page ?? 1, pageCount);
+      const items = all.slice((page - 1) * pageSize, page * pageSize).map((task) => ({ ...task }));
+      return HttpResponse.json({ items, total: all.length, page, pageSize, pageCount });
     }),
 
     http.post(path("scheduler.retryTask"), ({ params }) => {

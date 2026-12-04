@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useLiveEvent } from "@/lib/live";
-import { contentKeys, upsertContentItem } from "./queries";
+import { useLiveEvent, useLiveReconnect } from "@/lib/live";
+import { contentKeys, refreshLibraryPages, upsertContentItem } from "./queries";
 
 /**
  * Keeps the library caches current with `content.*` events from any writer: the web app, MCP
@@ -9,8 +9,10 @@ import { contentKeys, upsertContentItem } from "./queries";
 export function useContentLive() {
   const queryClient = useQueryClient();
   useLiveEvent("content.item.created", (event) =>
-    upsertContentItem(queryClient, event.payload.item),
+    upsertContentItem(queryClient, event.payload.item, "created"),
   );
+  // Events may have been missed while the stream was down.
+  useLiveReconnect(() => refreshLibraryPages(queryClient));
   useLiveEvent("content.item.updated", (event) =>
     upsertContentItem(queryClient, event.payload.item),
   );
