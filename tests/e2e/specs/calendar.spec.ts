@@ -432,8 +432,8 @@ test("holds a video for a channel that requires approval until it is approved in
     .getByRole("link", { name: "Review", exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceSlug}/review$`));
-  const waiting = page.getByRole("list", { name: "Videos waiting for approval" });
-  const row = waiting.getByRole("listitem", { name: title });
+  const waiting = page.getByRole("table", { name: "Videos waiting for approval" });
+  const row = waiting.getByRole("row").filter({ hasText: title });
   await expect(row).toContainText(approvalSeriesName);
   await row.getByRole("button", { name: `Approve ${title}` }).click();
   await expect(row).toBeHidden();
