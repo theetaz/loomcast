@@ -146,7 +146,7 @@ describe("app sidebar", () => {
 
     const href = (name: string) => within(nav).getByRole("link", { name }).getAttribute("href");
     expect(href("Overview")).toBe(`/w/${RUST}`);
-    expect(href("Videos")).toBe(`/w/${RUST}/library`);
+    expect(href("Library")).toBe(`/w/${RUST}/library`);
     expect(href("Review")).toBe(`/w/${RUST}/review`);
     expect(href("Calendar")).toBe(`/w/${RUST}/calendar`);
     expect(href("Analytics")).toBe(`/w/${RUST}/analytics`);
@@ -162,7 +162,7 @@ describe("app sidebar", () => {
     expect(href("Account settings")).toBe("/settings");
     // Tools is planned: a disabled row, not a link that leads nowhere.
     expect(within(nav).getByRole("button", { name: "Tools" })).toBeDisabled();
-    for (const name of ["Approvals", "Production", "Ideas chat", "Library", "Skills & tools"]) {
+    for (const name of ["Approvals", "Videos", "Production", "Ideas chat", "Skills & tools"]) {
       expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
     }
     expect(within(nav).getByRole("region", { name: "System status" })).toBeInTheDocument();
@@ -205,7 +205,7 @@ describe("app sidebar", () => {
       within(within(nav).getByRole("list", { name }))
         .getAllByRole("link")
         .map((link) => link.textContent);
-    expect(rows("Publish")).toEqual(["Videos", "Review", "Calendar", "Analytics"]);
+    expect(rows("Publish")).toEqual(["Library", "Review", "Calendar", "Analytics"]);
     expect(rows("Studio")).toEqual(["Projects", "Chat", "Skills"]);
     expect(
       within(within(nav).getByRole("list", { name: "Studio" }))
@@ -411,17 +411,17 @@ describe("app sidebar", () => {
     await waitFor(() => expect(review).toHaveTextContent("Review, 1 waiting for review"));
   });
 
-  it("marks Videos as the open page, and Projects and Skills on the pages they open", async () => {
+  it("marks the Library as the open page, and Projects and Skills on the pages they open", async () => {
     const { db } = workspacesDb();
     const { user, router } = renderApp(`/w/${RUST}`, db);
     const nav = await sidebar();
-    await user.click(await within(nav).findByRole("link", { name: "Videos" }));
+    await user.click(await within(nav).findByRole("link", { name: "Library" }));
 
-    await screen.findByRole("heading", { name: "Videos", level: 1 });
+    await screen.findByRole("heading", { name: "Library", level: 1 });
     expect(router.state.location.pathname).toBe(`/w/${RUST}/library`);
-    const videos = within(nav).getByRole("link", { name: "Videos" });
-    expect(videos).toHaveAttribute("data-active", "true");
-    expect(videos).toHaveAttribute("aria-current", "page");
+    const library = within(nav).getByRole("link", { name: "Library" });
+    expect(library).toHaveAttribute("data-active", "true");
+    expect(library).toHaveAttribute("aria-current", "page");
     const overview = within(nav).getByRole("link", { name: "Overview" });
     expect(overview).not.toHaveAttribute("data-active", "true");
     expect(overview).not.toHaveAttribute("aria-current");
@@ -435,7 +435,7 @@ describe("app sidebar", () => {
       const row = within(nav).getByRole("link", { name });
       await waitFor(() => expect(row).toHaveAttribute("aria-current", "page"));
       expect(row).toHaveAttribute("data-active", "true");
-      expect(within(nav).getByRole("link", { name: "Videos" })).not.toHaveAttribute(
+      expect(within(nav).getByRole("link", { name: "Library" })).not.toHaveAttribute(
         "data-active",
         "true",
       );

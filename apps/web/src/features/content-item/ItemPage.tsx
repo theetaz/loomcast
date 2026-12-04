@@ -203,7 +203,7 @@ export function ItemPage({ itemId, search, onSearchChange }: ItemPageProps) {
             action={
               <Button asChild variant="outline">
                 <Link to="/w/$workspace/library" params={{ workspace: workspace.slug }}>
-                  All videos
+                  Library
                 </Link>
               </Button>
             }

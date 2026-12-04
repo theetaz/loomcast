@@ -355,12 +355,12 @@ describe("review page", () => {
     expect(box).toHaveValue("jk");
   });
 
-  it("offers all videos when nothing waits", async () => {
+  it("offers the Library when nothing waits", async () => {
     const { db, workspace } = approvalsSetup();
     db.contentItems = db.contentItems.filter((item) => item.state !== "review");
     renderApp(REVIEW, db);
     expect(await screen.findByText("Nothing to review", {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "All videos" })).toHaveAttribute(
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Library" })).toHaveAttribute(
       "href",
       `/w/${workspace.slug}/library`,
     );

@@ -126,7 +126,7 @@ describe("origin crumbs", () => {
       href: "/w/unfolded/review?page=2",
     });
     expect(originBack({ key: "videos" }, "unfolded")).toEqual({
-      label: "Videos",
+      label: "Library",
       href: "/w/unfolded/library",
     });
     expect(originBack({ key: "overview" }, "unfolded")).toEqual({

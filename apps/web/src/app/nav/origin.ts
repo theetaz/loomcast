@@ -55,7 +55,7 @@ export function parseOrigin(value: string | undefined | null): Origin | null {
   return dot === -1 ? { key: key as Exclude<OriginKey, NamedOriginKey> } : null;
 }
 
-/** The `from` value for an origin; undefined for the fallback (Videos), so its links stay plain. */
+/** The `from` value for an origin; undefined for the fallback (the Library), so its links stay plain. */
 export function originParam(origin: Origin): string | undefined {
   if (origin.key === "videos") return undefined;
   return "id" in origin ? `${origin.key}.${origin.id}` : origin.key;
@@ -77,7 +77,7 @@ export interface OriginCrumb {
 }
 
 const PLAIN_LABELS = {
-  videos: "Videos",
+  videos: "Library",
   review: "Review",
   missed: "Review",
   production: "Production",
@@ -166,7 +166,7 @@ export function originCrumbs(
 
 /** Where the back link of a detail page leads: the origin's last crumb, or the workspace or portfolio. */
 export interface OriginBack {
-  /** "Review", "Videos", the series' name, "Overview", "All workspaces". */
+  /** "Review", "Library", the series' name, "Overview", "All workspaces". */
   label: ReactNode;
   href: string;
 }

@@ -107,7 +107,7 @@ async function openDialog(trigger: Locator, name: string): Promise<Locator> {
  * Opens one of the workspace's pages from the sidebar, switching to the workspace first when the
  * sidebar works in another one. Navigating by clicks keeps the live stream connected.
  */
-async function openWorkspacePage(name: "Videos" | "Series"): Promise<void> {
+async function openWorkspacePage(name: "Library" | "Series"): Promise<void> {
   const current = page.getByRole("button", {
     name: `Workspace: ${workspaceName}. Switch workspace`,
   });
@@ -287,7 +287,7 @@ test("adds an idea to the series and produces it through review", async () => {
   await dialog.getByRole("button", { name: "Add idea" }).click();
   await expect(dialog).toBeHidden();
 
-  await openWorkspacePage("Videos");
+  await openWorkspacePage("Library");
   await expect(page).toHaveURL(/\/w\/[^/]+\/library/);
   const row = page.getByRole("row", { name: new RegExp(ideaTitle) });
   await expect(row).toContainText("Idea");
@@ -349,7 +349,7 @@ test("requests changes and gets a revised version back in review", async () => {
   const dialog = page.getByRole("dialog", { name: "Request changes" });
   await dialog.getByLabel("What should change?").fill(changeRequest);
   // Made in Loomcast (no producer reports on it), so the studio agent rewrites it by default.
-  await expect(dialog.getByText("Goes back to Script in Videos.")).toBeVisible();
+  await expect(dialog.getByText("Goes back to Script in the Library.")).toBeVisible();
   const rewrite = dialog.getByRole("checkbox", {
     name: "Also ask the studio agent to rewrite the script now",
   });

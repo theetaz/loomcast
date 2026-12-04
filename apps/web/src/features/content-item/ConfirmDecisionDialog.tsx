@@ -13,7 +13,7 @@ import { useRef } from "react";
 /** The decisions that take a video out of the pipeline and so ask first. */
 export type ConfirmedDecision = "reject" | "archive";
 
-/** What each confirmation says; the video page, the Review page and Videos share it. */
+/** What each confirmation says; the video page, the Review page and the Library share it. */
 export const CONFIRM_DECISION_COPY: Record<
   ConfirmedDecision,
   { verb: string; pending: string; description: string; failed: string }
@@ -28,7 +28,7 @@ export const CONFIRM_DECISION_COPY: Record<
     verb: "Archive",
     pending: "Archiving…",
     description:
-      "It leaves the pipeline and is hidden from Videos. You can restore it later as an idea.",
+      "It leaves the pipeline and is hidden from the Library. You can restore it later as an idea.",
     failed: "Couldn't archive it. Try again.",
   },
 };

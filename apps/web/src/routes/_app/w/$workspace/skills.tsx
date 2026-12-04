@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { VideosHeader } from "@/features/library/VideosHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { WorkspaceSkills } from "@/features/skills/WorkspaceSkills";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
@@ -8,14 +8,18 @@ export const Route = createFileRoute("/_app/w/$workspace/skills")({
   component: WorkspaceSkillsPage,
 });
 
-/** Videos' Skills & tools tab. */
+/** What this workspace's videos were made with, opened by Studio > Skills until its catalogue. */
 function WorkspaceSkillsPage() {
   return (
     <WorkspacePage title="Skills & tools">
       {(workspace) => (
-        <VideosHeader workspace={workspace} tab="skills">
+        <>
+          <PageHeader
+            title="Skills & tools"
+            description="The skills and tools this workspace's videos were made with, as their producers report them."
+          />
           <WorkspaceSkills key={workspace.id} workspaceId={workspace.id} />
-        </VideosHeader>
+        </>
       )}
     </WorkspacePage>
   );

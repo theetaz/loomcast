@@ -167,7 +167,7 @@ describe("request changes dialog", () => {
     await open(user);
     await waitFor(() => expect(box()).toBeEnabled());
     expect(box()).toBeChecked();
-    expect(screen.getByRole("note")).toHaveTextContent("Goes back to Script in Videos.");
+    expect(screen.getByRole("note")).toHaveTextContent("Goes back to Script in the Library.");
   });
 
   it("leaves the box off for a reported video and names its producer", async () => {

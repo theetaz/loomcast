@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { VideosHeader } from "@/features/library/VideosHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { ProductionBoard } from "@/features/production/ProductionBoard";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 import { focusParam } from "@/lib/use-focus-item";
@@ -14,15 +14,19 @@ export const Route = createFileRoute("/_app/w/$workspace/production")({
   component: ProductionPage,
 });
 
-/** Videos' Production tab. */
+/** The Production board, opened by Projects until it becomes the projects list's Board tab. */
 function ProductionPage() {
   const { focus } = Route.useSearch();
   return (
     <WorkspacePage title="Production">
       {(workspace) => (
-        <VideosHeader workspace={workspace} tab="production">
+        <>
+          <PageHeader
+            title="Production"
+            description="Where each video is in the making, step by step, as its producer reports it."
+          />
           <ProductionBoard key={workspace.id} workspaceId={workspace.id} focus={focus} />
-        </VideosHeader>
+        </>
       )}
     </WorkspacePage>
   );

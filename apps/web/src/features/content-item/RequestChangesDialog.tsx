@@ -223,8 +223,8 @@ export function RequestChangesForm({
             </>
           ) : (
             <>
-              Goes back to <strong className="font-medium text-foreground">Script</strong> in
-              Videos.
+              Goes back to <strong className="font-medium text-foreground">Script</strong> in the
+              Library.
             </>
           )}
         </p>

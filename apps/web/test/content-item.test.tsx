@@ -313,11 +313,11 @@ describe("back link and review stepper", () => {
   it("leads back to where the video was opened from", async () => {
     const { db, items } = itemSetup();
     const cases: [string, string, string][] = [
-      ["", "Back to Videos", "/w/rust-in-60-seconds/library"],
+      ["", "Back to Library", "/w/rust-in-60-seconds/library"],
       ["?from=review", "Back to Review", "/w/rust-in-60-seconds/review"],
       ["?from=calendar", "Back to Calendar", "/w/rust-in-60-seconds/calendar"],
       ["?from=overview", "Back to Overview", "/w/rust-in-60-seconds"],
-      ["?from=bogus", "Back to Videos", "/w/rust-in-60-seconds/library"],
+      ["?from=bogus", "Back to Library", "/w/rust-in-60-seconds/library"],
     ];
     for (const [search, name, href] of cases) {
       const view = renderItem(db, items.script.id, search);

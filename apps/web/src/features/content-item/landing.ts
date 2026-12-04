@@ -12,8 +12,8 @@ export type LandingPlace =
   | { label: "Script"; to: "/w/$workspace/library"; search: { states: "script"; focus: string } };
 
 /**
- * A reported video (made outside Loomcast) shows under Script on Videos > Production; any other
- * on Videos > All videos filtered to Script, whichever view the reader keeps.
+ * A reported video (made outside Loomcast) shows under Script on the Production board; any other
+ * in the Library filtered to Script, whichever view the reader keeps.
  */
 export function landingPlace(
   item: Pick<ContentItem, "id">,

@@ -277,7 +277,7 @@ describe("command palette", () => {
       .map((option) => option.querySelector("span > span")?.textContent);
     expect(labels.slice(0, 16)).toEqual([
       "Overview",
-      "Videos",
+      "Library",
       "Review",
       "Missed posts",
       "Calendar",
@@ -307,8 +307,8 @@ describe("command palette", () => {
     };
     await search("approvals");
     await waitFor(() => expect(goToNames().slice(0, 2)).toEqual(["Review", "Missed posts"]));
-    await search("library");
-    await waitFor(() => expect(goToNames()[0]).toBe("Videos"));
+    await search("videos");
+    await waitFor(() => expect(goToNames()[0]).toBe("Library"));
     await search("ideas chat");
     await waitFor(() => expect(goToNames()[0]).toBe("Chat"));
     await search("production");
@@ -332,7 +332,7 @@ describe("command palette", () => {
     expect(within(goTo).getByRole("option", { name: /^Guide/ })).toBeInTheDocument();
     expect(within(goTo).getByRole("option", { name: /^Agent skills/ })).toBeInTheDocument();
     expect(within(goTo).getByRole("option", { name: /^Account settings/ })).toBeInTheDocument();
-    expect(within(goTo).queryByRole("option", { name: /^Videos/ })).not.toBeInTheDocument();
+    expect(within(goTo).queryByRole("option", { name: /^Library/ })).not.toBeInTheDocument();
   });
 
   it("offers a new brainstorm in the open workspace", async () => {

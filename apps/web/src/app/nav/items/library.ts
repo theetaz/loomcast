@@ -1,14 +1,27 @@
-import { ClapperboardIcon } from "lucide-react";
+import { LibraryBigIcon } from "lucide-react";
 import type { NavItem } from "../registry";
 
-/** Videos: the library. Its Production and Skills & tools tabs have rows of their own in Studio. */
+/** The Library, once "Videos": everything the workspace posts, of every type. */
 export const item: NavItem = {
   id: "library",
-  label: "Videos",
-  description: "Every video and post, from first idea to published, and how each is being made.",
-  icon: ClapperboardIcon,
+  label: "Library",
+  description:
+    "Everything this workspace posts: videos, carousels, photos, stories and text, from idea to published.",
+  icon: LibraryBigIcon,
   to: "/w/$workspace/library",
   order: 0,
   section: "publish",
-  keywords: ["library", "content", "posts", "reels", "ideas", "board", "grid"],
+  keywords: [
+    "videos",
+    "posts",
+    "content",
+    "reels",
+    "carousels",
+    "photos",
+    "stories",
+    "text",
+    "ideas",
+    "board",
+    "grid",
+  ],
 };
