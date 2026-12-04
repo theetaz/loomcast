@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Children, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { markdownComponents, markdownPlugins } from "@/features/conversation/Markdown";
-import { guideImageUrl, guideLinkTarget, headingId } from "./pages";
+import { GUIDE_SCREENSHOT_SIZE, guideImageUrl, guideLinkTarget, headingId } from "./pages";
 
 /** Repository files the guide links to (`../runbooks/deploy.md`) open on GitHub. */
 const REPOSITORY_DOCS = "https://github.com/theetaz/loomcast/blob/main/docs/";
@@ -73,7 +73,9 @@ const components: Components = {
           src={url}
           alt={alt ?? ""}
           loading="lazy"
-          className="w-full rounded-md ring-1 ring-border"
+          width={GUIDE_SCREENSHOT_SIZE.width}
+          height={GUIDE_SCREENSHOT_SIZE.height}
+          className="h-auto w-full rounded-md ring-1 ring-border"
         />
       </a>
     );
