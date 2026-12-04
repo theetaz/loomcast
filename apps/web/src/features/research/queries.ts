@@ -324,3 +324,45 @@ export function useCancelScan(page: ResearchPage) {
     },
   });
 }
+
+/** The Activity table: tasks newest first, filtered, a page of rows at a time. */
+export function researchTasksTableQueryOptions(
+  workspaceId: string,
+  filters: Omit<ResearchTasksQuery, "cursor" | "limit">,
+) {
+  return infiniteQueryOptions({
+    queryKey: [...researchKeys.tasks(workspaceId), "table", filters] as const,
+    queryFn: ({ signal, pageParam }) =>
+      api.request("research.tasks.list", {
+        params: { workspaceId },
+        query: { ...filters, limit: TASKS_PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) },
+        signal,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+/** Cancels a queued or running task. */
+export function useCancelTask(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (task: ResearchTask) =>
+      api.request("research.tasks.cancel", { params: { id: task.id } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(workspaceId) });
+    },
+  });
+}
+
+/** Runs a task waiting for its automatic retry now. */
+export function useRetryTaskNow(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (task: ResearchTask) =>
+      api.request("research.tasks.retryNow", { params: { id: task.id } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: researchKeys.tasks(workspaceId) });
+    },
+  });
+}
