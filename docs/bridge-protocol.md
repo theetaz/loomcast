@@ -117,7 +117,7 @@ refuses one over the size limit, so a sender never makes the other side close th
 
 | Type | Payload | Notes |
 |---|---|---|
-| `hello` | `{protocol: 1, agentVersion, platform, jobTypes: JobType[], credits: {producer, render}, resume: [{jobId, lastAckedSeq}]}` | First message on every connection. At most 64 job types and 256 resume entries |
+| `hello` | `{protocol: 1, agentVersion, platform, jobTypes: JobType[], credits: {producer, render, tool}, resume: [{jobId, lastAckedSeq}]}` | First message on every connection. At most 64 job types and 256 resume entries |
 | `job.accept` | `{jobId}` | Starts an assigned job |
 | `job.reject` | `{jobId, reason?}` | Declines an assigned job (see below) |
 | `job.event` | `{jobId, seq, kind, data}` | Durable: stored once per `(jobId, seq)` and acked |
@@ -125,7 +125,7 @@ refuses one over the size limit, so a sender never makes the other side close th
 | `job.heartbeat` | `{jobIds}` | Every 15 seconds while jobs run; extends their leases |
 | `job.complete` | `{jobId, result}` | `result` is checked against the job type's result schema |
 | `job.fail` | `{jobId, error: {code, message, retryable}}` | |
-| `credits` | `{producer, render}` | Free slots per concurrency class, sent whenever they change |
+| `credits` | `{producer, render, tool}` | Free slots per concurrency class, sent whenever they change. An agent that sends no `tool` reads as 0 and gets no `tool.run` jobs |
 
 ### Durable event kinds
 
