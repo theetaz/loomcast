@@ -36,6 +36,7 @@ import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
 import { ProjectRunRow } from "./RunRow";
 import { isAnalysis, newSkillDraftHref } from "./review";
+import { hasScriptCard, ScriptCard } from "./ScriptCard";
 import { SourcesCard } from "./SourcesCard";
 import { StageStrip } from "./StageStrip";
 import type { ProjectSearch, ProjectTab } from "./search";
@@ -270,6 +271,9 @@ function ProjectView({
                           )
                     }
                   />
+                  {hasScriptCard(detail) ? (
+                    <ScriptCard detail={detail} readOnly={readOnly} />
+                  ) : null}
                   <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
                 </>
               }

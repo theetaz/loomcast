@@ -62,8 +62,12 @@ export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
   const full = sources.length >= STUDIO_LIMITS.sourcesPerProject;
   const sourceActions = useMemo(() => ({ pickFile: () => fileRef.current?.click() }), []);
   const sourceIds = new Set(sources.map((source) => source.id));
-  // Runs on the project itself, or on a source that was removed.
-  const loose = runs.filter((entry) => entry.sourceId === null || !sourceIds.has(entry.sourceId));
+  // Runs on the project itself, or on a source that was removed. A skill run shows where its
+  // stage's text does (the Script card, the Pipeline tab) instead.
+  const loose = runs.filter(
+    (entry) =>
+      entry.kind !== "skill" && (entry.sourceId === null || !sourceIds.has(entry.sourceId)),
+  );
 
   const saveToKnowledge = useMutation({
     mutationFn: (source: StudioSource) =>

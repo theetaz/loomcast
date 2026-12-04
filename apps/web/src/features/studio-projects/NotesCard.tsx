@@ -86,8 +86,9 @@ export function NotesCard({
   const [openId, setOpenId] = useState<string | null>(null);
   const [upload, setUpload] = useState<StudioUploadProgress | null>(null);
   const [uploadError, setUploadError] = useState<{ file: File; message: string } | null>(null);
+  // Files added outside a run; script versions live in the Script card.
   const files = detail.artifacts
-    .filter((artifact) => artifact.runId === null)
+    .filter((artifact) => artifact.runId === null && !artifact.role.startsWith("script."))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const notes = [...detail.notes].sort(
     (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt),

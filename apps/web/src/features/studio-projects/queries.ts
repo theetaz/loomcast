@@ -4,12 +4,15 @@ import {
   type CreateStudioNoteRequest,
   type CreateStudioProjectInput,
   type CreateStudioRunRequest,
+  type CreateStudioSkillRunInput,
   type CreateStudioSourceRequest,
+  type CreateStudioTextArtifactRequest,
   isActiveStudioRunStatus,
   type OffsetPage,
   type PageStudioProjectsQuery,
   type SetStudioPipelineRequest,
   type StudioArtifact,
+  type StudioArtifactDetail,
   type StudioComment,
   type StudioNote,
   type StudioProject,
@@ -288,6 +291,51 @@ export function useUpdateArtifact() {
     mutationFn: ({ id, body }: { id: string; body: UpdateStudioArtifactRequest }) =>
       api.request("studio.artifacts.update", { params: { id }, body }),
     onSuccess: (artifact) => storeArtifact(queryClient, artifact),
+  });
+}
+
+/**
+ * Saves text written in the app as a new artifact, such as the next script version. Its text goes
+ * into the artifact's cache too, so the new version shows without reading it back.
+ */
+export function useCreateTextArtifact(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioTextArtifactRequest) =>
+      api.request("studio.artifacts.createText", { params: { id: projectId }, body }),
+    onSuccess: (artifact, body) => {
+      storeArtifact(queryClient, artifact);
+      queryClient.setQueryData<StudioArtifactDetail>(studioKeys.artifact(artifact.id), {
+        ...artifact,
+        text: body.text,
+      });
+    },
+  });
+}
+
+/**
+ * Marks a script version final: the answer is its pinned `script.final` copy. The project is read
+ * again, since the `script` stage is done now.
+ */
+export function useMarkFinal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (artifactId: string) =>
+      api.request("studio.artifacts.markFinal", { params: { id: artifactId } }),
+    onSuccess: (artifact) => {
+      storeArtifact(queryClient, artifact);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.detail(artifact.studioProjectId) });
+    },
+  });
+}
+
+/** Runs a text stage's skill on the project's artifacts; it waits for a studio Mac. */
+export function useStartSkillRun(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioSkillRunInput) =>
+      api.request("studio.skillRuns.create", { params: { id: projectId }, body }),
+    onSuccess: (run) => storeRun(queryClient, run),
   });
 }
 
