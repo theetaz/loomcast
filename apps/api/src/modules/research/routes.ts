@@ -1,5 +1,6 @@
 import {
   CreateResearchPagesRequestSchema,
+  CreateResearchScanRequestSchema,
   DropResearchFramesRequestSchema,
   ExtractResearchPostsRequestSchema,
   PutWorkspaceNicheRequestSchema,
@@ -29,6 +30,7 @@ export function readQuery<S extends z.ZodType>(c: Context<AppEnv>, schema: S): z
 export const workspaceNotFound = () => notFound("Workspace not found.");
 const pageNotFound = () => notFound("No research page has that id.");
 const taskNotFound = () => notFound("No research task has that id.");
+const scanNotFound = () => notFound("No research scan has that id.");
 
 /** The `research.*` and `niche.*` REST routes (spec 9a), all behind a session. */
 export function registerResearchRoutes(
@@ -102,6 +104,35 @@ export function registerResearchRoutes(
     const actor = userStudioActor(c);
     if (!(await research.pages.remove(idParam(c), actor))) throw pageNotFound();
     return c.body(null, 204);
+  });
+
+  router.post(routes["research.pages.scan"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateResearchScanRequestSchema);
+    const scan = await research.scans.create(idParam(c), input, actor);
+    if (scan === null) throw pageNotFound();
+    return c.json(scan, 201);
+  });
+
+  router.post(routes["research.pages.refresh"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const scan = await research.scans.refresh(idParam(c), actor);
+    if (scan === null) throw pageNotFound();
+    return c.json(scan, 201);
+  });
+
+  router.get(routes["research.scans.get"].path, async (c) => {
+    userStudioActor(c);
+    const detail = await research.scans.get(idParam(c));
+    if (detail === null) throw scanNotFound();
+    return c.json(detail, 200);
+  });
+
+  router.post(routes["research.scans.cancel"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const scan = await research.scans.cancel(idParam(c), actor);
+    if (scan === null) throw scanNotFound();
+    return c.json(scan, 200);
   });
 
   router.get(routes["research.posts.list"].path, async (c) => {

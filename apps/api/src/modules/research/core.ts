@@ -11,6 +11,7 @@ import { listInstagramOfficially, type OfficialListing } from "./official";
 import { createPagesService, type PagesHooks, type PagesService } from "./pages";
 import { createPostsService, type PostsService } from "./posts";
 import { recomputeWorkspace } from "./relevance";
+import { createScansService, type ScansService } from "./scans";
 import { createTasksService, type TasksService } from "./tasks";
 
 /**
@@ -26,6 +27,7 @@ export interface ResearchCore {
   ingest: IngestService & FramesService;
   /** Budgets, settings and the frames store. */
   usage: UsageService;
+  scans: ScansService;
   listings: {
     /**
      * Validates and stores one listing of a page (400 for an invalid listing), in `executor` or
@@ -66,6 +68,10 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
   const ingestService = createIngestService(ctx, pages, posts);
   const { usage, ...frames } = createFramesService(ctx, ingestService, tasks, posts);
   const ingest = Object.assign(ingestService, frames);
+  const scans = createScansService(ctx, pages, posts, tasks);
+  tasks.onEnded = async (tx, task) => {
+    if (task.scanId !== null) await scans.advance(tx, task.scanId);
+  };
   const listings: ResearchCore["listings"] = {
     async store(pageId, value, origin, executor) {
       const listing = parseListing(value);
@@ -107,5 +113,16 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
       return count;
     });
   }
-  return { niche, pages, posts, tasks, ingest, usage, listings, recompute, idle: () => ctx.idle() };
+  return {
+    niche,
+    pages,
+    posts,
+    tasks,
+    ingest,
+    usage,
+    scans,
+    listings,
+    recompute,
+    idle: () => ctx.idle(),
+  };
 }

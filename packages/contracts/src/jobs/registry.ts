@@ -12,13 +12,7 @@ import {
   MAX_ASSISTANT_TEXT_LENGTH,
   MessageTextSchema,
 } from "../common";
-import {
-  CompetitorPlatformSchema,
-  JOB_TYPES,
-  type JobType,
-  type McpTokenScope,
-  ReferencePlatformSchema,
-} from "../enums";
+import { JOB_TYPES, type JobType, type McpTokenScope, ReferencePlatformSchema } from "../enums";
 import { MAX_ANALYSIS_SUMMARY_LENGTH, ReferenceAnalysisSchema } from "../kb/analysis";
 import {
   COMPETITOR_REPORT_LIMITS,
@@ -39,6 +33,7 @@ import {
 } from "../pipeline/format-rules";
 import { ProgressStepKeySchema } from "../pipeline/progress";
 import { SkillNameSchema, SkillVersionNumberSchema } from "../pipeline/skills";
+import { ResearchPlatformSchema } from "../research/research";
 import {
   parseResearchToolArgs,
   ResearchRunTargetSchema,
@@ -201,10 +196,14 @@ export const KbAnalyzeReferenceResultSchema = z.object({
 });
 export type KbAnalyzeReferenceResult = z.infer<typeof KbAnalyzeReferenceResultSchema>;
 
-/** One analysed video in a `kb.competitor_report` payload. */
+/**
+ * One analysed video in a `kb.competitor_report` payload: a competitor scan's reference entry
+ * (`entryId`), or a research scan's post (`videoId`, with `entryId` null).
+ */
 export const CompetitorReportVideoSchema = z.object({
   rank: z.number().int().min(1),
-  entryId: IdSchema,
+  entryId: IdSchema.nullable(),
+  videoId: IdSchema.optional(),
   url: ReferenceUrlSchema,
   caption: z.string().max(COMPETITOR_REPORT_LIMITS.caption).nullable(),
   metrics: CompetitorVideoMetricsSchema,
@@ -215,7 +214,8 @@ export const CompetitorReportVideoSchema = z.object({
 export type CompetitorReportVideo = z.infer<typeof CompetitorReportVideoSchema>;
 
 /**
- * Writes one competitor report from the analyses of a scan's videos. Captions, transcripts and
+ * Writes one competitor report from the analyses of a scan's videos: a competitor scan, or a
+ * research scan whose videos carry their stored intel mapped onto `ReferenceAnalysis`. Captions, transcripts and
  * analyses come from the competitor and are untrusted; the session is read-only. The server stores
  * the result as a `note` entry and links it to the scan.
  */
@@ -223,7 +223,8 @@ export const KbCompetitorReportPayloadSchema = z.object({
   workspaceId: IdSchema,
   scanId: IdSchema,
   competitor: z.object({
-    platform: CompetitorPlatformSchema,
+    /** A competitor scan's platform, or any research platform for a research scan's report. */
+    platform: ResearchPlatformSchema,
     handle: z.string().regex(COMPETITOR_HANDLE_RE),
     displayName: z.string().max(300).nullable(),
     followersCount: z.number().int().min(0).nullable(),

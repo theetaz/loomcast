@@ -29,6 +29,8 @@ export interface ResearchExecutor {
     },
   ): Promise<{ jobId: string }>;
   cancel(task: ResearchTaskRow): Promise<void>;
+  /** Asks any job to stop (a scan's report job). */
+  cancelJob(jobId: string): Promise<void>;
 }
 
 export interface ResearchExecutorDeps extends LifecycleDeps {
@@ -66,6 +68,10 @@ export function createResearchExecutor(deps: ResearchExecutorDeps): ResearchExec
 
     async cancel(task) {
       if (task.jobId !== null) await lifecycle.requestCancel(task.jobId);
+    },
+
+    async cancelJob(jobId) {
+      await lifecycle.requestCancel(jobId);
     },
   };
 }
