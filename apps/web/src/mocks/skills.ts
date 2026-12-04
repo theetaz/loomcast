@@ -6,6 +6,8 @@ import {
   type ProgressStepKey,
   progressStage,
   routes,
+  type SkillCatalogEntry,
+  SkillCatalogEntrySchema,
   type SkillRegistryRef,
   type SkillSummary,
   type SkillUsageItem,
@@ -93,6 +95,33 @@ function aggregate(uses: readonly MockSkillUse[], field: "skill" | "tool"): Prog
       lastUsedAt: entry.last,
     }))
     .sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt) || a.name.localeCompare(b.name));
+}
+
+/** A catalogue entry for tests: a registry summary with the manifest fields it declares. */
+export function mockSkillCatalogEntry(
+  entry: Partial<SkillCatalogEntry> & Pick<SkillCatalogEntry, "name">,
+): SkillCatalogEntry {
+  return SkillCatalogEntrySchema.parse({
+    id: crypto.randomUUID(),
+    kind: "skill",
+    description: `What ${entry.name} does.`,
+    latestVersion: 1,
+    checksum: "d".repeat(64),
+    updatedAt: "2026-11-20T09:00:00.000Z",
+    ...entry,
+  });
+}
+
+/**
+ * What `skills.list` answers: the catalogue, with each skill's usage and sample strip only when a
+ * workspace is named (as the API sends them).
+ */
+export function skillCatalogItems(db: MockDb, workspaceId: string | null): SkillCatalogEntry[] {
+  const catalog =
+    db.skillCatalog ?? MOCK_SKILLS.map((skill) => SkillCatalogEntrySchema.parse(skill));
+  return workspaceId === null
+    ? catalog.map((entry) => ({ ...entry, usage: null, sampleStrip: null }))
+    : catalog;
 }
 
 /** The skill registry's versions and the usage routes, following `@loomcast/contracts`. */

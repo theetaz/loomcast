@@ -1,6 +1,6 @@
 import { cn } from "@loomcast/ui/lib/cn";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { useOptionalWorkspaceParam } from "@/features/workspace/current";
 import { isSkillName } from "./queries";
 
@@ -32,26 +32,25 @@ const linkClass =
 export function SkillLink({
   name,
   search,
-  className,
   children,
+  ...anchor
 }: {
   name: string;
   search?: { version?: number; file?: string };
-  className?: string;
   children: ReactNode;
-}) {
+} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "children">) {
   const workspace = useOptionalWorkspaceParam();
   return workspace !== null ? (
     <Link
       to="/w/$workspace/studio/skills/$name"
       params={{ workspace, name }}
       search={search ?? {}}
-      className={className}
+      {...anchor}
     >
       {children}
     </Link>
   ) : (
-    <Link to="/skills/$name" params={{ name }} search={search ?? {}} className={className}>
+    <Link to="/skills/$name" params={{ name }} search={search ?? {}} {...anchor}>
       {children}
     </Link>
   );

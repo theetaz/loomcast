@@ -1,35 +1,15 @@
-import type { SkillSummary, SkillUsage } from "@loomcast/contracts";
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { toolAnchor } from "@/features/skills/links";
-import { catalogueRows, isSkillName, sortSkillFiles } from "@/features/skills/queries";
+import { isSkillName, sortSkillFiles } from "@/features/skills/queries";
 import { publisherLabel } from "@/features/skills/SkillDetail";
 import { LAST_SCOPE_KEY } from "@/features/workspace/home";
 import { createMockDb, type MockSkillUse, mockWorkspace } from "@/mocks/db";
-import { MOCK_SKILLS } from "@/mocks/formats";
 import { currentPath, renderApp } from "./support/render";
 
 const at = "2026-11-24T10:00:00.000Z";
 
-function usage(name: string, items: number): SkillUsage {
-  return { name, items, steps: ["script"], lastUsedAt: at, registry: null };
-}
-
 describe("skills catalogue logic", () => {
-  it("joins registry skills with their usage and keeps the unregistered names apart", () => {
-    const skills = MOCK_SKILLS as SkillSummary[];
-    const { rows, unregistered } = catalogueRows(skills, [
-      usage("scriptwriting", 3),
-      usage("not-published", 1),
-    ]);
-    expect(rows.map((row) => [row.skill.name, row.items])).toEqual([
-      ["error-first", 0],
-      ["scriptwriting", 3],
-      ["vertical-explainer", 0],
-    ]);
-    expect(unregistered.map((entry) => entry.name)).toEqual(["not-published"]);
-  });
-
   it("orders SKILL.md and skill.json first and names anchors and publishers", () => {
     const files = sortSkillFiles([
       { path: "templates/hook.md", content: "" },
@@ -86,19 +66,18 @@ describe("skills pages", () => {
   // The app-wide addresses render in place on "All workspaces"; inside a workspace they redirect.
   beforeEach(() => window.localStorage.setItem(LAST_SCOPE_KEY, "all"));
 
-  it("lists every registry skill with its usage, then names not in the registry", async () => {
+  it("lists every skill across workspaces, each opening its app-wide page", async () => {
     const { db } = skillsDb();
     renderApp("/skills", db);
-    const table = await screen.findByRole("table", { name: "Skills in the registry" });
-    const row = (await within(table).findByRole("link", { name: "scriptwriting" })).closest("tr");
-    expect(row).not.toBeNull();
-    expect(await within(row as HTMLElement).findByText("2 items")).toBeInTheDocument();
-    expect(within(table).getByRole("link", { name: "vertical-explainer" })).toHaveAttribute(
+    const list = await screen.findByRole("list", { name: "Skills" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(list).getByRole("link", { name: "vertical-explainer" })).toHaveAttribute(
       "href",
       "/skills/vertical-explainer",
     );
-    const missing = await screen.findByRole("region", { name: "Not in the registry" });
-    expect(within(missing).getByRole("link", { name: "voiceover" })).toBeInTheDocument();
+    // Outside a workspace there is no usage to show and nothing to start a project in.
+    expect(within(list).queryByRole("button", { name: /^Use / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Used here" })).not.toBeInTheDocument();
   });
 
   it("shows a skill's SKILL.md as markdown, its versions and the items that used it", async () => {
@@ -130,21 +109,6 @@ describe("skills pages", () => {
     expect(await screen.findByText(/no version of it has been published/)).toBeInTheDocument();
     const used = screen.getByRole("region", { name: "Used in" });
     expect(await within(used).findByText("How a QR code works")).toBeInTheDocument();
-  });
-
-  it("lists only the open workspace's skills in Studio, linking into its own catalogue", async () => {
-    const { db } = skillsDb();
-    renderApp("/w/unfolded/studio/skills", db);
-    const skills = await screen.findByRole("table", { name: "Skills used in this workspace" });
-    expect(within(skills).getByRole("link", { name: "scriptwriting" })).toHaveAttribute(
-      "href",
-      "/w/unfolded/studio/skills/scriptwriting",
-    );
-    expect(within(skills).getByText("skill v2")).toBeInTheDocument();
-    expect(within(skills).getByText("Not in the registry")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("table", { name: "Tools used in this workspace" }),
-    ).not.toBeInTheDocument();
   });
 
   it("lists only the open workspace's tools in Studio, each row its anchor", async () => {
