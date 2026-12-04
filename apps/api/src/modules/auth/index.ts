@@ -6,6 +6,7 @@ import {
   type PasswordTokenInfo,
   routes,
   SetPasswordRequestSchema,
+  UpdateClocksRequestSchema,
 } from "@loomcast/contracts";
 import { users } from "@loomcast/db";
 import { eq } from "drizzle-orm";
@@ -69,11 +70,13 @@ export function toMe(user: AuthUser): Me {
     role: user.role,
     createdAt: user.createdAt.toISOString(),
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+    clockTimeZones: user.clockTimeZones,
   };
 }
 
 /**
- * `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/password`,
+ * `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PUT /api/auth/me/clocks`,
+ * `POST /api/auth/password`,
  * the public set-password routes (`POST /api/auth/password-tokens/inspect`,
  * `POST /api/auth/set-password`) and the owner's user routes (`/api/users`).
  */
@@ -158,6 +161,15 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   router.get(routes["auth.me"].path, (c) => {
     c.header("Cache-Control", "no-store");
     return c.json(toMe(currentUser(c)), 200);
+  });
+
+  // The whole list is replaced, so a reorder or removal is one request and the last write wins.
+  router.put(routes["auth.updateClocks"].path, async (c) => {
+    const user = currentUser(c);
+    const { timeZones } = await readJson(c, UpdateClocksRequestSchema);
+    await db.update(users).set({ clockTimeZones: timeZones }).where(eq(users.id, user.id));
+    c.header("Cache-Control", "no-store");
+    return c.json(toMe({ ...user, clockTimeZones: timeZones }), 200);
   });
 
   router.post(routes["auth.changePassword"].path, async (c) => {

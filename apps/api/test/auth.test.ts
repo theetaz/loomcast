@@ -304,6 +304,119 @@ describe("sessions", () => {
   });
 });
 
+describe("clock time zones", () => {
+  it("starts empty, saves the zones in order and returns them on every sign-in", async () => {
+    const { app } = createTestApp(testDb.db);
+    const user = await insertUser(testDb.db);
+    const { cookie } = await login(app, user.email);
+
+    const before = MeSchema.parse(
+      await (await send(app, "GET", "/api/auth/me", { cookie })).json(),
+    );
+    expect(before.clockTimeZones).toEqual([]);
+
+    const zones = ["America/New_York", "Europe/London", "Asia/Tokyo"];
+    const saved = await send(app, "PUT", "/api/auth/me/clocks", {
+      cookie,
+      body: { timeZones: zones },
+    });
+    expect(saved.status).toBe(200);
+    expect(MeSchema.parse(await saved.json())).toMatchObject({
+      id: user.id,
+      clockTimeZones: zones,
+    });
+
+    const me = MeSchema.parse(await (await send(app, "GET", "/api/auth/me", { cookie })).json());
+    expect(me.clockTimeZones).toEqual(zones);
+    const again = await login(app, user.email, PASSWORD, testIp(121));
+    expect(MeSchema.parse(await again.response.json()).clockTimeZones).toEqual(zones);
+  });
+
+  it("replaces the whole list, so reordering and clearing are one request each", async () => {
+    const { app } = createTestApp(testDb.db);
+    const user = await insertUser(testDb.db);
+    const { cookie } = await login(app, user.email);
+    await send(app, "PUT", "/api/auth/me/clocks", {
+      cookie,
+      body: { timeZones: ["Europe/Paris", "UTC"] },
+    });
+
+    const reordered = await send(app, "PUT", "/api/auth/me/clocks", {
+      cookie,
+      body: { timeZones: ["UTC", "Europe/Paris"] },
+    });
+    expect(MeSchema.parse(await reordered.json()).clockTimeZones).toEqual(["UTC", "Europe/Paris"]);
+
+    const cleared = await send(app, "PUT", "/api/auth/me/clocks", {
+      cookie,
+      body: { timeZones: [] },
+    });
+    expect(MeSchema.parse(await cleared.json()).clockTimeZones).toEqual([]);
+    const [row] = await testDb.db.select().from(users).where(eq(users.id, user.id));
+    expect(row?.clockTimeZones).toEqual([]);
+  });
+
+  it("keeps each user's zones to themselves", async () => {
+    const { app } = createTestApp(testDb.db);
+    const first = await insertUser(testDb.db);
+    const second = await insertUser(testDb.db);
+    const a = await login(app, first.email, PASSWORD, testIp(122));
+    const b = await login(app, second.email, PASSWORD, testIp(123));
+    await send(app, "PUT", "/api/auth/me/clocks", {
+      cookie: a.cookie,
+      body: { timeZones: ["Asia/Colombo"] },
+    });
+    const other = await send(app, "GET", "/api/auth/me", { cookie: b.cookie });
+    expect(MeSchema.parse(await other.json()).clockTimeZones).toEqual([]);
+  });
+
+  it.each([
+    [
+      "more than five zones",
+      ["UTC", "Europe/London", "Europe/Paris", "Asia/Tokyo", "Asia/Dubai", "America/Chicago"],
+    ],
+    ["an unknown zone", ["Mars/Olympus_Mons"]],
+    ["an offset instead of a zone", ["+05:30"]],
+    ["the same zone twice", ["Europe/London", "europe/london"]],
+    ["a non-string entry", [42]],
+  ])("rejects %s and keeps the saved list", async (_label, timeZones) => {
+    const { app } = createTestApp(testDb.db);
+    const user = await insertUser(testDb.db);
+    const { cookie } = await login(app, user.email);
+    await send(app, "PUT", "/api/auth/me/clocks", { cookie, body: { timeZones: ["UTC"] } });
+
+    const response = await send(app, "PUT", "/api/auth/me/clocks", { cookie, body: { timeZones } });
+    expect(response.status).toBe(400);
+    expect(await errorCode(response)).toBe("validation_failed");
+    const me = await send(app, "GET", "/api/auth/me", { cookie });
+    expect(MeSchema.parse(await me.json()).clockTimeZones).toEqual(["UTC"]);
+  });
+
+  it("requires a session and a same-origin request", async () => {
+    const { app } = createTestApp(testDb.db);
+    const user = await insertUser(testDb.db);
+    const { cookie } = await login(app, user.email);
+    const signedOut = await send(app, "PUT", "/api/auth/me/clocks", { body: { timeZones: [] } });
+    expect(signedOut.status).toBe(401);
+    const foreign = await send(app, "PUT", "/api/auth/me/clocks", {
+      cookie,
+      body: { timeZones: [] },
+      origin: "https://evil.example",
+    });
+    expect(foreign.status).toBe(403);
+  });
+
+  it("stops the database from holding more than five zones", async () => {
+    const user = await insertUser(testDb.db);
+    await expect(
+      testDb.db
+        .update(users)
+        .set({ clockTimeZones: ["UTC", "UTC", "UTC", "UTC", "UTC", "UTC"] })
+        .where(eq(users.id, user.id)),
+    ).rejects.toThrow();
+  });
+});
+
 describe("password change", () => {
   it("requires the current password", async () => {
     const { app } = createTestApp(testDb.db);

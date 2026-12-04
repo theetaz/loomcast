@@ -30,8 +30,8 @@ function SettingsLayout() {
         title="Account settings"
         description={
           ownsMembers
-            ? "Studio agents that render your videos, tokens for connecting other tools, and the people who can sign in. Channels and API clients are in each workspace's settings."
-            : "Studio agents that render your videos, and tokens for connecting other tools. Channels are in each workspace's settings."
+            ? "Studio agents that render your videos, tokens for connecting other tools, the people who can sign in, and the clocks in the top bar. Channels and API clients are in each workspace's settings."
+            : "Studio agents that render your videos, tokens for connecting other tools, and the clocks in the top bar. Channels are in each workspace's settings."
         }
       />
       <SettingsTabs

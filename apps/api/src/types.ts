@@ -10,6 +10,8 @@ export interface AuthUser {
   role: UserRole;
   createdAt: Date;
   lastLoginAt: Date | null;
+  /** The extra time zones whose clocks the user keeps in the top bar. */
+  clockTimeZones: string[];
 }
 
 /** The cookie session behind the current request. `id` is the sha256 of the cookie token. */

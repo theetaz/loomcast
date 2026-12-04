@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "clock_time_zones" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_clock_time_zones_max_ck" CHECK (cardinality("users"."clock_time_zones") <= 5);

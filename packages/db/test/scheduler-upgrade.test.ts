@@ -9,9 +9,9 @@ import {
   insertActiveChannel,
   insertLegacyContentItem,
   insertLegacySeries,
+  insertLegacyUser,
   insertLegacyWorkspace,
   insertPost,
-  insertUser,
 } from "./fixtures";
 import { journal, migrateFolder, migrationsUpTo } from "./upgrade";
 
@@ -49,7 +49,7 @@ describe("scheduler migrations on a database of the previous release", () => {
     const db = testDb.db;
     // Pipeline rows as the previous release stores them, under the old names (`projects`,
     // `project_id`); these tables are otherwise unchanged since.
-    const user = await insertUser(db, { role: "owner" });
+    const user = await insertLegacyUser(db, { role: "owner" });
     const project = await insertLegacyWorkspace(db, user.id);
     const created = await insertLegacySeries(db, project.id, {
       createdBy: user.id,

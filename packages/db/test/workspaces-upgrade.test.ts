@@ -8,8 +8,8 @@ import {
   apiTokenValues,
   insertLegacyContentItem,
   insertLegacySeries,
+  insertLegacyUser,
   insertLegacyWorkspace,
-  insertUser,
   PG,
   pgError,
 } from "./fixtures";
@@ -53,7 +53,7 @@ describe("workspace migrations on a database of the previous release", () => {
     const db = testDb.db;
     // Rows as the previous release stores them: projects, `project_id` columns and channels that
     // belong to no project, written in SQL because the current schema names none of them.
-    const user = await insertUser(db, { role: "owner" });
+    const user = await insertLegacyUser(db, { role: "owner" });
     const a = await insertLegacyWorkspace(db, user.id, { slug: "alpha", name: "Alpha" });
     const b = await insertLegacyWorkspace(db, user.id, { slug: "bravo", name: "Bravo" });
     // Takes the slug the orphan Page would derive, so the new workspace gets a suffix.

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MIGRATIONS_FOLDER, migrate } from "../src/migrate";
 import { apiTokens, jobs } from "../src/schema";
 import { createTestDb, type TestDb } from "../src/testing";
-import { apiTokenValues, insertUser, insertWorkspace } from "./fixtures";
+import { apiTokenValues, insertLegacyUser, insertWorkspace } from "./fixtures";
 
 const TABLES = [
   "api_idempotency_keys",
@@ -143,7 +143,7 @@ describe("migrations on a database from before the knowledge base", () => {
       await client.end();
     }
     // Rows in the M1 shape: the current schema names columns that do not exist yet.
-    const user = await insertUser(testDb.db);
+    const user = await insertLegacyUser(testDb.db);
     const m1Token = apiTokenValues({ userId: user.id, kind: "mcp" });
     await testDb.db.execute(
       sql`insert into api_tokens (user_id, kind, name, token_hash, prefix, scopes)

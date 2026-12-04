@@ -1,7 +1,15 @@
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { searchTimeZones, timeZones } from "./cadence";
 
 /** Matches shown at once; typing narrows the rest. */
@@ -16,6 +24,15 @@ export interface TimeZoneSelectProps {
   hasError?: boolean;
   /** The zones to offer; the browser's own list by default. */
   zones?: readonly string[];
+  /** Shown while the field is empty and closed. */
+  placeholder?: string;
+  disabled?: boolean;
+  /** How typing filters the zones; by zone and city name (`searchTimeZones`) by default. */
+  search?: (query: string, list: readonly string[]) => string[];
+  /** Shown before an option's name, such as a flag. */
+  optionIcon?: (zone: string) => ReactNode;
+  /** Shown at the right of an option, such as the time there. */
+  optionMeta?: (zone: string) => ReactNode;
 }
 
 /**
@@ -32,6 +49,11 @@ export function TimeZoneSelect({
   describedBy,
   hasError,
   zones,
+  placeholder,
+  disabled,
+  search = searchTimeZones,
+  optionIcon,
+  optionMeta,
 }: TimeZoneSelectProps) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -39,7 +61,7 @@ export function TimeZoneSelect({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const all = useMemo(() => zones ?? timeZones(), [zones]);
-  const matches = useMemo(() => searchTimeZones(query, all), [query, all]);
+  const matches = useMemo(() => search(query, all), [search, query, all]);
   const shown = matches.slice(0, MAX_SHOWN);
 
   const close = () => {
@@ -94,6 +116,7 @@ export function TimeZoneSelect({
         className={cn(
           "flex h-8 items-center rounded-md bg-card shadow-card transition-shadow focus-within:shadow-focus",
           hasError && "ring-1 ring-destructive",
+          disabled && "opacity-60",
         )}
       >
         <input
@@ -108,8 +131,9 @@ export function TimeZoneSelect({
           aria-invalid={hasError || undefined}
           autoComplete="off"
           spellCheck={false}
+          disabled={disabled}
           value={open ? query : value}
-          placeholder={open ? value : undefined}
+          placeholder={open ? value || placeholder : placeholder}
           onFocus={() => {
             if (!open) openList();
           }}
@@ -154,7 +178,11 @@ export function TimeZoneSelect({
                 onClick={() => pick(zone)}
                 className="flex h-7 cursor-default items-center gap-2 rounded-sm px-2 text-control text-foreground data-active:bg-accent"
               >
+                {optionIcon?.(zone)}
                 <span className="min-w-0 flex-1 truncate">{zone.replace(/_/g, " ")}</span>
+                {optionMeta ? (
+                  <span className="shrink-0 text-muted-foreground tnum">{optionMeta(zone)}</span>
+                ) : null}
                 {zone === value ? (
                   <CheckIcon aria-hidden="true" className="size-3.5 text-primary" />
                 ) : null}
