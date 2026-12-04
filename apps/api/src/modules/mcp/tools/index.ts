@@ -94,9 +94,11 @@ export function createMcpTools(
   const users = createUsersService({ db, bus, clock, sessions, tokens, passwordTokens });
   const content = contentServiceFor(deps);
   const studio = studioServiceFor(deps);
+  // TODO(A): the research service's pages, posts, tasks, ingest and search in place of the seam.
+  const researchIntel = overrides.researchIntel ?? researchIntelSeam();
   return [
     ...createWorkspaceTools({ workspaces, appOrigin: config.appOrigin }),
-    ...createKbTools({ kb, db, appOrigin: config.appOrigin }),
+    ...createKbTools({ kb, db, appOrigin: config.appOrigin, research: researchIntel }),
     ...createAdminTools({ users }),
     ...createPipelineTools({
       db,
@@ -123,8 +125,7 @@ export function createMcpTools(
     ...createProgressTools({ progress: progressServiceFor(deps), workspaces }),
     ...createResearchTools({
       research: researchServiceFor(deps),
-      // TODO(A): the research service's pages, posts, tasks and ingest in place of the seam.
-      intel: overrides.researchIntel ?? researchIntelSeam(),
+      intel: researchIntel,
       db,
       bus,
       workspaces,

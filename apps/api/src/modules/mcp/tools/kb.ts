@@ -1,10 +1,12 @@
 import {
   IdSchema,
+  KB_SEARCH_DEFAULT_LIMIT,
   KB_SNIPPET_MATCH_END,
   KB_SNIPPET_MATCH_START,
   type KbCreatedVia,
   type KbEntryDetail,
   kbTools,
+  type ResearchSearchHit,
 } from "@loomcast/contracts";
 import { jobs } from "@loomcast/db";
 import { eq } from "drizzle-orm";
@@ -13,6 +15,8 @@ import { HttpError } from "../../../lib/errors";
 import type { KbActor, KbService } from "../../kb/service";
 import type { McpCaller } from "../caller";
 import { defineTool, McpToolError, type ToolContext, type ToolDefinition } from "./registry";
+import type { ResearchIntelPort } from "./research-seam";
+import { frameUntrusted } from "./studio";
 
 export interface KbToolsDeps {
   kb: KbService;
@@ -20,10 +24,34 @@ export interface KbToolsDeps {
   db: Executor;
   /** Origin of the web app, for links to entries. */
   appOrigin: string;
+  /** Research posts for `kb.search` with `include: ["research"]`. */
+  research: Pick<ResearchIntelPort, "searchResearch">;
 }
 
 /** Most search hits named one by one in the `kb.search` summary. */
 const SEARCH_SUMMARY_LIMIT = 10;
+
+/**
+ * Research hits for the `kb.search` text: ids and numbers in the open, their titles and snippets
+ * (captions, hooks, transcripts) inside the untrusted frame.
+ */
+function describeResearchHits(posts: readonly ResearchSearchHit[]): string[] {
+  if (posts.length === 0) return ["No research posts match."];
+  const shown = posts.slice(0, SEARCH_SUMMARY_LIMIT);
+  const lines = [
+    `${posts.length} research post${posts.length === 1 ? "" : "s"} (read one with research.get_post):`,
+    ...shown.map(
+      (hit) =>
+        `- ${hit.videoId} ${hit.platform} @${hit.handle}, outlier ` +
+        `${hit.outlierScore === null ? "?" : `${hit.outlierScore}x`}, workspace ${hit.workspaceId}, ${hit.path}`,
+    ),
+  ];
+  if (posts.length > SEARCH_SUMMARY_LIMIT) {
+    lines.push(`- and ${posts.length - SEARCH_SUMMARY_LIMIT} more`);
+  }
+  const quoted = shown.map((hit) => `${hit.videoId}: ${hit.title}: ${plainSnippet(hit.snippet)}`);
+  return [...lines, frameUntrusted(quoted.join("\n"))];
+}
 
 /** A snippet for the text summary, without the match marks. */
 function plainSnippet(snippet: string): string {
@@ -88,7 +116,7 @@ function describeEntry(entry: Pick<KbEntryDetail, "title" | "id">): string {
 
 /** `kb.*` tools, backed by the knowledge-base service. */
 export function createKbTools(deps: KbToolsDeps): ToolDefinition[] {
-  const { kb, db, appOrigin } = deps;
+  const { kb, db, appOrigin, research } = deps;
 
   /**
    * The conversation of the job behind a job token, so entries a producer session writes link back
@@ -184,29 +212,46 @@ export function createKbTools(deps: KbToolsDeps): ToolDefinition[] {
     // Left out, the search spans every workspace, or only the bound workspace for a job token.
     resolveWorkspace: async (input) => input.workspaceId,
     async handler(input, { workspaceId }) {
-      const hits = await kb.search({
-        q: input.query,
-        ...(workspaceId === null ? {} : { workspaceId }),
-        ...(input.kinds === undefined ? {} : { kinds: input.kinds }),
-        ...(input.limit === undefined ? {} : { limit: input.limit }),
-      });
-      return { hits };
+      const scope = workspaceId === null ? {} : { workspaceId };
+      const [hits, posts] = await Promise.all([
+        kb.search({
+          q: input.query,
+          ...scope,
+          ...(input.kinds === undefined ? {} : { kinds: input.kinds }),
+          ...(input.limit === undefined ? {} : { limit: input.limit }),
+        }),
+        // Research posts are not entries: they come back beside the hits, never mixed in.
+        input.include?.includes("research")
+          ? research.searchResearch({
+              q: input.query,
+              ...scope,
+              limit: input.limit ?? KB_SEARCH_DEFAULT_LIMIT,
+            })
+          : undefined,
+      ]);
+      return posts === undefined ? { hits } : { hits, research: posts };
     },
-    summary: ({ hits }) => {
+    summary: ({ hits, research: posts }) => {
+      const lines: string[] = [];
       if (hits.length === 0) {
-        return "No knowledge-base entries match.";
-      }
-      const lines = hits
-        .slice(0, SEARCH_SUMMARY_LIMIT)
-        .map(
-          (hit) =>
-            `- ${hit.kind} "${hit.title}" (id ${hit.entryId}, workspace ${hit.workspaceId}): ` +
-            plainSnippet(hit.snippet),
+        lines.push("No knowledge-base entries match.");
+      } else {
+        lines.push(`${hits.length} match${hits.length === 1 ? "" : "es"}:`);
+        lines.push(
+          ...hits
+            .slice(0, SEARCH_SUMMARY_LIMIT)
+            .map(
+              (hit) =>
+                `- ${hit.kind} "${hit.title}" (id ${hit.entryId}, workspace ${hit.workspaceId}): ` +
+                plainSnippet(hit.snippet),
+            ),
         );
-      if (hits.length > SEARCH_SUMMARY_LIMIT) {
-        lines.push(`- and ${hits.length - SEARCH_SUMMARY_LIMIT} more`);
+        if (hits.length > SEARCH_SUMMARY_LIMIT) {
+          lines.push(`- and ${hits.length - SEARCH_SUMMARY_LIMIT} more`);
+        }
       }
-      return [`${hits.length} match${hits.length === 1 ? "" : "es"}:`, ...lines].join("\n");
+      if (posts !== undefined) lines.push(...describeResearchHits(posts));
+      return lines.join("\n");
     },
   });
 
