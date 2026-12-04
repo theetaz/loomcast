@@ -113,6 +113,15 @@ describe("job registry", () => {
     expect(
       parseJobPayload("producer.chat", { ...chatPayload, contentItemId: "item-1" }).success,
     ).toBe(false);
+    // A project's conversation names its studio project; null and absent mean none.
+    for (const studioProjectId of [ids.item, null, undefined]) {
+      expect(parseJobPayload("producer.chat", { ...chatPayload, studioProjectId }).success).toBe(
+        true,
+      );
+    }
+    expect(
+      parseJobPayload("producer.chat", { ...chatPayload, studioProjectId: "project-1" }).success,
+    ).toBe(false);
   });
 
   it("validates results per job type", () => {

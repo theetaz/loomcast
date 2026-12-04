@@ -113,6 +113,12 @@ export const ProducerChatPayloadSchema = z.object({
   text: MessageTextSchema,
   producerSessionId: z.string().min(1).max(200).optional(),
   contentItemId: IdSchema.optional(),
+  /**
+   * The studio project whose conversation this is (`studio_projects.conversation_id`), so the
+   * session knows which project the person is working in. Absent (or null) for any other
+   * conversation; agents built before it ignore it.
+   */
+  studioProjectId: IdSchema.nullable().optional(),
 });
 export type ProducerChatPayload = z.infer<typeof ProducerChatPayloadSchema>;
 

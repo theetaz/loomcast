@@ -6,7 +6,7 @@ import {
   MessageSchema,
   PostMessageResponseSchema,
 } from "@loomcast/contracts";
-import { conversations, devices, jobs, messages, workspaces } from "@loomcast/db";
+import { conversations, devices, jobs, messages, studioProjects, workspaces } from "@loomcast/db";
 import { createTestDb, type TestDb } from "@loomcast/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -291,6 +291,32 @@ describe("POST /api/conversations/:id/messages", () => {
       workspaceId: conversation.workspaceId,
       deviceAffinity: device.id,
     });
+  });
+
+  it("names the studio project in a project conversation's chat turn", async () => {
+    const conversation = await newConversation();
+    const [project] = await testDb.db
+      .insert(studioProjects)
+      .values({
+        workspaceId: conversation.workspaceId,
+        title: "Abrams reel",
+        pipeline: [],
+        createdVia: "ui",
+        createdBy: userId,
+        conversationId: conversation.id,
+      })
+      .returning();
+    const response = await post(conversation.id, "Tighten the hook");
+    expect(response.status).toBe(201);
+    const { job } = PostMessageResponseSchema.parse(await response.json());
+    const [row] = await testDb.db.select().from(jobs).where(eq(jobs.id, job.id));
+    expect(row?.payload).toMatchObject({ studioProjectId: project?.id });
+
+    // Any other conversation names no project.
+    const other = await newConversation(conversation.workspaceId);
+    const plain = PostMessageResponseSchema.parse(await (await post(other.id, "Hello")).json()).job;
+    const [plainRow] = await testDb.db.select().from(jobs).where(eq(jobs.id, plain.id));
+    expect(plainRow?.payload).not.toHaveProperty("studioProjectId");
   });
 
   it("refuses messages in an archived workspace but still answers a repeat", async () => {
