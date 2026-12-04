@@ -2240,7 +2240,7 @@ Download published skills with their files: every skill at its latest version, o
 
 ### `studio.add_artifact`
 
-Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only.
+Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only; a Chat session may add text with the role script.draft or notes.* only.
 
 - **Scope:** `mcp:write`
 - **Job tokens:** allowed
@@ -2783,7 +2783,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 
 ### `studio.get_run`
 
-A run with its status, progress, summary, data and artifact index. With waitSeconds (0 to 50) the answer waits until the run ends or the time passes; call again while it is queued or running.
+A run with its status, progress, summary, data and artifact index, the studio Mac that took it (device), why a queued run waits (wait), its attempt and its warnings. With waitSeconds (0 to 50) the answer waits until the run ends or the time passes; call again while it is queued or running.
 
 - **Scope:** `mcp:read`
 - **Job tokens:** allowed
@@ -3051,7 +3051,7 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 
 ### `studio.run_tool`
 
-Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's source. It runs on a studio Mac when one is free; this call runs nothing itself and answers the queued run. Wait for it with studio.get_run.
+Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's source. It runs on a studio Mac when one is free; this call runs nothing itself and answers the queued run. The same tool and args on a source while such a run is queued or running answer that run (reused: true). Wait for it with studio.get_run.
 
 - **Scope:** `mcp:write`
 - **Job tokens:** allowed
@@ -3066,6 +3066,8 @@ Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's sour
 | `args` | object | no | The tool's typed options; see tool.list. |
 | `sourceId` | string (uuid) | no | The source to run on, for a tool that takes one. |
 | `stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | no | Default: the tool's own stage. |
+| `clientRequestId` | string (uuid) | no | A uuid you make for this request; sending it again answers the same run instead of a second one. |
+| `followUps` | "review"[] | no | at most 1 items; ["review"] checks the shots by eye after a cm.analyze run succeeds. |
 
 **Output** (`structuredContent`)
 
@@ -3108,6 +3110,7 @@ Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's sour
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
 | `run.finishedAt` | string (date-time) \| null | yes |  |
+| `reused` | boolean | yes |  |
 
 ### `studio.set_stage`
 

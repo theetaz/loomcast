@@ -7,19 +7,19 @@ const SHA = "b".repeat(64);
 const input = <N extends keyof typeof studioTools>(name: N) => studioTools[name].input;
 
 describe("studio mcp tools", () => {
-  it("are all served and bound to a workspace through their input", () => {
+  it("are all served and bound to a workspace through their input, but the Macs' load", () => {
     for (const [name, tool] of Object.entries(studioTools)) {
       expect(mcpTools[name as keyof typeof mcpTools], name).toBe(tool);
-      expect(tool.workspaceBinding, name).toBe("input");
+      expect(tool.workspaceBinding, name).toBe(name === "device.capacity" ? "none" : "input");
       expect(() => z.toJSONSchema(tool.input, { io: "input" }), name).not.toThrow();
     }
   });
 
-  it("let job tokens do everything but record an outside run", () => {
+  it("let job tokens do everything but record an outside run or send to the library", () => {
     const denied = Object.values(studioTools)
       .filter((tool) => tool.jobTokens === "deny")
       .map((tool) => tool.name);
-    expect(denied).toEqual(["studio.record_run"]);
+    expect(denied).toEqual(["studio.record_run", "studio.send_to_library"]);
   });
 
   it("run only runnable tools, with their own arguments", () => {

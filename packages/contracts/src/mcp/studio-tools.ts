@@ -5,8 +5,14 @@ import {
   UploadFileFields,
   UploadInstructionsSchema,
 } from "../api/assets";
+import { ContentItemSchema } from "../api/content";
+import { DevicesCapacitySchema } from "../api/devices";
 import { JobErrorSchema } from "../api/jobs";
-import { StudioCommentTargetInputSchema } from "../api/studio";
+import {
+  CreateStudioLibraryItemRequestSchema,
+  CreateStudioSkillRunRequestSchema,
+  StudioCommentTargetInputSchema,
+} from "../api/studio";
 import { IdSchema, JsonObjectSchema, TimestampSchema } from "../common";
 import { ProgressStepKeySchema, ProgressStepStatusSchema } from "../pipeline/progress";
 import {
@@ -18,7 +24,7 @@ import { StudioCommentSchema } from "../studio/comment";
 import { STUDIO_LIMITS } from "../studio/limits";
 import { StudioNoteSchema } from "../studio/note";
 import { SkillRefSchema, StudioProjectSchema, StudioProjectStatusSchema } from "../studio/project";
-import { StudioRunSchema, StudioRunStatusSchema } from "../studio/run";
+import { StudioRunFollowUpSchema, StudioRunSchema, StudioRunStatusSchema } from "../studio/run";
 import { StudioSourceSchema } from "../studio/source";
 import { checkToolArgs, RunnableToolSchema, ToolIdSchema } from "../studio/tools";
 import { StudioSourceUrlSchema } from "../util/source-url";
@@ -141,9 +147,31 @@ export const StudioRunToolInputSchema = z
     args: JsonObjectSchema.optional().describe("The tool's typed options; see tool.list."),
     sourceId: IdSchema.optional().describe("The source to run on, for a tool that takes one."),
     stage: ProgressStepKeySchema.optional().describe("Default: the tool's own stage."),
+    clientRequestId: IdSchema.optional().describe(
+      "A uuid you make for this request; sending it again answers the same run instead of a second one.",
+    ),
+    followUps: z
+      .array(StudioRunFollowUpSchema)
+      .max(1)
+      .optional()
+      .describe('["review"] checks the shots by eye after a cm.analyze run succeeds.'),
   })
-  .superRefine((input, ctx) => checkToolArgs(input.tool, input.args, ctx));
+  .superRefine((input, ctx) => {
+    checkToolArgs(input.tool, input.args, ctx);
+    if (input.followUps?.includes("review") && input.tool !== "cm.analyze") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Only an analysis can be checked by eye",
+        path: ["followUps"],
+      });
+    }
+  });
 export const StudioRunOutputSchema = z.object({ run: StudioRunSchema });
+export const StudioRunToolOutputSchema = z.object({
+  run: StudioRunSchema,
+  /** True when the answer is a run already queued or running (or made by the same request). */
+  reused: z.boolean().default(false),
+});
 
 export const StudioGetRunInputSchema = z.object({
   runId: IdSchema,
@@ -166,6 +194,22 @@ export const StudioGetRunOutputSchema = z.object({
 });
 
 export const StudioCancelRunInputSchema = z.object({ runId: IdSchema });
+
+export const StudioReviewRunInputSchema = z.object({
+  runId: IdSchema.describe("A succeeded cm.analyze run of the project."),
+});
+
+export const StudioRunSkillInputSchema = CreateStudioSkillRunRequestSchema.omit({
+  purpose: true,
+}).extend({ studioProjectId: ProjectIdInput });
+
+export const StudioSendToLibraryInputSchema = CreateStudioLibraryItemRequestSchema.extend({
+  artifactId: IdSchema.describe("A video or image artifact of the project."),
+});
+export const StudioSendToLibraryOutputSchema = z.object({ item: ContentItemSchema });
+
+export const DeviceCapacityInputSchema = z.object({});
+export const DeviceCapacityOutputSchema = DevicesCapacitySchema;
 
 export const StudioRecordRunInputSchema = z.object({
   studioProjectId: ProjectIdInput,
@@ -326,16 +370,16 @@ export const studioTools = {
     jobTokens: "allow",
     workspaceBinding: "input",
     description:
-      "Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's source. It runs on a studio Mac when one is free; this call runs nothing itself and answers the queued run. Wait for it with studio.get_run.",
+      "Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's source. It runs on a studio Mac when one is free; this call runs nothing itself and answers the queued run. The same tool and args on a source while such a run is queued or running answer that run (reused: true). Wait for it with studio.get_run.",
     input: StudioRunToolInputSchema,
-    output: StudioRunOutputSchema,
+    output: StudioRunToolOutputSchema,
   },
   "studio.get_run": {
     name: "studio.get_run",
     scope: "mcp:read",
     jobTokens: "allow",
     workspaceBinding: "input",
-    description: `A run with its status, progress, summary, data and artifact index. With waitSeconds (0 to ${STUDIO_MCP_WAIT_MAX_SECONDS}) the answer waits until the run ends or the time passes; call again while it is queued or running.`,
+    description: `A run with its status, progress, summary, data and artifact index, the studio Mac that took it (device), why a queued run waits (wait), its attempt and its warnings. With waitSeconds (0 to ${STUDIO_MCP_WAIT_MAX_SECONDS}) the answer waits until the run ends or the time passes; call again while it is queued or running.`,
     input: StudioGetRunInputSchema,
     output: StudioGetRunOutputSchema,
   },
@@ -364,7 +408,7 @@ export const studioTools = {
     jobTokens: "allow",
     workspaceBinding: "input",
     description:
-      "Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only.",
+      "Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only; a Chat session may add text with the role script.draft or notes.* only.",
     input: StudioAddArtifactInputSchema,
     output: StudioAddArtifactOutputSchema,
   },
@@ -416,6 +460,45 @@ export const studioTools = {
       "Link a Library item of the workspace to a project as an output; the first linked item is the primary one. An item belongs to one project at most.",
     input: StudioLinkItemInputSchema,
     output: StudioProjectOutputSchema,
+  },
+  "studio.review_run": {
+    name: "studio.review_run",
+    scope: "mcp:write",
+    jobTokens: "allow",
+    workspaceBinding: "input",
+    description:
+      "Queue the eye review of a succeeded cm.analyze run: on the studio Mac that holds the analysis, a session checks each shot's contact sheet and the reports are rebuilt. Answers the review run; an active review of the same analysis is answered as is.",
+    input: StudioReviewRunInputSchema,
+    output: StudioRunOutputSchema,
+  },
+  "studio.run_skill": {
+    name: "studio.run_skill",
+    scope: "mcp:write",
+    jobTokens: "allow",
+    workspaceBinding: "input",
+    description: `Queue a text stage's skill (script, ideas, analysis or research) on a project's artifacts, such as build-ladder writing a script from the analysis. Without contextArtifactIds it reads the pinned artifacts and the newest analysis and transcript. instruction (at most ${STUDIO_LIMITS.instruction} characters) says what should change. Answers the queued run; the script arrives as a new script.draft version.`,
+    input: StudioRunSkillInputSchema,
+    output: StudioRunOutputSchema,
+  },
+  "studio.send_to_library": {
+    name: "studio.send_to_library",
+    scope: "mcp:write",
+    jobTokens: "deny",
+    workspaceBinding: "input",
+    description:
+      "Make a draft Library item from a video or image artifact of a project, on the same stored file, and link it to the project. It schedules nothing; scheduling stays with a person.",
+    input: StudioSendToLibraryInputSchema,
+    output: StudioSendToLibraryOutputSchema,
+  },
+  "device.capacity": {
+    name: "device.capacity",
+    scope: "mcp:read",
+    jobTokens: "allow",
+    workspaceBinding: "none",
+    description:
+      "The caller's studio Macs: for each, whether it is online, its agent and cm versions, its slots and busy slots per class (producer, render, tool) and what it runs now; and the queued jobs per class.",
+    input: DeviceCapacityInputSchema,
+    output: DeviceCapacityOutputSchema,
   },
 } as const satisfies Record<string, McpToolContract>;
 
