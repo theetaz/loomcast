@@ -129,9 +129,15 @@ function PublishingRow({
 }) {
   const query = useQuery(publisherStatusQueryOptions());
   if (query.isPending) return <RowSkeleton />;
-  if (!query.data) return null;
 
-  const { value, description, tone } = describePublishing(query.data);
+  // Unknown rather than left out: the row keeps its place, as the studio's does.
+  const { value, description, tone } = query.data
+    ? describePublishing(query.data)
+    : {
+        value: "Unknown",
+        description: "Couldn't check publishing. The status updates when the connection returns.",
+        tone: "gray" as const,
+      };
   const content = (
     <>
       {tone ? (

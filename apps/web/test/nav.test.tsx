@@ -1,6 +1,8 @@
+import { routes } from "@loomcast/contracts";
 import { SidebarProvider } from "@loomcast/ui/components/sidebar";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { FileIcon } from "lucide-react";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import { NavMenu } from "@/app/nav/NavMenu";
 import { NAV_SECTIONS, type NavItem, navHref, navItems, navSection } from "@/app/nav/registry";
@@ -153,6 +155,20 @@ describe("app sidebar", () => {
       expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
     }
     expect(within(nav).getByRole("region", { name: "System status" })).toBeInTheDocument();
+  });
+
+  it("keeps the publishing status row, as unknown, when the server can't be asked", async () => {
+    const { db } = workspacesDb();
+    renderApp(`/w/${RUST}`, db, [
+      http.get(`*${routes["publisher.status"].path}`, () =>
+        HttpResponse.json({ error: { code: "internal", message: "Down." } }, { status: 500 }),
+      ),
+    ]);
+    const nav = await workspaceSidebar();
+    const status = within(nav).getByRole("region", { name: "System status" });
+    expect(await within(status).findByRole("link", { name: /^Publishing/ })).toHaveTextContent(
+      "PublishingUnknown",
+    );
   });
 
   it("groups the workspace's pages as Make, Publish and Plan, above the general pages", async () => {
