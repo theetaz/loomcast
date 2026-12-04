@@ -239,7 +239,7 @@ Milestone 1 is done when this passes on the workstation.
 4. Pair the studio agent (**Account settings → Devices → Pair a device**), then run the command
    shown, `pnpm agent pair --server http://localhost:5173 --code …`, and `pnpm agent run`. The
    device shows as online.
-5. Open the workspace's **Ideas chat** from the sidebar (`/w/<slug>/chat`; the workspace opens on
+5. Open the workspace's **Chat** from the sidebar (`/w/<slug>/chat`; the workspace opens on
    **Overview**) and send a message. The `producer.chat` job reaches the agent, a producer
    session answers, the reply streams into the conversation, and it is still there after a
    reload.
@@ -262,7 +262,7 @@ the session-end hook. It is done when this passes on the workstation, on top of 
 [knowledge base guide](knowledge-base.md) describes each part.
 
 1. **A producer chat saves a brainstorm through MCP, and it appears live.** Open a workspace's
-   **Knowledge** page (`/w/<slug>/kb`) in one browser tab and its **Ideas chat** in another. In the chat,
+   **Knowledge** page (`/w/<slug>/kb`) in one browser tab and its **Chat** in another. In the chat,
    ask the studio agent to brainstorm a few hooks and save them to the knowledge base. The producer
    session calls `kb.save_brainstorm` with its job token, and the entry appears on the Knowledge
    page without a reload.

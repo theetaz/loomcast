@@ -47,13 +47,13 @@ Press a series in the list to open its page.
 
 The header shows the name, the status and the slug, with these buttons:
 
-- **New idea** adds a video idea to this series. See [Videos and review](videos-and-review.md).
+- **New idea** adds a video idea to this series. See [The Library and review](videos-and-review.md).
 - **Pause** stops planning new videos (see below). A paused series shows **Resume** instead.
 - **Archive** retires the series.
 
 ### Upcoming videos
 
-The list on the left shows the series' videos that are not published or archived yet, soonest target date first, with their state (for example **Script**, **Voice**, **In review** or **Scheduled**). Press a video to open it, or **Open in Videos** to see the series' videos in the workspace's **Videos**.
+The list on the left shows the series' videos that are not published or archived yet, soonest target date first, with their state (for example **Script**, **Voice**, **In review** or **Scheduled**). Press a video to open it, or **Open in Library** to see the series' videos in the workspace's **Library**.
 
 ### The Cadence card
 
@@ -179,5 +179,5 @@ What versions mean in practice:
 ## Related pages
 
 - [Workspaces and the producer chat](workspaces.md) for the workspace the series belongs to.
-- [Videos and review](videos-and-review.md) for producing and approving the videos of a series.
+- [The Library and review](videos-and-review.md) for producing and approving the videos of a series.
 - [Publishing](publishing.md) for channels, dry run, the calendar and going live.

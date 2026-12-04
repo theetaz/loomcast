@@ -49,7 +49,7 @@ const PAGES: readonly PageMeta[] = [
   {
     slug: "workspaces",
     title: "Workspaces and the producer chat",
-    summary: "Create a workspace, describe it, and brief the producer in its ideas chat.",
+    summary: "Create a workspace, describe it, and brief the producer in its chat.",
     group: "Using Loomcast",
     keywords: ["workspace", "chat", "ideas chat", "producer", "conversation", "brainstorm"],
   },
@@ -62,9 +62,9 @@ const PAGES: readonly PageMeta[] = [
   },
   {
     slug: "videos-and-review",
-    title: "Videos and review",
+    title: "The Library and review",
     summary:
-      "Find your videos, watch one with each platform's safe area, and approve it or ask for changes.",
+      "Find any post by type, watch a video with each platform's safe area, and approve it or ask for changes.",
     group: "Using Loomcast",
     keywords: [
       "videos",
@@ -83,6 +83,32 @@ const PAGES: readonly PageMeta[] = [
       "versions",
       "render",
       "library",
+      "types",
+      "carousels",
+      "photos",
+      "stories",
+      "text",
+    ],
+  },
+  {
+    slug: "studio",
+    title: "Studio: projects, skills and tools",
+    summary:
+      "Make content in projects, find the skill for a job, and run a tool on the studio Mac.",
+    group: "Using Loomcast",
+    keywords: [
+      "studio",
+      "projects",
+      "production",
+      "board",
+      "skills",
+      "agent skills",
+      "samples",
+      "tools",
+      "cm",
+      "run",
+      "analyse",
+      "analyze",
     ],
   },
   {

@@ -107,7 +107,7 @@ Tags group entries across kinds, so a brainstorm, a reference and a decision abo
 The producer session reads the knowledge base through the MCP tools `kb.search` and `kb.get`, limited to the workspace of its job:
 
 - **Writing a script, storyboarding and revising** may search and read the knowledge base, the workspace and the series' format. These steps only read.
-- **Ideas chat** searches the knowledge base before it proposes topics, hooks or angles. It may also save brainstorms, decisions and references for you, which appear on the Knowledge page at once.
+- **Chat** searches the knowledge base before it proposes topics, hooks or angles. It may also save brainstorms, decisions and references for you, which appear on the Knowledge page at once.
 - **Reference analysis and competitor reports** only read.
 
 Anything you save is used from the next job onwards. To steer the producer, the most effective entries are decisions (rules it should follow) and references with a clear **Why you liked it**.
