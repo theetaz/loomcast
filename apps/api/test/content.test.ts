@@ -288,10 +288,11 @@ describe("content list", () => {
       expect(response.status).toBe(200);
       return ContentCountsSchema.parse(await response.json());
     };
-    expect(await counts("")).toEqual({ total: 4, byState: { idea: 4 } });
+    expect(await counts("")).toEqual({ total: 4, byState: { idea: 4 }, byFormat: { reel: 4 } });
     expect(await counts("&states=idea,archived")).toEqual({
       total: 5,
       byState: { idea: 4, archived: 1 },
+      byFormat: { reel: 5 },
     });
   });
 
@@ -313,6 +314,60 @@ describe("content list", () => {
     expect(bad.status).toBe(400);
     expect((await call(h, "GET", `/api/content?workspaceId=${randomUUID()}`)).status).toBe(404);
     expect((await call(h, "GET", "/api/content?states=nope")).status).toBe(400);
+  });
+});
+
+describe("content by post format", () => {
+  let workspace: string;
+  const byFormat: Record<string, string> = {};
+
+  beforeAll(async () => {
+    workspace = await insertWorkspace(h);
+    for (const format of ["reel", "carousel", "image"] as const) {
+      const created = await createItem({ title: `A ${format}`, format }, workspace);
+      byFormat[format] = created.item.id;
+    }
+    const second = await createItem({ title: "Another reel", format: "reel" }, workspace);
+    byFormat.secondReel = second.item.id;
+  });
+
+  it("filters the list, the pages and the counts by format, and counts each format", async () => {
+    const listed = await call(h, "GET", `/api/content?workspaceId=${workspace}&formats=carousel`);
+    expect(listed.status).toBe(200);
+    expect(ItemPage.parse(await listed.json()).items.map((item) => item.id)).toEqual([
+      byFormat.carousel,
+    ]);
+
+    const paged = await call(
+      h,
+      "GET",
+      `/api/content/pages?workspaceId=${workspace}&formats=reel,image&sort=title`,
+    );
+    expect(paged.status).toBe(200);
+    const page = NumberedPage.parse(await paged.json());
+    expect(page.total).toBe(3);
+    expect(page.items.map((item) => item.format).sort()).toEqual(["image", "reel", "reel"]);
+
+    const counts = await call(
+      h,
+      "GET",
+      `/api/content/counts?workspaceId=${workspace}&formats=reel`,
+    );
+    expect(counts.status).toBe(200);
+    // The totals follow the filter; each type chip counts what choosing it would list.
+    expect(ContentCountsSchema.parse(await counts.json())).toEqual({
+      total: 2,
+      byState: { idea: 2 },
+      byFormat: { reel: 2, carousel: 1, image: 1 },
+    });
+  });
+
+  it("rejects an unknown format", async () => {
+    for (const path of ["/api/content", "/api/content/pages", "/api/content/counts"]) {
+      const response = await call(h, "GET", `${path}?workspaceId=${workspace}&formats=podcast`);
+      expect(response.status, path).toBe(400);
+      expect(await errorCode(response)).toBe("validation_failed");
+    }
   });
 });
 

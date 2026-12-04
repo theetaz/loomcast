@@ -6,6 +6,7 @@ import {
   JobTypeSchema,
   PIPELINE_STATES,
   PipelineStateSchema,
+  POST_FORMATS,
   PostFormatSchema,
   VersionCreatedViaSchema,
 } from "../enums";
@@ -129,12 +130,15 @@ export const ContentItemDetailSchema = z.object({
 export type ContentItemDetail = z.infer<typeof ContentItemDetailSchema>;
 
 /**
- * Which items a content list holds. Without `states`, archived items are left out. `targetFrom`
- * and `targetTo` bound `targetAt` (inclusive); `q` searches titles and pitches.
+ * Which items a content list holds. Without `states`, archived items are left out. `formats`
+ * keeps the items whose current version has one of those post formats (the Library's type
+ * chips). `targetFrom` and `targetTo` bound `targetAt` (inclusive); `q` searches titles and
+ * pitches.
  */
 const contentFilterFields = {
   workspaceId: IdSchema.optional(),
   states: csvEnumQuerySchema(PIPELINE_STATES).optional(),
+  formats: csvEnumQuerySchema(POST_FORMATS).optional(),
   seriesId: IdSchema.optional(),
   q: z.string().trim().min(1).max(CONTENT_SEARCH_MAX_LENGTH).optional(),
   targetFrom: TimestampSchema.optional(),
@@ -192,10 +196,15 @@ export const PageContentQuerySchema = OffsetPageQuerySchema.extend({
 }).refine(...rangeInOrder);
 export type PageContentQuery = z.infer<typeof PageContentQuerySchema>;
 
-/** `GET /api/content/counts`: how many items the filters match, in all and per state. */
+/**
+ * `GET /api/content/counts`: how many items the filters match, in all and per state, and per post
+ * format. `byFormat` counts with every filter but `formats`, so each type chip shows how many items
+ * choosing it would list; it defaults to empty for an answer that does not send it yet.
+ */
 export const ContentCountsSchema = z.object({
   total: z.number().int().min(0),
   byState: z.partialRecord(PipelineStateSchema, z.number().int().min(1)),
+  byFormat: z.partialRecord(PostFormatSchema, z.number().int().min(1)).default({}),
 });
 export type ContentCounts = z.infer<typeof ContentCountsSchema>;
 
