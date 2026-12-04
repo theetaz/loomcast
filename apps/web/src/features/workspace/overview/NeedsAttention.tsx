@@ -133,15 +133,20 @@ function AttentionRow({ entry, workspace }: { entry: AttentionEntry; workspace: 
 
 const SKELETON_KEYS = ["a", "b", "c"] as const;
 
+/** Rows built like `AttentionRow`: the same padding, icon box and line heights, with no gap. */
 function AttentionSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-1 px-2 pb-2">
+    <div aria-hidden="true" className="flex flex-col px-2 pb-2">
       {SKELETON_KEYS.map((key) => (
-        <div key={key} className="flex gap-3 p-3">
-          <Skeleton className="size-8 rounded-md" />
-          <div className="flex flex-1 flex-col gap-2 pt-0.5">
-            <Skeleton className="h-3.5 w-40" />
-            <Skeleton className="h-3 w-full" />
+        <div key={key} className="flex items-start gap-3 p-3">
+          <Skeleton className="size-8 shrink-0 rounded-md" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex h-[1lh] items-center leading-snug">
+              <Skeleton className="h-3.5 w-40" />
+            </div>
+            <div className="flex h-[1lh] items-center text-sm leading-snug">
+              <Skeleton className="h-3 w-full" />
+            </div>
           </div>
         </div>
       ))}

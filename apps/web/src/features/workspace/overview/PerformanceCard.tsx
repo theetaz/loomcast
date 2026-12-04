@@ -89,21 +89,39 @@ export function PerformanceCard({ workspace }: { workspace: Workspace }) {
   );
 }
 
+/** The tiles in their order; the ones with a sparkline under the figure. */
+const TILES = [
+  { label: "Views", chart: true },
+  { label: "Median views per post", chart: false },
+  { label: "Engagement rate", chart: false },
+  { label: "Posts published", chart: true },
+] as const;
+
+/**
+ * The card itself, its labels and sparkline rows included, with placeholders for the figures, so
+ * the loaded card takes exactly its place.
+ */
 function PerformanceSkeleton() {
   return (
-    <div
+    <SectionCard
       aria-hidden="true"
-      className="flex flex-col gap-3 rounded-xl bg-card pt-(--card-pad) shadow-card"
+      data-skeleton=""
+      title="Last 30 days"
+      note={<span className="max-sm:hidden">Posts published in the period</span>}
+      flush
+      action={<Skeleton className="h-(--control-h-sm) w-22" />}
+      contentClassName="pb-0"
     >
-      <Skeleton className="mx-(--card-pad) h-5 w-28" />
-      <div className="grid grid-cols-2 border-divider border-t lg:grid-cols-4">
-        {[0, 1, 2, 3].map((index) => (
-          <div key={index} className="flex flex-col gap-2 p-(--card-pad)">
-            <Skeleton className="h-3.5 w-24" />
-            <Skeleton className="h-7 w-16" />
-          </div>
+      <StatGroup className="rounded-none rounded-b-xl border-divider border-t shadow-none">
+        {TILES.map((tile) => (
+          <StatTile
+            key={tile.label}
+            label={tile.label}
+            value={<Skeleton className="inline-block h-6 w-16 align-middle" />}
+            chart={tile.chart ? <Skeleton className="h-(--spark-h) w-full" /> : undefined}
+          />
         ))}
-      </div>
-    </div>
+      </StatGroup>
+    </SectionCard>
   );
 }
