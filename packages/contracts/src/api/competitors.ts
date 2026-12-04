@@ -53,6 +53,8 @@ export const CompetitorSchema = z.object({
   latestScan: CompetitorScanSummarySchema.nullable(),
   /** The knowledge-base note of the most recent finished report, if any. */
   latestReportEntryId: IdSchema.nullable(),
+  /** The research page this competitor became; the web app redirects there. */
+  researchPageId: IdSchema.nullable(),
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
 });
@@ -108,7 +110,10 @@ export type UpdateCompetitorRequest = z.infer<typeof UpdateCompetitorRequestSche
  * - With `links`, exactly those videos are analysed (public video links of the competitor's
  *   platform, `isPublicVideoUrl`). Facebook and Threads competitors always need links.
  *
- * `409 scan_in_progress` while another scan of the competitor is active; `422 links_required`,
+ * Competitors are now research pages: the server answers `409 conflict` with
+ * `reason: "moved_to_research"` and scans a page with `research.pages.scan` instead.
+ *
+ * Before research: `409 scan_in_progress` while another scan of the competitor is active; `422 links_required`,
  * `422 no_instagram_channel` and `422 not_professional_account` (the account is not a business or
  * creator account, so it needs links) explain why a scan cannot start.
  */

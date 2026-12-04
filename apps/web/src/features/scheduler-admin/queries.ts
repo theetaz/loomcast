@@ -39,6 +39,9 @@ const KIND_LABELS: Record<ScheduledTaskKind, string> = {
   "channel.refresh_token": "Refresh channel access",
   "channel.verify": "Verify channel access",
   "insights.pull": "Pull post insights",
+  "research.refresh": "Refresh research pages",
+  "research.thin_snapshots": "Thin research snapshots",
+  "research.recompute": "Recompute research numbers",
 };
 
 export function taskKindLabel(kind: ScheduledTaskKind): string {

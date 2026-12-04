@@ -148,6 +148,8 @@ export function toCompetitor(
     },
     latestScan,
     latestReportEntryId,
+    // Filled in once competitors are served from research pages.
+    researchPageId: null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

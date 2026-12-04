@@ -639,7 +639,7 @@ Get a short-lived download URL for a ready asset, with its details.
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -1016,7 +1016,7 @@ Finish an upload: the server checks the size and SHA-256 and stores the media pr
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -1190,7 +1190,7 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `itemId` | string (uuid) | yes |  |
-| `kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
+| `kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
 | `filename` | string | yes | 1 to 255 characters |
 | `mime` | "video/mp4" \| "video/quicktime" \| "audio/mpeg" \| "audio/wav" \| "audio/x-wav" \| "audio/mp4" \| "audio/x-m4a" \| "image/jpeg" \| "image/png" \| "image/webp" \| "text/plain" | yes |  |
 | `bytes` | integer | yes | at least 1 |
@@ -1204,7 +1204,7 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -1965,7 +1965,7 @@ Owner only. Store up to 100 videos found elsewhere (for example by an outlier se
 |---|---|---|---|
 | `workspace` | string | yes | 1 to 64 characters; The workspace's id or slug, as workspace.list shows it. |
 | `videos` | object[] | yes | at least 1 items; at most 100 items |
-| `videos[].platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | yes |  |
+| `videos[].platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | yes |  |
 | `videos[].handle` | string | yes | 1 to 101 characters; The account's handle, with or without a leading @. Stored lowercased. |
 | `videos[].url` | string (uri) | no | at most 2048 characters; The public link of the video. |
 | `videos[].externalId` | string | no | 1 to 200 characters; The platform's id of the video (Instagram shortcode, TikTok or YouTube video id). Used only when the url is missing or has no recognisable id. |
@@ -2013,7 +2013,7 @@ List the accounts in a workspace's research with followers, median views, video 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `workspace` | string | yes | 1 to 64 characters; The workspace's id or slug, as workspace.list shows it. |
-| `platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | no |  |
+| `platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | no |  |
 | `source` | "tracked" \| "discovered" | no |  |
 
 **Output** (`structuredContent`)
@@ -2023,7 +2023,7 @@ List the accounts in a workspace's research with followers, median views, video 
 | `accounts` | object[] | yes |  |
 | `accounts[].id` | string (uuid) | yes |  |
 | `accounts[].workspaceId` | string (uuid) | yes |  |
-| `accounts[].platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | yes |  |
+| `accounts[].platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | yes |  |
 | `accounts[].handle` | string | yes |  |
 | `accounts[].displayName` | string \| null | yes |  |
 | `accounts[].followers` | integer \| null | yes | at least 0 |
@@ -2048,7 +2048,7 @@ List a workspace's research videos with their latest numbers, outlier score (vie
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `workspace` | string | yes | 1 to 64 characters; The workspace's id or slug, as workspace.list shows it. |
-| `platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | no |  |
+| `platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | no |  |
 | `handle` | string | no | 1 to 101 characters; The account's handle, with or without a leading @. Stored lowercased. |
 | `topic` | string | no | 1 to 80 characters; A short topic label of a few words, such as 'ai agents' or 'linux tips'. Stored lowercased with punctuation folded to spaces, and videos are grouped by it. |
 | `untaggedOnly` | boolean | no | Only videos without a topic yet: the ones to classify with research.tag_video. |
@@ -2067,7 +2067,7 @@ List a workspace's research videos with their latest numbers, outlier score (vie
 | `videos[].id` | string (uuid) | yes |  |
 | `videos[].accountId` | string (uuid) | yes |  |
 | `videos[].handle` | string | yes |  |
-| `videos[].platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | yes |  |
+| `videos[].platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | yes |  |
 | `videos[].externalId` | string | yes |  |
 | `videos[].url` | string \| null | yes |  |
 | `videos[].caption` | string \| null | yes |  |
@@ -2109,7 +2109,7 @@ Owner only. Refresh one Instagram research account (id from research.list_accoun
 | `account` | object | yes |  |
 | `account.id` | string (uuid) | yes |  |
 | `account.workspaceId` | string (uuid) | yes |  |
-| `account.platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | yes |  |
+| `account.platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | yes |  |
 | `account.handle` | string | yes |  |
 | `account.displayName` | string \| null | yes |  |
 | `account.followers` | integer \| null | yes | at least 0 |
@@ -2208,7 +2208,7 @@ Owner only. Follow a competitor account in a workspace's research (platform inst
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `workspace` | string | yes | 1 to 64 characters; The workspace's id or slug, as workspace.list shows it. |
-| `platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | yes |  |
+| `platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | yes |  |
 | `handle` | string | yes | 1 to 101 characters; The account's handle, with or without a leading @. Stored lowercased. |
 | `notes` | string | no | 1 to 2000 characters |
 | `sync` | boolean | no | Instagram only: read the account's videos through the official API now (default true). |
@@ -2220,7 +2220,7 @@ Owner only. Follow a competitor account in a workspace's research (platform inst
 | `account` | object | yes |  |
 | `account.id` | string (uuid) | yes |  |
 | `account.workspaceId` | string (uuid) | yes |  |
-| `account.platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" | yes |  |
+| `account.platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | yes |  |
 | `account.handle` | string | yes |  |
 | `account.displayName` | string \| null | yes |  |
 | `account.followers` | integer \| null | yes | at least 0 |

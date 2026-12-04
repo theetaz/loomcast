@@ -27,6 +27,13 @@ import {
   versionSummary,
   workspace,
 } from "./fixtures";
+import {
+  researchPage,
+  researchPost,
+  researchScan,
+  researchTask,
+  researchUsage,
+} from "./research-fixtures";
 
 const { files: _files, ...draftSummary } = skillDraft;
 
@@ -172,6 +179,18 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
     payload: {
       draft: { ...draftSummary, fileCount: skillDraft.files.length, bytes: 180 },
     },
+  },
+  "research.page.updated": { type: "research.page.updated", payload: { page: researchPage } },
+  "research.post.updated": { type: "research.post.updated", payload: { post: researchPost } },
+  "research.task.updated": { type: "research.task.updated", payload: { task: researchTask } },
+  "research.scan.updated": { type: "research.scan.updated", payload: { scan: researchScan } },
+  "research.intel.changed": {
+    type: "research.intel.changed",
+    payload: { workspaceId: ids.workspace, videoId: researchPost.id },
+  },
+  "research.usage.changed": {
+    type: "research.usage.changed",
+    payload: { workspaceId: ids.workspace, usage: researchUsage },
   },
   "tools.catalog.published": {
     type: "tools.catalog.published",
