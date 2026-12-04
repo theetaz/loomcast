@@ -5,10 +5,12 @@ import type { Clock } from "../../../lib/clock";
 import type { Logger } from "../../../lib/logger";
 import type { AssetsService } from "../../assets/service";
 import { createProductionJobHooks } from "../../production/hooks";
+import type { ResearchCore } from "../../research/core";
 import type { JobHooks } from "../hooks";
 import { createKbAnalyzeReferenceHooks } from "./kb-analyze-reference";
 import { createKbCompetitorReportHooks } from "./kb-competitor-report";
 import { createProducerChatHooks } from "./producer-chat";
+import { createResearchRunHooks } from "./research-run";
 import { createStudioReviewHooks } from "./studio-review";
 import { createStudioRunSkillHooks } from "./studio-run-skill";
 import { createToolRunHooks } from "./tool-run";
@@ -16,6 +18,7 @@ import { createToolRunHooks } from "./tool-run";
 export { createKbAnalyzeReferenceHooks } from "./kb-analyze-reference";
 export { COMPETITOR_REPORT_TAG, createKbCompetitorReportHooks } from "./kb-competitor-report";
 export { createProducerChatHooks } from "./producer-chat";
+export { createResearchRunHooks } from "./research-run";
 export { createStudioReviewHooks } from "./studio-review";
 export { createStudioRunSkillHooks } from "./studio-run-skill";
 export { createStudioRunHooks, createToolRunHooks } from "./tool-run";
@@ -30,6 +33,8 @@ export interface JobHandlerDeps {
   /** For the live fields of the runs the studio hooks publish. */
   presence?: Presence;
   capacity?: CapacityReader;
+  /** The app's research core, for `research.run`; read when a hook runs. */
+  research?: () => ResearchCore;
 }
 
 /**
@@ -46,6 +51,7 @@ export function createJobHooks(deps: JobHandlerDeps): JobHooks {
     "tool.run": createToolRunHooks(deps),
     "studio.review": createStudioReviewHooks(deps),
     "studio.run_skill": createStudioRunSkillHooks(deps),
+    "research.run": createResearchRunHooks(deps),
     // skills.sync has no server-side side effects: the studio agent only pulls published skills.
   };
 }

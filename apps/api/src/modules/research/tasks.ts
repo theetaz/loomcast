@@ -189,7 +189,8 @@ export function createTasksService(
   function official(page: ResearchAccountRow): boolean {
     return (
       page.platform === "instagram" &&
-      (ctx.deps.instagramLookup !== undefined || ctx.deps.platforms.meta !== null)
+      (ctx.deps.instagramLookup !== undefined ||
+        (ctx.deps.vault !== undefined && (ctx.deps.platforms?.meta ?? null) !== null))
     );
   }
 

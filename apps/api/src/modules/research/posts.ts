@@ -145,6 +145,8 @@ export interface PostsService {
   list(workspaceId: string, query: ResearchPostsQuery): Promise<CursorPage<ResearchPost> | null>;
   workspaceOf(id: string): Promise<string | null>;
   row(id: string, executor?: Executor): Promise<ResearchVideoRow | null>;
+  /** Publishes `research.post.updated` for `ids` once `executor` commits. */
+  announce(executor: Executor, ids: readonly string[]): Promise<void>;
 }
 
 export function createPostsService(ctx: ResearchContext): PostsService {
@@ -158,6 +160,7 @@ export function createPostsService(ctx: ResearchContext): PostsService {
 
   return {
     row,
+    announce: (executor, ids) => announcePosts(ctx, executor, ids),
 
     async workspaceOf(id) {
       return (await row(id))?.workspaceId ?? null;

@@ -20,7 +20,10 @@ import { createResearchExecutor, type ResearchExecutor } from "./executor";
  * What the research core needs. `ModuleDeps` has all of it; tests pass their own. `random` drives
  * the pacing and refresh jitter (seed it in tests).
  */
-export interface ResearchCoreDeps extends DiscoveryDeps {
+export interface ResearchCoreDeps extends Omit<DiscoveryDeps, "vault" | "platforms"> {
+  /** For Business Discovery; without both, Instagram pages are listed by studio Macs. */
+  vault?: DiscoveryDeps["vault"] | undefined;
+  platforms?: DiscoveryDeps["platforms"] | undefined;
   db: Database;
   bus: EventBus;
   clock: Clock;

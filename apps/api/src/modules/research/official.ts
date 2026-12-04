@@ -10,7 +10,11 @@ import type { ResearchAccountRow } from "@loomcast/db";
 import { type Executor, transaction } from "../../lib/db";
 import { HttpError } from "../../lib/errors";
 import type { BusinessDiscoveryResult, DiscoveredMedia } from "../../lib/meta-graph";
-import { lookupInstagramAccount, publicVideoLink } from "../competitors/discovery";
+import {
+  type DiscoveryDeps,
+  lookupInstagramAccount,
+  publicVideoLink,
+} from "../competitors/discovery";
 import type { ResearchContext } from "./context";
 import { type StoredListing, storeListing } from "./listing";
 
@@ -110,10 +114,21 @@ export async function listInstagramOfficially(
       message: "Only Instagram has an official listing.",
     };
   }
+  const { vault, platforms } = ctx.deps;
+  if (ctx.deps.instagramLookup === undefined && (vault === undefined || platforms === undefined)) {
+    return {
+      kind: "fallback",
+      reason: "not_configured",
+      message: "The Meta app is not configured on the server.",
+    };
+  }
   const lookup = ctx.deps.instagramLookup ?? lookupInstagramAccount;
   let result: BusinessDiscoveryResult;
   try {
-    ({ result } = await lookup(ctx.deps, { workspaceId: page.workspaceId, handle: page.handle }));
+    ({ result } = await lookup({ ...ctx.deps, vault, platforms } as DiscoveryDeps, {
+      workspaceId: page.workspaceId,
+      handle: page.handle,
+    }));
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
     return { kind: "fallback", reason: error.code, message: error.message };
