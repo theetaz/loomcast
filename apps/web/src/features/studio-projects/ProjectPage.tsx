@@ -4,13 +4,14 @@ import { DropdownMenuItem } from "@loomcast/ui/components/dropdown-menu";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArchiveIcon,
   FolderXIcon,
   LinkIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
+  SparklesIcon,
 } from "lucide-react";
 import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -34,6 +35,7 @@ import { PipelineTab } from "./PipelineTab";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
 import { ProjectRunRow } from "./RunRow";
+import { isAnalysis, newSkillDraftHref } from "./review";
 import { SourcesCard } from "./SourcesCard";
 import { StageStrip } from "./StageStrip";
 import type { ProjectSearch, ProjectTab } from "./search";
@@ -130,6 +132,11 @@ function ProjectView({
       : [{ value: "discussion", label: "Discussion", count: project.counts.openComments }]),
   ];
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const navigate = useNavigate();
+  // The analysis a new skill learns from by default: the newest that succeeded.
+  const newestAnalysis = detail.runs.find(
+    (run) => (isAnalysis(run) || run.kind === "review") && run.status === "succeeded",
+  );
   const [linking, setLinking] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const focusComposer = () => {
@@ -170,10 +177,23 @@ function ProjectView({
             </Button>
           }
           menuItems={
-            <DropdownMenuItem disabled={readOnly} onSelect={() => setLinking(true)}>
-              <LinkIcon aria-hidden="true" />
-              Link a Library item
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem disabled={readOnly} onSelect={() => setLinking(true)}>
+                <LinkIcon aria-hidden="true" />
+                Link a Library item
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={readOnly}
+                onSelect={() =>
+                  void navigate({
+                    href: newSkillDraftHref(workspace.slug, project.id, newestAnalysis?.id),
+                  })
+                }
+              >
+                <SparklesIcon aria-hidden="true" />
+                Create a skill from this analysis
+              </DropdownMenuItem>
+            </>
           }
         />
         {archived ? (
@@ -230,6 +250,7 @@ function ProjectView({
                   />
                   <OutputsCard
                     sources={detail.sources}
+                    runs={detail.runs}
                     readOnly={readOnly}
                     actions={
                       readOnly

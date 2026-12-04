@@ -279,6 +279,8 @@ export function createStudioHandlers(db: MockDb) {
       payload: { workspaceId: project.workspaceId, studioProjectId: project.id },
     });
   const findProject = (id: unknown) => studio().projects.find((project) => project.id === id);
+  /** The run each `clientRequestId` made. */
+  const clientRequests = new Map<string, string>();
 
   return [
     http.get(path("studio.projects.page"), ({ params, request }) => {
@@ -511,6 +513,22 @@ export function createStudioHandlers(db: MockDb) {
           `${definition.label} can't run on this source yet.`,
         );
       }
+      // The same request again, or the same tool and args on a source while one is active, is
+      // answered with that run (spec 4b).
+      const args = input.args ?? {};
+      const requested = input.clientRequestId && clientRequests.get(input.clientRequestId);
+      const existing =
+        (requested ? studio().runs.find((entry) => entry.id === requested) : undefined) ??
+        studio().runs.find(
+          (entry) =>
+            entry.studioProjectId === project.id &&
+            entry.kind === "tool" &&
+            isActiveStudioRunStatus(entry.status) &&
+            entry.tool === input.tool &&
+            entry.sourceId === (source?.id ?? null) &&
+            JSON.stringify(entry.args) === JSON.stringify(args),
+        );
+      if (existing) return HttpResponse.json({ run: existing, reused: true }, { status: 200 });
       const run: StudioRun = mockStudioRun({
         id: mockId(),
         studioProjectId: project.id,
@@ -518,11 +536,12 @@ export function createStudioHandlers(db: MockDb) {
         sourceId: source?.id ?? null,
         stage: input.stage ?? definition.stage,
         tool: input.tool,
-        args: input.args ?? {},
+        args,
         status: "queued",
         requestedBy: { kind: "user", userId: db.user.id, label: db.user.name },
         createdAt: new Date().toISOString(),
       });
+      if (input.clientRequestId) clientRequests.set(input.clientRequestId, run.id);
       studio().runs.unshift(run);
       publish(db, { type: "studio.run.updated", payload: { run } });
       touchStudioProject(db, project.id);

@@ -61,28 +61,44 @@ describe("studio project sources", () => {
     expect(studio.runs.filter((run) => run.studioProjectId === ids.tunnel)).toHaveLength(4);
   });
 
-  it("starts Analyse on a source", async () => {
+  it("starts Analyse on a source, with the eye review after it", async () => {
     const { db, studio } = studioSetup();
     const requests = recordRequests();
     const { user } = await openTunnel(db);
     await user.click(
-      within(sourcesCard()).getByRole("button", { name: "Analyse @mildly.elsewhere" }),
+      within(sourcesCard()).getByRole("button", { name: "Analyse site-footage.mp4" }),
     );
     await waitFor(() =>
       expect(requests.find((request) => request.path.endsWith("/runs"))?.body).toEqual({
         tool: "cm.analyze",
-        sourceId: ids.tunnelReel,
+        sourceId: ids.tunnelUpload,
+        clientRequestId: expect.any(String),
+        followUps: ["review"],
       }),
     );
-    const reel = within(sourcesCard()).getByRole("listitem", { name: "@mildly.elsewhere" });
+    const upload = within(sourcesCard()).getByRole("listitem", { name: "site-footage.mp4" });
     await waitFor(() =>
       expect(
-        within(reel)
-          .getByRole("list", { name: "Runs on @mildly.elsewhere" })
+        within(upload)
+          .getByRole("list", { name: "Runs on site-footage.mp4" })
           .querySelectorAll("[data-run-id]"),
-      ).toHaveLength(4),
+      ).toHaveLength(2),
     );
     expect(studio.runs[0]?.status).toBe("queued");
+  });
+
+  it("keeps the active run when the same tool is asked for again", async () => {
+    const { db, studio } = studioSetup();
+    const { user } = await openTunnel(db);
+    const before = studio.runs.length;
+    // An analysis of the reel is already running.
+    await user.click(
+      within(sourcesCard()).getByRole("button", { name: "Analyse @mildly.elsewhere" }),
+    );
+    expect(
+      await screen.findByText("Analyse is already queued or running on this source."),
+    ).toBeVisible();
+    expect(studio.runs).toHaveLength(before);
   });
 
   it("runs a tool with options from the source's menu", async () => {
@@ -102,6 +118,7 @@ describe("studio project sources", () => {
       tool: "cm.decode",
       sourceId: ids.tunnelReel,
       args: { force: true, maxFrames: 40 },
+      clientRequestId: expect.any(String),
     });
   });
 

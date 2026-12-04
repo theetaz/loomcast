@@ -12,11 +12,14 @@ export interface StudioTargetRef {
   id: string | null;
 }
 
-/** The run whose outputs show by default: the newest that succeeded. */
+/**
+ * The run whose outputs show by default: the newest analysis, review or other tool run that
+ * succeeded. A skill run's script shows in the Script card instead.
+ */
 export function defaultRun(runs: readonly StudioRun[]): StudioRun | null {
   return (
     [...runs]
-      .filter((run) => run.status === "succeeded")
+      .filter((run) => run.status === "succeeded" && run.kind !== "skill")
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null
   );
 }

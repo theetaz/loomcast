@@ -20,6 +20,7 @@ import { api, errorMessage } from "@/lib/api";
 import { SOURCE_LINK_RULE } from "./NewProjectDialog";
 import { useAddSource, useRemoveSource, useStartRun } from "./queries";
 import { RunToolDialog } from "./RunToolDialog";
+import { orderSourceRuns } from "./review";
 import { SourceRow } from "./SourceRow";
 import { SourceActionsContext } from "./source-actions";
 import {
@@ -122,8 +123,19 @@ export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
   const run = (tool: RunnableTool, sourceId: string) => {
     setStarting({ tool, sourceId });
     startRun.mutate(
-      { tool, sourceId },
       {
+        tool,
+        sourceId,
+        clientRequestId: crypto.randomUUID(),
+        // Every analysis asked for in the app is checked by eye afterwards (decision 13).
+        ...(tool === "cm.analyze" ? { followUps: ["review" as const] } : {}),
+      },
+      {
+        onSuccess: ({ reused }) => {
+          if (reused) {
+            toast.info(`${toolRegistry[tool].label} is already queued or running on this source.`);
+          }
+        },
         onError: (error) =>
           toast.error(errorMessage(error, `Couldn't start ${toolRegistry[tool].label}.`)),
         onSettled: () => setStarting(null),
@@ -283,7 +295,9 @@ export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
         ) : (
           <ul aria-label="Sources" className="flex flex-col">
             {sources.map((source) => {
-              const sourceRuns = runs.filter((entry) => entry.sourceId === source.id);
+              const sourceRuns = orderSourceRuns(
+                runs.filter((entry) => entry.sourceId === source.id),
+              );
               return (
                 <SourceRow
                   key={source.id}

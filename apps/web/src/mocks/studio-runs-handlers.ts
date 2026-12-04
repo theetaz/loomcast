@@ -1,6 +1,15 @@
-import { type ApiError, type DevicesCapacity, routes, type StudioRun } from "@loomcast/contracts";
+import {
+  type ApiError,
+  type DevicesCapacity,
+  isActiveStudioRunStatus,
+  routes,
+  STUDIO_REVIEW_LABEL,
+  STUDIO_REVIEW_TOOL,
+  type StudioRun,
+} from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
-import { type MockDb, publish } from "./db";
+import { type MockDb, mockId, publish } from "./db";
+import { mockStudioRun } from "./studio";
 import { mockStudioOf, touchStudioProject } from "./studio-handlers";
 import { mockDeviceCapacity } from "./studio-runs";
 
@@ -89,6 +98,50 @@ export function createStudioRunHandlers(db: MockDb) {
         return apiError(409, "conflict", "This run is not waiting to be retried.");
       }
       return HttpResponse.json(saveMockRun(db, { ...run, wait: { reason: "busy", ahead: 0 } }));
+    }),
+
+    http.post(path("studio.runs.review"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const analysis = findRun(params.id);
+      if (!analysis) return runNotFound();
+      if (analysis.kind !== "tool" || analysis.tool !== "cm.analyze") {
+        return apiError(422, "validation_failed", "Only an analysis can be checked by eye.");
+      }
+      if (analysis.status !== "succeeded") {
+        return apiError(422, "validation_failed", "Check an analysis by eye once it succeeded.");
+      }
+      const active = studio().runs.find(
+        (run) =>
+          run.kind === "review" &&
+          run.parentRunId === analysis.id &&
+          isActiveStudioRunStatus(run.status),
+      );
+      if (active) return HttpResponse.json(active, { status: 201 });
+      // Tied to the Mac that holds the analysis: it waits for that Mac.
+      const device = analysis.device;
+      const run = mockStudioRun({
+        id: mockId(),
+        studioProjectId: analysis.studioProjectId,
+        workspaceId: analysis.workspaceId,
+        sourceId: analysis.sourceId,
+        stage: analysis.stage,
+        kind: "review",
+        tool: STUDIO_REVIEW_TOOL,
+        toolLabel: STUDIO_REVIEW_LABEL,
+        parentRunId: analysis.id,
+        status: "queued",
+        wait: device
+          ? {
+              reason: device.online ? "device_busy" : "device_offline",
+              deviceId: device.id,
+              deviceName: device.name,
+              ...(device.online ? { ahead: 0 } : {}),
+            }
+          : { reason: "busy", ahead: 0 },
+        requestedBy: { kind: "user", userId: db.user.id, label: db.user.name },
+        createdAt: new Date().toISOString(),
+      });
+      return HttpResponse.json(saveMockRun(db, run), { status: 201 });
     }),
   ];
 }

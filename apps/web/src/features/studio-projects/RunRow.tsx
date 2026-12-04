@@ -27,12 +27,15 @@ import {
   runDetailQueryOptions,
   useCancelRun,
   useRetryNow,
+  useReviewRun,
   useStartRun,
 } from "./queries";
+import { canCheckByEye } from "./review";
 import {
   FAILURE_ACTION_LABELS,
   type FailureAction,
   failureView,
+  reviewPhase,
   runLabel,
   type WaitView,
   waitedLongForMac,
@@ -86,6 +89,9 @@ export interface RunRowProps {
   onAnalyseAgain?: () => void;
   /** The ways on from a failed row its error kind offers; one without a handler is left out. */
   failureActions?: Partial<Record<FailureAction, () => void>>;
+  /** "Check by eye" on a succeeded analysis that has no review yet. */
+  onCheckByEye?: () => void;
+  checkingByEye?: boolean;
   /** A finished run's rows can be selected to read its outputs. */
   selected?: boolean;
   onSelect?: () => void;
@@ -111,6 +117,8 @@ export function RunRow({
   tryingNow = false,
   onAnalyseAgain,
   failureActions = {},
+  onCheckByEye,
+  checkingByEye = false,
   selected = false,
   onSelect,
   children,
@@ -177,7 +185,9 @@ export function RunRow({
           className="size-3.5 shrink-0 text-status-blue motion-safe:animate-spin"
         />
         {tool}
-        {percent !== null ? (
+        {run.kind === "review" && reviewPhase(run.progress) ? (
+          <span className="text-muted-foreground tabular-nums">{reviewPhase(run.progress)}</span>
+        ) : percent !== null ? (
           <span className="flex min-w-24 flex-1 items-center gap-2">
             <Progress
               value={percent}
@@ -238,6 +248,19 @@ export function RunRow({
           </button>
         ) : null}
         {chip}
+        {onCheckByEye && !readOnly && !recorded ? (
+          <Button
+            size="xs"
+            variant="outline"
+            className="ml-auto"
+            disabled={checkingByEye}
+            onClick={onCheckByEye}
+          >
+            <ButtonLabel labels={["Check by eye", "Queuing…"]}>
+              {checkingByEye ? "Queuing…" : "Check by eye"}
+            </ButtonLabel>
+          </Button>
+        ) : null}
       </>
     );
   } else {
@@ -437,6 +460,7 @@ export function ProjectRunRow({
 }: Pick<RunRowProps, "run" | "agentOnline" | "readOnly" | "selected" | "onSelect" | "children">) {
   const cancel = useCancelRun();
   const retryNow = useRetryNow();
+  const review = useReviewRun();
   const start = useStartRun(run.studioProjectId);
   const capacity = useQuery(devicesCapacityQueryOptions());
   // The project is already loaded wherever a run row shows; this only reads it.
@@ -501,6 +525,12 @@ export function ProjectRunRow({
       cancelling={cancel.isPending}
       onCancel={() => cancel.mutate(run.id, { onError: fail })}
       tryingNow={retryNow.isPending}
+      {...(project.data && canCheckByEye(run, project.data.runs)
+        ? {
+            onCheckByEye: () => review.mutate(run.id, { onError: fail }),
+            checkingByEye: review.isPending,
+          }
+        : {})}
       onTryNow={() => retryNow.mutate(run.id, { onError: fail })}
       {...(runAgain ? { onRunAgain: runAgain } : {})}
       {...(analyseAgain && run.kind === "review" ? { onAnalyseAgain: analyseAgain } : {})}

@@ -234,6 +234,16 @@ export function useRetryNow() {
   });
 }
 
+/** "Check by eye": queues the eye review of a succeeded analysis on the Mac that holds it. */
+export function useReviewRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (analysisRunId: string) =>
+      api.request("studio.runs.review", { params: { id: analysisRunId } }),
+    onSuccess: (run) => storeRun(queryClient, run),
+  });
+}
+
 /** A run with its artifacts and the last lines of its log. */
 export function runDetailQueryOptions(runId: string) {
   return queryOptions({
