@@ -265,6 +265,76 @@ describe("command palette", () => {
     await waitFor(() => expect(currentPath(router)).toBe(`/w/${postgres.slug}`));
   });
 
+  it("lists the sidebar's pages with their descriptions, and finds them by their old names", async () => {
+    const { db, rust } = setup();
+    const { user, router } = renderApp(`/w/${rust.slug}`, db);
+    await screen.findByRole("button", { name: /search or jump to/i });
+
+    press("k", { metaKey: true });
+    const goTo = await within(palette()).findByRole("group", { name: "Go to" });
+    const labels = within(goTo)
+      .getAllByRole("option")
+      .map((option) => option.querySelector("span > span")?.textContent);
+    expect(labels.slice(0, 16)).toEqual([
+      "Overview",
+      "Videos",
+      "Production",
+      "Skills & tools",
+      "Review",
+      "Missed posts",
+      "Calendar",
+      "Analytics",
+      "Ideas chat",
+      "Knowledge",
+      "Competitors",
+      "Series",
+      "Workspace settings",
+      "Guide",
+      "Agent skills",
+      "Account settings",
+    ]);
+    expect(within(goTo).getByRole("option", { name: /^Review/ })).toHaveTextContent(
+      "Approve videos or send them back before they post.",
+    );
+
+    const goToNames = () =>
+      within(within(palette()).getByRole("group", { name: "Go to" }))
+        .getAllByRole("option")
+        .map((option) => option.querySelector("span > span")?.textContent);
+    const search = async (text: string) => {
+      await user.clear(within(palette()).getByRole("combobox"));
+      await user.keyboard(text);
+    };
+    await search("approvals");
+    await waitFor(() => expect(goToNames().slice(0, 2)).toEqual(["Review", "Missed posts"]));
+    await search("library");
+    await waitFor(() => expect(goToNames()[0]).toBe("Videos"));
+    await search("chat");
+    await waitFor(() => expect(goToNames()[0]).toBe("Ideas chat"));
+    await search("production");
+    await waitFor(() => expect(goToNames()[0]).toBe("Production"));
+    await user.click(within(palette()).getByRole("option", { name: /^Production/ }));
+    await waitFor(() => expect(currentPath(router)).toBe(`/w/${rust.slug}/production`));
+
+    press("k", { metaKey: true });
+    await user.keyboard("missed");
+    await user.click(await within(palette()).findByRole("option", { name: /^Missed posts/ }));
+    await waitFor(() => expect(currentPath(router)).toBe(`/w/${rust.slug}/review?tab=missed`));
+  });
+
+  it("lists the pages that are the same everywhere without a workspace", async () => {
+    const { db } = setup();
+    renderApp("/workspaces", db);
+    await screen.findByRole("button", { name: /search or jump to/i });
+
+    press("k", { metaKey: true });
+    const goTo = await within(palette()).findByRole("group", { name: "Go to" });
+    expect(within(goTo).getByRole("option", { name: /^Guide/ })).toBeInTheDocument();
+    expect(within(goTo).getByRole("option", { name: /^Agent skills/ })).toBeInTheDocument();
+    expect(within(goTo).getByRole("option", { name: /^Account settings/ })).toBeInTheDocument();
+    expect(within(goTo).queryByRole("option", { name: /^Videos/ })).not.toBeInTheDocument();
+  });
+
   it("offers a new brainstorm in the open workspace", async () => {
     const { db, rust } = setup();
     const { user, router } = renderApp(`/w/${rust.slug}`, db);

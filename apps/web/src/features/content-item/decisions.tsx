@@ -164,7 +164,7 @@ export function useItemDecisions(detail: ContentItemDetail, hasActiveJob: boolea
           open={confirming === "archive"}
           onOpenChange={(open) => !archive.isPending && setConfirming(open ? "archive" : null)}
           title={`Archive ${item.title}?`}
-          description="It leaves the pipeline and the library hides it. You can restore it later as an idea."
+          description="It leaves the pipeline and is hidden from Videos. You can restore it later as an idea."
           confirmLabel="Archive"
           pendingLabel="Archiving…"
           pending={archive.isPending}

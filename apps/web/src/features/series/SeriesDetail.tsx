@@ -133,7 +133,7 @@ function SeriesBody({
           <p>
             {series.status === "paused"
               ? "Paused. No videos are planned for its slots until you resume it; videos already in production carry on."
-              : "Archived. The series plans nothing new; its videos stay in the library."}
+              : "Archived. The series plans nothing new; its videos stay."}
           </p>
         </div>
       ) : null}
@@ -182,7 +182,7 @@ function UpcomingVideos({
             params={{ workspace: workspaceParam }}
             search={{ series: series.id }}
           >
-            Open in library
+            Open in Videos
           </Link>
         </Button>
       }

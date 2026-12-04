@@ -32,8 +32,10 @@ const ICONS: Record<AttentionKind, LucideIcon> = {
 function targetLink(target: AttentionTarget, workspace: string): LinkProps {
   const params = { workspace };
   switch (target) {
-    case "approvals":
-      return { to: "/w/$workspace/approvals", params };
+    case "review":
+      return { to: "/w/$workspace/review", params };
+    case "missed":
+      return { to: "/w/$workspace/review", params, search: { tab: "missed" } };
     case "calendar":
       return { to: "/w/$workspace/calendar", params };
     case "channels":

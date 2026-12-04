@@ -1,4 +1,4 @@
-import { ScriptSchema, StoryboardSchema } from "@loomcast/contracts";
+import { type ApprovalItem, ScriptSchema, StoryboardSchema } from "@loomcast/contracts";
 import { describe, expect, it } from "vitest";
 import {
   refreshDelay,
@@ -174,21 +174,27 @@ describe("media", () => {
 });
 
 describe("review queue place", () => {
-  it("finds an item's place in the queue's order and its neighbours", () => {
+  it("finds an item's place in the inbox's order and its neighbours", () => {
     const at = (day: number) => `2026-10-${String(day).padStart(2, "0")}T09:00:00.000Z`;
-    const item = (title: string, targetAt: string | null) =>
-      mockContentItem({ workspaceId: "w", title, state: "review", targetAt }).item;
-    const later = item("Later", at(20));
-    const sooner = item("Sooner", at(10));
-    const undated = item("Undated", null);
-    const items = [undated, later, sooner];
-    expect(queuePlace(items, later.id)).toEqual({
-      position: 2,
-      total: 3,
-      previous: sooner.id,
-      next: undated.id,
+    const entry = (title: string, deadlineAt: string | null, updatedAt = at(1)): ApprovalItem => ({
+      item: { ...mockContentItem({ workspaceId: "w", title, state: "review" }).item, updatedAt },
+      deadlineAt,
+      posts: [],
     });
-    expect(queuePlace(items, sooner.id)).toMatchObject({ position: 1, previous: null });
-    expect(queuePlace(items, "missing")).toBeNull();
+    const later = entry("Later", at(20));
+    const sooner = entry("Sooner", at(10));
+    // Without a slot, the longest waiting first.
+    const unslotted = entry("Unslotted", null, at(2));
+    const waitingLonger = entry("Waiting longer", null, at(1));
+    const entries = [unslotted, later, waitingLonger, sooner];
+    expect(queuePlace(entries, later.item.id)).toEqual({
+      position: 2,
+      total: 4,
+      previous: sooner.item.id,
+      next: waitingLonger.item.id,
+    });
+    expect(queuePlace(entries, sooner.item.id)).toMatchObject({ position: 1, previous: null });
+    expect(queuePlace(entries, unslotted.item.id)).toMatchObject({ position: 4, next: null });
+    expect(queuePlace(entries, "missing")).toBeNull();
   });
 });

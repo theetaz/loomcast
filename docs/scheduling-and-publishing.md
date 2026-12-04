@@ -104,7 +104,7 @@ after each state change commits:
 
 - **Entering review.** When the item has at least one planned post and every planned post is
   `auto`, and its version has a render, the system approves it: a review with the `system` actor.
-  Otherwise it waits for a person in **Review** and in the **Approvals** inbox.
+  Otherwise it waits for a person in **Review**.
 - **Approved** (by a person, by the system, or after a caption edit of an approved item). Planned
   posts become `queued` with the approved version, queued posts follow a newer approved version,
   each gets its publish task, and the item moves to `scheduled`.
@@ -117,10 +117,10 @@ The publisher checks again at the slot: a post publishes only if its item is app
 or published and the post's version is the item's current version. Otherwise the post fails with
 "approve and schedule it again".
 
-**The approvals inbox** (a workspace's **Approvals**, `GET /api/approvals?workspaceId=`) lists items
-in review with the time left before their first slot, nearest first, with Approve and Request
-changes on each row. Below it are **missed posts**: posts whose time came while still planned.
-Approve the video and reschedule the post, or leave it.
+**The approvals inbox** (a workspace's **Review** page, `GET /api/approvals?workspaceId=`) lists
+items in review with the time left before their first slot, nearest first, with Approve and
+Request changes on each row. Its **Missed posts** tab lists posts whose time came while still
+planned. Approve the video and reschedule the post, or leave it.
 
 ### Posts from API clients
 
@@ -130,7 +130,7 @@ submits it as the client's owner, then:
 
 - with `publish` access on every channel and no channel that requires approval, approves it as
   the owner's review (its comment names the client) and creates `queued` posts at once;
-- otherwise creates `planned` posts (`calendar.plan`), and the item waits in **Approvals** like
+- otherwise creates `planned` posts (`calendar.plan`), and the item waits in **Review** like
   any other. Approving it queues them; a post still planned at its time is missed.
 
 The client can move (`PATCH /api/v1/posts/:id`) and withdraw (`POST /api/v1/posts/:id/cancel`)

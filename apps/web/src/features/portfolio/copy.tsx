@@ -195,9 +195,14 @@ export function TaskLink({
         </Link>
       );
     case "missed":
+      return (
+        <Link to="/w/$workspace/review" search={{ tab: "missed" }} {...props}>
+          {children}
+        </Link>
+      );
     case "approvals":
       return (
-        <Link to="/w/$workspace/approvals" {...props}>
+        <Link to="/w/$workspace/review" {...props}>
           {children}
         </Link>
       );

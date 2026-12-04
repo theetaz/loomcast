@@ -26,7 +26,13 @@ export type AttentionKind =
   | "production";
 
 /** Where an entry leads. */
-export type AttentionTarget = "approvals" | "calendar" | "channels" | "devices" | "production";
+export type AttentionTarget =
+  | "review"
+  | "missed"
+  | "calendar"
+  | "channels"
+  | "devices"
+  | "production";
 
 export interface AttentionThumb {
   itemId: string;
@@ -108,7 +114,7 @@ export function attentionEntries(input: AttentionInput): AttentionEntry[] {
           ? "A post missed its time"
           : `${plural(missed.length, "post")} missed their time`,
       text: `${quoted(first.item.title)} was never approved. Reschedule it or let it go.`,
-      target: "approvals",
+      target: "missed",
     });
   }
 
@@ -126,7 +132,7 @@ export function attentionEntries(input: AttentionInput): AttentionEntry[] {
           ? `${quoted(first.item.title)} is slotted ${formatRelative(due, now)} and still needs approval.`
           : `${quoted(first.item.title)} is waiting for a decision.`
         : "",
-      target: "approvals",
+      target: "review",
       thumbs: waiting.slice(0, MAX_THUMBS).map(({ item }) => ({
         itemId: item.id,
         preview: item.preview,

@@ -1,11 +1,14 @@
 import { PuzzleIcon } from "lucide-react";
 import type { NavItem } from "../registry";
 
+/** The skill registry, the same in every workspace. */
 export const item: NavItem = {
   id: "skills",
-  label: "Skills",
+  label: "Agent skills",
+  description: "The instructions agents follow to make videos, with their versions.",
   icon: PuzzleIcon,
   to: "/skills",
-  order: 15,
-  section: "footer",
+  order: 10,
+  section: "app",
+  keywords: ["skills", "registry", "recipes", "catalogue"],
 };

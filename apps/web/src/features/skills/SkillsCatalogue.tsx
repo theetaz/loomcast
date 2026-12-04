@@ -46,8 +46,8 @@ export function SkillsCatalogue() {
   return (
     <>
       <PageHeader
-        title="Skills"
-        description="The skills and recipes producers load, their versions, and the content they helped make."
+        title="Agent skills"
+        description="The skills and recipes agents follow when they make videos, their versions, and the videos each one helped make."
       />
       <SectionCard
         title="Registry"

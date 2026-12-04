@@ -102,8 +102,8 @@ Rules that apply to every step:
   answers 422 `missing_artifact`; an item in a state that allows no production work answers 409
   `invalid_transition`.
 
-In the web app, **Produce** on the item page and **Produce through review** in the library's
-quick actions run `produce`. The voice tab's **Regenerate** runs `voice` again.
+In the web app, **Produce** on the item page and **Produce through review** in the quick actions
+of **Videos** run `produce`. The voice tab's **Regenerate** runs `voice` again.
 
 ## Autopilot
 
@@ -207,10 +207,11 @@ the `vertical-explainer` recipe in `studio/skills/`.
   `manifest.json`. Producer steps load synced skills whose files still match, and fall back to
   the bundled `studio/skills/` otherwise.
 - `GET /api/skills`, `GET /api/skills/:name` and `GET /api/skills/:name/versions` list them.
-- **Browse** them on the **Skills** page (`/skills`, in the sidebar footer): every skill and
-  recipe with its kind, latest version, last update and how many items used it. A skill's page
-  (`/skills/<name>`) shows its files at any version (`SKILL.md` as markdown), every version with
-  its changelog, publisher and date, and the items whose production used it.
+- **Browse** them on the **Agent skills** page (`/skills`, below the line at the foot of the
+  sidebar): every skill and recipe with its kind, latest version, last update and how many items
+  used it. A skill's page (`/skills/<name>`) shows its files at any version (`SKILL.md` as
+  markdown), every version with its changelog, publisher and date, and the items whose production
+  used it.
 
 A format may name a recipe (`rules.recipe`) to guide its producer steps. The MCP tools are
 documented in [mcp.md](mcp.md).
@@ -220,8 +221,9 @@ documented in [mcp.md](mcp.md).
 Content made outside Loomcast, such as Content Machine's reels, is produced on the owner's Mac
 rather than by the studio agent. The producer reports each item's progress with the MCP tool
 `progress.report` ([MCP server](mcp.md#progress-tools)): ten steps from idea to published, the
-skill and tool behind each step, check results and a preview. The workspace's **Production** page
-shows every reported item as a card in the column of its stage, and the item page shows the steps.
+skill and tool behind each step, check results and a preview. The **Production** tab of the
+workspace's **Videos** (`/w/<slug>/production`) shows every reported item as a card in the column
+of its stage, and the item page shows the steps.
 
 - Progress never changes an item's state or versions; review, approval and scheduling work as
   above.
@@ -246,7 +248,7 @@ is stored for it: the counts come from `content_progress` when they are asked fo
 - `GET /api/skill-usage` counts skill names across every workspace, and
   `GET /api/skills/:name/usage` lists the items (with their workspace, title and current step) whose
   steps used a skill.
-- The workspace's **Skills & tools** page (`/w/<slug>/skills`) shows both lists. On the Production
+- The **Skills & tools** tab of the workspace's **Videos** (`/w/<slug>/skills`) shows both lists. On the Production
   board and the item's Production card, a step's skill links to its catalogue page and its tool to
   its row on that page. Only names that can be registry names (`SKILL_NAME_RE`) get a link.
 - Steps without a skill or tool are not counted. Names are counted as the producer reported them, so

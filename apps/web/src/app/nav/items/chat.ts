@@ -3,9 +3,11 @@ import type { NavItem } from "../registry";
 
 export const item: NavItem = {
   id: "chat",
-  label: "Chat",
+  label: "Ideas chat",
+  description: "Brainstorm with the studio agent: find ideas, research a topic, draft a script.",
   icon: MessagesSquareIcon,
   to: "/w/$workspace/chat",
   order: 0,
-  section: "studio",
+  section: "plan",
+  keywords: ["chat", "brainstorm", "conversation", "agent", "producer", "ask"],
 };

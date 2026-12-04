@@ -92,7 +92,7 @@ async function openAllWorkspaces(): Promise<void> {
  * Opens one of the workspace's pages from the sidebar, switching to the workspace first when the
  * sidebar works in another one. Navigating by clicks keeps the live stream connected.
  */
-async function openWorkspacePage(name: "Overview" | "Chat" | "Knowledge"): Promise<void> {
+async function openWorkspacePage(name: "Overview" | "Ideas chat" | "Knowledge"): Promise<void> {
   const current = page.getByRole("button", {
     name: `Workspace: ${workspaceName}. Switch workspace`,
   });
@@ -108,7 +108,7 @@ async function openWorkspacePage(name: "Overview" | "Chat" | "Knowledge"): Promi
   if (name === "Knowledge") {
     await expect(page).toHaveURL(new RegExp(`/w/${workspace.slug}/kb$`));
     await expect(page.getByRole("heading", { name: "Knowledge", exact: true })).toBeVisible();
-  } else if (name === "Chat") {
+  } else if (name === "Ideas chat") {
     await expect(page).toHaveURL(new RegExp(`/w/${workspace.slug}/chat`));
     await expect(page.getByRole("textbox", { name: "Message the studio agent" })).toBeVisible();
   } else {
@@ -214,7 +214,7 @@ test("files a brainstorm from a producer chat through MCP and shows it live", as
   agent = new FakeStudioAgent({ serverUrl: settings.webUrl, token: device.token, onChat });
   await agent.connect();
 
-  await openWorkspacePage("Chat");
+  await openWorkspacePage("Ideas chat");
   await page
     .getByRole("textbox", { name: "Message the studio agent" })
     .fill("Brainstorm hooks about caching and save them");

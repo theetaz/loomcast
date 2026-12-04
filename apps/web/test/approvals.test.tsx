@@ -1,13 +1,13 @@
-import type { ApprovalItem, ApprovalsInbox, ContentItem } from "@loomcast/contracts";
+import type { ApprovalItem, ContentItem } from "@loomcast/contracts";
 import { routes } from "@loomcast/contracts";
-import { screen, waitFor, within } from "@testing-library/react";
-import { getResponse, HttpResponse, http } from "msw";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { getResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatSpan, slotCountdown } from "@/features/approvals/countdown";
 import { compareApprovals, compareMissed } from "@/features/approvals/queries";
 import { suggestedTime } from "@/features/approvals/RescheduleDialog";
 import { mockPost } from "@/mocks/calendar";
-import { mockContentItem } from "@/mocks/content";
+import { mockContentItem, updateContentItem } from "@/mocks/content";
 import { MOCK_USER } from "@/mocks/db";
 import { createHandlers } from "@/mocks/handlers";
 import { CALENDAR_NOW, calendarSetup } from "./support/calendar";
@@ -80,6 +80,33 @@ function approvalsSetup() {
   return { ...setup, review: { soon, tomorrow, later, undated }, missed };
 }
 
+const REVIEW = "/w/rust-in-60-seconds/review";
+
+/**
+ * The setup plus `count` more videos in review without a slot, "Video 01" waiting longest. They
+ * wait longer than the setup's undated video, so they come before it: the three with a slot, the
+ * new videos, then the undated one.
+ */
+function manyWaiting(count: number) {
+  const setup = approvalsSetup();
+  for (let index = 1; index <= count; index += 1) {
+    const { item, versions } = mockContentItem({
+      workspaceId: setup.workspace.id,
+      title: `Video ${String(index).padStart(2, "0")}`,
+      state: "review",
+      createdAt: "2026-09-01T08:00:00.000Z",
+      updatedAt: new Date(Date.parse("2026-09-01T08:00:00.000Z") + index * HOUR).toISOString(),
+    });
+    setup.db.contentItems.push(item);
+    setup.db.contentVersions.push(...versions);
+  }
+  return setup;
+}
+
+function findQueue() {
+  return screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+}
+
 function waitingTitles() {
   const list = screen.getByRole("list", { name: "Videos waiting for approval" });
   return within(list)
@@ -110,11 +137,12 @@ function countdownOf(row: HTMLElement) {
   return { tone: pill.dataset.tone, text: pill.textContent };
 }
 
-describe("approvals inbox", () => {
+describe("review page", () => {
   it("lists videos nearest slot first, each with a countdown, and videos without a slot last", async () => {
     const { db, review } = approvalsSetup();
-    renderApp("/approvals", db);
-    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+    renderApp("/review", db);
+    const queue = await screen.findByRole("region", { name: "Review queue" }, { timeout: 5000 });
+    await within(queue).findByRole("list", { name: "Videos waiting for approval" });
 
     expect(waitingTitles()).toEqual([
       review.soon.title,
@@ -129,52 +157,201 @@ describe("approvals inbox", () => {
     expect(countdownOf(waitingRow(review.tomorrow.title)).tone).toBe("amber");
     expect(countdownOf(waitingRow(review.later.title))).toMatchObject({ tone: "blue" });
     expect(countdownOf(waitingRow(review.later.title)).text).toMatch(/^2d 9h/);
+    // Neither a slot nor a target date.
     expect(countdownOf(waitingRow(review.undated.title)).text).toMatch(/^No slot/);
     expect(
       within(waitingRow(review.later.title)).getByText(
         "Posts on @rustin60 (Instagram), Rust threads (Threads)",
       ),
     ).toBeInTheDocument();
+    // The length of a rendered video follows its version.
+    expect(within(waitingRow(review.soon.title)).getByText("0:42")).toBeInTheDocument();
     expect(screen.getByText(/4 videos waiting/)).toHaveTextContent(
-      "4 videos waiting · 2 due within a day · 1 missed post",
+      "4 videos waiting · 2 due within a day",
+    );
+    // Everything fits on one page.
+    expect(screen.queryByRole("navigation", { name: "Pagination, videos" })).toBeNull();
+  });
+
+  it("counts both lists on their tabs", async () => {
+    const { db } = approvalsSetup();
+    renderApp("/review", db);
+    await findQueue();
+    const tabs = screen.getByRole("tablist", { name: "Review sections" });
+    const waiting = within(tabs).getByRole("tab", { name: "To review, 4" });
+    expect(waiting).toHaveAttribute("aria-selected", "true");
+    const missed = within(tabs).getByRole("tab", { name: "Missed posts, 1" });
+    expect(missed.querySelector("[data-count]")).toHaveClass("text-destructive");
+  });
+
+  it("shows the target date of a video without a slot", async () => {
+    const { db, review } = approvalsSetup();
+    const undated = db.contentItems.find((item) => item.id === review.undated.id);
+    if (undated) undated.targetAt = inHours(5);
+    renderApp("/review", db);
+    await findQueue();
+    const countdown = countdownOf(waitingRow(review.undated.title));
+    expect(countdown).toEqual({ tone: "amber", text: "Due in 5hPublishes in 5h" });
+  });
+
+  it("switches tabs through the address, and Back returns", async () => {
+    const { db, items } = approvalsSetup();
+    const { user, router, history } = renderApp(REVIEW, db);
+    await findQueue();
+
+    await user.click(screen.getByRole("tab", { name: "Missed posts, 1" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: "missed" }));
+    const list = await screen.findByRole("list", { name: "Missed posts" });
+    expect(within(list).getByRole("listitem", { name: /^Result/ })).toBeInTheDocument();
+    expect(items.result.title).toMatch(/^Result/);
+    expect(screen.queryByRole("region", { name: "Review queue" })).toBeNull();
+
+    act(() => history.back());
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(await findQueue()).toBeInTheDocument();
+  });
+
+  it("reads numbered pages from the address and starts a new tab on its first page", async () => {
+    // 20 more videos without a slot after the setup's four.
+    const { db } = manyWaiting(20);
+    const requests = recordRequests();
+    const { user, router, history } = renderApp(REVIEW, db);
+    await findQueue();
+    // 15 a page by default.
+    expect(waitingTitles()).toHaveLength(15);
+    const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
+    expect(nav).toHaveTextContent("1–15 of 24 videos");
+    expect(screen.getByRole("tab", { name: "To review, 24" })).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("link", { name: "Next page" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2 }));
+    await waitFor(() => expect(waitingTitles()[0]).toBe("Video 13"));
+    expect(waitingTitles()).toHaveLength(9);
+    expect(
+      requests
+        .filter((request) => request.path === "/api/approvals/pages")
+        .map((request) => request.query.get("page")),
+    ).toContain("2");
+
+    act(() => history.back());
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    await waitFor(() => expect(waitingTitles()).toHaveLength(15));
+
+    // A new tab starts on page 1 and keeps the page size.
+    act(() => {
+      void router.navigate({ href: `${REVIEW}?page=2&size=10` });
+    });
+    await waitFor(() => expect(waitingTitles()[0]).toBe("Video 08"));
+    await user.click(screen.getByRole("tab", { name: "Missed posts, 1" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: "missed", size: 10 }));
+  });
+
+  it("answers a page past the end with the last page", async () => {
+    const { db, review } = manyWaiting(20);
+    const { router } = renderApp(`${REVIEW}?page=9&size=10`, db);
+    await findQueue();
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 3, size: 10 }));
+    await waitFor(() =>
+      expect(waitingTitles()).toEqual(["Video 18", "Video 19", "Video 20", review.undated.title]),
     );
   });
 
-  it("sorts what the server sends, whatever its order", async () => {
+  it("takes a decided video off its page, moves the next one up and updates the counts", async () => {
+    const { db, review } = manyWaiting(20);
+    const { user } = renderApp(`${REVIEW}?size=10`, db);
+    await findQueue();
+    expect(waitingTitles()).toHaveLength(10);
+    expect(waitingTitles()).not.toContain("Video 08");
+
+    await user.click(screen.getByRole("button", { name: `Approve ${review.soon.title}` }));
+
+    await waitFor(() => expect(waitingTitles()).not.toContain(review.soon.title));
+    await waitFor(() => expect(waitingTitles()).toContain("Video 08"));
+    expect(waitingTitles()).toHaveLength(10);
+    expect(screen.getByRole("tab", { name: "To review, 23" })).toBeInTheDocument();
+    expect(screen.getByText(/23 videos waiting/)).toHaveTextContent(
+      "23 videos waiting · 1 due within a day",
+    );
+  });
+
+  it("lands on the last page when its only video is decided", async () => {
+    // 21 videos: the third page of ten holds one.
+    const { db, review } = manyWaiting(17);
+    const { user, router } = renderApp(`${REVIEW}?page=3&size=10`, db);
+    await findQueue();
+    expect(waitingTitles()).toEqual([review.undated.title]);
+
+    await user.click(screen.getByRole("button", { name: `Approve ${review.undated.title}` }));
+
+    await waitFor(() => expect(router.state.location.search).toEqual({ page: 2, size: 10 }));
+    await waitFor(() => expect(waitingTitles()[0]).toBe("Video 08"));
+    expect(screen.getByRole("tab", { name: "To review, 20" })).toBeInTheDocument();
+  });
+
+  it("moves with j and k between titles and opens the focused video with Enter", async () => {
     const { db, review } = approvalsSetup();
-    // The server answers newest first; the inbox still puts the nearest slot on top.
-    const shuffled = http.get(`*${routes["approvals.inbox"].path}`, () => {
-      const entry = (item: ContentItem, deadlineAt: string | null): ApprovalItem => ({
-        item,
-        deadlineAt,
-        posts: [],
-      });
-      const body: ApprovalsInbox = {
-        items: [
-          entry(review.undated, null),
-          entry(review.later, inHours(57)),
-          entry(review.soon, inHours(1.5)),
-          entry(review.tomorrow, inHours(22)),
-        ],
-        missed: [],
-      };
-      return HttpResponse.json(body);
-    });
-    renderApp("/approvals", db, [shuffled]);
-    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
-    expect(waitingTitles()).toEqual([
-      review.soon.title,
-      review.tomorrow.title,
-      review.later.title,
-      review.undated.title,
-    ]);
+    const { user, router } = renderApp(REVIEW, db);
+    await findQueue();
+    const link = (item: ContentItem) => screen.getByRole("link", { name: item.title });
+
+    await user.keyboard("j");
+    expect(link(review.soon)).toHaveFocus();
+    await user.keyboard("jj");
+    expect(link(review.later)).toHaveFocus();
+    await user.keyboard("k");
+    expect(link(review.tomorrow)).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(link(review.undated)).toHaveFocus();
+    await user.keyboard("j");
+    expect(link(review.undated)).toHaveFocus();
+    // Tab still reaches the row's buttons.
+    await user.tab();
+    expect(screen.getByRole("button", { name: `Approve ${review.undated.title}` })).toHaveFocus();
+
+    // From a button, `k` comes back to the row it left.
+    await user.keyboard("k");
+    expect(link(review.undated)).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(link(review.soon)).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/w/rust-in-60-seconds/content/${review.soon.id}`,
+      ),
+    );
+  });
+
+  it("ignores j and k while typing what should change", async () => {
+    const { db, review } = approvalsSetup();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(
+      screen.getByRole("button", { name: `Request changes to ${review.tomorrow.title}` }),
+    );
+    const box = screen.getByLabelText("What should change?");
+    expect(box).toHaveFocus();
+    await user.keyboard("jk");
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue("jk");
+  });
+
+  it("offers all videos when nothing waits", async () => {
+    const { db, workspace } = approvalsSetup();
+    db.contentItems = db.contentItems.filter((item) => item.state !== "review");
+    renderApp(REVIEW, db);
+    expect(await screen.findByText("Nothing to review", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All videos" })).toHaveAttribute(
+      "href",
+      `/w/${workspace.slug}/library`,
+    );
+    expect(screen.queryByRole("tab", { name: /^To review,/ })).toBeNull();
   });
 
   it("approves a video from its row on the version it shows", async () => {
     const { db, review } = approvalsSetup();
     const requests = recordRequests();
-    const { user } = renderApp("/approvals", db);
-    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+    const { user } = renderApp("/review", db);
+    await findQueue();
 
     await user.click(screen.getByRole("button", { name: `Approve ${review.tomorrow.title}` }));
 
@@ -189,7 +366,7 @@ describe("approvals inbox", () => {
 
   it("confirms each decision even when the live stream removes the row first", async () => {
     // The API publishes the item's new state before it answers, so with the stream open the row
-    // leaves the inbox (and unmounts) before the decision's response arrives.
+    // leaves the page (and unmounts) before the decision's response arrives.
     const { db, review } = approvalsSetup();
     const stream = fakeStream(db);
     const late = http.post(`*${routes["reviews.create"].path}`, async ({ request, params }) => {
@@ -198,8 +375,8 @@ describe("approvals inbox", () => {
       await waitFor(() => expect(waitingTitles()).not.toContain(title));
       return response;
     });
-    const { user } = renderApp("/approvals", db, [late], { createEventSource: stream.factory });
-    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+    const { user } = renderApp("/review", db, [late], { createEventSource: stream.factory });
+    await findQueue();
 
     await user.click(screen.getByRole("button", { name: `Approve ${review.later.title}` }));
     expect(await findToast("Approved", review.later.title)).toBeInTheDocument();
@@ -213,11 +390,28 @@ describe("approvals inbox", () => {
     expect(await findToast("Changes requested", review.undated.title)).toBeInTheDocument();
   });
 
+  it("follows a decision taken elsewhere", async () => {
+    const { db, review } = approvalsSetup();
+    const stream = fakeStream(db);
+    renderApp(REVIEW, db, [], { createEventSource: stream.factory });
+    await findQueue();
+
+    act(() => {
+      updateContentItem(db, review.later.id, (item) => {
+        item.state = "approved";
+      });
+    });
+    await waitFor(() => expect(waitingTitles()).not.toContain(review.later.title));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "To review, 3" })).toBeInTheDocument(),
+    );
+  });
+
   it("asks for changes inline, and needs a comment first", async () => {
     const { db, review } = approvalsSetup();
     const requests = recordRequests();
-    const { user } = renderApp("/approvals", db);
-    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+    const { user } = renderApp("/review", db);
+    await findQueue();
 
     await user.click(
       screen.getByRole("button", { name: `Request changes to ${review.soon.title}` }),
@@ -241,11 +435,11 @@ describe("approvals inbox", () => {
     expect(db.contentItems.find((item) => item.id === review.soon.id)?.state).not.toBe("review");
   });
 
-  it("says why a decision failed and reloads the inbox", async () => {
+  it("says why a decision failed and reloads the page", async () => {
     const { db, review } = approvalsSetup();
-    const { user } = renderApp("/approvals", db);
-    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
-    // A newer version arrived since the inbox loaded.
+    const { user } = renderApp("/review", db);
+    await findQueue();
+    // A newer version arrived since the page loaded.
     const item = db.contentItems.find((entry) => entry.id === review.later.id);
     if (item) item.currentVersionId = "00000000-0000-4000-8000-00000000beef";
 
@@ -263,7 +457,7 @@ describe("approvals inbox", () => {
     const { db, missed, items } = approvalsSetup();
     const loadedAt = missed.updatedAt;
     const requests = recordRequests();
-    const { user } = renderApp("/approvals", db);
+    const { user } = renderApp("/review?tab=missed", db);
     const list = await screen.findByRole("list", { name: "Missed posts" }, { timeout: 5000 });
     const row = within(list).getByRole("listitem", {
       name: `${items.result.title} on Rust threads (Threads)`,
@@ -288,16 +482,25 @@ describe("approvals inbox", () => {
     });
     expect(db.posts.find((post) => post.id === missed.id)?.status).toBe("queued");
     expect(await screen.findByText("No missed posts")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Missed posts" })).toBeInTheDocument(),
+    );
   });
 
-  it("narrows the inbox to one workspace from the address", async () => {
-    const { db } = approvalsSetup();
+  it("opens Review from the old Approvals addresses, narrowed to one workspace", async () => {
+    const { db, workspace } = approvalsSetup();
     const requests = recordRequests();
-    renderApp(`/approvals?workspace=${db.workspaces[0]?.id}`, db);
-    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
-    expect(
-      requests.find((request) => request.path === "/api/approvals")?.query.get("workspaceId"),
-    ).toBe(db.workspaces[0]?.id);
+    const { router } = renderApp(`/approvals?workspace=${workspace.id}`, db);
+    await findQueue();
+    expect(router.state.location.pathname).toBe(`/w/${workspace.slug}/review`);
+    const calls = requests.filter((request) => request.path === "/api/approvals/pages");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((call) => call.query.get("workspaceId") === workspace.id)).toBe(true);
+
+    act(() => {
+      void router.navigate({ href: `/w/${workspace.slug}/approvals` });
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/w/${workspace.slug}/review`));
   });
 });
 

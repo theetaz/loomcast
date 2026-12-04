@@ -59,7 +59,7 @@ export function PortfolioPipeline({ workspaces }: { workspaces: readonly Portfol
       void navigate({ to: "/w/$workspace/library", params, search: { states: "idea" } });
     else if (stage === "approved")
       void navigate({ to: "/w/$workspace/library", params, search: { states: "approved" } });
-    else if (stage === "review") void navigate({ to: "/w/$workspace/approvals", params });
+    else if (stage === "review") void navigate({ to: "/w/$workspace/review", params });
     else if (stage === "scheduled") void navigate({ to: "/w/$workspace/calendar", params });
     else void navigate({ to: "/w/$workspace/production", params });
   };

@@ -4,7 +4,10 @@ import type { NavItem } from "../registry";
 export const item: NavItem = {
   id: "calendar",
   label: "Calendar",
+  description: "What posts when on each channel, and the open slots.",
   icon: CalendarDaysIcon,
   to: "/w/$workspace/calendar",
-  order: 10,
+  order: 0,
+  section: "publish",
+  keywords: ["schedule", "slots", "posts", "planner"],
 };

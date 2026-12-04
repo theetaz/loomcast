@@ -5,6 +5,8 @@ import type { NavItem } from "../registry";
 export const item: NavItem = {
   id: "portfolio",
   label: "Overview",
+  description:
+    "Every workspace at a glance: what needs you, what is being made and how posts performed.",
   icon: LayoutDashboardIcon,
   to: "/workspaces",
   exact: true,

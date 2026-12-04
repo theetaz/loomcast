@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader } from "@/components/PageHeader";
+import { VideosHeader } from "@/features/library/VideosHeader";
 import { ProductionBoard } from "@/features/production/ProductionBoard";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
@@ -8,17 +8,14 @@ export const Route = createFileRoute("/_app/w/$workspace/production")({
   component: ProductionPage,
 });
 
+/** Videos' Production tab. */
 function ProductionPage() {
   return (
     <WorkspacePage title="Production">
       {(workspace) => (
-        <>
-          <PageHeader
-            title="Production"
-            description="How this workspace's content is being made, step by step, as its producers report it."
-          />
+        <VideosHeader workspace={workspace} tab="production">
           <ProductionBoard key={workspace.id} workspaceId={workspace.id} />
-        </>
+        </VideosHeader>
       )}
     </WorkspacePage>
   );

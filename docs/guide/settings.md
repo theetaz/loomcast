@@ -2,8 +2,8 @@
 
 Loomcast has two kinds of settings:
 
-- **Workspace settings** belong to the open workspace: its name, description, icon, colour and time zone, its publishing channels and its API clients. Each workspace has its own. Open them from **Workspace settings** at the bottom of the sidebar, or **Settings** on the workspace's overview.
-- **Account settings** are not part of any workspace: the studio agents paired with Loomcast, access tokens for other tools, members and the scheduler's failed tasks. Open them from **Account settings** at the bottom of the sidebar.
+- **Workspace settings** belong to the open workspace: its name, description, icon, colour and time zone, its publishing channels and its API clients. Each workspace has its own. Open them from **Workspace settings**, the last of the workspace's items in the sidebar, or **Settings** on the workspace's overview.
+- **Account settings** are not part of any workspace: the studio agents paired with Loomcast, access tokens for other tools, members and the scheduler's failed tasks. Open them from **Account settings** at the bottom of the sidebar, below the line, where it is the same in every workspace.
 
 You can also type a section's name in **Search or jump to…** (⌘K).
 

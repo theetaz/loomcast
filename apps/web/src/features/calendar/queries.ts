@@ -295,7 +295,6 @@ export function useScheduleItem() {
       void queryClient.invalidateQueries({ queryKey: ["calendar", "approved"] });
       if (approved) {
         void queryClient.invalidateQueries({ queryKey: ["approvals"] });
-        void queryClient.invalidateQueries({ queryKey: ["reviews", "queue"] });
       }
     },
     // A refused approval may follow a submit that went through: read the item again.

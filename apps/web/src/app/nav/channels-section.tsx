@@ -10,12 +10,14 @@ import {
   SidebarMenuSkeleton,
   useSidebar,
 } from "@loomcast/ui/components/sidebar";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { LockIcon, PlusIcon, Settings2Icon } from "lucide-react";
 import { channelLabel, PlatformDot, sortChannels } from "@/features/channels/platforms";
 import { channelsQueryOptions, useChannelsLive } from "@/features/channels/queries";
 import { isPlatformLocked } from "@/features/channels/rules";
+import { RowTooltip } from "./row-tooltip";
 
 const STATUS_NOTES: Partial<Record<Channel["status"], string>> = {
   needs_reauth: "needs reconnecting",
@@ -23,9 +25,10 @@ const STATUS_NOTES: Partial<Record<Channel["status"], string>> = {
 };
 
 /**
- * The workspace's channels. Each opens the workspace calendar filtered to it; a channel that needs
- * reconnecting carries an amber dot and X channels a lock while they can only dry-run. The group
- * action opens the workspace's channel settings. Kept light: it is part of the entry chunk.
+ * The workspace's channels, under Publish. Each opens the workspace calendar filtered to it, as its
+ * tooltip says; a channel that needs reconnecting carries an amber dot and X channels a lock while
+ * they can only dry-run. The group action opens the workspace's channel settings. Kept light: it
+ * is part of the entry chunk.
  */
 export function ChannelsSection({ workspace }: { workspace: Pick<Workspace, "id" | "slug"> }) {
   useChannelsLive();
@@ -60,7 +63,7 @@ export function ChannelsSection({ workspace }: { workspace: Pick<Workspace, "id"
           </>
         ) : channels.length === 0 ? (
           <SidebarMenuItem>
-            <SidebarMenuButton asChild className="text-muted-foreground">
+            <SidebarMenuButton asChild className="text-muted-foreground max-md:min-h-11">
               <Link to="/w/$workspace/settings/channels" params={params} onClick={close}>
                 <PlusIcon aria-hidden="true" />
                 <span>{query.isError ? "Manage channels" : "Add a channel"}</span>
@@ -73,27 +76,29 @@ export function ChannelsSection({ workspace }: { workspace: Pick<Workspace, "id"
             const locked = isPlatformLocked(channel);
             return (
               <SidebarMenuItem key={channel.id} data-channel-id={channel.id}>
-                <SidebarMenuButton
-                  asChild
-                  className={channel.status === "disabled" ? "opacity-60" : undefined}
-                >
-                  <Link
-                    to="/w/$workspace/calendar"
-                    params={params}
-                    search={{ channels: channel.id }}
-                    onClick={close}
-                    aria-label={`${channelLabel(channel)}${note ? `, ${note}` : ""}${locked ? ", dry-run only" : ""}`}
+                <RowTooltip description={`Posts on ${channel.displayName} in the calendar`}>
+                  <SidebarMenuButton
+                    asChild
+                    className={cn("max-md:min-h-11", channel.status === "disabled" && "opacity-60")}
                   >
-                    <PlatformDot platform={channel.platform} className="mr-0.5 ml-1" />
-                    <span className="min-w-0 flex-1 truncate">{channel.displayName}</span>
-                    {locked ? (
-                      <LockIcon aria-hidden="true" className="size-3! text-muted-foreground" />
-                    ) : null}
-                    {channel.status === "needs_reauth" ? (
-                      <StatusDot kind="channel" status={channel.status} />
-                    ) : null}
-                  </Link>
-                </SidebarMenuButton>
+                    <Link
+                      to="/w/$workspace/calendar"
+                      params={params}
+                      search={{ channels: channel.id }}
+                      onClick={close}
+                      aria-label={`${channelLabel(channel)}${note ? `, ${note}` : ""}${locked ? ", dry-run only" : ""}`}
+                    >
+                      <PlatformDot platform={channel.platform} className="mr-0.5 ml-1" />
+                      <span className="min-w-0 flex-1 truncate">{channel.displayName}</span>
+                      {locked ? (
+                        <LockIcon aria-hidden="true" className="size-3! text-muted-foreground" />
+                      ) : null}
+                      {channel.status === "needs_reauth" ? (
+                        <StatusDot kind="channel" status={channel.status} />
+                      ) : null}
+                    </Link>
+                  </SidebarMenuButton>
+                </RowTooltip>
               </SidebarMenuItem>
             );
           })

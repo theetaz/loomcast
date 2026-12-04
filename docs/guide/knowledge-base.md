@@ -18,7 +18,7 @@ Every entry has a title (up to 200 characters) and up to 20 lowercase tags, and 
 
 ## The Knowledge page
 
-Open a workspace and choose **Knowledge** in the sidebar, under **Studio**.
+Open a workspace and choose **Knowledge** in the sidebar, under **Plan**.
 
 ![The Knowledge page: kind filters, the search box, the tag cloud and the list of entries](images/knowledge-base.png)
 
@@ -107,7 +107,7 @@ Tags group entries across kinds, so a brainstorm, a reference and a decision abo
 The producer session reads the knowledge base through the MCP tools `kb.search` and `kb.get`, limited to the workspace of its job:
 
 - **Writing a script, storyboarding and revising** may search and read the knowledge base, the workspace and the series' format. These steps only read.
-- **Chat** searches the knowledge base before it proposes topics, hooks or angles. It may also save brainstorms, decisions and references for you, which appear on the Knowledge page at once.
+- **Ideas chat** searches the knowledge base before it proposes topics, hooks or angles. It may also save brainstorms, decisions and references for you, which appear on the Knowledge page at once.
 - **Reference analysis and competitor reports** only read.
 
 Anything you save is used from the next job onwards. To steer the producer, the most effective entries are decisions (rules it should follow) and references with a clear **Why you liked it**.

@@ -7,6 +7,6 @@ export const Route = createFileRoute("/_app/skills/")({
 });
 
 function SkillsIndexPage() {
-  useTitle("Skills");
+  useTitle("Agent skills");
   return <SkillsCatalogue />;
 }

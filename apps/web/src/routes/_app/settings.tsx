@@ -1,8 +1,8 @@
 import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionTabs } from "@/components/SectionTabs";
 import { useMe } from "@/features/auth/queries";
 import { type SettingsPath, visibleSettingsItems } from "@/features/settings-nav/registry";
-import { SettingsTabs } from "@/features/settings-nav/SettingsTabs";
 
 export const Route = createFileRoute("/_app/settings")({
   staticData: { breadcrumb: "Account settings" },
@@ -34,7 +34,7 @@ function SettingsLayout() {
             : "Studio agents that render your videos, tokens for connecting other tools, and the clocks in the top bar. Channels are in each workspace's settings."
         }
       />
-      <SettingsTabs
+      <SectionTabs
         label="Settings sections"
         tabs={items.map((item) => ({ value: item.to, label: item.label }))}
         value={active}
@@ -43,7 +43,7 @@ function SettingsLayout() {
         }}
       >
         <Outlet />
-      </SettingsTabs>
+      </SectionTabs>
     </>
   );
 }

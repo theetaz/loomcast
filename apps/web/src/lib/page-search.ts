@@ -65,8 +65,8 @@ export function pageForSize(page: number, oldSize: number, newSize: number): num
  * address asks for (past the end after deletes, or a narrower filter), the address is replaced
  * with it. Once a page settles, the next one is fetched ahead.
  */
-export function usePagedQuery<T, K extends QueryKey>(
-  optionsFor: (page: number) => UseQueryOptions<OffsetPage<T>, Error, OffsetPage<T>, K>,
+export function usePagedQuery<P extends OffsetPage<unknown>, K extends QueryKey>(
+  optionsFor: (page: number) => UseQueryOptions<P, Error, P, K>,
   page: number,
 ) {
   const queryClient = useQueryClient();

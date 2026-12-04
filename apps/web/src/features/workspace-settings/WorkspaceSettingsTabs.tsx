@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { SectionTabs } from "@/components/SectionTabs";
 import { useMe } from "@/features/auth/queries";
-import { SettingsTabs } from "@/features/settings-nav/SettingsTabs";
 import { useWorkspaceParam } from "@/features/workspace/current";
 
 const SECTIONS = [
@@ -35,7 +35,7 @@ export function WorkspaceSettingsTabs({ children }: { children: ReactNode }) {
     "general";
 
   return (
-    <SettingsTabs
+    <SectionTabs
       label="Workspace settings sections"
       tabs={sections.map((section) => ({ value: section.id, label: section.label }))}
       value={active}
@@ -45,6 +45,6 @@ export function WorkspaceSettingsTabs({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-    </SettingsTabs>
+    </SectionTabs>
   );
 }

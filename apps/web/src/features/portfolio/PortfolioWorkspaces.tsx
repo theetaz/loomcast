@@ -192,8 +192,8 @@ function RowMenu({ entry }: { entry: PortfolioWorkspace }) {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to="/w/$workspace/approvals" params={params}>
-            Approvals
+          <Link to="/w/$workspace/review" params={params}>
+            Review
             {pipeline.review > 0 ? (
               <span className="ml-auto text-muted-foreground tnum">{pipeline.review}</span>
             ) : null}
@@ -449,7 +449,7 @@ function WorkspaceTable({
                   <span className="flex flex-col gap-0.5">
                     {pipeline.review > 0 ? (
                       <Link
-                        to="/w/$workspace/approvals"
+                        to="/w/$workspace/review"
                         params={params}
                         className="relative z-10 flex w-fit items-center gap-1.5 rounded-sm text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                       >
@@ -568,8 +568,8 @@ function WorkspaceTile({
             aria-label={`${workspace.name} pages`}
             className="relative z-10 mt-auto flex flex-wrap gap-x-4 text-sm"
           >
-            <Link to="/w/$workspace/approvals" params={params} className={links}>
-              Approvals
+            <Link to="/w/$workspace/review" params={params} className={links}>
+              Review
               {pipeline.review > 0 ? (
                 <span className="text-muted-foreground tnum">{pipeline.review}</span>
               ) : null}

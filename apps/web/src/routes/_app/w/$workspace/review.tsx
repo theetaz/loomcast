@@ -1,12 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { PageHeader } from "@/components/PageHeader";
-import { ReviewQueue } from "@/features/review-queue/ReviewQueue";
+import { ApprovalsInbox, type ReviewTab } from "@/features/approvals/ApprovalsInbox";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 import { pageParam, sizeParam } from "@/lib/page-search";
 
-/** The queue's page and rows per page; defaults stay out of the address. */
-const ReviewSearchSchema = z.object({ page: pageParam, size: sizeParam });
+/** The open tab (To review stays out of the address) and its page and rows per page. */
+const ReviewSearchSchema = z.object({
+  tab: z.enum(["missed"]).optional().catch(undefined),
+  page: pageParam,
+  size: sizeParam,
+});
 
 export const Route = createFileRoute("/_app/w/$workspace/review")({
   validateSearch: ReviewSearchSchema,
@@ -16,15 +20,26 @@ export const Route = createFileRoute("/_app/w/$workspace/review")({
 
 function ReviewPage() {
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  // A new tab starts on its first page, with the same rows per page; Back returns to the last tab.
+  const changeTab = (tab: ReviewTab) =>
+    void navigate({
+      search: (prev) => ({ tab: tab === "missed" ? "missed" : undefined, size: prev.size }),
+    });
   return (
     <WorkspacePage title="Review">
       {(workspace) => (
         <>
           <PageHeader
             title="Review"
-            description="Videos waiting for your decision, the nearest publishing date first."
+            description="Approve videos or send them back before their slot. Posts that missed theirs wait under Missed posts."
           />
-          <ReviewQueue key={workspace.id} workspaceId={workspace.id} search={search} />
+          <ApprovalsInbox
+            key={workspace.id}
+            workspaceId={workspace.id}
+            search={search}
+            onTabChange={changeTab}
+          />
         </>
       )}
     </WorkspacePage>

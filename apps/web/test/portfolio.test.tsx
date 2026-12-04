@@ -143,11 +143,31 @@ describe("all workspaces page", () => {
     expect(failed.getAttribute("href")).toMatch(/^\/w\/cutaway\/calendar\?date=/);
     expect(within(tasks).getByRole("link", { name: /Review 1 item/ })).toHaveAttribute(
       "href",
-      "/w/unfolded/approvals",
+      "/w/unfolded/review",
     );
     expect(within(tasks).getByRole("link", { name: /Nothing made yet/ })).toHaveAttribute(
       "href",
       "/w/minds/library",
+    );
+  });
+
+  it("sends missed posts to the Review page's Missed posts tab", async () => {
+    const db = portfolioDb();
+    const maths = db.workspaces.find((workspace) => workspace.slug === "maths");
+    const channel = db.channels.find((entry) => entry.workspaceId === maths?.id);
+    if (!maths || !channel) throw new Error("expected the maths workspace and channel");
+    const late = item(db, maths.id, "Too late", "scheduled");
+    db.posts.push(mockPost({ item: late, channel, scheduledAt: iso(-DAY), status: "missed" }));
+    renderApp("/workspaces", db);
+
+    const tasks = await screen.findByRole(
+      "list",
+      { name: "Tasks by workspace" },
+      { timeout: 5000 },
+    );
+    expect(within(tasks).getByRole("link", { name: /1 post missed its time/ })).toHaveAttribute(
+      "href",
+      "/w/maths/review?tab=missed",
     );
   });
 

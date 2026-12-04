@@ -46,11 +46,14 @@ import {
   UpdateClocksRequestSchema,
 } from "./auth";
 import {
+  ApprovalItemsPageSchema,
   ApprovalsInboxSchema,
+  ApprovalsPageQuerySchema,
   ApprovalsQuerySchema,
   CalendarQuerySchema,
   CalendarResponseSchema,
   CreatePostRequestSchema,
+  MissedPostsPageSchema,
   ReschedulePostRequestSchema,
   ScheduledPostSchema,
 } from "./calendar";
@@ -1254,6 +1257,24 @@ export const routes = {
     auth: "session",
     query: ApprovalsQuerySchema,
     response: ApprovalsInboxSchema,
+    status: 200,
+  }),
+  /** Items waiting for approval in numbered pages, with the due-soon and missed counts. */
+  "approvals.inboxPage": route({
+    method: "GET",
+    path: "/api/approvals/pages",
+    auth: "session",
+    query: ApprovalsPageQuerySchema,
+    response: ApprovalItemsPageSchema,
+    status: 200,
+  }),
+  /** Missed posts in numbered pages, the most recent first. */
+  "approvals.missedPage": route({
+    method: "GET",
+    path: "/api/approvals/missed/pages",
+    auth: "session",
+    query: ApprovalsPageQuerySchema,
+    response: MissedPostsPageSchema,
     status: 200,
   }),
   "publisher.status": route({

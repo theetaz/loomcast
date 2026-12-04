@@ -16,6 +16,7 @@ import {
   navSection,
   type WorkspaceNavPath,
 } from "./registry";
+import { RowTooltip } from "./row-tooltip";
 
 function NavLinkItem({
   item,
@@ -30,14 +31,28 @@ function NavLinkItem({
   const { isMobile, setOpenMobile } = useSidebar();
   const fuzzy = !item.exact;
   const inWorkspace = isWorkspacePath(to) && workspace !== null;
-  const isActive = Boolean(
+  const isOpen = Boolean(
     inWorkspace
       ? matchRoute({ to, params: { workspace: workspace.slug }, fuzzy })
       : matchRoute({ to: to as Exclude<NavPath, WorkspaceNavPath>, fuzzy }),
   );
+  // Another tab of the same page, such as Production under Videos.
+  const isOnTab =
+    !isOpen &&
+    workspace !== null &&
+    (item.activeOn ?? []).some((path) =>
+      Boolean(matchRoute({ to: path, params: { workspace: workspace.slug }, fuzzy: true })),
+    );
   const Icon = item.icon;
   const Badge = item.badge;
   const close = () => isMobile && setOpenMobile(false);
+  // The link marks itself `aria-current="page"` on its own page; on another tab of it, the row is
+  // still the current place.
+  const linkProps = {
+    onClick: close,
+    activeOptions: { exact: Boolean(item.exact), includeSearch: false },
+    ...(isOnTab ? { "aria-current": "true" as const } : {}),
+  };
   const content = (
     <>
       <Icon aria-hidden="true" />
@@ -47,17 +62,19 @@ function NavLinkItem({
 
   return (
     <SidebarMenuItem data-nav-item={item.id}>
-      <SidebarMenuButton asChild isActive={isActive}>
-        {inWorkspace ? (
-          <Link to={to} params={{ workspace: workspace.slug }} onClick={close}>
-            {content}
-          </Link>
-        ) : (
-          <Link to={to as Exclude<NavPath, WorkspaceNavPath>} onClick={close}>
-            {content}
-          </Link>
-        )}
-      </SidebarMenuButton>
+      <RowTooltip description={item.description}>
+        <SidebarMenuButton asChild isActive={isOpen || isOnTab} className="max-md:min-h-11">
+          {inWorkspace ? (
+            <Link to={to} params={{ workspace: workspace.slug }} {...linkProps}>
+              {content}
+            </Link>
+          ) : (
+            <Link to={to as Exclude<NavPath, WorkspaceNavPath>} {...linkProps}>
+              {content}
+            </Link>
+          )}
+        </SidebarMenuButton>
+      </RowTooltip>
       {Badge && workspace ? <Badge workspaceId={workspace.id} /> : null}
     </SidebarMenuItem>
   );
