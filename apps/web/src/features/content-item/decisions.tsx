@@ -4,20 +4,11 @@ import {
   type ContentItemDetail,
   type ItemAction,
 } from "@loomcast/contracts";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@loomcast/ui/components/alert-dialog";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth/queries";
 import { errorMessage } from "@/lib/api";
+import { CONFIRM_DECISION_COPY, ConfirmDecisionDialog } from "./ConfirmDecisionDialog";
 import { useChangesRequestedToast } from "./landing";
 import { useArchive, useItemAction, useRestore, useReviewItem, useSubmitItem } from "./queries";
 import { RequestChangesDialog, type RequestChangesTarget } from "./RequestChangesDialog";
@@ -176,47 +167,36 @@ export function useItemDecisions(
           }
           onCancel={() => setChangesTarget(null)}
         />
-        <ConfirmDialog
-          open={confirming === "reject"}
-          onOpenChange={(open) => !review.isPending && setConfirming(open ? "reject" : null)}
-          title={`Reject ${item.title}?`}
-          description="It's archived and leaves the pipeline. You can restore it later as an idea."
-          confirmLabel="Reject"
-          pendingLabel="Rejecting…"
-          pending={review.isPending}
+        <ConfirmDecisionDialog
+          target={confirming ? { kind: confirming, title: item.title } : null}
+          pending={confirming === "archive" ? archive.isPending : review.isPending}
           error={
-            review.isError ? errorMessage(review.error, "Couldn't reject it. Try again.") : null
+            confirming === "archive"
+              ? archive.isError
+                ? errorMessage(archive.error, CONFIRM_DECISION_COPY.archive.failed)
+                : null
+              : review.isError
+                ? errorMessage(review.error, CONFIRM_DECISION_COPY.reject.failed)
+                : null
           }
+          onCancel={() => setConfirming(null)}
           onConfirm={() =>
-            review.mutate(
-              { versionId: currentVersion.id, decision: "reject" },
-              {
-                onSuccess: () => {
-                  setConfirming(null);
-                  toast.success("Rejected", { description: item.title });
-                },
-              },
-            )
-          }
-        />
-        <ConfirmDialog
-          open={confirming === "archive"}
-          onOpenChange={(open) => !archive.isPending && setConfirming(open ? "archive" : null)}
-          title={`Archive ${item.title}?`}
-          description="It leaves the pipeline and is hidden from Videos. You can restore it later as an idea."
-          confirmLabel="Archive"
-          pendingLabel="Archiving…"
-          pending={archive.isPending}
-          error={
-            archive.isError ? errorMessage(archive.error, "Couldn't archive it. Try again.") : null
-          }
-          onConfirm={() =>
-            archive.mutate(undefined, {
-              onSuccess: () => {
-                setConfirming(null);
-                toast.success("Archived", { description: item.title });
-              },
-            })
+            confirming === "archive"
+              ? archive.mutate(undefined, {
+                  onSuccess: () => {
+                    setConfirming(null);
+                    toast.success("Archived", { description: item.title });
+                  },
+                })
+              : review.mutate(
+                  { versionId: currentVersion.id, decision: "reject" },
+                  {
+                    onSuccess: () => {
+                      setConfirming(null);
+                      toast.success("Rejected", { description: item.title });
+                    },
+                  },
+                )
           }
         />
       </>
@@ -225,58 +205,3 @@ export function useItemDecisions(
 }
 
 export type ItemDecisions = ReturnType<typeof useItemDecisions>;
-
-function ConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  confirmLabel,
-  pendingLabel,
-  pending,
-  error,
-  onConfirm,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  description: string;
-  confirmLabel: string;
-  pendingLabel: string;
-  pending: boolean;
-  error: string | null;
-  onConfirm: () => void;
-}) {
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="min-w-0 break-words">{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-md bg-destructive/8 px-2.5 py-2 text-small text-destructive"
-          >
-            {error}
-          </p>
-        ) : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={pending}
-            onClick={(event) => {
-              // Stay open until the request settles.
-              event.preventDefault();
-              onConfirm();
-            }}
-          >
-            {pending ? pendingLabel : confirmLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}

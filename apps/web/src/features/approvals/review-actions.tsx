@@ -1,17 +1,11 @@
 import type { ContentItem } from "@loomcast/contracts";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@loomcast/ui/components/alert-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  CONFIRM_DECISION_COPY,
+  ConfirmDecisionDialog,
+} from "@/features/content-item/ConfirmDecisionDialog";
 import { RequestChangesDialog } from "@/features/content-item/RequestChangesDialog";
 import { useArchiveItem } from "@/features/library/queries";
 import { errorMessage } from "@/lib/api";
@@ -145,7 +139,7 @@ export function useReviewActions(options: ReviewActionsOptions = {}): ReviewActi
         setConfirmError(
           kind === "reject"
             ? decisionErrorMessage(error)
-            : errorMessage(error, "Couldn't archive it. Try again."),
+            : errorMessage(error, CONFIRM_DECISION_COPY.archive.failed),
         ),
     );
   };
@@ -180,55 +174,14 @@ export function useReviewActions(options: ReviewActionsOptions = {}): ReviewActi
           );
         }}
       />
-      <AlertDialog
-        open={confirming !== null}
-        onOpenChange={(open) => {
-          if (!open && !confirmPending) setConfirming(null);
-        }}
-      >
-        <AlertDialogContent onCloseAutoFocus={closeFocus(shownConfirm?.item)}>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="min-w-0 break-words">
-              {shownConfirm
-                ? `${shownConfirm.kind === "reject" ? "Reject" : "Archive"} ${shownConfirm.item.title}?`
-                : null}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {shownConfirm?.kind === "archive"
-                ? "It leaves the pipeline and is hidden from Videos. You can restore it later as an idea."
-                : "It's archived and leaves the pipeline. You can restore it later as an idea."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {confirmError ? (
-            <p
-              role="alert"
-              className="rounded-md bg-destructive/8 px-2.5 py-2 text-small text-destructive"
-            >
-              {confirmError}
-            </p>
-          ) : null}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={confirmPending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={confirmPending}
-              onClick={(event) => {
-                // Stay open until the request settles.
-                event.preventDefault();
-                confirm();
-              }}
-            >
-              {shownConfirm?.kind === "archive"
-                ? confirmPending
-                  ? "Archiving…"
-                  : "Archive"
-                : confirmPending
-                  ? "Rejecting…"
-                  : "Reject"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDecisionDialog
+        target={confirming ? { kind: confirming.kind, title: confirming.item.title } : null}
+        pending={confirmPending}
+        error={confirmError}
+        onCancel={() => setConfirming(null)}
+        onConfirm={confirm}
+        onCloseAutoFocus={closeFocus(shownConfirm?.item)}
+      />
     </>
   );
 
