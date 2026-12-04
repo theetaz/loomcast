@@ -9,10 +9,12 @@ import {
   PageStudioProjectsQuerySchema,
   PROGRESS_STEPS,
   routes,
+  SetStudioPipelineRequestSchema,
   type StudioProject,
   type StudioProjectSort,
   type StudioSource,
   studioPipelineStage,
+  UpdateStudioProjectRequestSchema,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
@@ -201,8 +203,12 @@ function newSource(
   };
 }
 
+const archivedProject = () =>
+  apiError(409, "conflict", "This project is archived. Restore it to change it.");
+
 export function createStudioHandlers(db: MockDb) {
   const studio = () => mockStudioOf(db);
+  const findProject = (id: unknown) => studio().projects.find((project) => project.id === id);
 
   return [
     http.get(path("studio.projects.page"), ({ params, request }) => {
@@ -295,6 +301,93 @@ export function createStudioHandlers(db: MockDb) {
       if (!detail) return projectNotFound();
       const items = db.contentItems.filter((item) => detail.project.itemIds.includes(item.id));
       return HttpResponse.json({ ...detail, items });
+    }),
+
+    http.patch(path("studio.projects.update"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = UpdateStudioProjectRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const { title, brief, status, seriesId, recipe } = parsed.data;
+      return HttpResponse.json(
+        touchStudioProject(db, project.id, (current) => ({
+          ...current,
+          ...(title !== undefined ? { title } : {}),
+          ...(brief !== undefined ? { brief: brief || null } : {}),
+          ...(status !== undefined ? { status } : {}),
+          ...(seriesId !== undefined ? { seriesId } : {}),
+          ...(recipe !== undefined ? { recipe } : {}),
+        })),
+      );
+    }),
+
+    http.put(path("studio.projects.setPipeline"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = SetStudioPipelineRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const changes = new Map(parsed.data.stages.map((stage) => [stage.key, stage]));
+      const locked = project.pipeline.find(
+        (stage) =>
+          stage.statusSource === "reported" && changes.get(stage.key)?.status !== undefined,
+      );
+      if (locked) {
+        return apiError(409, "conflict", "This stage's status comes from a progress report.");
+      }
+      const now = new Date().toISOString();
+      return HttpResponse.json(
+        touchStudioProject(db, project.id, (current) => {
+          const pipeline = current.pipeline.map((stage) => {
+            const change = changes.get(stage.key);
+            if (!change) return stage;
+            const status = change.status ?? stage.status;
+            return {
+              ...stage,
+              status,
+              ...(change.skill !== undefined ? { skill: change.skill } : {}),
+              ...(change.note !== undefined ? { note: change.note || null } : {}),
+              startedAt: status === "active" && stage.status !== "active" ? now : stage.startedAt,
+              finishedAt: status === "done" && stage.status !== "done" ? now : stage.finishedAt,
+            };
+          });
+          return { ...current, pipeline, ...studioPipelineStage(pipeline) };
+        }),
+      );
+    }),
+
+    http.post(path("studio.projects.archive"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      const now = new Date().toISOString();
+      return HttpResponse.json(
+        touchStudioProject(db, project.id, (current) => ({
+          ...current,
+          status: "archived",
+          archivedAt: current.archivedAt ?? now,
+        })),
+      );
+    }),
+
+    http.post(path("studio.projects.restore"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      return HttpResponse.json(
+        touchStudioProject(db, project.id, (current) => ({
+          ...current,
+          status: current.status === "archived" ? "active" : current.status,
+          archivedAt: null,
+        })),
+      );
     }),
   ];
 }

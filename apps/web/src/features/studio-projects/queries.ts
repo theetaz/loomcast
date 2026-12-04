@@ -3,9 +3,12 @@ import {
   isActiveStudioRunStatus,
   type OffsetPage,
   type PageStudioProjectsQuery,
+  type SetStudioPipelineRequest,
   type StudioProject,
+  type StudioProjectDetail,
   type StudioRun,
   type StudioRunSummary,
+  type UpdateStudioProjectRequest,
 } from "@loomcast/contracts";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -104,5 +107,57 @@ export function useCreateProject(workspaceId: string) {
       api.request("studio.projects.create", { params: { workspaceId }, body }),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: studioKeys.pages(workspaceId) }),
+  });
+}
+
+/** Patches a project's detail in place; a detail not loaded stays unloaded. */
+export function patchDetail(
+  queryClient: QueryClient,
+  projectId: string,
+  change: (detail: StudioProjectDetail) => StudioProjectDetail,
+) {
+  queryClient.setQueryData<StudioProjectDetail>(studioKeys.detail(projectId), (detail) =>
+    detail ? change(detail) : detail,
+  );
+}
+
+/** A project as the server answered it, on its page and on every list page that shows it. */
+export function storeProject(queryClient: QueryClient, project: StudioProject) {
+  patchDetail(queryClient, project.id, (detail) => ({ ...detail, project }));
+  patchProjectPages(queryClient, project.workspaceId, project.id, () => project);
+}
+
+/** Renames a project, edits its brief or sets it active or done. */
+export function useUpdateProject(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateStudioProjectRequest) =>
+      api.request("studio.projects.update", { params: { id: projectId }, body }),
+    onSuccess: (project) => storeProject(queryClient, project),
+  });
+}
+
+/** Archives or restores a project. The list pages read again: it moves between statuses. */
+export function useArchiveProject(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: "archive" | "restore") =>
+      api.request(action === "archive" ? "studio.projects.archive" : "studio.projects.restore", {
+        params: { id: projectId },
+      }),
+    onSuccess: (project) => {
+      storeProject(queryClient, project);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.pages(project.workspaceId) });
+    },
+  });
+}
+
+/** Changes some stages: status, skill or note. A reported stage's status is refused (409). */
+export function useSetPipeline(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetStudioPipelineRequest) =>
+      api.request("studio.projects.setPipeline", { params: { id: projectId }, body }),
+    onSuccess: (project) => storeProject(queryClient, project),
   });
 }

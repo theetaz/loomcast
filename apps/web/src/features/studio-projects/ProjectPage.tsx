@@ -1,18 +1,40 @@
-import type { Workspace } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import type { StudioProjectDetail, Workspace } from "@loomcast/contracts";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FolderXIcon } from "lucide-react";
+import { ArchiveIcon, FolderXIcon } from "lucide-react";
+import { type ReactNode, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
-import { PageHeader } from "@/components/PageHeader";
-import { isApiError } from "@/lib/api";
+import { type SectionTab, SectionTabs } from "@/components/SectionTabs";
+import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
-import { projectQueryOptions } from "./queries";
-import type { ProjectSearch } from "./search";
+import { BriefCard } from "./BriefCard";
+import { ProjectHeader } from "./ProjectHeader";
+import { projectQueryOptions, useArchiveProject } from "./queries";
+import { StageStrip } from "./StageStrip";
+import type { ProjectSearch, ProjectTab } from "./search";
 import { useStudioLive } from "./use-studio-live";
+
+/** Where the Discussion column appears beside the cards (Tailwind's `lg`). */
+export const WIDE_QUERY = "(min-width: 1024px)";
+
+/** Whether the window is at least `lg` wide, kept current as it resizes. */
+export function useWide(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const list = window.matchMedia(WIDE_QUERY);
+      list.addEventListener("change", onChange);
+      return () => list.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => true,
+  );
+}
 
 export interface ProjectPageProps {
   workspace: Workspace;
@@ -23,7 +45,7 @@ export interface ProjectPageProps {
 }
 
 /** A project's page: loading, not found and error states, then the project. */
-export function ProjectPage({ workspace, projectId }: ProjectPageProps) {
+export function ProjectPage({ workspace, projectId, search, onSearchChange }: ProjectPageProps) {
   useStudioLive();
   const query = useQuery({ ...projectQueryOptions(projectId ?? ""), enabled: projectId !== null });
   useTitle(query.data ? `${query.data.project.title} · ${workspace.name}` : workspace.name);
@@ -45,8 +67,140 @@ export function ProjectPage({ workspace, projectId }: ProjectPageProps) {
   }
   if (!query.data) return <ProjectPageSkeleton />;
 
-  const { project } = query.data;
-  return <PageHeader title={project.title} />;
+  return (
+    <ProjectView
+      workspace={workspace}
+      detail={query.data}
+      search={search}
+      onSearchChange={onSearchChange}
+    />
+  );
+}
+
+function ProjectView({
+  workspace,
+  detail,
+  search,
+  onSearchChange,
+}: {
+  workspace: Workspace;
+  detail: StudioProjectDetail;
+  search: ProjectSearch;
+  onSearchChange: (next: ProjectSearch) => void;
+}) {
+  const { project } = detail;
+  const archived = project.status === "archived";
+  const readOnly = archived || workspace.status !== "active";
+  const wide = useWide();
+  const tab: ProjectTab = search.tab ?? "workspace";
+  // At `lg` Discussion is a column, not a tab.
+  const shown: ProjectTab = wide && tab === "discussion" ? "workspace" : tab;
+  const tabs: SectionTab[] = [{ value: "workspace", label: "Workspace" }];
+
+  return (
+    <div className="flex flex-col gap-(--grid-gap)">
+      <ProjectHeader
+        project={project}
+        readOnly={readOnly}
+        canRestore={workspace.status === "active"}
+      />
+      {archived ? (
+        <ArchivedBanner projectId={project.id} canRestore={workspace.status === "active"} />
+      ) : null}
+      <StageStrip
+        pipeline={project.pipeline}
+        current={project.stage}
+        runs={detail.runs}
+        readOnly={readOnly}
+        projectId={project.id}
+      />
+      <SectionTabs
+        label="Project sections"
+        tabs={tabs}
+        value={shown}
+        onValueChange={(value) =>
+          onSearchChange({
+            ...search,
+            tab: value === "workspace" ? undefined : (value as ProjectTab),
+          })
+        }
+      >
+        <WorkspaceGrid main={<BriefCard project={project} readOnly={readOnly} />} />
+      </SectionTabs>
+    </div>
+  );
+}
+
+/**
+ * The Workspace tab: a stack of cards and, when there is one, the Discussion column beside it at
+ * `lg` and up. The grid stretches both columns to the taller one and the last card of the stack
+ * grows to fill, so the two columns always end level. Under `lg` Discussion is its own tab:
+ * `showDiscussion` shows it in place of the stack.
+ */
+export function WorkspaceGrid({
+  main,
+  discussion,
+  showDiscussion = false,
+}: {
+  main: ReactNode;
+  discussion?: ReactNode;
+  showDiscussion?: boolean;
+}) {
+  return (
+    <div
+      data-slot="project-grid"
+      className={cn(
+        "grid items-stretch gap-(--grid-gap)",
+        discussion !== undefined &&
+          "lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]",
+      )}
+    >
+      <div
+        data-slot="project-main"
+        className={cn(
+          "flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1",
+          showDiscussion && "max-lg:hidden",
+        )}
+      >
+        {main}
+      </div>
+      {discussion !== undefined ? (
+        <div
+          data-slot="project-discussion"
+          className={cn("flex min-w-0 flex-col", !showDiscussion && "max-lg:hidden")}
+        >
+          {discussion}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ArchivedBanner({ projectId, canRestore }: { projectId: string; canRestore: boolean }) {
+  const archive = useArchiveProject(projectId);
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-card px-(--card-pad) py-3 text-body shadow-card"
+    >
+      <ArchiveIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      <span className="flex-1">This project is archived. It can be read but not changed.</span>
+      {canRestore ? (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={archive.isPending}
+          onClick={() =>
+            archive.mutate("restore", { onError: (error) => toast.error(errorMessage(error)) })
+          }
+        >
+          <ButtonLabel labels={["Restore", "Restoring…"]}>
+            {archive.isPending ? "Restoring…" : "Restore"}
+          </ButtonLabel>
+        </Button>
+      ) : null}
+    </div>
+  );
 }
 
 function ProjectNotFound({ workspace }: { workspace: Workspace }) {
