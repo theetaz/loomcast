@@ -1,0 +1,87 @@
+import {
+  isActiveStudioRunStatus,
+  type OffsetPage,
+  type PageStudioProjectsQuery,
+  type StudioProject,
+  type StudioRun,
+  type StudioRunSummary,
+} from "@loomcast/contracts";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+
+/**
+ * Studio project query keys. Live events and mutations patch the same caches: a page of the list,
+ * a project's detail, a run's detail and an artifact with its text.
+ */
+export const studioKeys = {
+  all: ["studio"] as const,
+  pages: (workspaceId: string) => ["studio", "projects", workspaceId] as const,
+  page: (workspaceId: string, query: PageStudioProjectsQuery) =>
+    ["studio", "projects", workspaceId, query] as const,
+  detail: (projectId: string) => ["studio", "project", projectId] as const,
+  run: (runId: string) => ["studio", "run", runId] as const,
+  artifact: (artifactId: string) => ["studio", "artifact", artifactId] as const,
+};
+
+export type StudioProjectPage = OffsetPage<StudioProject>;
+
+export function projectsPageQueryOptions(workspaceId: string, query: PageStudioProjectsQuery) {
+  return queryOptions({
+    queryKey: studioKeys.page(workspaceId, query),
+    queryFn: ({ signal }) =>
+      api.request("studio.projects.page", { params: { workspaceId }, query, signal }),
+  });
+}
+
+/** The fields of a run a project card shows. */
+export function runSummary(run: StudioRun): StudioRunSummary {
+  return {
+    id: run.id,
+    studioProjectId: run.studioProjectId,
+    sourceId: run.sourceId,
+    stage: run.stage,
+    tool: run.tool,
+    toolLabel: run.toolLabel,
+    executor: run.executor,
+    status: run.status,
+    progress: run.progress,
+    createdAt: run.createdAt,
+    startedAt: run.startedAt,
+    finishedAt: run.finishedAt,
+  };
+}
+
+/** Replaces a project wherever a loaded list page shows it. Pages never gain or lose rows here. */
+export function patchProjectPages(
+  queryClient: QueryClient,
+  workspaceId: string,
+  projectId: string,
+  change: (project: StudioProject) => StudioProject,
+) {
+  queryClient.setQueriesData<StudioProjectPage>(
+    { queryKey: studioKeys.pages(workspaceId) },
+    (page) => {
+      if (!page?.items.some((project) => project.id === projectId)) return page;
+      return {
+        ...page,
+        items: page.items.map((project) => (project.id === projectId ? change(project) : project)),
+      };
+    },
+  );
+}
+
+/**
+ * A run moved: the card of its project shows it while it is queued or running, and drops it once
+ * it ends (the next event or read brings the project's next active run, if any).
+ */
+export function runOnCards(queryClient: QueryClient, run: StudioRun) {
+  patchProjectPages(queryClient, run.workspaceId, run.studioProjectId, (project) => {
+    if (isActiveStudioRunStatus(run.status)) {
+      const current = project.activeRun;
+      // A newer active run keeps the card; an older one only replaces itself.
+      if (current && current.id !== run.id && current.createdAt > run.createdAt) return project;
+      return { ...project, activeRun: runSummary(run) };
+    }
+    return project.activeRun?.id === run.id ? { ...project, activeRun: null } : project;
+  });
+}

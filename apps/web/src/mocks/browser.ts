@@ -12,6 +12,7 @@ import { createHandlers, createStreamHandler } from "./handlers";
 import { demoKb } from "./kb";
 import { mockOAuthStart } from "./oauth";
 import { seedSchedulerDemo } from "./scheduler";
+import { seedStudioDemo } from "./studio-handlers";
 import { demoMembers } from "./users";
 
 const SESSION_KEY = "loomcast-mock-session";
@@ -51,6 +52,7 @@ export async function startMockApi() {
   seedAnalyticsDemo(db, now);
   seedSchedulerDemo(db, now);
   seedCompetitorDemo(db, now);
+  seedStudioDemo(db, now);
 
   window.loomcastMock = {
     setStudioOnline(online) {
