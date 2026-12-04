@@ -19,7 +19,6 @@ import {
 import { toast } from "sonner";
 import { applyPost } from "@/features/calendar/queries";
 import { upsertContentItem } from "@/features/library/queries";
-import { applyToQueues } from "@/features/review-queue/queries";
 import { api, errorMessage, isApiError } from "@/lib/api";
 import { useLiveEvent, useLiveReconnect } from "@/lib/live";
 import type { PageSize } from "@/lib/page-search";
@@ -28,8 +27,9 @@ import type { PageSize } from "@/lib/page-search";
 export const APPROVALS_PAGE_SIZE_DEFAULT: PageSize = 15;
 
 /**
- * The whole inbox (`approvals.inbox`, at most 200 items: the Overview, the sidebar and the video
- * page read it) and the numbered pages of the Review page's two lists.
+ * The whole inbox (`approvals.inbox`, at most 200 items: the Overview and the video page read it)
+ * and the numbered pages of the Review page's two lists (the sidebar's Review count reads the
+ * first page of To review).
  */
 export const approvalsKeys = {
   all: ["approvals"] as const,
@@ -341,8 +341,6 @@ export function useDecide() {
       });
       applyApprovalItem(queryClient, item);
       upsertContentItem(queryClient, item);
-      // The sidebar's Review count still reads the cursor queue.
-      applyToQueues(queryClient, item);
       // A request for changes may have queued a revision.
       void queryClient.invalidateQueries({ queryKey: ["content", "detail", item.id] });
     },

@@ -227,7 +227,6 @@ export function useSubmitItem(itemId: string) {
       api.request("content.submit", { params: { id: itemId }, body: { versionId } }),
     onSuccess: (item) => {
       upsertContentItem(queryClient, item);
-      void queryClient.invalidateQueries({ queryKey: ["reviews", "queue"] });
       void queryClient.invalidateQueries({ queryKey: ["approvals"] });
     },
   });
