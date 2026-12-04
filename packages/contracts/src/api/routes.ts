@@ -1237,7 +1237,7 @@ export const routes = {
   }),
   /**
    * Queues the eye review of a succeeded `cm.analyze` run, on the Mac that holds the analysis.
-   * Any other run answers 422 validation_failed; an active review of it is answered as is.
+   * Any other run answers 400 validation_failed; an active review of it is answered (200).
    */
   "studio.runs.review": route({
     method: "POST",

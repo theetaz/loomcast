@@ -9,12 +9,14 @@ import type { JobHooks } from "../hooks";
 import { createKbAnalyzeReferenceHooks } from "./kb-analyze-reference";
 import { createKbCompetitorReportHooks } from "./kb-competitor-report";
 import { createProducerChatHooks } from "./producer-chat";
+import { createStudioReviewHooks } from "./studio-review";
 import { createToolRunHooks } from "./tool-run";
 
 export { createKbAnalyzeReferenceHooks } from "./kb-analyze-reference";
 export { COMPETITOR_REPORT_TAG, createKbCompetitorReportHooks } from "./kb-competitor-report";
 export { createProducerChatHooks } from "./producer-chat";
-export { createToolRunHooks } from "./tool-run";
+export { createStudioReviewHooks } from "./studio-review";
+export { createStudioRunHooks, createToolRunHooks } from "./tool-run";
 
 export interface JobHandlerDeps {
   db: Database;
@@ -40,6 +42,7 @@ export function createJobHooks(deps: JobHandlerDeps): JobHooks {
     // content.write_script, content.storyboard, content.voice, content.render, content.revise
     ...createProductionJobHooks(deps),
     "tool.run": createToolRunHooks(deps),
+    "studio.review": createStudioReviewHooks(deps),
     // skills.sync has no server-side side effects: the studio agent only pulls published skills.
   };
 }

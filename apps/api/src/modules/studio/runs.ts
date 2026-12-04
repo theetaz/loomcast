@@ -1,14 +1,18 @@
 import {
   ACTIVE_STUDIO_RUN_STATUSES,
+  CmItemSchema,
   IdSchema,
   isStudioSourceUrl,
+  JOB_PRIORITIES,
   type JobError,
+  type JobType,
   type JsonObject,
   type ProgressStepKey,
   parseToolArgs,
   type RunnableTool,
   type RunnableToolDefinition,
   STUDIO_LIMITS,
+  STUDIO_REVIEW_TOOL,
   type StudioRequestedVia,
   type StudioRun,
   type StudioRunDetail,
@@ -37,6 +41,7 @@ import { conflict, forbidden, HttpError, notFound, validationFailed } from "../.
 import { issueDetails } from "../../lib/http";
 import { actorColumns, type StudioActor } from "./actor";
 import type { StudioContext } from "./context";
+import { runJobKey } from "./executor";
 import { loadArtifacts, toStudioRuns } from "./mappers";
 import { findProjectRow, projectNotFound, writableProject } from "./projects";
 import { clearRetryWait } from "./retries";
@@ -84,6 +89,13 @@ export interface StartedRun {
   run: StudioRun;
   /** True when the answer is an earlier run: the same request, or the same tool already active. */
   reused: boolean;
+}
+
+export interface ReviewOptions {
+  /** Queued by the server after the analysis succeeded (priority 5; once per analysis). */
+  followUp?: boolean;
+  requestedVia?: StudioRequestedVia;
+  conversationId?: string | null;
 }
 
 export interface RecordRunInput {
@@ -151,6 +163,18 @@ export interface RunsService {
    * when it has no job. A finished run is returned as it is.
    */
   cancel(runId: string, actor: StudioActor): Promise<StudioRun>;
+  /**
+   * Queues the eye review of a succeeded `cm.analyze` run (spec 3c): a `review` run on the same
+   * source whose `studio.review` job is tied to the Mac that ran the analysis. An active review of
+   * the same analysis is answered with `reused: true`; a follow-up is queued once per analysis.
+   * 422 for any other run, or an analysis without its `data.cmItem` or its device.
+   */
+  review(
+    analysisRunId: string,
+    actor: StudioActor,
+    options?: ReviewOptions,
+    tx?: Transaction,
+  ): Promise<StartedRun>;
   /**
    * "Try now" on a run that waits for an automatic retry: its job may start at once. 409 conflict
    * for a run that does not wait for a retry.
@@ -311,6 +335,136 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
     return updated;
   }
 
+  /**
+   * Queues `type` for a review or skill run, tied to the run by its id, and stores the job on the
+   * run. Without a jobs service the run stays `queued` with no job.
+   */
+  async function enqueueStudioJob(
+    tx: Transaction,
+    row: StudioRunRow,
+    job: { type: JobType; payload: unknown; deviceAffinity?: string | null; priority?: number },
+  ): Promise<StudioRunRow> {
+    if (ctx.jobs === null) return row;
+    if (row.requestedByUser === null) throw new Error("a studio job needs the user it runs for");
+    const { job: queued } = await ctx.jobs.enqueue(tx, {
+      type: job.type,
+      payload: job.payload,
+      workspaceId: row.workspaceId,
+      deviceAffinity: job.deviceAffinity ?? null,
+      idempotencyKey: runJobKey(row.id),
+      createdBy: row.requestedByUser,
+    });
+    if ((job.priority ?? 0) !== 0) {
+      await tx.update(jobs).set({ priority: job.priority }).where(eq(jobs.id, queued.id));
+    }
+    const [updated] = await tx
+      .update(studioRuns)
+      .set({ jobId: queued.id })
+      .where(eq(studioRuns.id, row.id))
+      .returning();
+    return updated ?? row;
+  }
+
+  async function review(
+    analysisRunId: string,
+    actor: StudioActor,
+    options: ReviewOptions,
+    tx: Transaction,
+  ): Promise<StartedRun> {
+    const analysis = await getRow(analysisRunId, tx);
+    if (analysis === null) throw runNotFound();
+    const project = await writableProject(tx, analysis.studioProjectId);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio.runs:${project.id}`}))`);
+    if (
+      analysis.kind !== "tool" ||
+      analysis.tool !== "cm.analyze" ||
+      analysis.status !== "succeeded"
+    ) {
+      throw validationFailed([
+        { path: "runId", message: "Only a succeeded cm.analyze run can be checked by eye" },
+      ]);
+    }
+    const cmItem = CmItemSchema.safeParse(analysis.data.cmItem);
+    if (!cmItem.success) {
+      throw validationFailed([
+        { path: "runId", message: "The analysis did not say where cm keeps the post" },
+      ]);
+    }
+    if (analysis.deviceId === null) {
+      throw validationFailed([{ path: "runId", message: "No studio Mac holds this analysis" }]);
+    }
+    const reviews = await tx
+      .select()
+      .from(studioRuns)
+      .where(and(eq(studioRuns.parentRunId, analysis.id), eq(studioRuns.kind, "review")))
+      .orderBy(desc(studioRuns.createdAt));
+    const active = reviews.find((row) => !isTerminal(row.status));
+    const earlier = options.followUp === true ? reviews[0] : active;
+    if (earlier !== undefined) return { run: await mapped(tx, earlier), reused: true };
+
+    const author = actorColumns(actor);
+    const [row] = await tx
+      .insert(studioRuns)
+      .values({
+        studioProjectId: project.id,
+        workspaceId: project.workspaceId,
+        kind: "review",
+        sourceId: analysis.sourceId,
+        stage: analysis.stage,
+        tool: STUDIO_REVIEW_TOOL,
+        args: {},
+        executor: "agent",
+        parentRunId: analysis.id,
+        requestedVia: options.requestedVia ?? "ui",
+        conversationId: options.conversationId ?? null,
+        // The server queues follow-ups for the person who asked for the analysis.
+        requestedByUser: author.userId ?? analysis.requestedByUser,
+        requestedByToken: actor.kind === "system" ? null : author.tokenId,
+      })
+      .returning();
+    if (row === undefined) throw new Error("the review was not inserted");
+    const queued = await enqueueStudioJob(tx, row, {
+      type: "studio.review",
+      payload: {
+        workspaceId: row.workspaceId,
+        studioProjectId: row.studioProjectId,
+        runId: row.id,
+        analysisRunId: analysis.id,
+        cmItem: cmItem.data,
+      },
+      deviceAffinity: analysis.deviceId,
+      priority: options.followUp === true ? JOB_PRIORITIES.followUp : JOB_PRIORITIES.interactive,
+    });
+    await changes.run(tx, queued);
+    return { run: await mapped(tx, queued), reused: false };
+  }
+
+  async function cancelOne(runId: string): Promise<StudioRun> {
+    const row = await transaction(db, async (tx) => {
+      const found = await getRow(runId, tx);
+      if (found === null) throw runNotFound();
+      await writableProject(tx, found.studioProjectId);
+      return found;
+    });
+    if (isTerminal(row.status)) {
+      return mapped(db, row);
+    }
+    await executor.cancel(row);
+    if (row.jobId === null) {
+      return transaction(db, async (tx) =>
+        mapped(
+          tx,
+          await applyPatch(tx, row, {
+            status: "cancelled",
+            error: { code: "cancelled", message: "The run was cancelled.", retryable: true },
+          }),
+        ),
+      );
+    }
+    const fresh = await getRow(runId);
+    return mapped(db, fresh ?? row);
+  }
+
   /** The run an earlier request with `clientRequestId` made in the project, or null. */
   async function byClientRequest(tx: Executor, studioProjectId: string, clientRequestId: string) {
     const [row] = await tx
@@ -444,6 +598,11 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
 
     start: (input, actor) => transaction(db, (tx) => start(input, actor, tx)),
 
+    review: (analysisRunId, actor, options = {}, tx = undefined) =>
+      tx === undefined
+        ? transaction(db, (own) => review(analysisRunId, actor, options, own))
+        : review(analysisRunId, actor, options, tx),
+
     async record(input, actor) {
       if (actor.kind === "token" && (actor.jobId ?? null) !== null) {
         throw forbidden("A job token cannot record runs.");
@@ -518,29 +677,21 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
     },
 
     async cancel(runId, _actor) {
-      const row = await transaction(db, async (tx) => {
-        const found = await getRow(runId, tx);
-        if (found === null) throw runNotFound();
-        await writableProject(tx, found.studioProjectId);
-        return found;
-      });
-      if (isTerminal(row.status)) {
-        return mapped(db, row);
-      }
-      await executor.cancel(row);
-      if (row.jobId === null) {
-        return transaction(db, async (tx) =>
-          mapped(
-            tx,
-            await applyPatch(tx, row, {
-              status: "cancelled",
-              error: { code: "cancelled", message: "The run was cancelled.", retryable: true },
-            }),
+      const run = await cancelOne(runId);
+      // Cancelling an analysis also cancels the review queued after it.
+      const children = await db
+        .select({ id: studioRuns.id })
+        .from(studioRuns)
+        .where(
+          and(
+            eq(studioRuns.parentRunId, runId),
+            inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
           ),
         );
+      for (const child of children) {
+        await cancelOne(child.id);
       }
-      const fresh = await getRow(runId);
-      return mapped(db, fresh ?? row);
+      return run;
     },
 
     async retryNow(runId, _actor) {

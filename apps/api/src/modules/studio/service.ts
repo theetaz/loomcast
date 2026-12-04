@@ -4,6 +4,7 @@ import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
+import type { JobsService } from "../jobs/service";
 import { type ArtifactsService, createArtifactsService } from "./artifacts";
 import { createStudioChanges } from "./changes";
 import { type CommentsService, createCommentsService } from "./comments";
@@ -28,6 +29,8 @@ export interface StudioServiceDeps {
   presence?: Presence;
   /** Why queued jobs wait; without it every queued run waits for an agent. */
   capacity?: CapacityReader;
+  /** Queues the jobs of reviews and skill runs; without it they stay `queued` with no job. */
+  jobs?: Pick<JobsService, "enqueue">;
 }
 
 /** Leaves every run `queued`, with no job. */
@@ -68,6 +71,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     assets: deps.assets,
     changes: createStudioChanges(deps.bus, live),
     live,
+    jobs: deps.jobs ?? null,
   };
   const projects = createProjectsService(ctx);
   return {
