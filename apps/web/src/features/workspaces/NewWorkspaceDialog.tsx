@@ -4,7 +4,7 @@ import {
   WORKSPACE_NAME_MAX_LENGTH,
   WorkspaceNameSchema,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -179,7 +179,9 @@ function NewWorkspaceForm({ onCreated }: { onCreated: () => void }) {
           </Button>
         </DialogClose>
         <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? "Creating…" : "Create workspace"}
+          <ButtonLabel labels={["Create workspace", "Creating…"]}>
+            {create.isPending ? "Creating…" : "Create workspace"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

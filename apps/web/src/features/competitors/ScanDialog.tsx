@@ -4,7 +4,7 @@ import {
   type Competitor,
   isPublicVideoUrl,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -269,7 +269,9 @@ function ScanForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={start.isPending}>
-          {start.isPending ? "Starting…" : "Start scan"}
+          <ButtonLabel labels={["Start scan", "Starting…"]}>
+            {start.isPending ? "Starting…" : "Start scan"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

@@ -183,6 +183,13 @@ export function guidePage(slug: string): GuidePage | undefined {
 }
 
 /**
+ * Every guide screenshot's size in pixels: the screenshot script takes them all in one 1440×900
+ * window (a test checks the files). Given to each `<img>`, it lets the browser reserve the
+ * picture's box before the file arrives, so the text under it doesn't move.
+ */
+export const GUIDE_SCREENSHOT_SIZE = { width: 1440, height: 900 } as const;
+
+/**
  * The bundled address of a screenshot a page links as `images/<name>.png`, or undefined for any
  * other source: the guide shows only its own images.
  */

@@ -1,5 +1,5 @@
 import { CONTENT_TITLE_MAX_LENGTH, type ContentItem, type Series } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -435,7 +435,9 @@ function EditableTitle({ item }: { item: ContentItem }) {
             className="h-(--control-h-lg) min-w-0 flex-1 text-xl font-semibold"
           />
           <Button type="submit" size="sm" disabled={invalid || rename.isPending}>
-            {rename.isPending ? "Saving…" : "Save"}
+            <ButtonLabel labels={["Save", "Saving…"]}>
+              {rename.isPending ? "Saving…" : "Save"}
+            </ButtonLabel>
           </Button>
           <Button
             type="button"

@@ -8,7 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@loomcast/ui/components/alert-dialog";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
@@ -74,7 +74,9 @@ export function DisconnectChannelDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <Button variant="destructive" onClick={confirm} disabled={disconnect.isPending}>
-            {disconnect.isPending ? "Disconnecting…" : "Disconnect"}
+            <ButtonLabel labels={["Disconnect", "Disconnecting…"]}>
+              {disconnect.isPending ? "Disconnecting…" : "Disconnect"}
+            </ButtonLabel>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

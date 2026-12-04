@@ -5,7 +5,7 @@ import {
   type WorkspaceColor,
   WorkspaceNameSchema,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,7 +137,9 @@ function NameCard({ workspace }: { workspace: Workspace }) {
           </p>
         </div>
         <Button type="submit" disabled={!changed || update.isPending} className="self-start">
-          {update.isPending ? "Saving…" : "Save name"}
+          <ButtonLabel labels={["Save name", "Saving…"]}>
+            {update.isPending ? "Saving…" : "Save name"}
+          </ButtonLabel>
         </Button>
       </form>
       {update.isError ? (
@@ -220,7 +222,9 @@ function IconField({ workspace }: { workspace: Workspace }) {
             onClick={() => inputRef.current?.click()}
           >
             <ImageUpIcon aria-hidden="true" />
-            {preparing || setIcon.isPending ? "Uploading…" : "Upload icon"}
+            <ButtonLabel labels={["Upload icon", "Uploading…"]}>
+              {preparing || setIcon.isPending ? "Uploading…" : "Upload icon"}
+            </ButtonLabel>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -269,7 +273,9 @@ function IconField({ workspace }: { workspace: Workspace }) {
               }}
             >
               <TrashIcon aria-hidden="true" />
-              {clearIcon.isPending ? "Removing…" : "Remove icon"}
+              <ButtonLabel labels={["Remove icon", "Removing…"]}>
+                {clearIcon.isPending ? "Removing…" : "Remove icon"}
+              </ButtonLabel>
             </Button>
           ) : null}
         </div>

@@ -7,7 +7,7 @@ import {
   TranscriptSchema,
   type Workspace,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
 import { Textarea } from "@loomcast/ui/components/textarea";
@@ -106,7 +106,9 @@ export function ReferenceIntake({
     <form noValidate onSubmit={save} className="flex flex-col gap-4" aria-label="Save a reference">
       <EntryToolbar workspaceParam={workspaceParam}>
         <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? "Saving…" : "Save reference"}
+          <ButtonLabel labels={["Save reference", "Saving…"]}>
+            {create.isPending ? "Saving…" : "Save reference"}
+          </ButtonLabel>
           <kbd className="font-sans text-2xs opacity-70 max-sm:hidden">{saveShortcutLabel()}</kbd>
         </Button>
       </EntryToolbar>

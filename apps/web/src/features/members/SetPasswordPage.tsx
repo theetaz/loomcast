@@ -3,7 +3,7 @@ import {
   PASSWORD_MIN_LENGTH,
   type PasswordTokenInfo,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
@@ -113,7 +113,9 @@ function SetPasswordFlow({ token, version }: { token: string | null; version: nu
         action={
           <Button variant="outline" onClick={() => void info.refetch()} disabled={info.isFetching}>
             <RotateCwIcon aria-hidden="true" />
-            {info.isFetching ? "Retrying…" : "Try again"}
+            <ButtonLabel labels={["Try again", "Retrying…"]}>
+              {info.isFetching ? "Retrying…" : "Try again"}
+            </ButtonLabel>
           </Button>
         }
       />

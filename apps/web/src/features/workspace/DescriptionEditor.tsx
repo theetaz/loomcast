@@ -1,5 +1,5 @@
 import { WORKSPACE_DESCRIPTION_MAX_LENGTH, type Workspace } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { PencilIcon } from "lucide-react";
@@ -130,7 +130,9 @@ export function DescriptionEditor({
               Cancel
             </Button>
             <Button type="submit" disabled={update.isPending}>
-              {update.isPending ? "Saving…" : "Save"}
+              <ButtonLabel labels={["Save", "Saving…"]}>
+                {update.isPending ? "Saving…" : "Save"}
+              </ButtonLabel>
             </Button>
           </div>
         </form>

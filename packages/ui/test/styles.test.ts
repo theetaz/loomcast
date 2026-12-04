@@ -175,10 +175,24 @@ describe("compiled stylesheet", () => {
     expect(css).toMatch(/\.text-body \{[^}]*font-size: var\(--lc-text-base\)/);
     expect(css).toMatch(/\.text-mono \{[^}]*font-size: var\(--lc-text-xs\)/);
     expect(css).toMatch(/--lc-font-sans: "Geist Variable"/);
-    expect(css).toMatch(/--lc-font-mono: "Geist Mono Variable"/);
+    expect(css).toMatch(/--lc-font-mono:\s*"Geist Mono Variable"/);
     expect(css).toMatch(/\.shadow-card \{[^}]*var\(--lc-shadow-card\)/);
     expect(css).toMatch(/\.bg-status-green \{/);
     expect(css).toMatch(/font-family: 'Geist Variable'/);
+  });
+
+  it("draws a fallback with Geist's metrics while the fonts load, so the swap moves nothing", () => {
+    expect(css).toMatch(/--lc-font-sans: "Geist Variable", "Geist", "Geist Fallback",/);
+    expect(css).toMatch(
+      /--lc-font-mono:\s*"Geist Mono Variable", "Geist Mono", "Geist Mono Fallback",/,
+    );
+    for (const family of ["Geist Fallback", "Geist Mono Fallback"]) {
+      const face = css.match(new RegExp(`@font-face \\{[^}]*font-family: "${family}";[^}]*\\}`));
+      expect(face?.[0]).toMatch(/src: local\(/);
+      expect(face?.[0]).toMatch(/size-adjust: [\d.]+%/);
+      expect(face?.[0]).toMatch(/ascent-override: [\d.]+%/);
+      expect(face?.[0]).toMatch(/descent-override: [\d.]+%/);
+    }
   });
 
   it("scales spacing from one unit, so a theme can change the density", () => {

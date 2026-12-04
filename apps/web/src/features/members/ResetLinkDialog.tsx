@@ -1,5 +1,5 @@
 import type { UserSummary } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -96,7 +96,9 @@ function ResetFlow({ user, onReveal }: { user: UserSummary; onReveal: () => void
           </Button>
         </DialogClose>
         <Button type="button" disabled={reset.isPending} onClick={create}>
-          {reset.isPending ? "Creating link…" : "Create link"}
+          <ButtonLabel labels={["Create link", "Creating link…"]}>
+            {reset.isPending ? "Creating link…" : "Create link"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </>

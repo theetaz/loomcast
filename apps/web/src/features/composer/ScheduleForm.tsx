@@ -9,7 +9,7 @@ import {
   POST_TITLE_MAX_LENGTH,
   type ScheduledPost,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
@@ -101,6 +101,12 @@ export function ScheduleForm({
   const fieldErrors = showErrors ? built.errors : {};
   // A post ready for review, or in it, is approved as part of scheduling it.
   const reviewing = current.state === "render" || current.state === "review";
+  const busyLabel = reviewing ? "Approving…" : "Scheduling…";
+  const idleLabel = reviewing
+    ? "Approve and schedule"
+    : chosen.length > 1
+      ? `Schedule on ${chosen.length} channels`
+      : "Schedule";
   const left = all
     .map((channel) => channel.platform)
     .filter((platform, index, list) => list.indexOf(platform) === index)
@@ -340,15 +346,9 @@ export function ScheduleForm({
           {cancelLabel}
         </Button>
         <Button type="submit" disabled={schedule.isPending || chosen.length === 0}>
-          {schedule.isPending
-            ? reviewing
-              ? "Approving…"
-              : "Scheduling…"
-            : reviewing
-              ? "Approve and schedule"
-              : chosen.length > 1
-                ? `Schedule on ${chosen.length} channels`
-                : "Schedule"}
+          <ButtonLabel labels={[idleLabel, busyLabel]}>
+            {schedule.isPending ? busyLabel : idleLabel}
+          </ButtonLabel>
         </Button>
       </div>
     </form>

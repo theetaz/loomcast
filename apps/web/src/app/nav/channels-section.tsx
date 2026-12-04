@@ -17,6 +17,7 @@ import { LockIcon, PlusIcon, Settings2Icon } from "lucide-react";
 import { channelLabel, PlatformDot, sortChannels } from "@/features/channels/platforms";
 import { channelsQueryOptions, useChannelsLive } from "@/features/channels/queries";
 import { isPlatformLocked } from "@/features/channels/rules";
+import { useRememberedCount } from "@/lib/remembered-count";
 import { RowTooltip } from "./row-tooltip";
 
 const STATUS_NOTES: Partial<Record<Channel["status"], string>> = {
@@ -37,6 +38,13 @@ export function ChannelsSection({ workspace }: { workspace: Pick<Workspace, "id"
   const params = { workspace: workspace.slug };
   const close = () => isMobile && setOpenMobile(false);
   const channels = sortChannels(query.data?.items ?? []);
+  // As many placeholder rows as the workspace had channels last time, so the groups under this
+  // one stay put when the list arrives. An empty list still takes one row ("Add a channel").
+  const placeholders = useRememberedCount(
+    `sidebar-channels.${workspace.id}`,
+    query.data ? Math.max(1, channels.length) : undefined,
+    2,
+  );
 
   return (
     <SidebarGroup className="pt-3">
@@ -53,14 +61,11 @@ export function ChannelsSection({ workspace }: { workspace: Pick<Workspace, "id"
       </SidebarGroupAction>
       <SidebarMenu aria-label="Channels">
         {query.isPending ? (
-          <>
-            <SidebarMenuItem>
-              <SidebarMenuSkeleton />
+          Array.from({ length: placeholders }, (_, index) => (
+            <SidebarMenuItem key={index} data-skeleton="">
+              <SidebarMenuSkeleton className="max-md:min-h-11" />
             </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuSkeleton />
-            </SidebarMenuItem>
-          </>
+          ))
         ) : channels.length === 0 ? (
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="text-muted-foreground max-md:min-h-11">

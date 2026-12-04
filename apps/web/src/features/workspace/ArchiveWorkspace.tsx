@@ -9,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@loomcast/ui/components/alert-dialog";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { ArchiveIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -104,7 +104,9 @@ export function ArchiveWorkspace({ workspace }: { workspace: Workspace }) {
                 });
               }}
             >
-              {archive.isPending ? "Archiving…" : "Archive workspace"}
+              <ButtonLabel labels={["Archive workspace", "Archiving…"]}>
+                {archive.isPending ? "Archiving…" : "Archive workspace"}
+              </ButtonLabel>
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,5 +1,5 @@
 import { MCP_TOKEN_SCOPES, type McpTokenScope, TOKEN_NAME_MAX_LENGTH } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -220,7 +220,9 @@ function CreateTokenForm({ onCreated }: { onCreated: (revealed: Revealed) => voi
           </Button>
         </DialogClose>
         <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? "Creating…" : "Create token"}
+          <ButtonLabel labels={["Create token", "Creating…"]}>
+            {create.isPending ? "Creating…" : "Create token"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

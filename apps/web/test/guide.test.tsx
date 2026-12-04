@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+  GUIDE_SCREENSHOT_SIZE,
   guideBody,
   guideImageUrl,
   guideLinkTarget,
@@ -49,6 +52,20 @@ describe("guide pages", () => {
       for (const [label, pattern] of patterns) {
         expect(pattern.test(page.markdown), `${page.slug} contains ${label}`).toBe(false);
       }
+    }
+  });
+
+  it("sizes every screenshot as its file is, so its box is reserved before it loads", () => {
+    const directory = join(import.meta.dirname, "..", "..", "..", "docs", "guide", "images");
+    const files = readdirSync(directory).filter((name) => name.endsWith(".png"));
+    expect(files.length).toBeGreaterThan(0);
+    for (const name of files) {
+      // A PNG's width and height are the two big-endian words after the IHDR tag.
+      const header = readFileSync(join(directory, name)).subarray(16, 24);
+      expect([header.readUInt32BE(0), header.readUInt32BE(4)], name).toEqual([
+        GUIDE_SCREENSHOT_SIZE.width,
+        GUIDE_SCREENSHOT_SIZE.height,
+      ]);
     }
   });
 

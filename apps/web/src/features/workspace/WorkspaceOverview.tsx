@@ -116,7 +116,14 @@ export function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
             <NeedsAttention
               workspace={workspace}
               entries={attention}
-              pending={approvals.isPending || channels.isPending}
+              // Every source of an entry: a list drawn before all have answered would grow.
+              pending={
+                approvals.isPending ||
+                channels.isPending ||
+                calendar.isPending ||
+                devices.isPending ||
+                progress.isPending
+              }
             />
           </div>
           <div className={cn(cell, "order-3")}>

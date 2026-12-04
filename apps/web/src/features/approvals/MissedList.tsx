@@ -1,6 +1,7 @@
 import type { Channel, ScheduledPost } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
+import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { CalendarClockIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -12,7 +13,6 @@ import { ItemLink } from "@/features/content-item/ItemLink";
 import { FormatIcon } from "@/features/post-formats/FormatBadge";
 import { formatDateTime } from "@/lib/format";
 import { usePagedQuery } from "@/lib/page-search";
-import { RowsSkeleton } from "./cells";
 import { APPROVALS_PAGE_SIZE_DEFAULT, missedPostsPageQueryOptions } from "./queries";
 import { RescheduleDialog } from "./RescheduleDialog";
 import { useTopOnNewPage } from "./use-top-on-new-page";
@@ -62,7 +62,7 @@ export function MissedList({
               retrying={query.isFetching}
             />
           ) : (
-            <RowsSkeleton />
+            <MissedRowsSkeleton rows={pageSize} />
           )
         ) : data.total === 0 ? (
           <EmptyState
@@ -72,7 +72,7 @@ export function MissedList({
             description="A post is missed when its time comes before its video is approved."
           />
         ) : data.items.length === 0 ? (
-          <RowsSkeleton />
+          <MissedRowsSkeleton rows={pageSize} />
         ) : (
           <>
             <div
@@ -172,5 +172,38 @@ function MissedRow({
         Reschedule
       </Button>
     </li>
+  );
+}
+
+const SKELETON_KEYS = Array.from({ length: 100 }, (_, index) => `row-${index}`);
+
+/**
+ * Placeholder rows built like `MissedRow`: the same padding, wrapping and line heights (a title
+ * line and a detail line, the status and the Reschedule button), so the list takes their place.
+ */
+function MissedRowsSkeleton({ rows }: { rows: number }) {
+  return (
+    <ul aria-hidden="true" data-skeleton="">
+      {SKELETON_KEYS.slice(0, rows).map((key, index) => (
+        <li
+          key={key}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 border-divider border-t px-(--card-pad) py-3 first:border-t-0"
+        >
+          <Skeleton className="ml-1 size-2 shrink-0 rounded-full" />
+          <div className="flex min-w-0 flex-1 basis-52 flex-col gap-0.5">
+            <div className="flex h-[1lh] items-center text-base">
+              <Skeleton className={cn("h-3.5", index % 2 ? "w-2/5" : "w-1/2")} />
+            </div>
+            <div className="flex h-[1lh] items-center text-sm">
+              <Skeleton className="h-3 w-48" />
+            </div>
+          </div>
+          <div className="flex h-[1lh] items-center text-sm">
+            <Skeleton className="h-3 w-16" />
+          </div>
+          <Skeleton className="h-(--control-h-sm) w-28 rounded-md" />
+        </li>
+      ))}
+    </ul>
   );
 }

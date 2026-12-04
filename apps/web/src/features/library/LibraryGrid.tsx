@@ -204,12 +204,27 @@ export function LibraryGridSkeleton({ cards = 15 }: { cards?: number }) {
       <div className={GRID_CLASS}>
         {Array.from({ length: Math.min(cards, 15) }, (_, index) => (
           <div key={index} className="flex flex-col rounded-lg border bg-card shadow-card">
-            <Skeleton className="aspect-reel w-full rounded-none rounded-t-lg" />
-            <div className="flex flex-col gap-2 p-3">
-              <Skeleton className="h-3 w-4/5" />
-              <Skeleton className="h-3 w-2/5" />
-              <Skeleton className="h-4 w-16 rounded-full" />
-              <Skeleton className="h-2.5 w-12" />
+            <div className="border-b">
+              <Skeleton className="aspect-reel w-full rounded-none rounded-t-lg" />
+            </div>
+            {/* The card body's lines at their own heights: the two-line title, the status
+                row, the format and series row, and the dates at the foot. */}
+            <div className="flex flex-col p-3">
+              <div className="flex h-[2lh] flex-col justify-around text-sm leading-snug">
+                <Skeleton className="h-3 w-4/5" />
+                <Skeleton className="h-3 w-2/5" />
+              </div>
+              <div className="mt-2 flex h-[1lh] items-center text-sm">
+                <Skeleton className="h-3 w-16 rounded-full" />
+              </div>
+              <div className="mt-1.5 flex h-[1lh] items-center text-xs">
+                <Skeleton className="h-2.5 w-24" />
+              </div>
+              <div className="pt-2.5 text-xs">
+                <div className="flex h-[1lh] items-center">
+                  <Skeleton className="h-2.5 w-12" />
+                </div>
+              </div>
             </div>
           </div>
         ))}

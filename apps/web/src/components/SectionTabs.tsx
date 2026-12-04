@@ -6,8 +6,11 @@ import type { ReactNode } from "react";
 export interface SectionTab {
   value: string;
   label: string;
-  /** Shown after the label when above 0. */
-  count?: number;
+  /**
+   * Shown after the label when above 0. `null` while the count is still loading: the tab keeps a
+   * one-digit slot for it, so the tabs after it don't move when it arrives.
+   */
+  count?: number | null;
   /** Colours the count: a number that needs attention. */
   countTone?: "destructive";
 }
@@ -50,6 +53,10 @@ export function SectionTabs({ label, tabs, value, onValueChange, children }: Sec
                   )}
                 >
                   {tab.count}
+                </span>
+              ) : tab.count === null ? (
+                <span data-count-pending="" aria-hidden="true" className="invisible ml-1.5 text-xs">
+                  0
                 </span>
               ) : null}
             </TabsTrigger>

@@ -134,9 +134,11 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
   const onShowDay = useCallback((day: string) => update({ view: undefined, date: day }), [update]);
 
   const data = calendar.data;
+  // While the next period loads, the last one's answer stands (`placeholderData`), the notice
+  // included: dropping it on the click and adding it back with the answer would move the board
+  // twice. It changes only when the new period's answer says otherwise.
   const empty =
     data !== undefined &&
-    !calendar.isPlaceholderData &&
     !data.posts.some(isVisiblePost) &&
     !data.slots.some((entry) => !entry.postId);
 
@@ -230,7 +232,8 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
         >
           <PeriodSummary
             title={view === "week" ? "This week" : "This month"}
-            data={calendar.isPlaceholderData ? undefined : data}
+            data={data}
+            pending={calendar.isPlaceholderData}
             earliestMs={now + MIN_SCHEDULE_LEAD_MS}
             zone={zone}
           />

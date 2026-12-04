@@ -1,7 +1,8 @@
-import { routes } from "@loomcast/contracts";
-import { configure, getConfig, screen, waitFor, within } from "@testing-library/react";
+import { type CalendarResponse, routes } from "@loomcast/contracts";
+import { configure, getConfig, render, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PeriodSummary } from "@/features/calendar/CalendarRail";
 import { mockPost, updatePost } from "@/mocks/calendar";
 import { publish } from "@/mocks/db";
 import { CALENDAR_NOW, CALENDAR_ZONE, calendarSetup } from "./support/calendar";
@@ -625,5 +626,23 @@ describe("calendar month view", () => {
         scheduledAt: "2026-10-23T08:00:00.000Z",
       }),
     );
+  });
+});
+
+describe("period summary", () => {
+  it("keeps the last period's figures, dimmed, while the next one loads", () => {
+    // One open slot: the figures read "Open slots 1".
+    const data = {
+      posts: [],
+      slots: [{ at: "2030-01-01T09:00:00.000Z", postId: null }],
+    } as unknown as CalendarResponse;
+    render(
+      <PeriodSummary title="This week" data={data} pending earliestMs={0} zone="Asia/Colombo" />,
+    );
+    const card = screen.getByRole("region", { name: "This week" });
+    expect(card).toHaveAttribute("aria-busy", "true");
+    const figures = within(card).getByRole("definition");
+    expect(figures).toHaveTextContent("1");
+    expect(figures.closest("dl")).toHaveClass("opacity-60");
   });
 });

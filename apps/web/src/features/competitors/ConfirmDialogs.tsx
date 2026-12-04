@@ -9,7 +9,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@loomcast/ui/components/alert-dialog";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
@@ -74,7 +74,9 @@ export function DeleteCompetitorDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Keep</AlertDialogCancel>
           <Button variant="destructive" onClick={confirm} disabled={remove.isPending}>
-            {remove.isPending ? "Removing…" : "Remove competitor"}
+            <ButtonLabel labels={["Remove competitor", "Removing…"]}>
+              {remove.isPending ? "Removing…" : "Remove competitor"}
+            </ButtonLabel>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -133,7 +135,9 @@ export function CancelScanDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Keep scanning</AlertDialogCancel>
           <Button variant="destructive" onClick={confirm} disabled={cancel.isPending}>
-            {cancel.isPending ? "Cancelling…" : "Cancel scan"}
+            <ButtonLabel labels={["Cancel scan", "Cancelling…"]}>
+              {cancel.isPending ? "Cancelling…" : "Cancel scan"}
+            </ButtonLabel>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

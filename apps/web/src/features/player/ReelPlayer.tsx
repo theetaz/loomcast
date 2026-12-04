@@ -148,12 +148,17 @@ export function ReelPlayer({
     };
   }, [engine]);
 
-  const [canFullscreen, setCanFullscreen] = useState(false);
+  // Known before the first paint, so the full-screen button is drawn with the rest of the
+  // controls rather than added beside them a frame later. iOS has no element full screen; its
+  // videos have their own (`webkitEnterFullscreen`, on the element's prototype).
+  const [canFullscreen] = useState(
+    () =>
+      typeof document !== "undefined" &&
+      (document.fullscreenEnabled === true ||
+        typeof (HTMLVideoElement.prototype as FullscreenVideo).webkitEnterFullscreen ===
+          "function"),
+  );
   useEffect(() => {
-    setCanFullscreen(
-      document.fullscreenEnabled === true ||
-        typeof (videoRef.current as FullscreenVideo | null)?.webkitEnterFullscreen === "function",
-    );
     const onChange = () =>
       setFullscreen(frameRef.current !== null && document.fullscreenElement === frameRef.current);
     document.addEventListener("fullscreenchange", onChange);
@@ -261,7 +266,7 @@ export function ReelPlayer({
   const frameSize =
     fit === "fill"
       ? { height: "min(100cqh, calc(100cqw * 16 / 9))" }
-      : { width: "min(100%, calc(var(--player-max-h, 100dvh) * 9 / 16))" };
+      : { width: "min(100%, calc(var(--player-max-h, 100svh) * 9 / 16))" };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come from the focused controls and video inside.

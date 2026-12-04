@@ -75,4 +75,35 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+/**
+ * A button label that changes with the button's state (Save → Saving…, Copy → Copied) without
+ * changing the button's width. Every label in `labels` sits in the same grid cell and only the
+ * current one (`children`) is visible, so the button is always as wide as its longest label and
+ * nothing beside it moves when the label changes. Hidden labels are out of the accessible name.
+ */
+function ButtonLabel({
+  labels,
+  children,
+  className,
+}: {
+  /** Every label the button can show. */
+  labels: readonly string[];
+  /** The label to show now. */
+  children: string;
+  className?: string;
+}) {
+  return (
+    <span data-slot="button-label" className={cn("inline-grid justify-items-center", className)}>
+      <span className="col-start-1 row-start-1">{children}</span>
+      {labels
+        .filter((label) => label !== children)
+        .map((label) => (
+          <span key={label} aria-hidden="true" className="invisible col-start-1 row-start-1">
+            {label}
+          </span>
+        ))}
+    </span>
+  );
+}
+
+export { Button, ButtonLabel, buttonVariants };

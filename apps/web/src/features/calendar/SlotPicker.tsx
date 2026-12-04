@@ -5,7 +5,7 @@ import {
   platformSupportsFormat,
   type Series,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -217,7 +217,9 @@ function SlotPickerForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={!chosen || create.isPending}>
-          {create.isPending ? "Scheduling…" : "Schedule"}
+          <ButtonLabel labels={["Schedule", "Scheduling…"]}>
+            {create.isPending ? "Scheduling…" : "Schedule"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

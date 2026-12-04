@@ -1,5 +1,5 @@
 import { CHANNEL_NAME_MAX_LENGTH, ChannelNameSchema, type Platform } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -173,7 +173,9 @@ function AddChannelForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? "Adding…" : "Add channel"}
+          <ButtonLabel labels={["Add channel", "Adding…"]}>
+            {create.isPending ? "Adding…" : "Add channel"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

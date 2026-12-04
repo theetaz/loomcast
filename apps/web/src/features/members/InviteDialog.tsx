@@ -1,5 +1,5 @@
 import { EmailSchema, USER_NAME_MAX_LENGTH } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -202,7 +202,9 @@ function InviteForm({ onInvited }: { onInvited: (link: PasswordLinkView) => void
           </Button>
         </DialogClose>
         <Button type="submit" disabled={invite.isPending}>
-          {invite.isPending ? "Creating link…" : "Create invitation"}
+          <ButtonLabel labels={["Create invitation", "Creating link…"]}>
+            {invite.isPending ? "Creating link…" : "Create invitation"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

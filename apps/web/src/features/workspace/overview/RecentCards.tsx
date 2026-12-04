@@ -43,17 +43,20 @@ function Quiet({ children }: { children: ReactNode }) {
 
 const SKELETON_KEYS = ["a", "b", "c", "d", "e"] as const;
 
-export function RowsSkeleton({ rows = 3 }: { rows?: number }) {
+/**
+ * Placeholder rows built like the real ones: a hairline above a `min-h-11` row, as the list item's
+ * border sits above its link. Lists show up to `RECENT_LIMIT` rows, so that is how many it draws.
+ */
+export function RowsSkeleton({ rows = RECENT_LIMIT }: { rows?: number }) {
   return (
     <div aria-hidden="true">
       {SKELETON_KEYS.slice(0, rows).map((key, index) => (
-        <div
-          key={key}
-          className="flex h-11 items-center gap-3 border-divider border-t px-(--card-pad)"
-        >
-          <Skeleton className="size-4 rounded-sm" />
-          <Skeleton className={cn("h-3", index % 2 ? "w-2/5" : "w-3/5")} />
-          <Skeleton className="ml-auto h-3 w-8" />
+        <div key={key} className="border-divider border-t">
+          <div className="flex h-11 items-center gap-3 px-(--card-pad)">
+            <Skeleton className="size-4 rounded-sm" />
+            <Skeleton className={cn("h-3", index % 2 ? "w-2/5" : "w-3/5")} />
+            <Skeleton className="ml-auto h-3 w-8" />
+          </div>
         </div>
       ))}
     </div>

@@ -212,23 +212,26 @@ export function LibraryTable({
 
 const SKELETON_WIDTHS = ["w-3/5", "w-2/5", "w-2/3", "w-1/3", "w-1/2", "w-5/12"];
 
+/**
+ * Placeholder for one page of the table: its header, then `rows` rows of the real row's height,
+ * each under the same hairline, so the table takes exactly their place.
+ */
 export function LibraryTableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div aria-hidden="true">
       <div className="h-11 border-b" />
-      {SKELETON_WIDTHS.slice(0, rows).map((width) => (
-        <div
-          key={width}
-          className="flex h-(--row-h) items-center gap-3 border-divider border-t px-5 first:border-t-0"
-        >
-          <Skeleton className="hidden aspect-reel w-6 rounded-sm sm:block" />
-          <div className="flex-1">
-            <Skeleton className={cn("h-3", width)} />
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className="border-divider border-t first:border-t-0">
+          <div className="flex h-(--row-h) items-center gap-3 px-5">
+            <Skeleton className="hidden aspect-reel w-6 rounded-sm sm:block" />
+            <div className="flex-1">
+              <Skeleton className={cn("h-3", SKELETON_WIDTHS[index % SKELETON_WIDTHS.length])} />
+            </div>
+            <Skeleton className="hidden h-2.5 w-24 lg:block" />
+            <Skeleton className="h-4 w-16 rounded-full" />
+            <Skeleton className="hidden h-2.5 w-12 sm:block" />
+            <Skeleton className="h-2.5 w-8" />
           </div>
-          <Skeleton className="hidden h-2.5 w-24 lg:block" />
-          <Skeleton className="h-4 w-16 rounded-full" />
-          <Skeleton className="hidden h-2.5 w-12 sm:block" />
-          <Skeleton className="h-2.5 w-8" />
         </div>
       ))}
     </div>

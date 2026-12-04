@@ -248,15 +248,30 @@ function NothingToday({ workspace, next }: { workspace: Workspace; next: Schedul
 
 const SKELETON_KEYS = ["a", "b", "c", "d", "e"] as const;
 
+/**
+ * Placeholder tiles with the real tile's lines: a time line, the 9:16 thumbnail, a two-line title,
+ * the platform dots and the meta line, each the height of the text it stands in for, so the loaded
+ * row takes exactly their place.
+ */
 function TodaySkeleton() {
   return (
     <div aria-hidden="true" className="flex gap-3 overflow-hidden px-(--card-pad) pb-4">
       {SKELETON_KEYS.map((key) => (
         <div key={key} className="flex w-32 shrink-0 flex-col gap-2 sm:w-36">
-          <Skeleton className="h-5 w-12" />
+          <div className="flex h-[1lh] items-center text-lg">
+            <Skeleton className="h-4 w-12" />
+          </div>
           <Skeleton className="aspect-9/16 w-full rounded-lg" />
-          <Skeleton className="h-3.5 w-28" />
-          <Skeleton className="h-3 w-16" />
+          <div className="flex h-[2lh] flex-col justify-around text-sm leading-snug">
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+          <div className="flex flex-col gap-1 text-xs">
+            <Skeleton className="size-2 rounded-full" />
+            <div className="flex h-[1lh] items-center">
+              <Skeleton className="h-3 w-16" />
+            </div>
+          </div>
         </div>
       ))}
     </div>

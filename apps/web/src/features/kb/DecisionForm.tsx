@@ -6,7 +6,7 @@ import {
   type KbEntryDetail,
   type Workspace,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import { Label } from "@loomcast/ui/components/label";
 import { Textarea } from "@loomcast/ui/components/textarea";
@@ -85,6 +85,7 @@ export function DecisionForm({
   const update = useUpdateKbEntry(entry?.id ?? "");
   const fetchLatest = useFetchLatestEntry();
   const pending = create.isPending || update.isPending || resolving;
+  const idleLabel = entry ? "Save decision" : "Record decision";
 
   const set = <K extends keyof DecisionFields>(key: K, value: DecisionFields[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -202,7 +203,9 @@ export function DecisionForm({
           </Button>
         ) : null}
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : entry ? "Save decision" : "Record decision"}
+          <ButtonLabel labels={[idleLabel, "Saving…"]}>
+            {pending ? "Saving…" : idleLabel}
+          </ButtonLabel>
           <kbd className="font-sans text-2xs opacity-70 max-sm:hidden">{saveShortcutLabel()}</kbd>
         </Button>
       </EntryToolbar>

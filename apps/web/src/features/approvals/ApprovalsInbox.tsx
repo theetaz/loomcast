@@ -17,7 +17,7 @@ import { useQueueKeys } from "@/features/review-queue/use-queue-keys";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
 import { useNow } from "@/lib/use-now";
-import { ROW_LINK, RowsSkeleton, WATCH_BUTTON } from "./cells";
+import { ReviewRowsSkeleton, ROW_LINK, WATCH_BUTTON } from "./cells";
 import { useDecisionFocus } from "./decision-focus";
 import { MissedList } from "./MissedList";
 import {
@@ -77,14 +77,15 @@ export function ApprovalsInbox({
   const { byId: seriesById } = useSeriesOptions(workspaceId);
   const channelById = new Map((channels.data?.items ?? []).map((channel) => [channel.id, channel]));
 
-  const missedTotal = waiting.data?.missedTotal ?? 0;
+  // `null` until the first answer: the tabs keep the counts' place while they load.
+  const missedTotal = waiting.data ? waiting.data.missedTotal : null;
   const tabs: SectionTab[] = [
-    { value: "waiting", label: "To review", count: waiting.data?.total ?? 0 },
+    { value: "waiting", label: "To review", count: waiting.data ? waiting.data.total : null },
     {
       value: "missed",
       label: "Missed posts",
       count: missedTotal,
-      ...(missedTotal > 0 ? { countTone: "destructive" as const } : {}),
+      ...(missedTotal ? { countTone: "destructive" as const } : {}),
     },
   ];
 
@@ -145,7 +146,12 @@ function WaitingList({
   // Both views read the same page, so switching keeps the page, the size and the counts.
   const [view, setView] = useReviewView();
   const View = view === "grid" ? ReviewGrid : ReviewTable;
-  const skeleton = view === "grid" ? <ReviewGridSkeleton cards={pageSize} /> : <RowsSkeleton />;
+  const skeleton =
+    view === "grid" ? (
+      <ReviewGridSkeleton cards={pageSize} />
+    ) : (
+      <ReviewRowsSkeleton rows={pageSize} />
+    );
   const sectionRef = useRef<HTMLElement>(null);
   // The view's container: `j` and `k` move between the title links inside it.
   const listRef = useRef<HTMLDivElement>(null);

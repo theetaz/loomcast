@@ -1,6 +1,6 @@
 import { statusStyle } from "@loomcast/ui/components/StatusPill";
 import { useQuery } from "@tanstack/react-query";
-import { ClapperboardIcon, TriangleAlertIcon } from "lucide-react";
+import { ClapperboardIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { useContentSearch } from "@/features/library/use-content-search";
 import { workspacesQueryOptions } from "@/features/workspaces/queries";
 import { errorMessage } from "@/lib/api";
@@ -34,6 +34,17 @@ export const source: PaletteSource = {
       };
     });
 
+    // A row while the first answer is on its way, as the knowledge base has: the group is
+    // there from the first keystroke, so its results don't push the groups under it down later.
+    if (search.status === "pending" && items.length === 0) {
+      items.push({
+        id: "content:status:pending",
+        label: "Searching videos…",
+        icon: LoaderCircleIcon,
+        iconClassName: "animate-spin motion-reduce:animate-none",
+        disabled: true,
+      });
+    }
     if (search.status === "error") {
       items.push({
         id: "content:status:error",

@@ -4,7 +4,7 @@ import {
   type CompetitorScan,
   type Workspace,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { Textarea } from "@loomcast/ui/components/textarea";
@@ -257,7 +257,9 @@ function NotesCard({ competitor }: { competitor: Competitor }) {
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={update.isPending}>
-              {update.isPending ? "Saving…" : "Save notes"}
+              <ButtonLabel labels={["Save notes", "Saving…"]}>
+                {update.isPending ? "Saving…" : "Save notes"}
+              </ButtonLabel>
             </Button>
           </div>
         </form>
@@ -352,8 +354,10 @@ function ScanRow({
           "hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         )}
       >
-        <ScanStatusPill status={scan.status} />
-        <span className="min-w-0 flex-1 truncate text-body text-foreground">
+        {/* As wide as the widest status ("Writing report"), so the text after it holds still
+            as a running scan moves through its states. */}
+        <ScanStatusPill status={scan.status} className="min-w-28" />
+        <span className="min-w-0 flex-1 truncate text-body text-foreground tnum">
           {SOURCE_LABELS[scan.source]} · {scan.videoCount}{" "}
           {scan.videoCount === 1 ? "video" : "videos"}
           {active ? (

@@ -7,7 +7,7 @@ import type {
   Workspace,
 } from "@loomcast/contracts";
 import { Avatar, AvatarFallback, AvatarImage } from "@loomcast/ui/components/avatar";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Label } from "@loomcast/ui/components/label";
 import {
   Select,
@@ -362,6 +362,7 @@ function Picker({
   const names = new Map(accounts.map((account) => [account.id, account.name]));
   const signIn = PROVIDER_META[connection.provider].signIn;
   const count = selected.size;
+  const idleLabel = count <= 1 ? "Connect account" : `Connect ${count} accounts`;
   const otherWorkspace = otherWorkspaceName(accept.error);
 
   const submit = () => {
@@ -439,11 +440,9 @@ function Picker({
         </p>
         <BackToChannels workspace={workspace}>Cancel</BackToChannels>
         <Button onClick={submit} disabled={count === 0 || accept.isPending || !workspace}>
-          {accept.isPending
-            ? "Connecting…"
-            : count <= 1
-              ? "Connect account"
-              : `Connect ${count} accounts`}
+          <ButtonLabel labels={[idleLabel, "Connecting…"]}>
+            {accept.isPending ? "Connecting…" : idleLabel}
+          </ButtonLabel>
         </Button>
       </div>
     </div>

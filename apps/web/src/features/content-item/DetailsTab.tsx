@@ -1,5 +1,5 @@
 import type { AssetDetail } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -78,7 +78,9 @@ function FileSection({ renderId }: { renderId: string }) {
           onClick={() => void download()}
         >
           <DownloadIcon aria-hidden="true" />
-          {downloading ? "Preparing…" : "Download"}
+          <ButtonLabel labels={["Download", "Preparing…"]}>
+            {downloading ? "Preparing…" : "Download"}
+          </ButtonLabel>
         </Button>
       </div>
       {asset.isPending ? (

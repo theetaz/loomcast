@@ -12,7 +12,7 @@ import {
   PLATFORM_LABELS,
   type PostFormat,
 } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
   DialogClose,
@@ -717,15 +717,17 @@ function Composer({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={save.isPending || !workspaceId || !format}>
-          {save.isPending
-            ? kept.length > 0 && savedSoFar.item
-              ? "Uploading…"
-              : "Saving…"
-            : savedSoFar.item
-              ? "Try again"
-              : issues.length > 0
-                ? "Save draft"
-                : "Save post"}
+          <ButtonLabel labels={["Save post", "Save draft", "Try again", "Saving…", "Uploading…"]}>
+            {save.isPending
+              ? kept.length > 0 && savedSoFar.item
+                ? "Uploading…"
+                : "Saving…"
+              : savedSoFar.item
+                ? "Try again"
+                : issues.length > 0
+                  ? "Save draft"
+                  : "Save post"}
+          </ButtonLabel>
         </Button>
       </DialogFooter>
     </form>

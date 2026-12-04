@@ -6,7 +6,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@loomcast/ui/components/select";
-import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PencilIcon, TriangleAlertIcon } from "lucide-react";
@@ -17,7 +16,7 @@ import { HOOK_STYLE_LABELS, styleOption } from "@/features/formats/styles";
 import { errorMessage } from "@/lib/api";
 import { useSetSeriesFormat } from "../../queries";
 import type { SeriesCard, SeriesCardProps } from "../registry";
-import { SeriesCardFrame } from "../SeriesCardFrame";
+import { FactsSkeleton, LineSkeleton, SeriesCardFrame } from "../SeriesCardFrame";
 
 function FormatCard({ series, workspace, format, workspaceParam }: SeriesCardProps) {
   const id = useId();
@@ -88,9 +87,10 @@ function FormatCard({ series, workspace, format, workspaceParam }: SeriesCardPro
           ) : null}
         </>
       ) : (
+        // The name line and the five facts, at their own heights.
         <>
-          <Skeleton aria-hidden="true" className="h-3 w-40" />
-          <Skeleton aria-hidden="true" className="h-3 w-52" />
+          <LineSkeleton className="font-medium text-body" bar="w-40" />
+          <FactsSkeleton rows={5} />
         </>
       )}
     </SeriesCardFrame>

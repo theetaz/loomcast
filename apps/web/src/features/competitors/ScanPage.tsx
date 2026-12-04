@@ -178,7 +178,7 @@ function ScanHeader({ scan, name }: { scan: CompetitorScan; name: string }) {
         </p>
         {active ? (
           <div className="mt-1 flex max-w-sm flex-col gap-1">
-            <p role="status" className="text-control text-foreground">
+            <p role="status" className="text-control text-foreground tnum">
               {scan.status === "reporting" ? "Writing the report…" : `${done} of ${total} analysed`}
             </p>
             <div

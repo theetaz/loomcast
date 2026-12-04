@@ -1,4 +1,4 @@
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -70,7 +70,7 @@ export function CopyButton({
       {showText ? (
         <span>
           <span className="sr-only">{label}: </span>
-          {copied ? "Copied" : "Copy"}
+          <ButtonLabel labels={["Copy", "Copied"]}>{copied ? "Copied" : "Copy"}</ButtonLabel>
         </span>
       ) : null}
       <span role="status" className="sr-only">

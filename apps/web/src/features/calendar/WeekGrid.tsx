@@ -94,7 +94,7 @@ export function WeekGrid({
     <ScrollArea
       orientation="both"
       viewportRef={scroller}
-      viewportClassName="max-h-[calc(100dvh-(--spacing(44)))] min-h-105"
+      viewportClassName="max-h-[calc(100svh-(--spacing(44)))] min-h-105"
     >
       <div className={cn("grid min-w-190", COLUMNS)}>
         <div data-week-header className="sticky top-0 left-0 z-30 border-b bg-card" />

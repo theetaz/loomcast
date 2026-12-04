@@ -23,6 +23,7 @@ import { contentItemQueryOptions } from "@/features/content-item/queries";
 import { RequestChangesForm } from "@/features/content-item/RequestChangesDialog";
 import { isTextField } from "@/features/player/keys";
 import { ReelPlayer, type ReelPlayerHandle } from "@/features/player/ReelPlayer";
+import { FullTransportPlaceholder } from "@/features/player/Transport";
 import { Poster } from "@/features/review-queue/Poster";
 import { errorMessage } from "@/lib/api";
 import { ItemFacts, PostChannels, SlotCountdown } from "./cells";
@@ -218,21 +219,26 @@ function QuickLook({
             className="w-full md:w-[calc(var(--player-max-h)*9/16)]"
           />
         ) : (
-          <div className="relative w-[min(100%,calc(var(--player-max-h)*9/16))] md:w-[calc(var(--player-max-h)*9/16)]">
-            <Poster
-              preview={item.preview}
-              format={item.format}
-              className="w-full rounded-xl"
-              iconClassName="size-8"
-            />
-            {detail.isPending ? (
-              <Skeleton aria-hidden="true" className="absolute inset-0 rounded-xl opacity-60" />
-            ) : null}
-            {notRendered ? (
-              <p className="absolute inset-x-0 bottom-0 rounded-b-xl bg-black/60 px-3 py-2 text-center text-small text-white">
-                Not rendered yet
-              </p>
-            ) : null}
+          // Laid out like the player (frame, then its controls), so the dialog keeps its size
+          // when the video arrives and the player takes the poster's place.
+          <div className="flex w-[min(100%,calc(var(--player-max-h)*9/16))] flex-col gap-2 md:w-[calc(var(--player-max-h)*9/16)]">
+            <div className="relative">
+              <Poster
+                preview={item.preview}
+                format={item.format}
+                className="w-full rounded-xl"
+                iconClassName="size-8"
+              />
+              {detail.isPending ? (
+                <Skeleton aria-hidden="true" className="absolute inset-0 rounded-xl opacity-60" />
+              ) : null}
+              {notRendered ? (
+                <p className="absolute inset-x-0 bottom-0 rounded-b-xl bg-black/60 px-3 py-2 text-center text-small text-white">
+                  Not rendered yet
+                </p>
+              ) : null}
+            </div>
+            {detail.isPending ? <FullTransportPlaceholder /> : null}
           </div>
         )}
       </div>
