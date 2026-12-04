@@ -7,6 +7,7 @@ import {
   CompetitorScanSchema,
   type CompetitorScanStatus,
   CompetitorSchema,
+  CreateCompetitorScanRequestSchema,
   competitorTag,
   type JsonObject,
   KbCompetitorReportPayloadSchema,
@@ -25,8 +26,9 @@ import {
 } from "@loomcast/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { HttpError } from "../src/lib/errors";
 import { BUSINESS_DISCOVERY_NOT_FOUND_SUBCODE } from "../src/lib/meta-graph";
-import { scanAnalysisKey, scanReportKey } from "../src/modules/competitors";
+import { competitorsServiceFor, scanAnalysisKey, scanReportKey } from "../src/modules/competitors";
 import { createJobLifecycle, type JobLifecycle } from "../src/modules/jobs/lifecycle";
 import { pairDevice, type TestDevice } from "./bridge-support";
 import { sampleAnalysis } from "./kb-support";
@@ -97,8 +99,34 @@ async function follow(workspaceId: string, url: string): Promise<Competitor> {
   return CompetitorSchema.parse(await response.json());
 }
 
+/**
+ * Starts a legacy competitor scan through the service, answered as the old route did: new scans
+ * moved to Research (the route answers 409), but scans started before still run to their report.
+ */
+async function scanCall(competitorId: string, body: unknown = {}): Promise<Response> {
+  const respond = (status: number, value: unknown) =>
+    new Response(JSON.stringify(value), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  const parsed = CreateCompetitorScanRequestSchema.safeParse(body);
+  if (!parsed.success) return respond(400, { error: { code: "validation_failed" } });
+  try {
+    const scan = await competitorsServiceFor(h.deps).startScan(competitorId, parsed.data, {
+      kind: "user",
+      id: h.userId,
+      userId: h.userId,
+      via: "ui",
+    });
+    return scan === null ? respond(404, { error: { code: "not_found" } }) : respond(201, scan);
+  } catch (error) {
+    if (error instanceof HttpError) return respond(error.status, error.toBody());
+    throw error;
+  }
+}
+
 async function startScan(competitorId: string, body: unknown): Promise<CompetitorScan> {
-  const response = await call("POST", `/api/competitors/${competitorId}/scans`, body);
+  const response = await scanCall(competitorId, body);
   expect(response.status, await response.clone().text()).toBe(201);
   return CompetitorScanSchema.parse(await response.json());
 }
@@ -374,11 +402,11 @@ describe("starting a scan", () => {
   it("needs links for Facebook and Threads and checks every link", async () => {
     const workspaceId = await newWorkspace();
     const page = await follow(workspaceId, "https://facebook.com/nasa");
-    const missing = await call("POST", `/api/competitors/${page.id}/scans`, {});
+    const missing = await scanCall(page.id, {});
     expect(missing.status).toBe(422);
     expect(await errorCode(missing)).toBe("links_required");
 
-    const bad = await call("POST", `/api/competitors/${page.id}/scans`, {
+    const bad = await scanCall(page.id, {
       links: ["https://facebook.com/reel/123", "https://instagram.com/reel/abc/"],
     });
     expect(bad.status).toBe(422);
@@ -386,7 +414,7 @@ describe("starting a scan", () => {
     expect(body.error.code).toBe("invalid_link");
     expect(body.error.details.map((issue) => issue.path)).toEqual(["links.1"]);
 
-    const tooMany = await call("POST", `/api/competitors/${page.id}/scans`, { topN: 21 });
+    const tooMany = await scanCall(page.id, { topN: 21 });
     expect(tooMany.status).toBe(400);
     expect(
       await h.db.select().from(competitorScans).where(eq(competitorScans.competitorId, page.id)),
@@ -396,7 +424,7 @@ describe("starting a scan", () => {
   it("refuses without a usable Instagram channel", async () => {
     const workspaceId = await newWorkspace();
     const nasa = await follow(workspaceId, "nasa");
-    const response = await call("POST", `/api/competitors/${nasa.id}/scans`, {
+    const response = await scanCall(nasa.id, {
       channelId: randomUUID(),
     });
     expect(response.status).toBe(422);
@@ -410,7 +438,7 @@ describe("starting a scan", () => {
       status: 400,
       body: graphError(110, "Invalid user id", BUSINESS_DISCOVERY_NOT_FOUND_SUBCODE),
     });
-    const response = await call("POST", `/api/competitors/${someone.id}/scans`, {});
+    const response = await scanCall(someone.id, {});
     expect(response.status).toBe(422);
     expect(await errorCode(response)).toBe("not_professional_account");
     const scans = await call("GET", `/api/competitors/${someone.id}/scans`);
@@ -560,7 +588,7 @@ describe("starting a scan", () => {
     }
 
     // Only one active scan per competitor.
-    const again = await call("POST", `/api/competitors/${nasa.id}/scans`, {
+    const again = await scanCall(nasa.id, {
       links: [`https://instagram.com/reel/${c0}/`],
     });
     expect(again.status).toBe(409);
@@ -686,7 +714,7 @@ describe("starting a scan", () => {
     await call("POST", `/api/competitor-scans/${scan.id}/cancel`);
 
     // A channel of another workspace cannot be named.
-    const refused = await call("POST", `/api/competitors/${nasa.id}/scans`, {
+    const refused = await scanCall(nasa.id, {
       topN: 1,
       channelId: channel.id,
     });
