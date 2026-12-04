@@ -333,5 +333,16 @@ export function createResearchPostHandlers(db: MockDb) {
       publish(db, { type: "studio.project.updated", payload: { project } });
       return HttpResponse.json({ project, reused: false }, { status: 201 });
     }),
+
+    http.get(path("studio.projects.research"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const studio = mockStudioOf(db);
+      if (!studio.projects.some((project) => project.id === params.id)) {
+        return apiError(404, "not_found", "That project does not exist.");
+      }
+      return HttpResponse.json(
+        state().projectResearch[String(params.id)] ?? { inspiredBy: [], related: [] },
+      );
+    }),
   ];
 }
