@@ -8,7 +8,8 @@ import type {
   ToolRunTarget,
 } from "@loomcast/contracts";
 import { apiTokens, jobEvents, jobs, type StudioRunRow } from "@loomcast/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createStudioService, type RunExecutor, type StudioActor } from "../src/modules/studio";
 import {
   call,
@@ -99,21 +100,27 @@ describe("studio runs", () => {
     expect((await runs({ tool: "cm.analyze" })).status).toBe(400);
     expect((await runs({ tool: "cm.analyze", sourceId: randomUUID() })).status).toBe(400);
 
-    // Without an executor the run waits as queued, with no job.
+    // The app's executor queues a tool.run job; with no studio agent the run waits as queued.
     const response = await runs({ tool: "cm.analyze", sourceId, args: { noStems: true } });
     expect(response.status).toBe(201);
-    expect(await json<StudioRun>(response)).toMatchObject({
+    const created = await json<StudioRun>(response);
+    expect(created).toMatchObject({
       tool: "cm.analyze",
       toolLabel: "Analyse",
       status: "queued",
       stage: "research",
       executor: "agent",
       args: { noStems: true },
-      jobId: null,
+      jobId: expect.any(String),
       requestedVia: "ui",
       requestedBy: { kind: "user", userId: h.userId },
       sourceId,
     });
+    const [job] = await h.db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.id, created.jobId ?? ""));
+    expect(job).toMatchObject({ type: "tool.run", status: "queued" });
   });
 
   it("hands each run to the executor once, with its target", async () => {
@@ -157,7 +164,7 @@ describe("studio runs", () => {
     );
   });
 
-  it("cancels through the executor, and at once a run without a job", async () => {
+  it("cancels through the executor, and a queued job ends at once", async () => {
     const { executor, cancelled } = fakeExecutor();
     const studio = createStudioService({ ...h.deps, runExecutor: executor });
     const project = await createProject(h, workspaceId);
@@ -176,10 +183,15 @@ describe("studio runs", () => {
         sourceId: link.id,
       }),
     );
-    const done = await json<StudioRun>(
-      await call(h, "POST", `/api/studio/runs/${queued.id}/cancel`),
-    );
-    expect(done).toMatchObject({ status: "cancelled", error: { code: "cancelled" } });
+    expect((await call(h, "POST", `/api/studio/runs/${queued.id}/cancel`)).status).toBe(200);
+    // The queued job is cancelled at once; the run follows it through the job hooks.
+    const done = await vi.waitFor(async () => {
+      const read = await json<{ run: StudioRun }>(
+        await call(h, "GET", `/api/studio/runs/${queued.id}`),
+      );
+      expect(read.run).toMatchObject({ status: "cancelled", error: { code: "cancelled" } });
+      return read.run;
+    });
     expect(done.finishedAt).not.toBeNull();
     const again = await json<StudioRun>(
       await call(h, "POST", `/api/studio/runs/${queued.id}/cancel`),

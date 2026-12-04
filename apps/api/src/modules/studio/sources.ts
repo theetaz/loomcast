@@ -245,21 +245,21 @@ export function factsFromRunData(data: JsonObject): StudioSourceFacts {
 
 /**
  * Merges what a succeeded run measured into its source's facts. A link still titled by its address
- * takes the account's handle as its title.
+ * takes the account's handle as its title. True when the source changed.
  */
 export async function mergeSourceFactsTx(
   tx: Transaction,
   sourceId: string,
   data: JsonObject,
-): Promise<void> {
+): Promise<boolean> {
   const facts = factsFromRunData(data);
-  if (Object.keys(facts).length === 0) return;
+  if (Object.keys(facts).length === 0) return false;
   const [source] = await tx
     .select()
     .from(studioSources)
     .where(eq(studioSources.id, sourceId))
     .for("update");
-  if (source === undefined) return;
+  if (source === undefined) return false;
   const retitle =
     facts.handle !== undefined &&
     source.kind === "link" &&
@@ -272,4 +272,5 @@ export async function mergeSourceFactsTx(
       ...(retitle ? { title: `@${facts.handle}` } : {}),
     })
     .where(eq(studioSources.id, sourceId));
+  return true;
 }

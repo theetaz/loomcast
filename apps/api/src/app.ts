@@ -188,15 +188,15 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   const tokens = createTokensService(deps);
   const jobs = createJobsService(deps);
   const kb = createKbService({ ...deps, jobs });
-  const hooks = createJobHooks(deps);
-  deps.lifecycle.onClose(subscribeJobStatusHooks(deps.bus, hooks));
-  const auth = createAuthGuards({ config, clock: deps.clock, sessions, tokens });
-  const alert = alertSink(deps);
-  const presence: Presence = { connectedDevices: () => NO_DEVICES };
   const storage: Storage =
     deps.storage ??
     (config.storage === null ? createUnconfiguredStorage() : ownStorage(deps, config.storage));
   const assets = createAssetsService({ ...deps, storage });
+  const hooks = createJobHooks({ ...deps, assets });
+  deps.lifecycle.onClose(subscribeJobStatusHooks(deps.bus, hooks));
+  const auth = createAuthGuards({ config, clock: deps.clock, sessions, tokens });
+  const alert = alertSink(deps);
+  const presence: Presence = { connectedDevices: () => NO_DEVICES };
   const scheduler = createScheduler({
     db: deps.db,
     bus: deps.bus,

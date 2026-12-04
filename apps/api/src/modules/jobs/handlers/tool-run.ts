@@ -4,12 +4,12 @@ import {
   TERMINAL_STUDIO_RUN_STATUSES,
   ToolRunResultSchema,
 } from "@loomcast/contracts";
-import { conversations, type Database, messages, type StudioRunRow } from "@loomcast/db";
+import { conversations, messages, type StudioRunRow, studioRuns } from "@loomcast/db";
 import { eq } from "drizzle-orm";
-import type { EventBus } from "../../../lib/bus";
 import { afterCommit, type Transaction, transaction } from "../../../lib/db";
 import { toMessage } from "../../conversations/service";
-import { type RunStatePatch, type SeamRunsService, seamStudioService } from "../../studio/seams";
+import type { RunStatePatch, RunsService } from "../../studio/runs";
+import { createStudioService, type StudioServiceDeps } from "../../studio/service";
 import type { JobTypeHooks } from "../hooks";
 
 /** Most characters of a phase name kept on the run. */
@@ -18,14 +18,9 @@ const PHASE_MAX = 64;
 const ended = (status: StudioRunStatus) =>
   (TERMINAL_STUDIO_RUN_STATUSES as readonly StudioRunStatus[]).includes(status);
 
-export interface ToolRunHooksDeps {
-  db: Database;
-  bus: EventBus;
-  /**
-   * The studio runs service. TODO(A): pass `createStudioService(...).runs` (A's `RunsService`)
-   * instead of the seam.
-   */
-  runs?: Pick<SeamRunsService, "findByJob" | "update">;
+export interface ToolRunHooksDeps extends Omit<StudioServiceDeps, "runExecutor"> {
+  /** The studio runs service; by default one built from the other deps. */
+  runs?: Pick<RunsService, "findByJob" | "update">;
 }
 
 /**
@@ -42,7 +37,8 @@ export interface ToolRunHooksDeps {
  */
 export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
   const { db, bus } = deps;
-  const runs = deps.runs ?? seamStudioService({ db, bus }).runs;
+  // Moving a run never enqueues a job, so this service needs no run executor.
+  const runs = deps.runs ?? createStudioService(deps).runs;
 
   /** Applies `patch` to the job's run while the run has not ended. */
   async function follow(
@@ -50,8 +46,17 @@ export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
     jobId: string,
     patch: (run: StudioRunRow) => RunStatePatch | null,
   ): Promise<StudioRunRow | null> {
-    const run = await runs.findByJob(jobId, tx);
-    if (run === null || ended(run.status)) {
+    const found = await runs.findByJob(jobId, tx);
+    if (found === null) {
+      return null;
+    }
+    // Locked until the transaction ends, so a hook running at the same time sees the change.
+    const [run] = await tx
+      .select()
+      .from(studioRuns)
+      .where(eq(studioRuns.id, found.id))
+      .for("update");
+    if (run === undefined || ended(run.status)) {
       return null;
     }
     const change = patch(run);

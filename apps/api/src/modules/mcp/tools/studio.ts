@@ -19,18 +19,16 @@ import { eq } from "drizzle-orm";
 import type { EventBus } from "../../../lib/bus";
 import { HttpError } from "../../../lib/errors";
 import type { AssetsService } from "../../assets/service";
-import type { SeamStudioService, StudioActor } from "../../studio/seams";
+import type { StudioActor } from "../../studio/actor";
+import type { StudioService } from "../../studio/service";
 import type { WorkspacesService } from "../../workspaces/service";
 import type { McpCaller } from "../caller";
 import { defineTool, McpToolError, type ToolContext, type ToolDefinition } from "./registry";
 
 export interface StudioToolsDeps {
   db: Database;
-  /**
-   * The studio service. TODO(A): type it as A's `StudioService` and pass `studioServiceFor(deps)`
-   * instead of the seam.
-   */
-  studio: SeamStudioService;
+  /** The studio service the REST routes use too (`studioServiceFor`). */
+  studio: StudioService;
   assets: Pick<AssetsService, "url">;
   workspaces: Pick<WorkspacesService, "get">;
   /** `studio.get_run` waits for the run's `studio.run.updated` events. */

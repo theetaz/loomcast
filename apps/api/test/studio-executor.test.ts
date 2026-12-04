@@ -6,12 +6,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEventBus } from "../src/lib/bus";
 import { systemClock } from "../src/lib/clock";
 import { createLogger } from "../src/lib/logger";
+import { createUnconfiguredStorage } from "../src/lib/storage/unconfigured";
+import { createAssetsService } from "../src/modules/assets/service";
 import { createDispatcher } from "../src/modules/jobs/dispatcher";
 import { createJobHooks, subscribeJobStatusHooks } from "../src/modules/jobs/handlers";
 import { createJobLifecycle } from "../src/modules/jobs/lifecycle";
 import { createJobsService } from "../src/modules/jobs/service";
+import type { StudioActor } from "../src/modules/studio/actor";
 import { createRunExecutor, runJobKey } from "../src/modules/studio/executor";
-import { type StudioActor, seamStudioService } from "../src/modules/studio/seams";
+import { createStudioService } from "../src/modules/studio/service";
 import {
   createConversation,
   type Fixtures,
@@ -30,11 +33,21 @@ const published: LiveEvent[] = [];
 
 function setup() {
   const { db } = testDb;
-  const hooks = createJobHooks({ db, bus });
+  const logger = createLogger({ level: "silent" });
+  const clock = systemClock;
+  const assets = createAssetsService({
+    db,
+    bus,
+    clock,
+    logger,
+    storage: createUnconfiguredStorage(),
+    config: { assetVerifyMaxBytes: 1024 },
+  });
+  const hooks = createJobHooks({ db, bus, clock, logger, assets });
   const jobsService = createJobsService({ db, bus });
   const lifecycle = createJobLifecycle({ db, bus, clock: systemClock, hooks });
   const runExecutor = createRunExecutor({ db, bus, clock: systemClock, hooks, jobs: jobsService });
-  const studio = seamStudioService({ db, bus, runExecutor });
+  const studio = createStudioService({ db, bus, clock, logger, assets, runExecutor });
   const dispatcher = createDispatcher({
     db,
     bus,

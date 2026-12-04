@@ -1,22 +1,7 @@
-import type { ToolRunPayload, ToolRunTarget } from "@loomcast/contracts";
-import type { StudioRunRow } from "@loomcast/db";
-import type { Transaction } from "../../lib/db";
+import type { ToolRunPayload } from "@loomcast/contracts";
 import { createJobLifecycle, type LifecycleDeps } from "../jobs/lifecycle";
 import type { JobsService } from "../jobs/service";
-
-/**
- * What executes the runs Loomcast starts. The studio service inserts the run and calls `enqueue`
- * in the same transaction, and calls `cancel` for a queued or running run.
- * TODO(A): A's `modules/studio/runs.ts` declares this interface; import it from there.
- */
-export interface RunExecutor {
-  enqueue(
-    tx: Transaction,
-    run: StudioRunRow,
-    target: ToolRunTarget,
-  ): Promise<{ jobId: string | null }>;
-  cancel(run: StudioRunRow): Promise<void>;
-}
+import type { RunExecutor } from "./runs";
 
 /** What the executor needs; `ModuleDeps` has all of it. */
 export interface RunExecutorDeps extends LifecycleDeps {

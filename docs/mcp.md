@@ -2145,6 +2145,43 @@ Owner only. Follow a competitor account in a workspace's research (platform inst
 | `sync.videos` | integer | yes | at least 0 |
 | `sync.message` | string \| null | yes |  |
 
+### `skill.list`
+
+The published skills with what each produces, its stages, the tools it uses and its scope (workspace, shared or vendor). Filter with produces; name a workspace to add its usage.
+
+- **Scope:** `mcp:read`
+- **Job tokens:** allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `produces` | "reel" \| "video" \| "carousel" \| "image" \| "story" \| "text" \| "script" \| "voiceover" \| "audio" \| "analysis" \| "research" \| "ideas" \| "publishing" \| "setup" \| "automation" \| "router" | no | Only skills that produce this type. |
+| `workspaceId` | string | no | 1 to 64 characters; Adds how this workspace used each skill and files its own skills as workspace skills. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | object[] | yes |  |
+| `items[].id` | string (uuid) | yes |  |
+| `items[].name` | string | yes | matches `^[a-z0-9][a-z0-9-]{0,63}$` |
+| `items[].kind` | "skill" \| "recipe" | yes |  |
+| `items[].description` | string \| null | yes |  |
+| `items[].latestVersion` | integer | yes | at least 1 |
+| `items[].checksum` | string | yes | matches `^[a-f0-9]{64}$` |
+| `items[].updatedAt` | string (date-time) | yes |  |
+| `items[].produces` | object \| null | yes |  |
+| `items[].stages` | ("idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published")[] | yes |  |
+| `items[].tools` | string[] | yes |  |
+| `items[].inputs` | string[] | yes |  |
+| `items[].origin` | "ours" \| "upstream" \| null | yes |  |
+| `items[].scope` | "workspace" \| "shared" \| "vendor" | yes |  |
+| `items[].workspaceSlug` | string \| null | yes |  |
+| `items[].usage` | object \| null | yes |  |
+| `items[].sampleStrip` | object \| null | yes |  |
+
 ### `skill.publish`
 
 Publish a skill or recipe as a new version. Publishing identical files returns the latest version.
@@ -3143,6 +3180,97 @@ Change a project's title, brief, status (active, done or archived) or recipe. An
 | `project.createdAt` | string (date-time) | yes |  |
 | `project.updatedAt` | string (date-time) | yes |  |
 | `project.archivedAt` | string (date-time) \| null | yes |  |
+
+### `tool.list`
+
+The tools catalogue published from Content Machine: every cm command with its usage, group, status and summary, whether studio.run_tool can run it, and its arguments as JSON Schema when it can. Filter with q or group.
+
+- **Scope:** `mcp:read`
+- **Job tokens:** allowed
+- **Workspace binding:** the input names no workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `q` | string | no | 1 to 100 characters; Matches ids, usage and summaries. |
+| `group` | string | no | 1 to 60 characters; A group id, such as download. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `source` | "content-machine" | yes |  |
+| `version` | string \| null | yes |  |
+| `checksum` | string \| null | yes | matches `^[a-f0-9]{64}$` |
+| `publishedAt` | string (date-time) \| null | yes |  |
+| `tools` | object[] | yes |  |
+| `tools[].id` | string | yes | at most 80 characters; matches `^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*){0,4}$` |
+| `tools[].usage` | string | yes |  |
+| `tools[].group` | string | yes |  |
+| `tools[].status` | "done" \| "planned" | yes |  |
+| `tools[].summary` | string | yes |  |
+| `tools[].runnable` | boolean | yes |  |
+| `tools[].argsSchema` | object \| null | yes |  |
+
+### `tool.publish_catalog`
+
+Replace the tools catalogue of a source (cm tools sync --yes). At most 512 KiB; publishing the same catalogue again changes nothing.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** not allowed
+- **Workspace binding:** the input names no workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `catalog` | object | yes |  |
+| `catalog.source` | "content-machine" | yes |  |
+| `catalog.version` | string | yes | 1 to 64 characters |
+| `catalog.groups` | object[] | yes | at most 20 items |
+| `catalog.groups[].id` | string | yes | at most 60 characters |
+| `catalog.groups[].title` | string | yes | at most 80 characters |
+| `catalog.groups[].description` | string | yes | at most 300 characters |
+| `catalog.tools` | object[] | yes | at most 300 items |
+| `catalog.tools[].id` | string | yes | at most 80 characters; matches `^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*){0,4}$` |
+| `catalog.tools[].usage` | string | yes | at most 200 characters |
+| `catalog.tools[].aliases` | string[] | yes | at most 8 items |
+| `catalog.tools[].group` | string | yes | at most 60 characters |
+| `catalog.tools[].status` | "done" \| "planned" | yes |  |
+| `catalog.tools[].summary` | string | yes | at most 300 characters |
+| `catalog.tools[].descriptionMd` | string \| null | yes | at most 4000 characters |
+| `catalog.tools[].flags` | object[] | yes | at most 60 items |
+| `catalog.tools[].flags[].name` | string | yes | at most 40 characters |
+| `catalog.tools[].flags[].short` | string \| null | yes | at most 4 characters |
+| `catalog.tools[].flags[].type` | "bool" \| "string" \| "int" \| "float" \| "list" | yes |  |
+| `catalog.tools[].flags[].default` | string \| null | yes | at most 200 characters |
+| `catalog.tools[].flags[].description` | string | yes | at most 500 characters |
+| `catalog.tools[].subcommands` | object[] | yes | at most 40 items |
+| `catalog.tools[].subcommands[].id` | string | yes | at most 80 characters; matches `^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*){0,4}$` |
+| `catalog.tools[].subcommands[].usage` | string | yes | at most 200 characters |
+| `catalog.tools[].subcommands[].summary` | string | yes | at most 300 characters |
+| `catalog.tools[].outputs` | string[] | yes | at most 30 items |
+| `catalog.tools[].needs` | string[] | yes | at most 12 items |
+| `catalog.tools[].docs` | string \| null | yes | at most 200 characters |
+| `catalog.dependencies` | object[] | yes | at most 80 items |
+| `catalog.dependencies[].id` | string | yes | at most 60 characters |
+| `catalog.dependencies[].name` | string | yes | at most 80 characters |
+| `catalog.dependencies[].kind` | "binary" \| "model" \| "service" \| "library" | yes |  |
+| `catalog.dependencies[].summary` | string | yes | at most 300 characters |
+| `catalog.dependencies[].usedBy` | string[] | yes | at most 60 items |
+| `catalog.dependencies[].url` | string (uri) \| null | yes |  |
+| `checksum` | string | no | matches `^[a-f0-9]{64}$`; SHA-256 of the catalogue as sent (see toolCatalogChecksumInput); checked when given. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `source` | "content-machine" | yes |  |
+| `version` | string | yes |  |
+| `checksum` | string | yes | matches `^[a-f0-9]{64}$` |
+| `changed` | boolean | yes |  |
+| `publishedAt` | string (date-time) | yes |  |
 
 ### `workspace.create`
 

@@ -227,7 +227,9 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
         : await tx.update(studioRuns).set(values).where(eq(studioRuns.id, row.id)).returning();
     if (updated === undefined) throw runNotFound();
     if (updated.status === "succeeded" && row.status !== "succeeded" && updated.sourceId !== null) {
-      await mergeSourceFactsTx(tx, updated.sourceId, updated.data);
+      if (await mergeSourceFactsTx(tx, updated.sourceId, updated.data)) {
+        await changes.source(tx, updated.workspaceId, updated.studioProjectId);
+      }
     }
     await changes.run(tx, updated);
     return updated;

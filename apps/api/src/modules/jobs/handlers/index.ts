@@ -1,5 +1,8 @@
 import type { Database } from "@loomcast/db";
 import type { EventBus, Unsubscribe } from "../../../lib/bus";
+import type { Clock } from "../../../lib/clock";
+import type { Logger } from "../../../lib/logger";
+import type { AssetsService } from "../../assets/service";
 import { createProductionJobHooks } from "../../production/hooks";
 import type { JobHooks } from "../hooks";
 import { createKbAnalyzeReferenceHooks } from "./kb-analyze-reference";
@@ -15,6 +18,10 @@ export { createToolRunHooks } from "./tool-run";
 export interface JobHandlerDeps {
   db: Database;
   bus: EventBus;
+  /** For the studio service behind `tool.run`, which writes its runs and their events. */
+  clock: Clock;
+  logger: Logger;
+  assets: AssetsService;
 }
 
 /**

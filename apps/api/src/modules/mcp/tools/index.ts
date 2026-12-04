@@ -11,8 +11,7 @@ import { researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
 import { skillCatalogServiceFor, skillsServiceFor } from "../../skills";
-import { createRunExecutor } from "../../studio/executor";
-import { seamStudioService } from "../../studio/seams";
+import { studioServiceFor } from "../../studio";
 import { toolCatalogServiceFor } from "../../tools";
 import { createWorkspacesService } from "../../workspaces/service";
 import { createAdminTools } from "./admin";
@@ -101,10 +100,9 @@ export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
       skillCatalog: skillCatalogServiceFor(deps),
       workspaces,
     }),
-    // TODO(A): `studio: studioServiceFor(deps)` once A's studio service merges.
     ...createStudioTools({
       db,
-      studio: seamStudioService({ ...deps, runExecutor: createRunExecutor(deps) }),
+      studio: studioServiceFor(deps),
       assets: deps.assets,
       workspaces,
       bus,
