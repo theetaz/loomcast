@@ -1,4 +1,5 @@
 import {
+  CONTENT_PITCH_MAX_LENGTH,
   type CreateStudioCommentRequest,
   type CreateStudioNoteRequest,
   type CreateStudioProjectInput,
@@ -351,5 +352,43 @@ export function useResolveComment() {
         params: { id },
       }),
     onSuccess: (comment) => storeComment(queryClient, comment),
+  });
+}
+
+/** Links or unlinks a Library item as the project's output. The page reads its items again. */
+export function useLinkItem(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, link }: { itemId: string; link: boolean }) =>
+      api.request(link ? "studio.projects.linkItem" : "studio.projects.unlinkItem", {
+        params: { id: projectId, itemId },
+      }),
+    onSuccess: (project) => {
+      storeProject(queryClient, project);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.detail(projectId) });
+    },
+  });
+}
+
+/** A new Library idea with the project's title and brief as its pitch, linked as an output. */
+export function useNewIdeaFromProject(project: StudioProject) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const detail = await api.request("content.create", {
+        params: { workspaceId: project.workspaceId },
+        body: {
+          title: project.title,
+          ...(project.brief ? { pitch: project.brief.slice(0, CONTENT_PITCH_MAX_LENGTH) } : {}),
+        },
+      });
+      return api.request("studio.projects.linkItem", {
+        params: { id: project.id, itemId: detail.item.id },
+      });
+    },
+    onSuccess: (next) => {
+      storeProject(queryClient, next);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.detail(project.id) });
+    },
   });
 }

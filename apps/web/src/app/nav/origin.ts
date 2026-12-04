@@ -2,6 +2,7 @@ import { IdSchema, SKILL_NAME_RE } from "@loomcast/contracts";
 import { createElement, type ReactNode } from "react";
 import { z } from "zod";
 import { SeriesCrumb } from "@/features/series/SeriesCrumb";
+import { ProjectCrumb } from "@/features/studio-projects/ProjectCrumb";
 
 /**
  * Where a detail page was opened from. The `from` search param names the origin, so the trail and
@@ -20,15 +21,17 @@ export const ORIGIN_KEYS = [
   "analytics-series",
   "skill",
   "portfolio",
+  "project",
 ] as const;
 export type OriginKey = (typeof ORIGIN_KEYS)[number];
 
-/** The origins that name one thing: a series or a skill. */
-type NamedOriginKey = "series" | "analytics-series" | "skill";
+/** The origins that name one thing: a series, a skill or a studio project. */
+type NamedOriginKey = "series" | "analytics-series" | "skill" | "project";
 const NAMED_KEYS: ReadonlySet<string> = new Set<NamedOriginKey>([
   "series",
   "analytics-series",
   "skill",
+  "project",
 ]);
 
 export type Origin =
@@ -120,6 +123,11 @@ function plainCrumbs(origin: Origin, workspaceSlug: string): OriginCrumb[] {
       return [
         crumb("Skills", `${w}/studio/skills`),
         crumb(origin.id, `${w}/studio/skills/${encodeURIComponent(origin.id)}`),
+      ];
+    case "project":
+      return [
+        crumb("Projects", `${w}/studio/projects`),
+        crumb(createElement(ProjectCrumb, { id: origin.id }), `${w}/studio/projects/${origin.id}`),
       ];
     case "overview":
     case "portfolio":

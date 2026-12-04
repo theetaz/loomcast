@@ -13,7 +13,9 @@ import { ItemSearchSchema } from "@/features/content-item/search";
 const SERIES = "00000000-0000-4000-8000-0000000000aa";
 
 const EVERY_ORIGIN: Origin[] = ORIGIN_KEYS.map((key) => {
-  if (key === "series" || key === "analytics-series") return { key, id: SERIES };
+  if (key === "series" || key === "analytics-series" || key === "project") {
+    return { key, id: SERIES };
+  }
   if (key === "skill") return { key, id: "unfolded-explainer-reel" };
   return { key };
 });
@@ -83,6 +85,10 @@ describe("origin crumbs", () => {
     expect(hrefs({ key: "analytics-series", id: SERIES })).toEqual([
       "/w/unfolded/analytics",
       `/w/unfolded/analytics/series/${SERIES}`,
+    ]);
+    expect(hrefs({ key: "project", id: SERIES })).toEqual([
+      "/w/unfolded/studio/projects",
+      `/w/unfolded/studio/projects/${SERIES}`,
     ]);
   });
 

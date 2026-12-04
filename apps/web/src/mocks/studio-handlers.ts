@@ -369,7 +369,10 @@ export function createStudioHandlers(db: MockDb) {
       if (!db.signedIn) return unauthorized();
       const detail = studioProjectDetail(studio(), String(params.id));
       if (!detail) return projectNotFound();
-      const items = db.contentItems.filter((item) => detail.project.itemIds.includes(item.id));
+      const items = detail.project.itemIds.flatMap((id) => {
+        const item = db.contentItems.find((entry) => entry.id === id);
+        return item ? [item] : [];
+      });
       return HttpResponse.json({ ...detail, items });
     }),
 
@@ -835,6 +838,56 @@ export function createStudioHandlers(db: MockDb) {
         },
       ),
     ),
+
+    http.put(path("studio.projects.linkItem"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const item = db.contentItems.find((entry) => entry.id === params.itemId);
+      if (!item || item.workspaceId !== project.workspaceId) {
+        return apiError(404, "not_found", "No Library item has that id.");
+      }
+      const owner = studio().projects.find(
+        (entry) => entry.id !== project.id && entry.itemIds.includes(item.id),
+      );
+      if (owner) {
+        return apiError(409, "conflict", `That item is an output of "${owner.title}".`);
+      }
+      return HttpResponse.json(
+        touchStudioProject(db, project.id, (current) => {
+          const itemIds = current.itemIds.includes(item.id)
+            ? current.itemIds
+            : [...current.itemIds, item.id];
+          const primary = db.contentItems.find((entry) => entry.id === itemIds[0]);
+          return {
+            ...current,
+            itemIds,
+            format: primary?.format ?? null,
+            cover: primary?.preview ?? current.cover,
+          };
+        }),
+      );
+    }),
+
+    http.delete(path("studio.projects.unlinkItem"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      return HttpResponse.json(
+        touchStudioProject(db, project.id, (current) => {
+          const itemIds = current.itemIds.filter((id) => id !== params.itemId);
+          const primary = db.contentItems.find((entry) => entry.id === itemIds[0]);
+          return {
+            ...current,
+            itemIds,
+            format: primary?.format ?? null,
+            cover: primary?.preview ?? null,
+          };
+        }),
+      );
+    }),
 
     http.post(path("studio.projects.archive"), ({ params }) => {
       if (!db.signedIn) return unauthorized();

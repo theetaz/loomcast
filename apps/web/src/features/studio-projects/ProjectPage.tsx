@@ -1,10 +1,11 @@
 import type { StudioProjectDetail, Workspace } from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
+import { DropdownMenuItem } from "@loomcast/ui/components/dropdown-menu";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArchiveIcon, FolderXIcon, MessageSquareIcon } from "lucide-react";
+import { ArchiveIcon, FolderXIcon, LinkIcon, MessageSquareIcon } from "lucide-react";
 import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
@@ -18,6 +19,7 @@ import { BriefCard } from "./BriefCard";
 import { Discussion } from "./Discussion";
 import { NotesCard } from "./NotesCard";
 import { OutputsCard, RunChips } from "./OutputsCard";
+import { LinkItemDialog, OutputsTab } from "./OutputsTab";
 import { PipelineTab } from "./PipelineTab";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
@@ -111,11 +113,13 @@ function ProjectView({
   const tabs: SectionTab[] = [
     { value: "workspace", label: "Workspace" },
     { value: "pipeline", label: "Pipeline" },
+    { value: "outputs", label: "Outputs", count: project.itemIds.length },
     ...(wide
       ? []
       : [{ value: "discussion", label: "Discussion", count: project.counts.openComments }]),
   ];
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [linking, setLinking] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const focusComposer = () => {
     if (!wide && tab !== "discussion") onSearchChange({ ...search, tab: "discussion" });
@@ -142,6 +146,12 @@ function ProjectView({
           project={project}
           readOnly={readOnly}
           canRestore={workspace.status === "active"}
+          menuItems={
+            <DropdownMenuItem disabled={readOnly} onSelect={() => setLinking(true)}>
+              <LinkIcon aria-hidden="true" />
+              Link a Library item
+            </DropdownMenuItem>
+          }
         />
         {archived ? (
           <ArchivedBanner projectId={project.id} canRestore={workspace.status === "active"} />
@@ -166,6 +176,8 @@ function ProjectView({
         >
           {shown === "pipeline" ? (
             <PipelineTab project={project} readOnly={readOnly} />
+          ) : shown === "outputs" ? (
+            <OutputsTab detail={detail} readOnly={readOnly} onLink={() => setLinking(true)} />
           ) : (
             <WorkspaceGrid
               main={
@@ -230,6 +242,7 @@ function ProjectView({
             />
           )}
         </SectionTabs>
+        <LinkItemDialog detail={detail} open={linking} onOpenChange={setLinking} />
       </div>
     </ProjectSelectionContext.Provider>
   );

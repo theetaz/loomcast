@@ -135,7 +135,11 @@ export function ProjectHeader({
               <EllipsisIcon aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            // Rename and Link open their own focus targets; focus stays where they put it.
+            onCloseAutoFocus={(event) => event.preventDefault()}
+          >
             <DropdownMenuItem disabled={readOnly} onSelect={() => setRenaming(true)}>
               <PencilIcon aria-hidden="true" />
               Rename
