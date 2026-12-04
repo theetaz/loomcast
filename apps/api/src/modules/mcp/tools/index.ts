@@ -11,6 +11,8 @@ import { researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
 import { skillCatalogServiceFor, skillsServiceFor } from "../../skills";
+import { createRunExecutor } from "../../studio/executor";
+import { seamStudioService } from "../../studio/seams";
 import { toolCatalogServiceFor } from "../../tools";
 import { createWorkspacesService } from "../../workspaces/service";
 import { createAdminTools } from "./admin";
@@ -26,6 +28,7 @@ import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
 import { createSkillTools } from "./skills";
+import { createStudioTools } from "./studio";
 import { createWorkspaceTools } from "./workspaces";
 
 export { type AdminToolsDeps, createAdminTools } from "./admin";
@@ -51,6 +54,7 @@ export {
 } from "./registry";
 export { createResearchTools, type ResearchToolsDeps } from "./research";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
+export { createStudioTools, type StudioToolsDeps } from "./studio";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
 
 /**
@@ -95,6 +99,13 @@ export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
     ...createCatalogTools({
       tools: toolCatalogServiceFor(deps),
       skillCatalog: skillCatalogServiceFor(deps),
+      workspaces,
+    }),
+    // TODO(A): `studio: studioServiceFor(deps)` once A's studio service merges.
+    ...createStudioTools({
+      db,
+      studio: seamStudioService({ ...deps, runExecutor: createRunExecutor(deps) }),
+      assets: deps.assets,
       workspaces,
     }),
   ];
