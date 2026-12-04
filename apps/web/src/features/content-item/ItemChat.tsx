@@ -1,4 +1,5 @@
 import type { ContentItem } from "@loomcast/contracts";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useRef, useState } from "react";
 import { ErrorState } from "@/components/ErrorState";
@@ -19,9 +20,10 @@ const noop = () => {};
 
 /**
  * The item's own conversation with the producer (`content.conversation`), in the same thread,
- * streaming and composer as the workspace chat.
+ * streaming and composer as the workspace chat. The thread scrolls inside; the caller sets the
+ * height (a column beside the tabs, or the Chat tab).
  */
-export function ItemChat({ item }: { item: ContentItem }) {
+export function ItemChat({ item, className }: { item: ContentItem; className?: string }) {
   const conversation = useQuery(itemConversationQueryOptions(item.id));
   const workspace = useWorkspace(item.workspaceId);
   const [store] = useState(createConversationStore);
@@ -33,7 +35,10 @@ export function ItemChat({ item }: { item: ContentItem }) {
   return (
     <section
       aria-labelledby="item-chat-heading"
-      className="flex h-130 flex-col overflow-hidden rounded-xl bg-card shadow-card max-lg:h-120"
+      className={cn(
+        "flex min-h-0 flex-col overflow-hidden rounded-xl bg-card shadow-card",
+        className,
+      )}
     >
       <div className="flex shrink-0 items-center border-divider border-b px-(--card-pad) py-3.5">
         <h2 id="item-chat-heading" className="text-heading">

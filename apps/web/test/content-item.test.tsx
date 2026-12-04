@@ -1,7 +1,7 @@
 import { routes } from "@loomcast/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockVersion } from "@/mocks/content";
 import { mockAsset } from "@/mocks/content-item";
 import { itemSetup, renderItem, startJob } from "./support/content-item";
@@ -367,32 +367,126 @@ describe("voice takes", () => {
   });
 });
 
-describe("video", () => {
-  it("shows the render in a player that never autoplays, with its details", async () => {
+/** Makes the page's body this wide; jsdom has no layout, so the page reads the window. */
+function withColumnWidth(width: number) {
+  const previous = window.innerWidth;
+  beforeEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: previous });
+  });
+}
+
+describe("video stage", () => {
+  it("plays the render beside the tabs in a player that never autoplays", async () => {
     const { db, items } = itemSetup();
-    renderItem(db, items.review.id, "?tab=video");
-    const video = (await screen.findByLabelText("Rendered video")) as HTMLVideoElement;
+    renderItem(db, items.review.id);
+    const stage = await screen.findByRole("region", { name: "Video" });
+    const video = within(stage).getByLabelText(items.review.title) as HTMLVideoElement;
     expect(video.tagName).toBe("VIDEO");
-    expect(video.autoplay).toBe(false);
     expect(video).not.toHaveAttribute("autoplay");
+    expect(video).not.toHaveAttribute("controls");
     await waitFor(() => expect(video.getAttribute("src")).toContain("/mock-media/"));
     await waitFor(() => expect(video.getAttribute("poster")).toContain("/mock-media/"));
+    expect(within(stage).getByRole("slider", { name: "Seek" })).toBeInTheDocument();
+    expect(within(stage).getByRole("combobox", { name: "Platform preview" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Video" })).not.toBeInTheDocument();
+  });
+
+  it("opens Details from an old video-tab link, with the file and a download", async () => {
+    const { db, items } = itemSetup();
+    renderItem(db, items.review.id, "?tab=video");
+    expect(await screen.findByRole("tab", { name: "Details" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     expect(await screen.findByText("1080 × 1920")).toBeInTheDocument();
     expect(screen.getByText("30 fps")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
     expect(actions()).not.toContain("Produce");
+  });
+
+  it("has no player and no file for an item without a render", async () => {
+    const { db, items } = itemSetup();
+    const { user } = renderItem(db, items.script.id);
+    await heading(items.script.title);
+    expect(screen.queryByRole("region", { name: "Video" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Details" }));
+    expect(await screen.findByText("No file yet.")).toBeInTheDocument();
+  });
+
+  it("opens on the storyboard, else the voice, else the script", async () => {
+    const { db, items } = itemSetup();
+    renderItem(db, items.review.id);
+    await heading(items.review.title);
+    const selected = screen.getAllByRole("tab").find((tab) => tab.ariaSelected === "true");
+    const current = db.contentVersions.find((v) => v.id === items.review.currentVersionId);
+    expect(selected).toHaveTextContent(
+      current?.hasStoryboard ? "Storyboard" : current?.voiceAssetId ? "Voice" : "Script",
+    );
+  });
+});
+
+describe("versions", () => {
+  it("lists versions in a picker on the tab bar and shows an earlier one", async () => {
+    const { db, items, reviewVersions } = itemSetup();
+    const { user, router } = renderItem(db, items.review.id, "?tab=script");
+    const picker = await screen.findByRole("button", {
+      name: "Versions, showing version 5 of 5",
+    });
+    expect(picker).toHaveTextContent("v5· Current");
+    await user.click(picker);
+    const timeline = await screen.findByRole("region", { name: "Versions" });
+    expect(within(timeline).getAllByRole("listitem")).toHaveLength(5);
+    await user.click(within(timeline).getByRole("button", { name: "Show version 4" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Versions" })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("Showing v4, an earlier version.")).toBeInTheDocument();
+    expect(router.state.location.search).toMatchObject({ version: reviewVersions.v4.id });
+    expect(
+      screen.getByRole("button", { name: "Versions, showing version 4 of 5" }),
+    ).toHaveTextContent("Earlier");
   });
 });
 
 describe("producer chat", () => {
-  it("opens the item's own conversation", async () => {
-    const { db, items } = itemSetup();
-    renderItem(db, items.review.id, "?tab=script");
-    const chat = await screen.findByRole("region", { name: "Producer chat" });
-    expect(await within(chat).findByText("No messages yet")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(db.conversations.find((c) => c.contentItemId === items.review.id)).toBeDefined(),
-    );
+  describe("on a narrow page", () => {
+    withColumnWidth(1024);
+
+    it("is a tab beside the parts of the video", async () => {
+      const { db, items } = itemSetup();
+      const { user } = renderItem(db, items.review.id, "?tab=script");
+      await heading(items.review.title);
+      expect(screen.queryByRole("region", { name: "Producer chat" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("tab", { name: "Chat" }));
+      const chat = await screen.findByRole("region", { name: "Producer chat" });
+      expect(await within(chat).findByText("No messages yet")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(db.conversations.find((c) => c.contentItemId === items.review.id)).toBeDefined(),
+      );
+    });
+  });
+
+  describe("on a wide page", () => {
+    withColumnWidth(1440);
+
+    it("is a column beside the tabs, and has no tab", async () => {
+      const { db, items } = itemSetup();
+      renderItem(db, items.review.id, "?tab=script");
+      const chat = await screen.findByRole("region", { name: "Producer chat" });
+      expect(await within(chat).findByText("No messages yet")).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Video" })).toBeInTheDocument();
+    });
+
+    it("is a column from 1000px when there is no stage", async () => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: 1100 });
+      const { db, items } = itemSetup();
+      renderItem(db, items.script.id);
+      expect(await screen.findByRole("region", { name: "Producer chat" })).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
+    });
   });
 });

@@ -6,7 +6,13 @@ import {
   URL_REFRESH_MARGIN_MS,
 } from "@/features/content-item/asset-url";
 import { diffStats, scriptText, wordDiff } from "@/features/content-item/diff";
-import { defaultTab } from "@/features/content-item/ItemPage";
+import {
+  bodyColumns,
+  defaultTab,
+  tabFromAddress,
+  tabsFor,
+  tabToAddress,
+} from "@/features/content-item/ItemPage";
 import { formatBitRate, formatBytes } from "@/features/content-item/media-format";
 import { queuePlace } from "@/features/content-item/ReviewNav";
 import {
@@ -157,7 +163,47 @@ describe("media", () => {
     expect(defaultTab(version)).toBe("script");
     expect(defaultTab({ ...version, hasStoryboard: true })).toBe("storyboard");
     expect(defaultTab({ ...version, voiceAssetId: "v" })).toBe("voice");
-    expect(defaultTab({ ...version, renderAssetId: "r" })).toBe("video");
+    expect(defaultTab({ ...version, voiceAssetId: "v", hasStoryboard: true })).toBe("storyboard");
+    // The render plays on the stage; it no longer has a tab to open on.
+    expect(defaultTab({ ...version, renderAssetId: "r" })).toBe("script");
+    expect(defaultTab({ ...version, format: "image", media: [{ type: "image" }] })).toBe("post");
+  });
+
+  it("adds a Chat tab only without the chat column", () => {
+    const reel = { format: "reel" as const, hasScript: true };
+    expect(tabsFor(reel, { chatColumn: true })).toEqual([
+      "script",
+      "storyboard",
+      "voice",
+      "details",
+    ]);
+    expect(tabsFor(reel, { chatColumn: false })).toEqual([
+      "script",
+      "storyboard",
+      "voice",
+      "details",
+      "chat",
+    ]);
+    const post = { format: "image" as const, media: [{ type: "image" as const }] };
+    expect(tabsFor(post, { chatColumn: false })).toEqual(["post", "chat"]);
+  });
+
+  it("reads the old video tab as details", () => {
+    expect(tabFromAddress("video")).toBe("details");
+    expect(tabFromAddress("storyboard")).toBe("storyboard");
+    expect(tabFromAddress("bogus")).toBeUndefined();
+    expect(tabFromAddress(undefined)).toBeUndefined();
+    expect(tabToAddress("script")).toBe("script");
+    expect(["details", "video"]).toContain(tabToAddress("details"));
+  });
+
+  it("gives the body its columns by its width", () => {
+    expect(bodyColumns(375, true)).toEqual({ columns: 1, chatColumn: false });
+    expect(bodyColumns(860, true)).toEqual({ columns: 2, chatColumn: false });
+    expect(bodyColumns(1239, true)).toEqual({ columns: 2, chatColumn: false });
+    expect(bodyColumns(1240, true)).toEqual({ columns: 3, chatColumn: true });
+    expect(bodyColumns(999, false)).toEqual({ columns: 1, chatColumn: false });
+    expect(bodyColumns(1000, false)).toEqual({ columns: 2, chatColumn: true });
   });
 
   it("formats sizes and bit rates", () => {
