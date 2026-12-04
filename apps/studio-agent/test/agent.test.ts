@@ -69,6 +69,8 @@ describe("studio agent over the bridge", () => {
       jobTypes: ["system.ping"],
       credits: { producer: 1, render: 1, tool: 0 },
       resume: [],
+      // No working cm: the slots are reported, cm is null and no runnable tool is taken.
+      capabilities: { slots: { producer: 1, render: 1, tool: 0 }, cm: null, tools: [] },
     });
 
     bridge.autoAck = true;
@@ -88,6 +90,25 @@ describe("studio agent over the bridge", () => {
       { producer: 0, render: 1, tool: 0 },
       { producer: 1, render: 1, tool: 0 },
     ]);
+  });
+
+  it("reports its slots, cm version and runnable tools in hello", async () => {
+    const handlers = registry(() => {});
+    handlers.cm.set({
+      cmPath: "/opt/cm",
+      cmRoot: "/srv/content-machine",
+      setCmRoot: true,
+      cmVersion: "0.20.0",
+      analyzeReady: false,
+    });
+    start(handlers);
+    const hello = await bridge.waitFor("hello");
+    expect(hello.payload.capabilities).toEqual({
+      slots: { producer: 1, render: 1, tool: 0 },
+      cm: { version: "0.20.0" },
+      // The breakdown engine is missing, so cm.analyze is left out.
+      tools: ["cm.download", "cm.decode"],
+    });
   });
 
   it("replays unacked durable events after a forced disconnect", async () => {

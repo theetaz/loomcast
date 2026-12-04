@@ -39,6 +39,8 @@ case "$1" in
   doctor)
     if [ -f "$CM_ROOT/../doctor-broken" ]; then
       printf '[{"name":"workspace","ok":false,"detail":"cm.yaml not found"}]\\n'
+    elif [ -f "$CM_ROOT/../engine-missing" ]; then
+      printf '[{"name":"workspace","ok":true,"detail":"%s"},{"name":"breakdown engine","ok":false,"detail":"not set up"}]\\n' "$CM_ROOT"
     else
       printf '[{"name":"ffmpeg","ok":false,"detail":"not on PATH"},{"name":"workspace","ok":true,"detail":"%s"}]\\n' "$CM_ROOT"
     fi
@@ -299,7 +301,53 @@ describe("tool.run", () => {
       cmRoot: s.cmRoot,
       setCmRoot: false,
       cmVersion: "1.4.0",
+      analyzeReady: true,
     });
+  });
+
+  it("records cm and its tools on the registry for hello", async () => {
+    const s = setup();
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(platform())],
+    );
+    expect(registry.cm.probe()?.cmVersion).toBe("1.4.0");
+    expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode", "cm.analyze"]);
+  });
+
+  it("leaves cm.analyze out when cm doctor finds no breakdown engine", async () => {
+    const s = setup();
+    writeFileSync(join(s.base, "engine-missing"), "");
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(platform())],
+    );
+    expect(registry.has("tool.run")).toBe(true);
+    expect(registry.cm.probe()?.analyzeReady).toBe(false);
+    expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode"]);
+  });
+
+  it("reports no cm when cm doctor fails", async () => {
+    const s = setup();
+    writeFileSync(join(s.base, "doctor-broken"), "");
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(platform())],
+    );
+    expect(registry.cm.probe()).toBeNull();
+    expect(registry.cm.tools()).toEqual([]);
   });
 });
 

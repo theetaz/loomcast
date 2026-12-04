@@ -21,6 +21,7 @@ import {
   type Sleep,
   sha256OfFile,
 } from "../production/upload";
+import type { CmProbe } from "../tools/availability";
 import { CmError, type CmProgress, cmEnvironment, cmJobFailure, runCm } from "../tools/cm";
 import { CollectError, type CollectedOutput, collectOutputs } from "../tools/collect";
 import { type CmTarget, cmArgv } from "../tools/registry";
@@ -319,18 +320,16 @@ function clip(text: string): string {
 
 // ---------------------------------------------------------------- start-up
 
-/** What the start-up check found out about `cm`. */
-export interface CmProbe {
-  readonly cmPath: string;
-  readonly cmRoot: string;
-  readonly setCmRoot: boolean;
-  readonly cmVersion: string;
-}
+export type { CmProbe };
+
+/** The `cm doctor` check of the breakdown engine, which `cm analyze` and the eye review need. */
+const ENGINE_CHECK = "breakdown engine";
 
 /**
  * Checks that `cm` runs and its workspace is usable: `cm doctor --offline --json` must report the
  * `workspace` check as ok (other checks may fail: they concern commands studio runs do not use).
- * Throws with the reason otherwise; the caller then leaves `tool.run` unadvertised.
+ * Throws with the reason otherwise; the caller then leaves `tool.run` unadvertised. A failing
+ * `breakdown engine` check only leaves `cm.analyze` out (`analyzeReady`).
  */
 export async function probeCm(options: {
   readonly cmPath: string;
@@ -359,12 +358,13 @@ export async function probeCm(options: {
     output = error.output;
   }
   const checks = Array.isArray(output) ? output : [];
-  const workspace = checks.find(
-    (check): check is { name: string; ok: unknown; detail: unknown } =>
-      typeof check === "object" &&
-      check !== null &&
-      (check as { name?: unknown }).name === "workspace",
-  );
+  const checkNamed = (name: string) =>
+    checks.find(
+      (check): check is { name: string; ok: unknown; detail: unknown } =>
+        typeof check === "object" && check !== null && (check as { name?: unknown }).name === name,
+    );
+  const workspace = checkNamed("workspace");
+  const engine = checkNamed(ENGINE_CHECK);
   if (workspace === undefined || workspace.ok !== true) {
     const detail = typeof workspace?.detail === "string" ? `: ${workspace.detail}` : "";
     throw new Error(`cm doctor found no usable Content Machine workspace${detail}`);
@@ -383,7 +383,13 @@ export async function probeCm(options: {
     options.cmPath,
     cmEnvironment(options.env ?? process.env, options.cmRoot),
   );
-  return { cmPath: options.cmPath, cmRoot, setCmRoot: options.cmRoot !== undefined, cmVersion };
+  return {
+    cmPath: options.cmPath,
+    cmRoot,
+    setCmRoot: options.cmRoot !== undefined,
+    cmVersion,
+    analyzeReady: engine === undefined || engine.ok === true,
+  };
 }
 
 /** `cm --version` ("cm version 1.4.0" → "1.4.0"), or "unknown". */
@@ -402,8 +408,9 @@ function cmVersionOf(cmPath: string, env: NodeJS.ProcessEnv): Promise<string> {
 }
 
 /**
- * Registers `tool.run` when `cm` passes its start-up check. A failure throws, and `createHandlers`
- * logs the reason once and leaves the job type unadvertised.
+ * Registers `tool.run` when `cm` passes its start-up check and records the check on the registry
+ * (`registry.cm`), for `hello` and the other jobs that run `cm`. A failure throws, and
+ * `createHandlers` logs the reason once and leaves the job type unadvertised.
  */
 export async function installToolRun(
   registry: HandlerRegistry,
@@ -422,10 +429,11 @@ export async function installToolRun(
     ...(extra.env === undefined ? {} : { env: extra.env }),
   });
   const connect = extra.connect ?? (await import("../production/platform")).mcpPlatformConnector();
+  const { analyzeReady: _analyzeReady, ...install } = probe;
   registry.register(
     "tool.run",
     toolRunHandler({
-      ...probe,
+      ...install,
       workspaceRoot: deps.config.workspaceRoot,
       connect,
       ...(extra.env === undefined ? {} : { env: extra.env }),
@@ -433,8 +441,15 @@ export async function installToolRun(
       ...(extra.sleep === undefined ? {} : { sleep: extra.sleep }),
     }),
   );
+  registry.cm.set(probe);
   (extra.log ?? deps.log).info("studio tools available", {
     cmVersion: probe.cmVersion,
     cmRoot: probe.cmRoot,
+    tools: registry.cm.tools(),
   });
+  if (!probe.analyzeReady) {
+    (extra.log ?? deps.log).warn(
+      "cm doctor found no breakdown engine; cm.analyze is not offered (run cm analyze setup)",
+    );
+  }
 }

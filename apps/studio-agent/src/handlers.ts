@@ -8,6 +8,7 @@ import type {
   JobType,
 } from "@loomcast/contracts";
 import type { Logger } from "./logger";
+import { CmAvailability } from "./tools/availability";
 
 /** A job as a handler sees it: the payload is already validated against the registry. */
 export type RunningJob<T extends JobType> = Omit<AssignedJob, "type" | "payload"> & {
@@ -88,6 +89,8 @@ export class JobFailure extends Error {
  * command taken from a job payload.
  */
 export class HandlerRegistry {
+  /** The working `cm` and the runnable tools taken, reported in `hello.capabilities`. */
+  readonly cm = new CmAvailability();
   // Invariant: the handler stored under type `T` is a `Handler<T>`; `register` enforces it.
   readonly #handlers = new Map<JobType, unknown>();
 
