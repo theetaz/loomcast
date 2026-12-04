@@ -165,6 +165,20 @@ export interface TransportProps {
 }
 
 /**
+ * The footprint of `FullTransport` (the scrubber's line and one row of controls), for a player
+ * whose video is still on its way: a poster with this under it is as tall as the player that
+ * replaces it.
+ */
+export function FullTransportPlaceholder() {
+  return (
+    <div aria-hidden="true" data-transport-placeholder="" className="flex flex-col gap-1">
+      <div className="h-5" />
+      <div className="h-(--control-h-sm)" />
+    </div>
+  );
+}
+
+/**
  * The full controls under the frame: the scrubber, then play, the time, frame steps, loop, speed,
  * mute and full screen. The row wraps on a narrow stage.
  */
