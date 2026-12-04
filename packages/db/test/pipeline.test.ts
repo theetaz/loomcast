@@ -594,15 +594,16 @@ describe("assets", () => {
     expect(retry?.status).toBe("pending");
   });
 
-  it("keep storage keys unique and digests lowercase hex", async () => {
+  it("let two assets share a stored object, and keep digests lowercase hex", async () => {
     const { workspace } = await setup();
     const storageKey = `test/${randomUUID()}`;
     await testDb.db.insert(assets).values(assetValues({ workspaceId: workspace.id, storageKey }));
-
-    const duplicate = await pgError(
-      testDb.db.insert(assets).values(assetValues({ workspaceId: workspace.id, storageKey })),
-    );
-    expect(duplicate).toEqual({ code: PG.uniqueViolation, constraint: "assets_storage_key_uq" });
+    // A studio output sent to the Library: the item's media asset points at the same object.
+    await testDb.db
+      .insert(assets)
+      .values(assetValues({ workspaceId: workspace.id, storageKey, kind: "media" }));
+    const shared = await testDb.db.select().from(assets).where(eq(assets.storageKey, storageKey));
+    expect(shared).toHaveLength(2);
 
     const upper = await pgError(
       testDb.db
