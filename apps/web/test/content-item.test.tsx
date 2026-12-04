@@ -1,9 +1,10 @@
 import { routes } from "@loomcast/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockContentItem, mockVersion } from "@/mocks/content";
 import { mockAsset } from "@/mocks/content-item";
+import { mockId } from "@/mocks/db";
 import { itemSetup, renderItem, startJob } from "./support/content-item";
 import { recordRequests } from "./support/kb";
 
@@ -251,6 +252,31 @@ describe("item page actions", () => {
     );
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(await screen.findByRole("button", { name: "Restore" })).toBeInTheDocument();
+  });
+
+  it("draws the changes-requested banner with the page, not after it", async () => {
+    const { db, items } = itemSetup();
+    const review = {
+      id: mockId(),
+      itemId: items.script.id,
+      versionId: items.script.currentVersionId,
+      decision: "request_changes" as const,
+      comment: "Open on the error.",
+      enqueueRevision: false,
+      userId: null,
+      actorKind: "user" as const,
+      createdAt: new Date().toISOString(),
+    };
+    db.reviews.push(review);
+    // The reviews answer well after the item: the banner above the body depends on them.
+    renderItem(db, items.script.id, "", [
+      http.get(`*${routes["reviews.list"].path}`, async () => {
+        await delay(150);
+        return HttpResponse.json({ items: [review] });
+      }),
+    ]);
+    await heading(items.script.title);
+    expect(screen.getByRole("region", { name: "Changes requested" })).toBeInTheDocument();
   });
 
   it("clamps a long pitch to two lines with More and Less", async () => {

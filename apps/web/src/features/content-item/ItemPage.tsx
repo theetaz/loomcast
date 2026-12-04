@@ -174,9 +174,13 @@ export function ItemPage({ itemId, search, onSearchChange }: ItemPageProps) {
   useContentLive();
   const workspace = useCurrentWorkspace();
   const query = useQuery(contentItemQueryOptions(itemId));
+  // Read with the item, not after it: a video sent back for changes shows a banner above the body,
+  // so the reviews decide the page's layout. Until both answer, the skeleton holds the page.
+  const reviews = useQuery(reviewsQueryOptions(itemId));
   useTitle(query.data?.item.title ?? "Video");
 
-  if (query.isPending) return <ItemPageSkeleton />;
+  const sentBackUnknown = query.data?.item.state === "script" && reviews.isPending;
+  if (query.isPending || sentBackUnknown) return <ItemPageSkeleton />;
   // An item lives in one workspace: a link through another one opens it there.
   if (query.data && query.data.item.workspaceId !== workspace.id) {
     return (
