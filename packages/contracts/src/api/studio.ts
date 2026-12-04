@@ -1,0 +1,235 @@
+import { z } from "zod";
+import { IdSchema, JsonObjectSchema } from "../common";
+import { ProgressStepKeySchema, ProgressStepStatusSchema } from "../pipeline/progress";
+import { StudioArtifactSchema } from "../studio/artifact";
+import { STUDIO_COMMENT_TARGETS, StudioCommentSchema } from "../studio/comment";
+import { STUDIO_LIMITS } from "../studio/limits";
+import { StudioNoteSchema } from "../studio/note";
+import { SkillRefSchema, StudioProjectSchema } from "../studio/project";
+import { StudioRunSchema, StudioRunToolSchema } from "../studio/run";
+import { StudioSourceSchema } from "../studio/source";
+import { checkUploadFile, UploadFileFields, UploadInstructionsSchema } from "./assets";
+import { OffsetPageQuerySchema } from "./common";
+import { ContentItemSchema } from "./content";
+import { ReferenceUrlSchema } from "./kb";
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+
+export const StudioProjectTitleSchema = text(STUDIO_LIMITS.title);
+export const StudioBriefSchema = z.string().trim().max(STUDIO_LIMITS.brief);
+
+/** The project list's status filter; `all` includes archived projects. Default `active`. */
+export const STUDIO_PROJECT_STATUS_FILTERS = ["active", "done", "archived", "all"] as const;
+export const StudioProjectStatusFilterSchema = z.enum(STUDIO_PROJECT_STATUS_FILTERS);
+export type StudioProjectStatusFilter = (typeof STUDIO_PROJECT_STATUS_FILTERS)[number];
+
+/** Columns the project list sorts by; `title` ascending, `-title` descending. */
+export const STUDIO_PROJECT_SORT_KEYS = ["title", "stage", "created", "updated"] as const;
+export const STUDIO_PROJECT_SORTS = STUDIO_PROJECT_SORT_KEYS.flatMap(
+  (key) => [key, `-${key}`] as const,
+);
+export type StudioProjectSort = (typeof STUDIO_PROJECT_SORTS)[number];
+/** Most recently updated first. */
+export const DEFAULT_STUDIO_PROJECT_SORT: StudioProjectSort = "-updated";
+
+/**
+ * `GET /api/workspaces/:workspaceId/studio/projects`: numbered pages. `q` searches titles and
+ * briefs; `stage` keeps projects whose current stage it is.
+ */
+export const PageStudioProjectsQuerySchema = OffsetPageQuerySchema.extend({
+  q: z.string().trim().min(1).max(STUDIO_LIMITS.search).optional(),
+  status: StudioProjectStatusFilterSchema.optional(),
+  stage: ProgressStepKeySchema.optional(),
+  sort: z.enum(STUDIO_PROJECT_SORTS).optional(),
+});
+export type PageStudioProjectsQuery = z.infer<typeof PageStudioProjectsQuerySchema>;
+
+/** A public post link, as pasted. The server also checks it with `isStudioSourceUrl`. */
+export const StudioLinkSourceInputSchema = z.strictObject({ url: ReferenceUrlSchema });
+/** A ready `reference_media` asset of the workspace, uploaded first through `assets.createUpload`. */
+export const StudioUploadSourceInputSchema = z.strictObject({
+  assetId: IdSchema,
+  title: text(STUDIO_LIMITS.sourceTitle),
+});
+export const StudioItemSourceInputSchema = z.strictObject({ itemId: IdSchema });
+export const StudioReferenceSourceInputSchema = z.strictObject({ kbEntryId: IdSchema });
+
+/** `studio.sources.create`: exactly one of a link, an upload, a Library item or a reference. */
+export const CreateStudioSourceRequestSchema = z.union([
+  StudioLinkSourceInputSchema,
+  StudioUploadSourceInputSchema,
+  StudioItemSourceInputSchema,
+  StudioReferenceSourceInputSchema,
+]);
+export type CreateStudioSourceRequest = z.infer<typeof CreateStudioSourceRequestSchema>;
+
+/**
+ * Creates a project with ten pending stages. A `source` is added with it (no run starts); a
+ * `skill` fills the stages it declares and becomes the recipe; `itemId` links a Library item.
+ */
+export const CreateStudioProjectRequestSchema = z.object({
+  title: StudioProjectTitleSchema,
+  brief: StudioBriefSchema.optional(),
+  seriesId: IdSchema.optional(),
+  source: z.union([StudioLinkSourceInputSchema, StudioUploadSourceInputSchema]).optional(),
+  skill: SkillRefSchema.optional(),
+  itemId: IdSchema.optional(),
+});
+export type CreateStudioProjectRequest = z.infer<typeof CreateStudioProjectRequestSchema>;
+export type CreateStudioProjectInput = z.input<typeof CreateStudioProjectRequestSchema>;
+
+/** Changes a project. Archiving has its own route; a done project can go back to active. */
+export const UpdateStudioProjectRequestSchema = z
+  .object({
+    title: StudioProjectTitleSchema.optional(),
+    brief: StudioBriefSchema.nullable().optional(),
+    status: z.enum(["active", "done"]).optional(),
+    seriesId: IdSchema.nullable().optional(),
+    recipe: SkillRefSchema.nullable().optional(),
+  })
+  .refine((update) => Object.values(update).some((value) => value !== undefined), {
+    message: "Provide at least one field to update",
+  });
+export type UpdateStudioProjectRequest = z.infer<typeof UpdateStudioProjectRequestSchema>;
+
+/** One stage's change; fields left out stay as they are. */
+export const StudioStageUpdateSchema = z.object({
+  key: ProgressStepKeySchema,
+  status: ProgressStepStatusSchema.optional(),
+  skill: SkillRefSchema.nullable().optional(),
+  note: z.string().trim().max(STUDIO_LIMITS.stageNote).nullable().optional(),
+});
+export type StudioStageUpdate = z.infer<typeof StudioStageUpdateSchema>;
+
+/**
+ * `PUT /api/studio/projects/:id/pipeline`: changes some stages. Setting the status of a stage
+ * whose status is reported is refused with `409 conflict`.
+ */
+export const SetStudioPipelineRequestSchema = z.object({
+  stages: z
+    .array(StudioStageUpdateSchema)
+    .min(1)
+    .max(10)
+    .refine((stages) => new Set(stages.map((stage) => stage.key)).size === stages.length, {
+      message: "Each stage may appear once",
+    }),
+});
+export type SetStudioPipelineRequest = z.infer<typeof SetStudioPipelineRequestSchema>;
+
+/**
+ * Starts a tool run (`queued` until a studio agent takes it). `args` are checked against the
+ * tool's schema; `sourceId` names the source a tool that takes one runs on; `stage` defaults to
+ * the tool's own stage.
+ */
+export const CreateStudioRunRequestSchema = z.object({
+  tool: StudioRunToolSchema,
+  args: JsonObjectSchema.optional(),
+  sourceId: IdSchema.optional(),
+  stage: ProgressStepKeySchema.optional(),
+});
+export type CreateStudioRunRequest = z.infer<typeof CreateStudioRunRequestSchema>;
+
+/** `GET /api/studio/runs/:id`: the run, its artifacts and the last lines of its log. */
+export const StudioRunDetailSchema = z.object({
+  run: StudioRunSchema,
+  artifacts: z.array(StudioArtifactSchema),
+  log: z.array(z.string()).max(STUDIO_LIMITS.logLines),
+});
+export type StudioRunDetail = z.infer<typeof StudioRunDetailSchema>;
+
+/**
+ * Starts uploading a file to a project (a `studio` asset, at most 500 MB). PUT the bytes with the
+ * returned instructions, then finalize the artifact.
+ */
+export const CreateStudioArtifactUploadRequestSchema = z
+  .object({
+    title: text(STUDIO_LIMITS.artifactTitle).optional(),
+    filename: UploadFileFields.filename,
+    mime: UploadFileFields.mime,
+    bytes: UploadFileFields.bytes,
+    sha256: UploadFileFields.sha256,
+  })
+  .superRefine((upload, ctx) => checkUploadFile({ ...upload, kind: "studio" }, ctx));
+export type CreateStudioArtifactUploadRequest = z.infer<
+  typeof CreateStudioArtifactUploadRequestSchema
+>;
+
+/** The artifact and where to PUT its bytes; `upload` is null when the bytes are already stored. */
+export const StudioArtifactUploadSchema = z.object({
+  artifact: StudioArtifactSchema,
+  upload: UploadInstructionsSchema.nullable(),
+});
+export type StudioArtifactUpload = z.infer<typeof StudioArtifactUploadSchema>;
+
+export const UpdateStudioArtifactRequestSchema = z
+  .object({
+    title: text(STUDIO_LIMITS.artifactTitle).optional(),
+    pinned: z.boolean().optional(),
+  })
+  .refine((update) => update.title !== undefined || update.pinned !== undefined, {
+    message: "Provide at least one field to update",
+  });
+export type UpdateStudioArtifactRequest = z.infer<typeof UpdateStudioArtifactRequestSchema>;
+
+export const StudioNoteBodySchema = z.string().max(STUDIO_LIMITS.note);
+
+export const CreateStudioNoteRequestSchema = z.object({
+  title: text(STUDIO_LIMITS.noteTitle).nullable().optional(),
+  bodyMd: StudioNoteBodySchema,
+  pinned: z.boolean().optional(),
+});
+export type CreateStudioNoteRequest = z.infer<typeof CreateStudioNoteRequestSchema>;
+
+export const UpdateStudioNoteRequestSchema = z
+  .object({
+    title: text(STUDIO_LIMITS.noteTitle).nullable().optional(),
+    bodyMd: StudioNoteBodySchema.optional(),
+    pinned: z.boolean().optional(),
+  })
+  .refine((update) => Object.values(update).some((value) => value !== undefined), {
+    message: "Provide at least one field to update",
+  });
+export type UpdateStudioNoteRequest = z.infer<typeof UpdateStudioNoteRequestSchema>;
+
+/** A comment's target: the project (no id), a stage (its key) or a row of the project (its id). */
+export const StudioCommentTargetInputSchema = z
+  .object({
+    type: z.enum(STUDIO_COMMENT_TARGETS),
+    id: z.string().min(1).max(64).nullable().optional(),
+  })
+  .superRefine((target, ctx) => {
+    const id = target.id ?? null;
+    if (target.type === "project" && id !== null) {
+      ctx.addIssue({ code: "custom", message: "A project comment has no target id", path: ["id"] });
+    } else if (target.type === "stage" && !ProgressStepKeySchema.safeParse(id).success) {
+      ctx.addIssue({ code: "custom", message: "Name the stage, such as research", path: ["id"] });
+    } else if (
+      target.type !== "project" &&
+      target.type !== "stage" &&
+      !IdSchema.safeParse(id).success
+    ) {
+      ctx.addIssue({ code: "custom", message: `Give the ${target.type}'s id`, path: ["id"] });
+    }
+  });
+export type StudioCommentTargetInput = z.infer<typeof StudioCommentTargetInputSchema>;
+
+export const CreateStudioCommentRequestSchema = z.object({
+  target: StudioCommentTargetInputSchema,
+  body: text(STUDIO_LIMITS.comment),
+});
+export type CreateStudioCommentRequest = z.infer<typeof CreateStudioCommentRequestSchema>;
+
+/**
+ * `GET /api/studio/projects/:id`: everything on the project page. `runs` holds the newest
+ * `STUDIO_LIMITS.runsPerDetail`; artifacts come without their text.
+ */
+export const StudioProjectDetailSchema = z.object({
+  project: StudioProjectSchema,
+  sources: z.array(StudioSourceSchema),
+  runs: z.array(StudioRunSchema),
+  artifacts: z.array(StudioArtifactSchema),
+  notes: z.array(StudioNoteSchema),
+  comments: z.array(StudioCommentSchema),
+  items: z.array(ContentItemSchema),
+});
+export type StudioProjectDetail = z.infer<typeof StudioProjectDetailSchema>;

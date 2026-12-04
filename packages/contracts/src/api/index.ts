@@ -21,6 +21,7 @@ export * from "./routes";
 export * from "./scheduler";
 export * from "./series";
 export * from "./skills";
+export * from "./studio";
 export * from "./system";
 export * from "./tokens";
 export * from "./users";

@@ -578,7 +578,7 @@ Get a short-lived download URL for a ready asset, with its details.
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -955,7 +955,7 @@ Finish an upload: the server checks the size and SHA-256 and stores the media pr
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -1129,7 +1129,7 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `itemId` | string (uuid) | yes |  |
-| `kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" | yes |  |
+| `kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
 | `filename` | string | yes | 1 to 255 characters |
 | `mime` | "video/mp4" \| "video/quicktime" \| "audio/mpeg" \| "audio/wav" \| "audio/x-wav" \| "audio/mp4" \| "audio/x-m4a" \| "image/jpeg" \| "image/png" \| "image/webp" \| "text/plain" | yes |  |
 | `bytes` | integer | yes | at least 1 |
@@ -1143,7 +1143,7 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |

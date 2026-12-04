@@ -33,6 +33,8 @@ export const API_ERROR_CODES = [
   "media_type_mismatch",
   /** A file has not been uploaded yet, or failed verification (409). */
   "upload_missing",
+  /** A studio tool cannot run on this kind of source yet (422). */
+  "unsupported_source",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
