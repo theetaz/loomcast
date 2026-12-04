@@ -16,14 +16,16 @@ import {
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { CircleDashedIcon, FactoryIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { columnBleed } from "@/components/layout/PageColumn";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { useWorkspaceParam } from "@/features/workspace/current";
+import { useFocusItem } from "@/lib/use-focus-item";
+import { ChangesRequestedLine } from "./ChangesRequestedLine";
 import { ProgressPreview } from "./ProgressPreview";
 import { StepBy, StepStrip } from "./ProgressSteps";
 import { progressListQueryOptions, useProgressLive } from "./queries";
@@ -54,12 +56,16 @@ export function stylesOf(items: readonly ContentProgress[]): string[] {
 
 /**
  * How the workspace's content is being made outside Loomcast: one column per production step,
- * each item under the step it is on. Read-only; producers move items by reporting progress.
+ * each item under the step it is on. Read-only; producers move items by reporting progress, and a
+ * reviewer's request for changes puts an item under Script until its producer reports again.
+ * `focus` points one card out when the board opens.
  */
-export function ProductionBoard({ workspaceId }: { workspaceId: string }) {
+export function ProductionBoard({ workspaceId, focus }: { workspaceId: string; focus?: string }) {
   useProgressLive();
   const query = useQuery(progressListQueryOptions(workspaceId));
   const [style, setStyle] = useState(ALL_STYLES);
+  const boardRef = useRef<HTMLDivElement>(null);
+  useFocusItem(boardRef, focus, query.isSuccess);
 
   const items = useMemo(
     () => (query.data ?? []).filter((item) => item.itemState !== "archived"),
@@ -94,7 +100,7 @@ export function ProductionBoard({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={boardRef} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
         {styles.length > 0 ? (
           <Select
@@ -181,21 +187,35 @@ function ProgressCard({ item }: { item: ContentProgress }) {
         "relative flex gap-3 rounded-lg bg-card p-2.5 shadow-card transition-shadow hover:shadow-raised",
         "has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring",
         item.health === "failed" && "ring-1 ring-destructive/50",
+        item.changesRequested && "ring-1 ring-warning/50",
+        // Pointed out after a request for changes (`useFocusItem`).
+        "data-[focused=true]:ring-2 data-[focused=true]:ring-primary",
       )}
     >
       <div className="w-10 shrink-0">
         <ProgressPreview assetId={item.previewAssetId} title={item.title} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <Link
-          to="/w/$workspace/content/$itemId"
-          params={{ workspace: workspaceParam, itemId: item.itemId }}
+        <ItemLink
+          itemId={item.itemId}
+          from={{ key: "production" }}
+          workspace={workspaceParam}
           className="line-clamp-2 font-medium text-foreground text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
         >
           {item.title}
-        </Link>
-        <StepStrip steps={item.steps} />
-        {stageStep ? (
+        </ItemLink>
+        {item.changesRequested ? (
+          <>
+            <ChangesRequestedLine request={item.changesRequested} />
+            <div className="opacity-50">
+              <span className="sr-only">Steps as last reported, before the request</span>
+              <StepStrip steps={item.steps} />
+            </div>
+          </>
+        ) : (
+          <StepStrip steps={item.steps} />
+        )}
+        {stageStep && !item.changesRequested ? (
           // Above the card's own link, so the skill and tool open the catalogue instead.
           <StepBy step={stageStep} className="relative z-10 w-fit max-w-full" />
         ) : null}

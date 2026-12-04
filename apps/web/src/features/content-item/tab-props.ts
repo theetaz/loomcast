@@ -14,4 +14,6 @@ export interface ItemTabProps {
   decisions: ItemDecisions;
   /** The format's rules, for targets; null until known or without a series. */
   rules: FormatRules | null;
+  /** A scene (storyboard frame id) the address points at, for the Storyboard tab. */
+  sceneId?: string;
 }

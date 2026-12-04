@@ -114,7 +114,7 @@ describe("skills pages", () => {
     const used = screen.getByRole("region", { name: "Used in" });
     expect(await within(used).findByRole("link", { name: "Fourier circles" })).toHaveAttribute(
       "href",
-      "/w/maths/content/22222222-2222-4222-8222-222222222222",
+      "/w/maths/content/22222222-2222-4222-8222-222222222222?from=skill.scriptwriting",
     );
     expect(within(used).getByRole("link", { name: "How a QR code works" })).toBeInTheDocument();
   });

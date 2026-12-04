@@ -38,7 +38,7 @@ describe("series list", () => {
     expect(ownership.getByText(/^Next slot /)).toBeInTheDocument();
     expect(await ownership.findByRole("link", { name: setup.items.moves.title })).toHaveAttribute(
       "href",
-      `/w/${setup.rust.slug}/content/${setup.items.moves.id}`,
+      `/w/${setup.rust.slug}/content/${setup.items.moves.id}?from=series.${setup.series.ownership.id}`,
     );
     expect(ownership.getByText(/2 more/)).toBeInTheDocument();
 

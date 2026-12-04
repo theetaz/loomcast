@@ -10,15 +10,16 @@ import {
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
-import { FileTextIcon, PencilIcon } from "lucide-react";
+import { FileTextIcon, PauseIcon, PencilIcon, PlayIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { LengthSummary } from "./LengthSummary";
+import { useItemPlayer } from "./player-context";
 import { versionQueryOptions } from "./queries";
 import { ScriptDiff } from "./ScriptDiff";
 import type { ItemTabProps } from "./tab-props";
-import { formatSpan, timeSegments } from "./timing";
+import { formatClock, formatSpan, timeSegments } from "./timing";
 
 const ScriptEditor = lazy(() =>
   import("./ScriptEditor").then((module) => ({ default: module.ScriptEditor })),
@@ -171,9 +172,15 @@ function ScriptCompare({
   );
 }
 
-/** Segments with timestamps; the opening segment carries the hook and is highlighted. */
+/**
+ * Segments with timestamps; the opening segment carries the hook and is highlighted. With a
+ * render, each segment plays on the stage and its time seeks there.
+ */
 function ScriptView({ script, speed }: { script: Script; speed: number }) {
   const timed = timeSegments(script.segments, speed);
+  const player = useItemPlayer();
+  const playing = player.usePlaying();
+  const at = player.useIndexAt(timed);
   return (
     <div className="flex flex-col gap-4 px-4 py-4">
       <div className="rounded-md bg-ember/8 px-3 py-2.5">
@@ -181,36 +188,69 @@ function ScriptView({ script, speed }: { script: Script; speed: number }) {
         <p className="mt-0.5 text-body text-foreground">{script.hook}</p>
       </div>
       <ol className="flex flex-col" aria-label="Segments">
-        {timed.map(({ segment, startMs, endMs, measured }, index) => (
-          <li
-            key={segment.id}
-            className={cn(
-              "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 border-divider border-t py-2.5 first:border-t-0",
-              index === 0 && "-mx-1 rounded-md border-t-0 bg-ember/5 px-1",
-            )}
-          >
-            <span
-              className="pt-0.5 font-mono text-mono text-muted-foreground tabular-nums"
-              title={measured ? "From the voice" : "Estimated from the word count"}
+        {timed.map(({ segment, startMs, endMs, measured }, index) => {
+          const span = `${measured ? "" : "~"}${formatSpan(startMs, endMs)}`;
+          const title = measured ? "From the voice" : "Estimated from the word count";
+          const here = playing && at === index;
+          return (
+            <li
+              key={segment.id}
+              className={cn(
+                "grid gap-x-3 border-divider border-t py-2.5 first:border-t-0",
+                player.available
+                  ? "grid-cols-[1.75rem_auto_minmax(0,1fr)]"
+                  : "grid-cols-[auto_minmax(0,1fr)]",
+                index === 0 && "-mx-1 rounded-md border-t-0 bg-ember/5 px-1",
+              )}
             >
-              {measured ? "" : "~"}
-              {formatSpan(startMs, endMs)}
-            </span>
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="break-words text-body text-foreground">{segment.text}</p>
-              {segment.onScreenText ? (
-                <p className="flex items-baseline gap-1.5 text-small text-muted-foreground">
-                  <span className="shrink-0 font-medium text-2xs uppercase tracking-wide">
-                    On screen
-                  </span>
-                  <span className="min-w-0 break-words font-mono text-mono text-text-2">
-                    {segment.onScreenText}
-                  </span>
-                </p>
-              ) : null}
-            </div>
-          </li>
-        ))}
+              {player.available ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={here ? `Pause segment ${index + 1}` : `Play segment ${index + 1}`}
+                    onClick={() =>
+                      here ? player.handle.pause() : player.handle.playRange(startMs, endMs)
+                    }
+                    className="-mt-0.5"
+                  >
+                    {here ? <PauseIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
+                  </Button>
+                  <button
+                    type="button"
+                    aria-label={`Seek to ${formatClock(startMs)}`}
+                    title={title}
+                    onClick={() => player.handle.seek(startMs)}
+                    className="self-start rounded-sm pt-0.5 text-left font-mono text-mono text-muted-foreground tabular-nums outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {span}
+                  </button>
+                </>
+              ) : (
+                <span
+                  className="pt-0.5 font-mono text-mono text-muted-foreground tabular-nums"
+                  title={title}
+                >
+                  {span}
+                </span>
+              )}
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="break-words text-body text-foreground">{segment.text}</p>
+                {segment.onScreenText ? (
+                  <p className="flex items-baseline gap-1.5 text-small text-muted-foreground">
+                    <span className="shrink-0 font-medium text-2xs uppercase tracking-wide">
+                      On screen
+                    </span>
+                    <span className="min-w-0 break-words font-mono text-mono text-text-2">
+                      {segment.onScreenText}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
       </ol>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-divider border-t pt-3 text-small">
         <dt className="text-muted-foreground">Call to action</dt>

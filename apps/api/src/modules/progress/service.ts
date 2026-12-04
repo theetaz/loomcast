@@ -2,9 +2,11 @@ import {
   type ContentProgress,
   completeSteps,
   type PipelineState,
+  type ProgressChangesRequested,
   type ProgressReport,
   type ProgressReportOutcome,
   progressStage,
+  type Review,
 } from "@loomcast/contracts";
 import {
   assets,
@@ -12,8 +14,9 @@ import {
   contentItems,
   contentProgress,
   type Database,
+  reviews,
 } from "@loomcast/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
 import { afterCommit, type Executor, transaction } from "../../lib/db";
 
@@ -36,6 +39,12 @@ export interface ProgressService {
   list(workspaceId: string): Promise<ContentProgress[]>;
   /** One item's progress, or null when none was reported. */
   get(itemId: string): Promise<ContentProgress | null>;
+  /**
+   * After a review: a request for changes on a reported item moves its card back to the script,
+   * so the fresh progress is published (`content.progress.updated`). Other decisions and items
+   * without a report publish nothing.
+   */
+  reviewed(review: Pick<Review, "itemId" | "decision">): Promise<void>;
 }
 
 interface ItemFields {
@@ -43,9 +52,47 @@ interface ItemFields {
   state: PipelineState;
 }
 
-export function toContentProgress(row: ContentProgressRow, item: ItemFields): ContentProgress {
+/** The item's newest request for changes, if it has one. */
+export interface ChangesRequestFields {
+  id: string;
+  comment: string | null;
+  createdAt: Date;
+}
+
+/**
+ * The request for changes that overrides the report: only while the item is still at the script
+ * and the request is newer than the stored report. Both times are the server's (`updatedAt`, not
+ * the producer's `reportedAt`), so a newer stored report clears it.
+ */
+function changesRequestedOf(
+  row: ContentProgressRow,
+  item: ItemFields,
+  request: ChangesRequestFields | null,
+): ProgressChangesRequested | null {
+  if (request === null || item.state !== "script" || request.createdAt <= row.updatedAt) {
+    return null;
+  }
+  return {
+    reviewId: request.id,
+    comment: request.comment ?? "",
+    requestedAt: request.createdAt.toISOString(),
+  };
+}
+
+/**
+ * The API's view of a stored report. A request for changes newer than the report puts the card
+ * under `script` and idle; the reported steps are returned as they are.
+ */
+export function toContentProgress(
+  row: ContentProgressRow,
+  item: ItemFields,
+  request: ChangesRequestFields | null = null,
+): ContentProgress {
   const steps = completeSteps(row.steps);
-  const { stage, health } = progressStage(steps);
+  const changesRequested = changesRequestedOf(row, item, request);
+  const { stage, health } = changesRequested
+    ? { stage: "script" as const, health: "idle" as const }
+    : progressStage(steps);
   return {
     itemId: row.itemId,
     workspaceId: row.workspaceId,
@@ -61,6 +108,7 @@ export function toContentProgress(row: ContentProgressRow, item: ItemFields): Co
     inferred: row.inferred,
     stage,
     health,
+    changesRequested,
     reportedAt: row.reportedAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -114,17 +162,47 @@ function canonical(value: unknown): string {
   );
 }
 
-async function readJoined(executor: Executor, where: ReturnType<typeof eq>) {
-  return executor
-    .select({ row: contentProgress, title: contentItems.title, state: contentItems.state })
+/** Stored progress with the item's title and state and its newest request for changes. */
+async function readJoined(executor: Executor, where: SQL | undefined) {
+  const lastRequest = executor
+    .select({ id: reviews.id, comment: reviews.comment, createdAt: reviews.createdAt })
+    .from(reviews)
+    .where(and(eq(reviews.itemId, contentProgress.itemId), eq(reviews.decision, "request_changes")))
+    .orderBy(desc(reviews.createdAt), desc(reviews.id))
+    .limit(1)
+    .as("last_request");
+  const rows = await executor
+    .select({
+      row: contentProgress,
+      title: contentItems.title,
+      state: contentItems.state,
+      requestId: lastRequest.id,
+      requestComment: lastRequest.comment,
+      requestedAt: lastRequest.createdAt,
+    })
     .from(contentProgress)
     .innerJoin(contentItems, eq(contentItems.id, contentProgress.itemId))
+    .leftJoinLateral(lastRequest, sql`true`)
     .where(where)
     .orderBy(desc(contentProgress.updatedAt), desc(contentProgress.itemId));
+  return rows.map(({ row, title, state, requestId, requestComment, requestedAt }) =>
+    toContentProgress(
+      row,
+      { title, state },
+      requestId === null || requestedAt === null
+        ? null
+        : { id: requestId, comment: requestComment, createdAt: requestedAt },
+    ),
+  );
 }
 
 export function createProgressService(deps: ProgressServiceDeps): ProgressService {
   const { db, bus } = deps;
+
+  async function get(itemId: string): Promise<ContentProgress | null> {
+    const [found] = await readJoined(db, eq(contentProgress.itemId, itemId));
+    return found ?? null;
+  }
 
   return {
     async report(workspaceId, reports) {
@@ -187,7 +265,11 @@ export function createProgressService(deps: ProgressServiceDeps): ProgressServic
           const [row] = await tx
             .insert(contentProgress)
             .values({ itemId: item.id, workspaceId, ...values })
-            .onConflictDoUpdate({ target: contentProgress.itemId, set: values })
+            // The database's clock, like the reviews' `created_at` it is compared with.
+            .onConflictDoUpdate({
+              target: contentProgress.itemId,
+              set: { ...values, updatedAt: sql`now()` },
+            })
             .returning();
           if (row === undefined) {
             throw new Error("progress upsert returned no row");
@@ -203,16 +285,17 @@ export function createProgressService(deps: ProgressServiceDeps): ProgressServic
       });
     },
 
-    async list(workspaceId) {
-      const rows = await readJoined(db, eq(contentProgress.workspaceId, workspaceId));
-      return rows.map(({ row, title, state }) => toContentProgress(row, { title, state }));
+    list(workspaceId) {
+      return readJoined(db, eq(contentProgress.workspaceId, workspaceId));
     },
 
-    async get(itemId) {
-      const [found] = await readJoined(db, eq(contentProgress.itemId, itemId));
-      return found === undefined
-        ? null
-        : toContentProgress(found.row, { title: found.title, state: found.state });
+    get,
+
+    async reviewed(review) {
+      if (review.decision !== "request_changes") return;
+      const progress = await get(review.itemId);
+      if (progress === null) return;
+      bus.publish({ type: "content.progress.updated", payload: { progress } });
     },
   };
 }

@@ -125,8 +125,17 @@ async function openFromReviewQueue(): Promise<void> {
   await expect(page).toHaveURL(/\/w\/[^/]+\/review$/);
   const queue = page.getByRole("region", { name: "Review queue" });
   await queue.getByRole("link", { name: new RegExp(ideaTitle) }).click();
-  await expect(page).toHaveURL(new RegExp(`/content/${itemId}`));
+  await expect(page).toHaveURL(new RegExp(`/content/${itemId}\\?from=review`));
   await expect(page.getByRole("heading", { level: 1, name: ideaTitle })).toBeVisible();
+  // The trail runs through where the video was opened from.
+  const trail = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(trail.getByRole("link", { name: "Review", exact: true })).toBeVisible();
+  await expect(trail.getByRole("listitem").last()).toHaveText(ideaTitle);
+}
+
+/** The video page's header, which names the version on show and holds the decisions. */
+function itemHeader(): Locator {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
 /** A toast with `text`, among the app's notifications. */
@@ -137,7 +146,7 @@ function toast(text: string): Locator {
     .first();
 }
 
-async function openItemTab(name: "Script" | "Storyboard" | "Voice" | "Video"): Promise<void> {
+async function openItemTab(name: "Script" | "Storyboard" | "Voice" | "Details"): Promise<void> {
   await page
     .getByRole("tablist", { name: "Parts of the video" })
     .getByRole("tab", { name })
@@ -306,11 +315,14 @@ test("adds an idea to the series and produces it through review", async () => {
 
 test("shows the script, storyboard, voice and video for review", async () => {
   await openFromReviewQueue();
-  const review = page.getByRole("region", { name: "Review" });
-  await expect(review).toContainText("Deciding v5");
+  await expect(itemHeader()).toContainText("Version 5");
+  await expect(itemHeader().getByRole("button", { name: "Approve", exact: true })).toBeVisible();
 
-  // A rendered version opens on its video.
-  await expect(page.getByLabel("Rendered video")).toBeAttached();
+  // The rendered video plays on the stage beside the tabs; its file is under Details.
+  await expect(
+    page.getByRole("region", { name: "Video" }).getByLabel(ideaTitle, { exact: true }),
+  ).toBeAttached();
+  await openItemTab("Details");
   await expect(page.getByText("1080 × 1920")).toBeVisible();
 
   await openItemTab("Script");
@@ -319,9 +331,11 @@ test("shows the script, storyboard, voice and video for review", async () => {
   await expect(segments.getByRole("listitem")).toHaveCount(4);
 
   await openItemTab("Storyboard");
-  const frames = page.getByRole("list", { name: "Frames" });
-  await expect(frames).toContainText("vox-explainer.t1.title");
-  await expect(frames.getByRole("listitem")).toHaveCount(4);
+  const scenes = page.getByRole("list", { name: "Scenes" });
+  await expect(scenes.getByRole("listitem")).toHaveCount(4);
+  await expect(
+    page.getByRole("group", { name: "Scenes on the timeline" }).getByRole("button"),
+  ).toHaveCount(4);
 
   await openItemTab("Voice");
   const takes = page.getByRole("list", { name: "Voice takes" });
@@ -331,14 +345,23 @@ test("shows the script, storyboard, voice and video for review", async () => {
 
 test("requests changes and gets a revised version back in review", async () => {
   if (agent === null) throw new Error("no agent");
-  const review = page.getByRole("region", { name: "Review" });
-  await review.getByLabel("What should change?").fill(changeRequest);
-  await expect(review.getByLabel("Ask the producer to revise")).toBeChecked();
-  await review.getByRole("button", { name: "Request changes" }).click();
+  await itemHeader().getByRole("button", { name: "Request changes" }).click();
+  const dialog = page.getByRole("dialog", { name: "Request changes" });
+  await dialog.getByLabel("What should change?").fill(changeRequest);
+  // Made in Loomcast (no producer reports on it), so the studio agent rewrites it by default.
+  await expect(dialog.getByText("Goes back to Script in Videos.")).toBeVisible();
+  const rewrite = dialog.getByRole("checkbox", {
+    name: "Also ask the studio agent to rewrite the script now",
+  });
+  await expect(rewrite).toBeEnabled();
+  await expect(rewrite).toBeChecked();
+  await dialog.getByRole("button", { name: "Request changes" }).click();
+  await expect(dialog).toBeHidden();
   await expect(toast("Changes requested")).toBeVisible();
 
   // The review queues content.revise with the comment, and autopilot brings it back to review.
-  await expect(review).toContainText("Deciding v9", { timeout: PRODUCTION_TIMEOUT });
+  await expect(itemHeader()).toContainText("Version 9", { timeout: PRODUCTION_TIMEOUT });
+  await expect(itemHeader()).toContainText("In review", { timeout: PRODUCTION_TIMEOUT });
   expectNoProductionErrors();
   expect(productionsOfItem()).toEqual([...FIRST_PASS, ...REVISION_PASS]);
   const revise = agent.productions.find((production) => production.type === "content.revise");
@@ -355,13 +378,16 @@ test("requests changes and gets a revised version back in review", async () => {
 
 test("approves the revised version from the review queue and keeps every version", async () => {
   await openFromReviewQueue();
-  const review = page.getByRole("region", { name: "Review" });
-  await expect(review).toContainText("Deciding v9");
-  await review.getByRole("button", { name: "Approve" }).click();
+  await expect(itemHeader()).toContainText("Version 9");
+  await itemHeader().getByRole("button", { name: "Approve", exact: true }).click();
   await expect(toast("Approved")).toBeVisible();
 
-  const decisions = page.getByRole("list", { name: "Earlier decisions" });
-  await expect(decisions.getByRole("listitem")).toHaveCount(2);
+  // Both decisions show in the versions picker, each on the version it was made on.
+  await page.getByRole("button", { name: /^Versions, showing version 9/ }).click();
+  const picker = page.getByRole("dialog").filter({ hasText: "Versions" });
+  await expect(picker).toContainText(`Changes requested: ${changeRequest}`);
+  await expect(picker).toContainText("Approved");
+  await page.keyboard.press("Escape");
 
   const detail = await owner.get(`/api/content/${itemId}`);
   expect(detail.status(), await detail.text()).toBe(200);

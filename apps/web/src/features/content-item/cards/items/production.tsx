@@ -1,10 +1,14 @@
 import type { ContentItemDetail } from "@loomcast/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { ChangesRequestedLine } from "@/features/production/ChangesRequestedLine";
 import { ProgressDetail } from "@/features/production/ProgressSteps";
 import { progressItemQueryOptions, useProgressLive } from "@/features/production/queries";
 import type { ItemCard } from "../registry";
 
-/** The item's production steps, when a producer outside Loomcast reported them. */
+/**
+ * The item's production steps, when a producer outside Loomcast reported them, and the request for
+ * changes that sent it back to the script since.
+ */
 function ProductionCard({ detail }: { detail: ContentItemDetail }) {
   useProgressLive();
   const progress = useQuery(progressItemQueryOptions(detail.item.id));
@@ -17,6 +21,13 @@ function ProductionCard({ detail }: { detail: ContentItemDetail }) {
       <h2 id="item-production-title" className="text-heading text-foreground">
         Production
       </h2>
+      {progress.data.changesRequested ? (
+        <ChangesRequestedLine
+          request={progress.data.changesRequested}
+          showTime
+          className="rounded-lg bg-warning/10 p-2.5"
+        />
+      ) : null}
       <ProgressDetail progress={progress.data} />
     </section>
   );

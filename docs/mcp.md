@@ -1716,6 +1716,7 @@ Every item of a workspace with reported production progress, most recently updat
 | `items[].inferred` | boolean | yes |  |
 | `items[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
 | `items[].health` | "idle" \| "active" \| "failed" \| "done" | yes |  |
+| `items[].changesRequested` | object \| null | yes |  |
 | `items[].reportedAt` | string (date-time) | yes |  |
 | `items[].updatedAt` | string (date-time) | yes |  |
 

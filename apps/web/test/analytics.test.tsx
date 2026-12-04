@@ -63,7 +63,7 @@ describe("analytics overview", () => {
     ]);
     expect(within(top).getAllByRole("link", { name: "Borrowing basics" })[0]).toHaveAttribute(
       "href",
-      `/w/${SLUG}/content/${items.borrowing.id}`,
+      `/w/${SLUG}/content/${items.borrowing.id}?from=analytics`,
     );
     expect(
       within(top).getByRole("link", { name: "Open “Moves explained” on Facebook" }),

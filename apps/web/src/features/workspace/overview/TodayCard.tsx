@@ -11,6 +11,7 @@ import { Fragment } from "react";
 import { ErrorState } from "@/components/ErrorState";
 import { PlatformDot, platformLabel } from "@/features/channels/platforms";
 import { cityOf } from "@/features/clocks/model";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { formatRelative } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
@@ -173,9 +174,10 @@ function Tile({
   const flagged = tile.state === "review" || tile.state === "planned" || tile.state === "failed";
   return (
     <li className="w-32 shrink-0 sm:w-36">
-      <Link
-        to="/w/$workspace/content/$itemId"
-        params={{ workspace: workspaceSlug, itemId: tile.itemId }}
+      <ItemLink
+        itemId={tile.itemId}
+        from={{ key: "overview" }}
+        workspace={workspaceSlug}
         className="group flex flex-col gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-card"
       >
         <time
@@ -208,7 +210,7 @@ function Tile({
           </span>
           <span className={cn("tnum", TONE_CLASS[state.tone])}>{tileMeta(tile, now)}</span>
         </span>
-      </Link>
+      </ItemLink>
     </li>
   );
 }
@@ -226,13 +228,14 @@ function NothingToday({ workspace, next }: { workspace: Workspace; next: Schedul
           <>
             {" "}
             Next up{" "}
-            <Link
-              to="/w/$workspace/content/$itemId"
-              params={{ workspace: workspace.slug, itemId: next.itemId }}
+            <ItemLink
+              itemId={next.itemId}
+              from={{ key: "overview" }}
+              workspace={workspace.slug}
               className="font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
             >
               {next.item.title}
-            </Link>{" "}
+            </ItemLink>{" "}
             <time dateTime={next.scheduledAt}>{formatRelative(next.scheduledAt, now)}</time>.
           </>
         ) : (

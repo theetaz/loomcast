@@ -23,7 +23,8 @@ export function progressServiceFor(deps: ProgressServiceDeps): ProgressService {
 
 /**
  * Production progress reported by producers outside Loomcast. Reports arrive through MCP
- * (`progress.report`); the web app only reads them.
+ * (`progress.report`); the web app only reads them. A reviewer's request for changes overrides
+ * the reported stage until the next report (`changesRequested`).
  */
 export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   const progress = progressServiceFor(deps);
@@ -46,6 +47,12 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     }
     return c.json(found, 200);
   });
+
+  // A request for changes moves a reported item's card back to the script on the board.
+  const unsubscribe = deps.bus.subscribe("review.created", async (event) => {
+    await progress.reviewed(event.payload.review);
+  });
+  deps.lifecycle.onClose(unsubscribe);
 
   app.route("/", router);
   return router;

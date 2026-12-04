@@ -6,9 +6,9 @@ import {
   URL_REFRESH_MARGIN_MS,
 } from "@/features/content-item/asset-url";
 import { diffStats, scriptText, wordDiff } from "@/features/content-item/diff";
-import { defaultTab } from "@/features/content-item/ItemPage";
+import { bodyColumns, defaultTab, tabsFor } from "@/features/content-item/ItemPage";
 import { formatBitRate, formatBytes } from "@/features/content-item/media-format";
-import { queuePlace } from "@/features/content-item/ReviewNav";
+import { queuePlace } from "@/features/content-item/OriginNav";
 import {
   draftFromScript,
   insertSegment,
@@ -18,6 +18,7 @@ import {
   scriptFromDraft,
   validateDraft,
 } from "@/features/content-item/script-draft";
+import { ItemSearchSchema } from "@/features/content-item/search";
 import {
   fitTarget,
   formatSpan,
@@ -27,7 +28,7 @@ import {
   scriptDuration,
   timeSegments,
 } from "@/features/content-item/timing";
-import { stepFrame } from "@/features/content-item/VideoTab";
+import { stepFrame } from "@/features/player/time";
 import { mockScript, mockStoryboard } from "@/mocks/artifacts";
 import { mockContentItem } from "@/mocks/content";
 
@@ -157,7 +158,48 @@ describe("media", () => {
     expect(defaultTab(version)).toBe("script");
     expect(defaultTab({ ...version, hasStoryboard: true })).toBe("storyboard");
     expect(defaultTab({ ...version, voiceAssetId: "v" })).toBe("voice");
-    expect(defaultTab({ ...version, renderAssetId: "r" })).toBe("video");
+    expect(defaultTab({ ...version, voiceAssetId: "v", hasStoryboard: true })).toBe("storyboard");
+    // The render plays on the stage; it no longer has a tab to open on.
+    expect(defaultTab({ ...version, renderAssetId: "r" })).toBe("script");
+    expect(defaultTab({ ...version, format: "image", media: [{ type: "image" }] })).toBe("post");
+  });
+
+  it("adds a Chat tab only without the chat column", () => {
+    const reel = { format: "reel" as const, hasScript: true };
+    expect(tabsFor(reel, { chatColumn: true })).toEqual([
+      "script",
+      "storyboard",
+      "voice",
+      "details",
+    ]);
+    expect(tabsFor(reel, { chatColumn: false })).toEqual([
+      "script",
+      "storyboard",
+      "voice",
+      "details",
+      "chat",
+    ]);
+    const post = { format: "image" as const, media: [{ type: "image" as const }] };
+    expect(tabsFor(post, { chatColumn: false })).toEqual(["post", "chat"]);
+  });
+
+  it("reads the old video tab as details", () => {
+    const tab = (value: unknown) => ItemSearchSchema.parse({ tab: value }).tab;
+    expect(tab("video")).toBe("details");
+    expect(tab("details")).toBe("details");
+    expect(tab("chat")).toBe("chat");
+    expect(tab("storyboard")).toBe("storyboard");
+    expect(tab("bogus")).toBeUndefined();
+    expect(tab(undefined)).toBeUndefined();
+  });
+
+  it("gives the body its columns by its width", () => {
+    expect(bodyColumns(375, true)).toEqual({ columns: 1, chatColumn: false });
+    expect(bodyColumns(860, true)).toEqual({ columns: 2, chatColumn: false });
+    expect(bodyColumns(1239, true)).toEqual({ columns: 2, chatColumn: false });
+    expect(bodyColumns(1240, true)).toEqual({ columns: 3, chatColumn: true });
+    expect(bodyColumns(999, false)).toEqual({ columns: 1, chatColumn: false });
+    expect(bodyColumns(1000, false)).toEqual({ columns: 2, chatColumn: true });
   });
 
   it("formats sizes and bit rates", () => {

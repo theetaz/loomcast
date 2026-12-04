@@ -1,15 +1,16 @@
 import { cn } from "@loomcast/ui/lib/cn";
+import {
+  contentClassName,
+  destructiveItemClassName,
+  itemClassName,
+  labelClassName,
+  separatorClassName,
+  shortcutClassName,
+} from "@loomcast/ui/lib/menu";
 import { surfaceMotion } from "@loomcast/ui/lib/motion";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
-
-// Items highlight instantly: list navigation is too frequent to animate.
-const itemClassName =
-  "relative flex h-(--menu-item-h) cursor-default items-center gap-2 rounded-sm px-2 text-sm text-text-2 outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-muted-foreground data-highlighted:[&_svg]:text-text-2 [&_svg:not([class*='size-'])]:size-3.5";
-
-const contentClassName =
-  "z-50 min-w-48 overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-pop outline-none origin-(--radix-dropdown-menu-content-transform-origin)";
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -41,7 +42,7 @@ function DropdownMenuContent({
         align={align}
         className={cn(
           contentClassName,
-          "max-h-(--radix-dropdown-menu-content-available-height)",
+          "max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin)",
           surfaceMotion,
           className,
         )}
@@ -69,12 +70,7 @@ function DropdownMenuItem({
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
-      className={cn(
-        "group/dropdown-menu-item",
-        itemClassName,
-        "data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-destructive data-[variant=destructive]:*:[svg]:text-destructive!",
-        className,
-      )}
+      className={cn("group/dropdown-menu-item", itemClassName, destructiveItemClassName, className)}
       {...props}
     />
   );
@@ -155,10 +151,7 @@ function DropdownMenuLabel({
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
-      className={cn(
-        "px-2 pt-1.5 pb-1 font-medium text-xs text-muted-foreground data-inset:pl-7",
-        className,
-      )}
+      className={cn(labelClassName, className)}
       {...props}
     />
   );
@@ -171,7 +164,7 @@ function DropdownMenuSeparator({
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-divider", className)}
+      className={cn(separatorClassName, className)}
       {...props}
     />
   );
@@ -181,7 +174,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("ml-auto pl-3 font-mono text-2xs text-muted-foreground", className)}
+      className={cn(shortcutClassName, className)}
       {...props}
     />
   );
@@ -219,7 +212,12 @@ function DropdownMenuSubContent({
   return (
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
-      className={cn(contentClassName, "min-w-36", surfaceMotion, className)}
+      className={cn(
+        contentClassName,
+        "min-w-36 origin-(--radix-dropdown-menu-content-transform-origin)",
+        surfaceMotion,
+        className,
+      )}
       {...props}
     />
   );

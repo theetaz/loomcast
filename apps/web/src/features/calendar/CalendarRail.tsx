@@ -3,9 +3,9 @@ import { StatusDot, statusStyle } from "@loomcast/ui/components/StatusPill";
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { GlobeIcon } from "lucide-react";
 import { useMemo } from "react";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { formatDuration } from "@/features/library/format";
 import { contentListQueryOptions } from "@/features/library/queries";
 import type { LibraryFilter } from "@/features/library/search";
@@ -140,9 +140,10 @@ export function ReadyToSchedule({
         <ul className="flex flex-col px-2 pb-2">
           {items.slice(0, READY_LIMIT).map((item) => (
             <li key={item.id}>
-              <Link
-                to="/w/$workspace/content/$itemId"
-                params={{ workspace: workspaceSlug, itemId: item.id }}
+              <ItemLink
+                itemId={item.id}
+                from={{ key: "calendar" }}
+                workspace={workspaceSlug}
                 className="flex items-center gap-3 rounded-md p-2.5 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Poster preview={item.preview} format={item.format} className="w-9" />
@@ -155,7 +156,7 @@ export function ReadyToSchedule({
                     {item.durationMs !== null ? ` · ${formatDuration(item.durationMs)}` : ""}
                   </span>
                 </span>
-              </Link>
+              </ItemLink>
             </li>
           ))}
         </ul>

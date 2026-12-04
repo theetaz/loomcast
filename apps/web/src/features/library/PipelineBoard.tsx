@@ -2,9 +2,9 @@ import type { ContentCounts, ContentItem, PipelineState } from "@loomcast/contra
 import { statusStyle } from "@loomcast/ui/components/StatusPill";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
-import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { FormatIcon } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
 import { useWorkspaceParam } from "@/features/workspace/current";
@@ -109,19 +109,21 @@ function BoardCard({
       className={cn(
         "relative flex gap-2.5 rounded-lg border bg-card p-2.5 shadow-card transition-colors hover:border-input",
         "has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring",
+        "data-[focused=true]:ring-2 data-[focused=true]:ring-primary",
       )}
     >
       {item.preview ? (
         <Poster preview={item.preview} format={item.format} className="w-11 self-start" />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Link
-          to="/w/$workspace/content/$itemId"
-          params={{ workspace: workspaceParam, itemId: item.id }}
+        <ItemLink
+          itemId={item.id}
+          from={{ key: "videos" }}
+          workspace={workspaceParam}
           className="line-clamp-3 pr-6 font-medium text-foreground text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
         >
           {item.title}
-        </Link>
+        </ItemLink>
         <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
           {item.lastError ? (
             <span title={item.lastError.message} className="inline-flex shrink-0 text-status-red">

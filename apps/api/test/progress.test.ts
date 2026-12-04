@@ -5,8 +5,10 @@ import {
   ProgressReportOutputSchema,
   ProgressReportSchema,
 } from "@loomcast/contracts";
+import { contentItems } from "@loomcast/db";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { progressServiceFor } from "../src/modules/progress";
 import {
   connectClient,
@@ -172,6 +174,133 @@ describe("progress service", () => {
     const stored = await progress.get(itemId);
     expect(stored?.stage).toBe("published");
     expect(stored?.health).toBe("done");
+  });
+});
+
+describe("progress after a review", () => {
+  function decide(
+    itemId: string,
+    versionId: string,
+    decision: "approve" | "reject" | "request_changes",
+  ) {
+    return call(h, "POST", `/api/content/${itemId}/reviews`, {
+      versionId,
+      decision,
+      ...(decision === "request_changes"
+        ? { comment: "Open on the falling toast.", enqueueRevision: false }
+        : {}),
+    });
+  }
+
+  /** A reported item in review, its report saying the video is ready. */
+  async function reportedInReview(workspace = workspaceId) {
+    const inserted = await insertItem(h, {
+      workspaceId: workspace,
+      state: "review",
+      level: "render",
+    });
+    const done = ["idea", "research", "script", "voice", "visuals", "render", "checks"] as const;
+    const steps: ProgressReportInput["steps"] = [
+      ...done.map((key) => ({ key, status: "done" as const })),
+      { key: "ready", status: "active" },
+    ];
+    await progressServiceFor(h.deps).report(workspace, [report(inserted.itemId, { steps })]);
+    return inserted;
+  }
+
+  const updatesOf = (itemId: string) =>
+    eventsOf(h.live, "content.progress.updated").filter(
+      (event) => event.payload.progress.itemId === itemId,
+    );
+
+  it("moves a sent-back item to the script, idle, with the note, and keeps the steps", async () => {
+    const { itemId, versionId } = await reportedInReview();
+    const progress = progressServiceFor(h.deps);
+    const before = await progress.get(itemId);
+    expect(before?.stage).toBe("ready");
+    expect(before?.changesRequested).toBeNull();
+
+    const response = await decide(itemId, versionId, "request_changes");
+    expect(response.status).toBe(201);
+    const { review } = (await response.json()) as { review: { id: string; createdAt: string } };
+
+    const after = await progress.get(itemId);
+    expect(after).toMatchObject({
+      itemState: "script",
+      stage: "script",
+      health: "idle",
+      changesRequested: {
+        reviewId: review.id,
+        comment: "Open on the falling toast.",
+        requestedAt: review.createdAt,
+      },
+    });
+    expect(after?.steps).toEqual(before?.steps);
+    const listed = (await progress.list(workspaceId)).find((item) => item.itemId === itemId);
+    expect(listed).toEqual(after);
+  });
+
+  it("publishes the fresh progress when a reported item is sent back", async () => {
+    const { itemId, versionId } = await reportedInReview();
+    expect((await decide(itemId, versionId, "request_changes")).status).toBe(201);
+    const [event] = await vi.waitFor(() => {
+      const events = updatesOf(itemId).filter(
+        (update) => update.payload.progress.changesRequested !== null,
+      );
+      expect(events).toHaveLength(1);
+      return events;
+    });
+    expect(event?.payload.progress.stage).toBe("script");
+  });
+
+  it("publishes nothing for an item without a report", async () => {
+    const { itemId, versionId } = await insertItem(h, {
+      workspaceId,
+      state: "review",
+      level: "render",
+    });
+    expect((await decide(itemId, versionId, "request_changes")).status).toBe(201);
+    // The listener's own work, awaited here, so the check does not race it.
+    await progressServiceFor(h.deps).reviewed({ itemId, decision: "request_changes" });
+    expect(updatesOf(itemId)).toEqual([]);
+  });
+
+  it("clears the flag with a newer report", async () => {
+    const { itemId, versionId } = await reportedInReview();
+    expect((await decide(itemId, versionId, "request_changes")).status).toBe(201);
+    const progress = progressServiceFor(h.deps);
+    expect((await progress.get(itemId))?.changesRequested).not.toBeNull();
+
+    const [stored] = await progress.report(workspaceId, [
+      report(itemId, { revision: 2, steps: [{ key: "script", status: "active" }] }),
+    ]);
+    expect(stored?.outcome).toBe("stored");
+    const after = await progress.get(itemId);
+    expect(after?.changesRequested).toBeNull();
+    expect(after?.stage).toBe("script");
+    expect(after?.health).toBe("active");
+  });
+
+  it("clears the flag once the item leaves the script", async () => {
+    const { itemId, versionId } = await reportedInReview();
+    expect((await decide(itemId, versionId, "request_changes")).status).toBe(201);
+    await h.db.update(contentItems).set({ state: "voice" }).where(eq(contentItems.id, itemId));
+    const after = await progressServiceFor(h.deps).get(itemId);
+    expect(after?.changesRequested).toBeNull();
+    expect(after?.stage).toBe("ready");
+  });
+
+  it("never flags an approved or rejected item", async () => {
+    const progress = progressServiceFor(h.deps);
+    for (const decision of ["approve", "reject"] as const) {
+      const { itemId, versionId } = await reportedInReview();
+      const updates = updatesOf(itemId).length;
+      expect((await decide(itemId, versionId, decision)).status).toBe(201);
+      const after = await progress.get(itemId);
+      expect(after?.changesRequested).toBeNull();
+      expect(after?.stage).toBe("ready");
+      expect(updatesOf(itemId)).toHaveLength(updates);
+    }
   });
 });
 

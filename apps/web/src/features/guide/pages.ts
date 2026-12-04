@@ -62,11 +62,17 @@ const PAGES: readonly PageMeta[] = [
   },
   {
     slug: "videos-and-review",
-    title: "Videos, review and approvals",
-    summary: "Find your videos, follow one from idea to render, and approve it or ask for changes.",
+    title: "Videos and review",
+    summary:
+      "Find your videos, watch one with each platform's safe area, and approve it or ask for changes.",
     group: "Using Loomcast",
     keywords: [
       "videos",
+      "preview",
+      "safe area",
+      "scenes",
+      "clip",
+      "quick look",
       "content",
       "pipeline",
       "production",

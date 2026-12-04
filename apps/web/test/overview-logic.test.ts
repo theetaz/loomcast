@@ -232,6 +232,7 @@ describe("production summary", () => {
       revision: 1,
       inferred: false,
       ...progressStage(complete),
+      changesRequested: null,
       reportedAt: itemId === "voice" ? "2026-11-25T10:00:00.000Z" : at,
       updatedAt: at,
     };

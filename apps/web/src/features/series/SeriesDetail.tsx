@@ -10,6 +10,7 @@ import { ArchiveIcon, FilmIcon, ListVideoIcon, PauseIcon, PlusIcon } from "lucid
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { formatQueryOptions } from "@/features/formats/queries";
 import { formatTargetDay } from "@/features/library/format";
 import { NewIdeaDialog } from "@/features/library/NewIdeaDialog";
@@ -226,13 +227,14 @@ function UpcomingVideos({
               key={item.id}
               className="flex h-12 items-center gap-3 border-divider border-t px-(--card-pad) text-sm transition-colors hover:bg-muted/50"
             >
-              <Link
-                to="/w/$workspace/content/$itemId"
-                params={{ workspace: workspaceParam, itemId: item.id }}
+              <ItemLink
+                itemId={item.id}
+                from={{ key: "series", id: series.id }}
+                workspace={workspaceParam}
                 className="min-w-0 flex-1 truncate rounded-sm text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {item.title}
-              </Link>
+              </ItemLink>
               <StatusPill kind="pipeline" status={item.state} />
               <span className="hidden w-16 shrink-0 text-right tabular-nums text-text-2 sm:block">
                 {item.targetAt ? (

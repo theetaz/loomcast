@@ -2,10 +2,10 @@ import type { ContentItem, PostFormat } from "@loomcast/contracts";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
-import { Link } from "@tanstack/react-router";
 import { CalendarIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { FormatIcon } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
 import { useWorkspaceParam } from "@/features/workspace/current";
@@ -124,6 +124,7 @@ function GridCard({
       className={cn(
         "relative flex min-w-0 flex-col rounded-lg border bg-card shadow-card transition-colors hover:border-input",
         "has-[a[data-card-link]:focus-visible]:ring-2 has-[a[data-card-link]:focus-visible]:ring-ring",
+        "data-[focused=true]:ring-2 data-[focused=true]:ring-primary",
       )}
     >
       <div className="relative">
@@ -144,16 +145,17 @@ function GridCard({
       {/* The card (`li`) positions the title's stretched link, so the poster opens it too. */}
       <div className="flex flex-1 flex-col p-3">
         <div className="flex items-start gap-1">
-          <Link
-            to="/w/$workspace/content/$itemId"
-            params={{ workspace: workspaceParam, itemId: item.id }}
+          <ItemLink
+            itemId={item.id}
+            from={{ key: "videos" }}
+            workspace={workspaceParam}
             data-card-link=""
             tabIndex={tabbable ? 0 : -1}
             onFocus={onFocus}
             className="line-clamp-2 min-h-[2lh] min-w-0 flex-1 font-medium text-foreground text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
           >
             {item.title}
-          </Link>
+          </ItemLink>
           {actions ? <div className="relative z-10 -mt-1 -mr-1.5 shrink-0">{actions}</div> : null}
         </div>
         <div className="mt-2 flex min-w-0 items-center gap-1.5">

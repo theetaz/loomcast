@@ -27,6 +27,7 @@ import type { z } from "zod";
 import { activeJobs, mockPreview, runSingleStep, updateContentItem } from "./content";
 import { mockConversation, mockJob } from "./conversations";
 import { type MockDb, mockId, publish } from "./db";
+import { progressAfterReview } from "./progress";
 
 // The item page's routes: versions, edits, reviews, the item conversation, assets and their
 // presigned URLs. Media bytes are made up in the page: a quiet tone for voice takes, an SVG
@@ -640,6 +641,7 @@ export function createContentItemHandlers(db: MockDb) {
         entry.state = REVIEW_DECISION_STATES[body.decision];
         if (body.decision === "reject") entry.archivedAt = new Date().toISOString();
       });
+      progressAfterReview(db, review, updated?.state ?? REVIEW_DECISION_STATES[body.decision]);
       if (enqueueRevision) {
         const job = mockJob({
           workspaceId: item.workspaceId,

@@ -1,29 +1,46 @@
 import { CONTENT_TITLE_MAX_LENGTH, type ContentItem, type Series } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@loomcast/ui/components/dropdown-menu";
 import { Input } from "@loomcast/ui/components/input";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@loomcast/ui/components/tooltip";
 import { cn } from "@loomcast/ui/lib/cn";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   CalendarPlusIcon,
   CheckIcon,
+  ClapperboardIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  LinkIcon,
   MessageSquareWarningIcon,
   PencilIcon,
   SendIcon,
   ThumbsDownIcon,
   WandSparklesIcon,
 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { DEFAULT_ORIGIN } from "@/app/nav/origin";
 import { RelativeTime } from "@/components/RelativeTime";
+import { formatDuration } from "@/features/library/format";
+import { downloadAsset } from "@/features/player/download";
 import { FormatIcon, formatLabel } from "@/features/post-formats/FormatBadge";
-import { useCurrentWorkspace } from "@/features/workspace/current";
 import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import type { ItemDecisions } from "./decisions";
-import { useRenameItem } from "./queries";
-import { ReviewNav } from "./ReviewNav";
+import { useItemLinkOptions } from "./ItemLink";
+import { assetQueryOptions, useRenameItem } from "./queries";
 
 /** States after which a missed target no longer matters. */
 const DONE_STATES = new Set(["published", "archived"]);
@@ -31,160 +48,343 @@ const DONE_STATES = new Set(["published", "archived"]);
 /** States in which an item can be put on more channels. */
 const SCHEDULABLE_STATES = new Set(["approved", "scheduled"]);
 
-/**
- * The item's title (renamed in place), its state, version, series and target date, and the
- * actions `allowedActions` offers.
- */
-export function ItemHeader({
-  item,
-  series,
-  decisions,
-  onRequestChanges,
-  onSchedule,
-}: {
+/** What the actions need to know about the video beyond the item. */
+export interface ItemActionContext {
   item: ContentItem;
-  series: Series | null;
   decisions: ItemDecisions;
+  /** The current version's render, for Download video. */
+  renderAssetId: string | null;
+  /** Whether the current version has a voice take, for Render the video. */
+  hasVoice: boolean;
   onRequestChanges: () => void;
   onSchedule: () => void;
+}
+
+/**
+ * The item's title (renamed in place), its state, version, length, target date and pitch, and
+ * one set of actions: at most two buttons and a menu. `nav` (the back link and the review
+ * stepper) sits above. With `actionBar`, the review actions sit in the bar at the foot of the
+ * screen instead (a phone-width page).
+ */
+export function ItemHeader({
+  series,
+  nav,
+  actionBar = false,
+  ...context
+}: ItemActionContext & {
+  series: Series | null;
+  nav?: ReactNode;
+  actionBar?: boolean;
 }) {
+  const { item } = context;
   const now = useNow();
-  const workspace = useCurrentWorkspace();
   const overdue =
     item.targetAt !== null && Date.parse(item.targetAt) < now && !DONE_STATES.has(item.state);
 
   return (
     <header className="flex flex-col gap-3">
-      {item.state === "review" ? (
-        <ReviewNav itemId={item.id} workspaceId={workspace.id} workspaceSlug={workspace.slug} />
-      ) : null}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-sm">
-            {series ? (
-              <>
-                <span className="min-w-0 truncate">{series.name}</span>
-                <span aria-hidden="true">·</span>
-              </>
-            ) : null}
-            <FormatIcon format={item.format} />
-            <span>{formatLabel(item.format)}</span>
-          </p>
-          <EditableTitle item={item} />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
-            <StatusPill kind="pipeline" status={item.state} />
-            <span className="tabular-nums">Version {item.versionNo}</span>
-            {item.targetAt ? (
-              <span className={cn(overdue && "text-destructive")}>
-                {overdue ? "Was due" : "Due"}{" "}
-                <time dateTime={item.targetAt}>{formatDateTime(item.targetAt)}</time>
-              </span>
-            ) : null}
-            <span>
-              Updated <RelativeTime value={item.updatedAt} format="relative" />
-            </span>
-          </div>
-          {item.pitch ? (
-            <p className="mt-1 max-w-prose text-pretty text-base text-text-2">{item.pitch}</p>
+      {nav}
+      <div className="flex min-w-0 flex-col gap-2">
+        <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-sm">
+          {series ? (
+            <>
+              <span className="min-w-0 truncate">{series.name}</span>
+              <span aria-hidden="true">·</span>
+            </>
           ) : null}
+          <FormatIcon format={item.format} />
+          <span>{formatLabel(item.format)}</span>
+        </p>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1">
+            <EditableTitle item={item} />
+          </div>
+          {actionBar ? null : <ItemActions {...context} />}
         </div>
-        <HeaderActions
-          decisions={decisions}
-          onRequestChanges={onRequestChanges}
-          onSchedule={SCHEDULABLE_STATES.has(item.state) ? onSchedule : null}
-        />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
+          <StatusPill kind="pipeline" status={item.state} />
+          <span className="tabular-nums">Version {item.versionNo}</span>
+          {item.durationMs !== null ? (
+            <span className="tabular-nums" title="Length">
+              {formatDuration(item.durationMs)}
+            </span>
+          ) : null}
+          {item.targetAt ? (
+            <span className={cn(overdue && "text-destructive")}>
+              {overdue ? "Was due" : "Due"}{" "}
+              <time dateTime={item.targetAt}>{formatDateTime(item.targetAt)}</time>
+            </span>
+          ) : null}
+          <span>
+            Updated <RelativeTime value={item.updatedAt} format="relative" />
+          </span>
+        </div>
+        {item.pitch ? <Pitch text={item.pitch} /> : null}
       </div>
     </header>
   );
 }
 
-function HeaderActions({
-  decisions,
-  onRequestChanges,
-  onSchedule,
-}: {
-  decisions: ItemDecisions;
-  onRequestChanges: () => void;
-  /** Opens the schedule dialog; null when the item can't be scheduled now. */
-  onSchedule: (() => void) | null;
-}) {
-  const { can, busy, hasActiveJob } = decisions;
-  const inReview = can("approve") || can("request_changes") || can("reject");
-  if (
-    !inReview &&
-    !onSchedule &&
-    !can("submit") &&
-    !can("produce") &&
-    !can("archive") &&
-    !can("restore")
-  ) {
-    return null;
-  }
+/**
+ * The pitch in two lines. When it runs longer, a More / Less button follows it; whether it
+ * overflows is measured on mount and when the width changes.
+ */
+function Pitch({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || expanded) return;
+    const measure = () => setOverflows(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [expanded, text]);
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-      {onSchedule ? (
-        <Button type="button" disabled={busy} onClick={onSchedule}>
-          <CalendarPlusIcon aria-hidden="true" />
-          Schedule
-        </Button>
-      ) : null}
-      {can("produce") ? (
-        <Button
+    <div className="mt-1 flex max-w-prose flex-col items-start gap-0.5">
+      <p
+        ref={ref}
+        id={id}
+        className={cn("text-pretty text-base text-text-2", !expanded && "line-clamp-2")}
+      >
+        {text}
+      </p>
+      {overflows || expanded ? (
+        <button
           type="button"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded((value) => !value)}
+          className="rounded-sm font-medium text-primary text-small outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {expanded ? "Less" : "More"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Why Approve is off while the item waits in review; null when it is on. */
+export function approveHint(
+  item: Pick<ContentItem, "state">,
+  decisions: Pick<ItemDecisions, "can" | "hasActiveJob">,
+): string | null {
+  if (item.state !== "review") return null;
+  if (decisions.can("approve")) return decisions.hasActiveJob ? "A job is still running." : null;
+  return "Approving needs a rendered video.";
+}
+
+/** The item's buttons and its `⋯` menu, by state (one set; the menu holds the rest). */
+export function ItemActions({
+  item,
+  decisions,
+  renderAssetId,
+  hasVoice,
+  onRequestChanges,
+  onSchedule,
+  fill = false,
+}: ItemActionContext & {
+  /** In the phone bar: the buttons share the width. */
+  fill?: boolean;
+}) {
+  const { can, busy, hasActiveJob } = decisions;
+  const hintId = useId();
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const linkOptions = useItemLinkOptions();
+  const inReview = item.state === "review";
+  const archived = item.state === "archived";
+  const hint = approveHint(item, decisions);
+  const button = cn(fill && "min-w-0 flex-1");
+
+  const buttons: ReactNode[] = [];
+  if (inReview) {
+    const approve = (
+      <Button
+        key="approve"
+        type="button"
+        className={button}
+        disabled={!can("approve") || busy || hasActiveJob}
+        aria-describedby={hint ? hintId : undefined}
+        onClick={decisions.approve}
+      >
+        <CheckIcon aria-hidden="true" />
+        Approve
+      </Button>
+    );
+    buttons.push(
+      hint ? (
+        <Tooltip key="approve">
+          <TooltipTrigger asChild>
+            {/* A disabled button gets no pointer events; the wrapper shows the reason. */}
+            <span className={cn("inline-flex", fill && "min-w-0 flex-1")}>{approve}</span>
+          </TooltipTrigger>
+          <TooltipContent>{hint}</TooltipContent>
+        </Tooltip>
+      ) : (
+        approve
+      ),
+    );
+    if (can("request_changes")) {
+      buttons.push(
+        <Button
+          key="changes"
+          type="button"
+          variant="outline"
+          className={button}
+          disabled={busy}
+          onClick={onRequestChanges}
+        >
+          <MessageSquareWarningIcon aria-hidden="true" />
+          Request changes
+        </Button>,
+      );
+    }
+  } else if (archived) {
+    if (can("restore")) {
+      buttons.push(
+        <Button key="restore" type="button" disabled={busy} onClick={decisions.restore}>
+          <ArchiveRestoreIcon aria-hidden="true" />
+          Restore
+        </Button>,
+      );
+    }
+  } else if (SCHEDULABLE_STATES.has(item.state)) {
+    buttons.push(
+      <Button key="schedule" type="button" disabled={busy} onClick={onSchedule}>
+        <CalendarPlusIcon aria-hidden="true" />
+        Schedule
+      </Button>,
+    );
+  } else {
+    if (can("submit")) {
+      buttons.push(
+        <Button
+          key="submit"
+          type="button"
+          disabled={busy || hasActiveJob}
+          onClick={decisions.submit}
+        >
+          <SendIcon aria-hidden="true" />
+          Submit for review
+        </Button>,
+      );
+    }
+    if (can("produce")) {
+      buttons.push(
+        <Button
+          key="produce"
+          type="button"
+          variant={buttons.length > 0 ? "outline" : "default"}
           disabled={busy || hasActiveJob}
           onClick={() => decisions.start("produce")}
         >
           <WandSparklesIcon aria-hidden="true" />
           Produce
-        </Button>
+        </Button>,
+      );
+    }
+  }
+
+  const canRender = can("render") && hasVoice && renderAssetId === null && !inReview;
+
+  const copyLink = async () => {
+    const href = router.buildLocation(linkOptions(item.id, DEFAULT_ORIGIN)).href;
+    try {
+      await navigator.clipboard.writeText(new URL(href, window.location.origin).href);
+      toast.success("Link copied");
+    } catch (error) {
+      toast.error("Couldn't copy the link", { description: errorMessage(error) });
+    }
+  };
+
+  const download = async () => {
+    if (!renderAssetId) return;
+    const asset = await queryClient.fetchQuery(assetQueryOptions(renderAssetId)).catch(() => null);
+    await downloadAsset(queryClient, renderAssetId, asset?.filename ?? "video.mp4");
+  };
+
+  return (
+    <div
+      className={cn("flex shrink-0 flex-wrap items-center gap-1.5", fill && "w-full flex-nowrap")}
+    >
+      {buttons}
+      {hint ? (
+        <span id={hintId} className="sr-only">
+          {hint}
+        </span>
       ) : null}
-      {can("submit") ? (
-        <Button type="button" disabled={busy || hasActiveJob} onClick={decisions.submit}>
-          <SendIcon aria-hidden="true" />
-          Submit for review
-        </Button>
-      ) : null}
-      {can("approve") ? (
-        <Button type="button" disabled={busy || hasActiveJob} onClick={decisions.approve}>
-          <CheckIcon aria-hidden="true" />
-          Approve
-        </Button>
-      ) : null}
-      {can("request_changes") ? (
-        <Button type="button" variant="outline" disabled={busy} onClick={onRequestChanges}>
-          <MessageSquareWarningIcon aria-hidden="true" />
-          Request changes
-        </Button>
-      ) : null}
-      {can("reject") ? (
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy || hasActiveJob}
-          onClick={decisions.confirmReject}
-        >
-          <ThumbsDownIcon aria-hidden="true" />
-          Reject
-        </Button>
-      ) : null}
-      {can("restore") ? (
-        <Button type="button" variant="outline" disabled={busy} onClick={decisions.restore}>
-          <ArchiveRestoreIcon aria-hidden="true" />
-          Restore
-        </Button>
-      ) : null}
-      {can("archive") ? (
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy || hasActiveJob}
-          onClick={decisions.confirmArchive}
-        >
-          <ArchiveIcon aria-hidden="true" />
-          Archive
-        </Button>
-      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="outline" size="icon" aria-label="More actions">
+            <EllipsisIcon aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-48">
+          {canRender ? (
+            <DropdownMenuItem
+              disabled={busy || hasActiveJob}
+              onSelect={() => decisions.start("render")}
+            >
+              <ClapperboardIcon aria-hidden="true" />
+              Render the video
+            </DropdownMenuItem>
+          ) : null}
+          {archived ? null : (
+            <DropdownMenuItem disabled={!renderAssetId} onSelect={() => void download()}>
+              <DownloadIcon aria-hidden="true" />
+              Download video
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => void copyLink()}>
+            <LinkIcon aria-hidden="true" />
+            Copy link
+          </DropdownMenuItem>
+          {can("reject") || can("archive") ? <DropdownMenuSeparator /> : null}
+          {can("reject") ? (
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={busy || hasActiveJob}
+              onSelect={decisions.confirmReject}
+            >
+              <ThumbsDownIcon aria-hidden="true" />
+              Reject…
+            </DropdownMenuItem>
+          ) : null}
+          {can("archive") ? (
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={busy || hasActiveJob}
+              onSelect={decisions.confirmArchive}
+            >
+              <ArchiveIcon aria-hidden="true" />
+              Archive…
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+/**
+ * The review actions in a bar fixed to the foot of the screen, for a phone-width page; the
+ * header leaves them out meanwhile.
+ */
+export function ItemActionBar(context: ItemActionContext) {
+  return (
+    <div
+      role="toolbar"
+      aria-label="Review actions"
+      className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur"
+    >
+      <ItemActions {...context} fill />
     </div>
   );
 }

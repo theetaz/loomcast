@@ -191,7 +191,7 @@ describe("post format rules", () => {
       "script",
       "storyboard",
       "voice",
-      "video",
+      "details",
     ]);
   });
 });

@@ -109,3 +109,16 @@ export function frameBar(
   const width = Math.max(0, Math.min(1 - left, (frame.endMs - frame.startMs) / totalMs));
   return { left, width };
 }
+
+/** A time on the player's clock as `m:ss.t`, such as `0:07.9` or `1:04.0`. */
+export function formatClock(ms: number): string {
+  const tenths = Math.max(0, Math.round(ms / 100));
+  const minutes = Math.floor(tenths / 600);
+  const seconds = Math.floor((tenths % 600) / 10);
+  return `${minutes}:${String(seconds).padStart(2, "0")}.${tenths % 10}`;
+}
+
+/** A scene's length for a pill: `4.5 s`. */
+export function formatLength(ms: number): string {
+  return `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
+}
