@@ -56,6 +56,7 @@ import { register as registerPublisher } from "./modules/publisher";
 import { register as registerReviews } from "./modules/reviews";
 import { createScheduler, register as registerScheduler } from "./modules/scheduler";
 import { register as registerSeries } from "./modules/series";
+import { register as registerSkillDrafts } from "./modules/skill-drafts";
 import { register as registerSkills } from "./modules/skills";
 import { register as registerStream } from "./modules/stream";
 import { register as registerStudio } from "./modules/studio";
@@ -337,6 +338,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   registerProgress(app, moduleDeps);
   registerSkills(app, moduleDeps);
   registerStudio(app, moduleDeps);
+  registerSkillDrafts(app, moduleDeps);
   registerTools(app, moduleDeps);
   registerChannels(app, moduleDeps);
   registerOAuth(app, moduleDeps);
