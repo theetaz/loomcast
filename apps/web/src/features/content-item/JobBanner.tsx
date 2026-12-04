@@ -57,21 +57,21 @@ export function JobBanner({ job, activity }: { job: JobSummary; activity: JobPro
           </ButtonLabel>
         </Button>
       </div>
-      {progress !== undefined ? (
+      {/* The track is there from the start, empty until the first progress event, so the bar
+          filling in never adds a line under the banner and moves the page. */}
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress === undefined ? undefined : Math.round(progress * 100)}
+        className="h-1 overflow-hidden rounded-full bg-status-violet/15"
+      >
         <div
-          role="progressbar"
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          className="h-1 overflow-hidden rounded-full bg-status-violet/15"
-        >
-          <div
-            className="h-full origin-left rounded-full bg-status-violet transition-transform duration-200 ease-out motion-reduce:transition-none"
-            style={{ transform: `scaleX(${progress})` }}
-          />
-        </div>
-      ) : null}
+          className="h-full origin-left rounded-full bg-status-violet transition-transform duration-200 ease-out motion-reduce:transition-none"
+          style={{ transform: `scaleX(${progress ?? 0})` }}
+        />
+      </div>
     </section>
   );
 }

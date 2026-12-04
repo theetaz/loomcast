@@ -385,6 +385,8 @@ describe("active job", () => {
     const { user, stream } = renderItem(db, items.script.id);
     const banner = await screen.findByRole("region", { name: "Production job" });
     expect(within(banner).getByText("Rendering the video")).toBeInTheDocument();
+    // The bar's track is there before any progress, with no value yet.
+    expect(within(banner).getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
     await waitFor(() => expect(stream.sources.length).toBeGreaterThan(0));
     act(() =>
       stream.latest().emit({
