@@ -247,6 +247,21 @@ describe("bridge parsing", () => {
     }
   });
 
+  it("carries a retry hint on job.fail, and old agents send none", () => {
+    const error = { code: "rate_limited", message: "429", retryable: true, retryAfterS: 90 };
+    const parsed = parseAgentMessage(frame("job.fail", { jobId: ids.job, error }));
+    expect(parsed.ok && parsed.message.type === "job.fail" && parsed.message.payload.error).toEqual(
+      error,
+    );
+    expect(parseAgentMessage(frame("job.fail", agentDrafts["job.fail"].payload)).ok).toBe(true);
+    for (const retryAfterS of [-1, 86_401]) {
+      expect(
+        parseAgentMessage(frame("job.fail", { jobId: ids.job, error: { ...error, retryAfterS } }))
+          .ok,
+      ).toBe(false);
+    }
+  });
+
   it("rejects a hello for another protocol version", () => {
     const hello = { ...agentDrafts.hello.payload, protocol: 2 };
 

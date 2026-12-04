@@ -124,7 +124,7 @@ refuses one over the size limit, so a sender never makes the other side close th
 | `job.stream` | `{jobId, kind: "assistant.delta", text}` | Ephemeral: relayed to the browser, never stored or acked, at most 32 768 characters |
 | `job.heartbeat` | `{jobIds}` | Every 15 seconds while jobs run; extends their leases |
 | `job.complete` | `{jobId, result}` | `result` is checked against the job type's result schema |
-| `job.fail` | `{jobId, error: {code, message, retryable}}` | |
+| `job.fail` | `{jobId, error: {code, message, retryable, retryAfterS?}}` | `retryAfterS` (0 to 86 400) is the tool's own hint for when to try again, such as `cm`'s on `rate_limited` |
 | `credits` | `{producer, render, tool}` | Free slots per concurrency class, sent whenever they change. An agent that sends no `tool` reads as 0 and gets no `tool.run` jobs |
 
 ### Durable event kinds

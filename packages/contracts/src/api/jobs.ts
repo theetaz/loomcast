@@ -27,7 +27,11 @@ export const JOB_ERROR_CODES = [
 ] as const;
 export type JobErrorCode = (typeof JOB_ERROR_CODES)[number];
 
-/** Stored in `jobs.error` and sent in `job.fail`. */
+/**
+ * Stored in `jobs.error` and sent in `job.fail`. `retryAfterS` is a tool's own hint for when to
+ * try again (`cm`'s `error.retryAfterS` on `rate_limited`); the server's retry of a studio run
+ * waits that long instead of its default delay.
+ */
 export const JobErrorSchema = z.object({
   code: z.string().min(1).max(64),
   message: z.string().max(2_000),
