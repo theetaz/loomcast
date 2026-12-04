@@ -114,12 +114,12 @@ describe("claiming queued jobs", () => {
     expect(rows).toHaveLength(2);
   });
 
-  it("keeps a partial index on queued jobs for the claim query", async () => {
+  it("keeps a partial index on queued jobs in claim order", async () => {
     const result = await testDb.db.execute<{ indexdef: string }>(
-      sql`select indexdef from pg_indexes where indexname = 'jobs_queued_created_at_idx'`,
+      sql`select indexdef from pg_indexes where indexname = 'jobs_queue_idx'`,
     );
     expect(result.rows[0]?.indexdef).toMatch(
-      /\(created_at\) WHERE \(status = 'queued'::job_status\)/,
+      /\(status, priority, created_at, id\) WHERE \(status = 'queued'::job_status\)/,
     );
   });
 });

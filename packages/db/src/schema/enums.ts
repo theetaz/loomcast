@@ -20,6 +20,7 @@ import {
   REFERENCE_PLATFORMS,
   REVIEW_DECISIONS,
   SERIES_STATUSES,
+  SKILL_DRAFT_STATUSES,
   SKILL_KINDS,
   STUDIO_ARTIFACT_KINDS,
   STUDIO_ARTIFACT_ORIGINS,
@@ -28,6 +29,7 @@ import {
   STUDIO_PROJECT_STATUSES,
   STUDIO_REQUESTED_VIA,
   STUDIO_RUN_EXECUTORS,
+  STUDIO_RUN_KINDS,
   STUDIO_RUN_STATUSES,
   STUDIO_SOURCE_KINDS,
   TASK_STATUSES,
@@ -82,3 +84,5 @@ export const studioRequestedVia = pgEnum("studio_requested_via", STUDIO_REQUESTE
 export const studioArtifactKind = pgEnum("studio_artifact_kind", STUDIO_ARTIFACT_KINDS);
 export const studioArtifactOrigin = pgEnum("studio_artifact_origin", STUDIO_ARTIFACT_ORIGINS);
 export const studioCommentTarget = pgEnum("studio_comment_target", STUDIO_COMMENT_TARGETS);
+export const studioRunKind = pgEnum("studio_run_kind", STUDIO_RUN_KINDS);
+export const skillDraftStatus = pgEnum("skill_draft_status", SKILL_DRAFT_STATUSES);

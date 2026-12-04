@@ -49,6 +49,7 @@ const TABLES = [
   "series",
   "series_channels",
   "sessions",
+  "skill_drafts",
   "skill_versions",
   "skills",
   "studio_artifacts",
