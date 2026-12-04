@@ -1,4 +1,10 @@
-import { PutWorkspaceNicheRequestSchema, routes } from "@loomcast/contracts";
+import {
+  CreateResearchPagesRequestSchema,
+  PutWorkspaceNicheRequestSchema,
+  ResearchPagesQuerySchema,
+  routes,
+  UpdateResearchPageRequestSchema,
+} from "@loomcast/contracts";
 import { type Context, Hono } from "hono";
 import type { z } from "zod";
 import type { ModuleDeps } from "../../deps";
@@ -16,6 +22,7 @@ export function readQuery<S extends z.ZodType>(c: Context<AppEnv>, schema: S): z
 }
 
 export const workspaceNotFound = () => notFound("Workspace not found.");
+const pageNotFound = () => notFound("No research page has that id.");
 
 /** The `research.*` and `niche.*` REST routes (spec 9a), all behind a session. */
 export function registerResearchRoutes(
@@ -38,6 +45,43 @@ export function registerResearchRoutes(
     const niche = await research.niche.put(idParam(c, "workspaceId"), input, actor);
     if (niche === null) throw workspaceNotFound();
     return c.json(niche, 200);
+  });
+
+  router.get(routes["research.pages.list"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchPagesQuerySchema);
+    const items = await research.pages.list(idParam(c, "workspaceId"), query);
+    if (items === null) throw workspaceNotFound();
+    return c.json({ items }, 200);
+  });
+
+  router.post(routes["research.pages.create"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateResearchPagesRequestSchema);
+    const pages = await research.pages.create(idParam(c, "workspaceId"), input, actor);
+    if (pages === null) throw workspaceNotFound();
+    return c.json({ pages }, 201);
+  });
+
+  router.get(routes["research.pages.get"].path, async (c) => {
+    userStudioActor(c);
+    const detail = await research.pages.detail(idParam(c));
+    if (detail === null) throw pageNotFound();
+    return c.json(detail, 200);
+  });
+
+  router.patch(routes["research.pages.update"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, UpdateResearchPageRequestSchema);
+    const page = await research.pages.update(idParam(c), input, actor);
+    if (page === null) throw pageNotFound();
+    return c.json(page, 200);
+  });
+
+  router.delete(routes["research.pages.delete"].path, async (c) => {
+    const actor = userStudioActor(c);
+    if (!(await research.pages.remove(idParam(c), actor))) throw pageNotFound();
+    return c.body(null, 204);
   });
 
   app.route("/", router);
