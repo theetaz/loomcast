@@ -33,6 +33,7 @@ import {
   type SystemFeatures,
   TOKEN_PREFIXES,
   TOKEN_SECRET_LENGTH,
+  type ToolCatalog,
   type UserSummary,
   type Workspace,
 } from "@loomcast/contracts";
@@ -77,6 +78,8 @@ export interface MockDb {
    * manifests unless a test sets it. Usage and sample strips are sent only for a named workspace.
    */
   skillCatalog?: SkillCatalogEntry[];
+  /** The published tools catalogue; `MOCK_TOOL_CATALOG` unless a test sets it (null: none yet). */
+  toolCatalog?: ToolCatalog | null;
   /** `skills.samples` answers by skill name; none unless a test adds them. */
   skillSamples?: Record<string, SkillSamples>;
   /** Reported production progress, for the production board; none unless a test adds it. */

@@ -74,7 +74,7 @@ describe("sidebar navigation registry", () => {
       plan: ["knowledge", "competitors", "series"],
       workspace: ["workspace-settings"],
       portfolio: ["portfolio"],
-      app: ["guide", "skills", "settings"],
+      app: ["guide", "skills", "all-tools", "settings"],
     });
     expect(ids).toEqual(Object.values(bySection).flat());
   });
@@ -162,6 +162,7 @@ describe("app sidebar", () => {
     expect(href("Account settings")).toBe("/settings");
     // The app-wide catalogue gives way to Studio's copy inside a workspace.
     expect(within(nav).getAllByRole("link", { name: "Skills" })).toHaveLength(1);
+    expect(within(nav).getAllByRole("link", { name: "Tools" })).toHaveLength(1);
     for (const name of [
       "Approvals",
       "Videos",
@@ -540,6 +541,12 @@ describe("all workspaces sidebar", () => {
     for (const name of ["Publish", "Studio", "Plan"]) {
       expect(within(nav).queryByRole("list", { name })).not.toBeInTheDocument();
     }
+    expect(
+      within(within(nav).getByRole("list", { name: "General" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Guide", "Skills", "Tools", "Account settings"]);
+    expect(within(nav).getByRole("link", { name: "Tools" })).toHaveAttribute("href", "/tools");
     for (const name of ["Guide", "Skills", "Account settings"]) {
       expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
     }

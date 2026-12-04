@@ -110,12 +110,4 @@ describe("skills pages", () => {
     const used = screen.getByRole("region", { name: "Used in" });
     expect(await within(used).findByText("How a QR code works")).toBeInTheDocument();
   });
-
-  it("lists only the open workspace's tools in Studio, each row its anchor", async () => {
-    const { db } = skillsDb();
-    renderApp("/w/unfolded/studio/tools", db);
-    const tools = await screen.findByRole("table", { name: "Tools used in this workspace" });
-    expect(within(tools).getByText("cm say").closest("tr")).toHaveAttribute("id", "tool-cm.say");
-    expect(within(tools).queryByText("cm render")).not.toBeInTheDocument();
-  });
 });

@@ -44,6 +44,7 @@ import { createReviewQueueHandlers } from "./review-queue";
 import { createSchedulerHandlers } from "./scheduler";
 import { createSeriesHandlers } from "./series";
 import { createSkillHandlers } from "./skills";
+import { createToolHandlers } from "./tool-handlers";
 import { createUploadHandlers } from "./uploads";
 import { createUserHandlers } from "./users";
 
@@ -301,6 +302,7 @@ export function createHandlers(db: MockDb) {
     ...createContentHandlers(db),
     ...createFormatHandlers(db),
     ...createSkillHandlers(db),
+    ...createToolHandlers(db),
     ...createSeriesHandlers(db),
     ...createReviewQueueHandlers(db),
     ...createUploadHandlers(db),

@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader } from "@/components/PageHeader";
-import { WorkspaceSkills } from "@/features/skills/WorkspaceSkills";
+import { ToolsCatalogue } from "@/features/tools/ToolsCatalogue";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
 export const Route = createFileRoute("/_app/w/$workspace/studio/tools")({
@@ -8,19 +7,11 @@ export const Route = createFileRoute("/_app/w/$workspace/studio/tools")({
   component: StudioToolsPage,
 });
 
-/** Studio > Tools: the tools this workspace's reports named. */
+/** Studio > Tools: every command production uses, with this workspace's use of each. */
 function StudioToolsPage() {
   return (
     <WorkspacePage title="Tools">
-      {(workspace) => (
-        <>
-          <PageHeader
-            title="Tools"
-            description="Every tool production uses, with its commands and what each does."
-          />
-          <WorkspaceSkills key={workspace.id} workspaceId={workspace.id} only="tools" />
-        </>
-      )}
+      {(workspace) => <ToolsCatalogue key={workspace.id} workspace={workspace} />}
     </WorkspacePage>
   );
 }

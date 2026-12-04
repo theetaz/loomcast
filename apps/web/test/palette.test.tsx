@@ -338,6 +338,7 @@ describe("command palette", () => {
     expect(within(goTo).getByRole("option", { name: /^Skills/ })).toHaveTextContent(
       "across every workspace",
     );
+    expect(within(goTo).getByRole("option", { name: /^Tools/ })).toBeInTheDocument();
     expect(within(goTo).getByRole("option", { name: /^Account settings/ })).toBeInTheDocument();
     expect(within(goTo).queryByRole("option", { name: /^Library/ })).not.toBeInTheDocument();
   });

@@ -100,13 +100,6 @@ export function skillUsageQueryOptions(name: string) {
   });
 }
 
-export function workspaceSkillsQueryOptions(workspaceId: string) {
-  return queryOptions({
-    queryKey: skillKeys.workspace(workspaceId),
-    queryFn: ({ signal }) => api.request("skills.workspace", { params: { workspaceId }, signal }),
-  });
-}
-
 /** `SKILL.md` first, then `skill.json`, then the rest by path. */
 export function sortSkillFiles(files: readonly SkillFile[]): SkillFile[] {
   const rank = (path: string) => (path === "SKILL.md" ? 0 : path === "skill.json" ? 1 : 2);

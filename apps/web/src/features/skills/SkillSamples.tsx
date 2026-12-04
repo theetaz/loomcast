@@ -105,9 +105,14 @@ export function SkillFacts({
                     {toolLabel(tool)}
                   </Link>
                 ) : (
-                  <span key={tool} className="font-mono text-xs">
+                  <Link
+                    key={tool}
+                    to="/tools"
+                    hash={toolAnchor(tool)}
+                    className="rounded-sm font-mono text-xs underline decoration-border underline-offset-2 outline-none hover:text-foreground hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     {toolLabel(tool)}
-                  </span>
+                  </Link>
                 ),
               )}
         </dd>
