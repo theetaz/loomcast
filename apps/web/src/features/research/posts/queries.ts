@@ -1,5 +1,6 @@
 import type {
   CursorPage,
+  ExtractResearchPostsRequest,
   ResearchPost,
   ResearchPostDetail,
   ResearchPostsQueryInput,
@@ -9,6 +10,8 @@ import {
   infiniteQueryOptions,
   type QueryClient,
   queryOptions,
+  useMutation,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
@@ -80,4 +83,51 @@ export function storePost(queryClient: QueryClient, post: ResearchPost) {
   queryClient.setQueryData<ResearchPostDetail>(researchPostKeys.detail(post.id), (detail) =>
     detail ? { ...detail, post } : detail,
   );
+}
+
+/**
+ * Asks for extractions (at most 20 posts). A post queued here shows as queued at once; the
+ * server's `research.post.updated` events follow with the rest.
+ */
+export function useExtractPosts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ExtractResearchPostsRequest) =>
+      api.request("research.posts.extract", { body }),
+    onSuccess: ({ results }) => {
+      for (const result of results) {
+        if (result.outcome !== "queued" && result.outcome !== "reused") continue;
+        patchPost(queryClient, result.videoId, (post) =>
+          post.extractStatus === "running"
+            ? post
+            : { ...post, extractStatus: "queued", extractError: null },
+        );
+        if (result.task) {
+          const task = result.task;
+          queryClient.setQueryData<ResearchPostDetail>(
+            researchPostKeys.detail(result.videoId),
+            (detail) => (detail ? { ...detail, task } : detail),
+          );
+        }
+      }
+    },
+  });
+}
+
+/** Changes a post wherever it is loaded. */
+export function patchPost(
+  queryClient: QueryClient,
+  videoId: string,
+  change: (post: ResearchPost) => ResearchPost,
+) {
+  const lists = queryClient.getQueriesData<PostPages>({ queryKey: researchPostKeys.all });
+  for (const [, data] of lists) {
+    const found = data?.pages?.flatMap((page) => page.items).find((post) => post.id === videoId);
+    if (found) {
+      storePost(queryClient, change(found));
+      return;
+    }
+  }
+  const detail = queryClient.getQueryData<ResearchPostDetail>(researchPostKeys.detail(videoId));
+  if (detail) storePost(queryClient, change(detail.post));
 }

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/PageHeader";
-import { PostsList } from "@/features/research/posts/PostsList";
+import { PostsPage } from "@/features/research/posts/PostsPage";
 import { PostsSearchSchema } from "@/features/research/posts/search";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
@@ -22,12 +22,13 @@ function PostsRoute() {
             title="Posts"
             description="Every post listed from the pages you track. We keep the link and the numbers, not the video."
           />
-          <PostsList
+          <PostsPage
             key={workspace.id}
             workspaceId={workspace.id}
             workspaceParam={workspaceParam}
             search={search}
             onSearchChange={(next) => void navigate({ search: next, replace: true })}
+            readOnly={workspace.status !== "active"}
           />
         </>
       )}

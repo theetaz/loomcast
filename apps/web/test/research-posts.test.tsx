@@ -1,5 +1,8 @@
+import { routes } from "@loomcast/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EXTRACT_MAX, outcomeSummary, selectAll } from "@/features/research/posts/extract";
 import {
   EMPTY_POSTS_FILTER,
   filterFromSearch,
@@ -7,7 +10,7 @@ import {
   postsQuery,
   searchFromFilter,
 } from "@/features/research/posts/search";
-import { mockResearchPost } from "@/mocks/research";
+import { mockResearchPost, mockResearchTask } from "@/mocks/research";
 import { recordRequests } from "./support/kb";
 import { currentPath, renderApp } from "./support/render";
 import { pagesListHandler, postsPath, researchPostsSetup } from "./support/research-posts";
@@ -243,5 +246,171 @@ describe("posts list", () => {
       "href",
       "/w/unfolded/research/pages",
     );
+  });
+});
+
+function morePosts(
+  seed: ReturnType<typeof researchPostsSetup>["seed"],
+  count: number,
+  caption = "Extra post",
+) {
+  return Array.from({ length: count }, (_, n) =>
+    mockResearchPost(
+      {
+        id: `f3142536-4758-496a-8bbc-00000000b${String(n).padStart(3, "0")}`,
+        accountId: seed.pages.tiktok.id,
+        handle: seed.pages.tiktok.handle,
+        platform: "tiktok",
+        caption: `${caption} ${n + 1}`,
+        postedAt: `2026-11-${String(1 + (n % 28)).padStart(2, "0")}T08:00:00.000Z`,
+      },
+      Date.parse(NOW),
+    ),
+  );
+}
+
+function rowOf(postId: string): HTMLElement {
+  const row = screen.getAllByRole("row").find((candidate) => candidate.dataset.postId === postId);
+  if (!row) throw new Error(`No row for ${postId}`);
+  return row;
+}
+
+describe("extraction from the posts list", () => {
+  it("words each outcome of a bulk extraction", () => {
+    const task = mockResearchTask({ id: "t", workspaceId: "w", pageId: "p" });
+    expect(
+      outcomeSummary([
+        { videoId: "a", outcome: "queued", task },
+        { videoId: "b", outcome: "queued", task },
+        { videoId: "c", outcome: "reused", task },
+        { videoId: "d", outcome: "already_done", task: null },
+        { videoId: "e", outcome: "skipped", task: null },
+        { videoId: "f", outcome: "skipped", task: null },
+      ]),
+    ).toBe("2 queued · 1 already runs · 1 already has a breakdown · 2 skipped (not a video)");
+  });
+
+  it("selects at most 20 posts that can be extracted", () => {
+    const { seed } = researchPostsSetup(Date.parse(NOW));
+    const posts = [...Object.values(seed.posts), ...morePosts(seed, 25)];
+    const picked = selectAll(posts, new Set([seed.posts.queued.id, seed.posts.done.id]));
+    expect(picked).toHaveLength(EXTRACT_MAX);
+    // A queued post cannot be asked for again; the done one can (it answers already_done).
+    expect(picked[0]).toBe(seed.posts.done.id);
+    expect(picked).not.toContain(seed.posts.queued.id);
+    expect(picked).not.toContain(seed.posts.image.id);
+  });
+
+  it("extracts one post from its row and shows it queued", async () => {
+    const { db, seed, state } = researchPostsSetup(Date.parse(NOW));
+    const requests = recordRequests();
+    const { user } = renderApp(postsPath, db, [pagesListHandler(Object.values(seed.pages))]);
+    await screen.findByRole("table", { name: "Posts" });
+
+    const row = within(rowOf(seed.posts.listedOnly.id));
+    expect(row.getByText("Listed only")).toBeVisible();
+    // Rows that are under way, done or not videos offer no Extract.
+    expect(
+      within(rowOf(seed.posts.queued.id)).queryByRole("button", { name: /^Extract/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(rowOf(seed.posts.image.id)).queryByRole("button", { name: /^Extract/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(row.getByRole("button", { name: "Extract How a hole becomes a tunnel" }));
+    expect(await screen.findByText("1 queued")).toBeVisible();
+    await waitFor(() => expect(row.getByText("Queued")).toBeVisible());
+    expect(
+      requests.find((request) => request.path === routes["research.posts.extract"].path),
+    ).toMatchObject({ body: { videoIds: [seed.posts.listedOnly.id], depth: "full" } });
+    expect(state.posts.find((post) => post.id === seed.posts.listedOnly.id)?.extractStatus).toBe(
+      "queued",
+    );
+  });
+
+  it("extracts up to 20 selected posts at once", async () => {
+    const { db, seed, state } = researchPostsSetup(Date.parse(NOW));
+    state.posts.push(...morePosts(seed, 25));
+    const requests = recordRequests();
+    const { user } = renderApp(`${postsPath}?size=50`, db, [
+      pagesListHandler(Object.values(seed.pages)),
+    ]);
+    await screen.findByRole("table", { name: "Posts" });
+    const bar = screen.getByRole("toolbar", { name: "Selected posts" });
+    expect(within(bar).getByRole("button", { name: "Extract" })).toBeDisabled();
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select every post that can be extracted" }),
+    );
+    expect(within(bar).getByText(/20 selected/)).toHaveTextContent(
+      "20 selected · at most 20 at a time",
+    );
+    const boxes = screen
+      .getAllByRole("checkbox")
+      .filter((box) => box.getAttribute("aria-label")?.startsWith("Select ") ?? false)
+      .slice(1);
+    const checked = boxes.filter((box) => box.getAttribute("data-state") === "checked");
+    expect(checked).toHaveLength(EXTRACT_MAX);
+    // With 20 picked, the others wait: nothing more can be ticked.
+    const unchecked = boxes.filter((box) => box.getAttribute("data-state") !== "checked");
+    expect(unchecked.every((box) => box.hasAttribute("disabled"))).toBe(true);
+
+    await user.click(screen.getByRole("combobox", { name: "Depth" }));
+    await user.click(await screen.findByRole("option", { name: "Quick (measures only)" }));
+    await user.click(within(bar).getByRole("button", { name: "Extract 20" }));
+
+    const sent = await waitFor(() => {
+      const request = requests.find(
+        (candidate) => candidate.path === routes["research.posts.extract"].path,
+      );
+      if (!request) throw new Error("not sent");
+      return request.body as { videoIds: string[]; depth: string };
+    });
+    expect(sent.videoIds).toHaveLength(EXTRACT_MAX);
+    expect(sent.depth).toBe("quick");
+    // The two done posts were picked too: the server leaves them alone.
+    expect(await screen.findByText("18 queued · 2 already have a breakdown")).toBeVisible();
+    await waitFor(() =>
+      expect(within(bar).getByRole("button", { name: "Extract" })).toBeDisabled(),
+    );
+  });
+
+  it("reports extractions another tab already asked for", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const reused = mockResearchTask({
+      id: "f4253647-5869-4a7b-9ccd-00000000ffff",
+      workspaceId: seed.pages.tiktok.workspaceId,
+      pageId: seed.pages.tiktok.id,
+      postId: seed.posts.listedOnly.id,
+      status: "running",
+    });
+    const { user } = renderApp(postsPath, db, [
+      pagesListHandler(Object.values(seed.pages)),
+      http.post(`*${routes["research.posts.extract"].path}`, () =>
+        HttpResponse.json({
+          results: [{ videoId: seed.posts.listedOnly.id, outcome: "reused", task: reused }],
+        }),
+      ),
+    ]);
+    await screen.findByRole("table", { name: "Posts" });
+    await user.click(
+      within(rowOf(seed.posts.listedOnly.id)).getByRole("button", {
+        name: "Extract How a hole becomes a tunnel",
+      }),
+    );
+    expect(await screen.findByText("1 already runs")).toBeVisible();
+    await waitFor(() =>
+      expect(within(rowOf(seed.posts.listedOnly.id)).getByText("Queued")).toBeVisible(),
+    );
+  });
+
+  it("extracts nothing in an archived workspace", async () => {
+    const { db, seed, workspace } = researchPostsSetup(Date.parse(NOW));
+    workspace.status = "archived";
+    renderApp(postsPath, db, [pagesListHandler(Object.values(seed.pages))]);
+    await screen.findByRole("table", { name: "Posts" });
+    expect(screen.queryByRole("toolbar", { name: "Selected posts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Extract/ })).not.toBeInTheDocument();
   });
 });

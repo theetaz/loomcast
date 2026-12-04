@@ -105,10 +105,11 @@ export function PostsList({
 
   const reportRef = useRef(onPostsChange);
   reportRef.current = onPostsChange;
-  const ids = posts.map((post) => post.id).join(",");
+  // Rows and their extraction states, so the bulk selection follows live changes.
+  const shown = posts.map((post) => `${post.id}:${post.extractStatus}`).join(",");
   useEffect(() => {
     reportRef.current?.(posts);
-  }, [ids]);
+  }, [shown]);
 
   const changeFilter = (next: PostsFilter) =>
     onSearchChange(searchFromFilter(next, { view: search.view, size: search.size }));

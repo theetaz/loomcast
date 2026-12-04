@@ -1,5 +1,7 @@
 import {
   type ApiError,
+  ExtractResearchPostsRequestSchema,
+  type ExtractResearchPostsResponse,
   type ResearchPage,
   type ResearchPost,
   type ResearchPostDetail,
@@ -10,8 +12,8 @@ import {
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
-import type { MockDb } from "./db";
-import { type MockResearch, researchSeed } from "./research";
+import { type MockDb, mockId, publish } from "./db";
+import { type MockResearch, mockResearchTask, researchSeed, toPageRef } from "./research";
 
 // The mock API of Research > Posts and the post page (workstream E): the posts list with its
 // filters and cursor, extraction one by one or in bulk with its four outcomes, a post's detail,
@@ -29,6 +31,7 @@ function apiError(status: number, code: string, message: string, details?: unkno
 }
 
 const unauthorized = () => apiError(401, "unauthorized", "Sign in to continue.");
+const notFound = () => apiError(404, "not_found", "That post does not exist.");
 
 function invalid(error: z.ZodError) {
   return apiError(
@@ -133,6 +136,26 @@ function workspaceOf(state: MockResearchPosts, post: ResearchPost): string | nul
   return state.pages.find((page) => page.id === post.accountId)?.workspaceId ?? null;
 }
 
+function detailOf(state: MockResearchPosts, post: ResearchPost): ResearchPostDetail | null {
+  const page = state.pages.find((entry) => entry.id === post.accountId);
+  if (!page) return null;
+  const facts = state.facts[post.id] ?? {
+    intel: null,
+    shots: [],
+    frames: [],
+    sprite: null,
+    snapshots: [],
+    task: null,
+  };
+  const newest = [...state.tasks].reverse().find((task) => task.postId === post.id);
+  return { post, page: toPageRef(page), ...facts, task: newest ?? facts.task };
+}
+
+function storePost(db: MockDb, state: MockResearchPosts, post: ResearchPost) {
+  state.posts = state.posts.map((entry) => (entry.id === post.id ? post : entry));
+  publish(db, { type: "research.post.updated", payload: { post } });
+}
+
 function matches(text: string | null, words: string): boolean {
   return (text ?? "").toLowerCase().includes(words.toLowerCase());
 }
@@ -181,6 +204,55 @@ export function createResearchPostHandlers(db: MockDb) {
       const items = matching.slice(offset, offset + limit);
       const next = offset + limit < matching.length ? String(offset + limit) : null;
       return HttpResponse.json({ items, nextCursor: next });
+    }),
+
+    http.post(path("research.posts.extract"), async ({ request }) => {
+      if (!db.signedIn) return unauthorized();
+      const parsed = ExtractResearchPostsRequestSchema.safeParse(await request.json());
+      if (!parsed.success) return invalid(parsed.error);
+      const rows = state();
+      const posts = parsed.data.videoIds.map((id) => rows.posts.find((post) => post.id === id));
+      if (posts.some((post) => post === undefined)) return notFound();
+      const workspaces = new Set(posts.map((post) => post && workspaceOf(rows, post)));
+      if (workspaces.size > 1) {
+        return apiError(400, "validation_failed", "Pick posts of one workspace.");
+      }
+      const now = Date.now();
+      const results: ExtractResearchPostsResponse["results"] = [];
+      for (const post of posts as ResearchPost[]) {
+        const current = detailOf(rows, post)?.task ?? null;
+        if (post.kind === "image" || post.kind === "text" || post.extractStatus === "skipped") {
+          results.push({ videoId: post.id, outcome: "skipped", task: null });
+        } else if (post.extractStatus === "queued" || post.extractStatus === "running") {
+          results.push({ videoId: post.id, outcome: "reused", task: current });
+        } else if (post.extractStatus === "done" && !parsed.data.force) {
+          results.push({ videoId: post.id, outcome: "already_done", task: null });
+        } else {
+          const task = mockResearchTask(
+            {
+              id: mockId(),
+              workspaceId: workspaceOf(rows, post) ?? "",
+              pageId: post.accountId,
+              postId: post.id,
+              label: `Extract ${post.externalId}`,
+              status: "queued",
+              wait: { reason: "busy", ahead: 0 },
+              createdAt: new Date(now).toISOString(),
+            },
+            now,
+          );
+          rows.tasks.push(task);
+          storePost(db, rows, {
+            ...post,
+            extractStatus: "queued",
+            extractError: null,
+            updatedAt: task.createdAt,
+          });
+          publish(db, { type: "research.task.updated", payload: { task } });
+          results.push({ videoId: post.id, outcome: "queued", task });
+        }
+      }
+      return HttpResponse.json({ results });
     }),
   ];
 }
