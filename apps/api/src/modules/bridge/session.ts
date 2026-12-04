@@ -86,6 +86,11 @@ export class BridgeSession implements DispatchSession {
   #jobTypes = new Set<JobType>();
   /** Free slots the agent last reported. */
   #credits: Credits = { producer: 0, render: 0, tool: 0 };
+  /**
+   * Total slots per class: `hello.capabilities.slots`, or the credits in `hello` for an agent
+   * that does not report capabilities (it is idle when it connects, so they are all its slots).
+   */
+  #slots: Credits = { producer: 0, render: 0, tool: 0 };
   /** Jobs sent with `job.assign` and not yet accepted or rejected, with their class. */
   readonly #pending = new Map<string, ConcurrencyClass>();
   /** Jobs this agent was told to stop, with the time the entry expires. */
@@ -183,6 +188,7 @@ export class BridgeSession implements DispatchSession {
       deviceId: this.deviceId,
       jobTypes: [...this.#jobTypes],
       credits,
+      slots: { ...this.#slots },
       exclude: [...this.#cancelling.keys()],
     };
   }
@@ -352,6 +358,7 @@ export class BridgeSession implements DispatchSession {
     }
     this.#jobTypes = new Set(hello.jobTypes);
     this.#credits = { ...hello.credits };
+    this.#slots = { ...(hello.capabilities?.slots ?? hello.credits) };
     const resumed = await lifecycle.resume(this.deviceId, hello.resume, timings.leaseMs);
     if (this.#isClosed()) {
       return;

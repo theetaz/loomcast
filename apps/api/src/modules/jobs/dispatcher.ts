@@ -26,6 +26,11 @@ export interface DispatchTarget {
   jobTypes: readonly JobType[];
   /** Free slots per concurrency class, net of jobs already sent and not yet answered. */
   credits: Credits;
+  /**
+   * Total slots per concurrency class (`hello.capabilities.slots`, or the first credits of an
+   * agent that sends none). Orders agents by load; defaults to `credits`.
+   */
+  slots?: Credits;
   /** Jobs this agent must not get now, for example ones it is still stopping. */
   exclude?: readonly string[];
 }
@@ -52,19 +57,31 @@ export interface DispatchSession {
   assign(job: JobRow, credentials: JobCredentials | null): boolean;
 }
 
+/** Narrows one claim. */
+export interface ClaimOptions {
+  /** Only these classes. Defaults to every class the agent has a credit and a job type for. */
+  classes?: readonly ConcurrencyClass[];
+  /** At most this many jobs per class, and never more than the agent's credits. */
+  limit?: number;
+}
+
 export interface Dispatcher {
   /**
    * Claims queued jobs for one agent in a single transaction: `FOR UPDATE SKIP LOCKED` filtered by
    * its job types and device affinity, at most its credits per concurrency class (`producer`,
-   * `render`, `tool`), oldest first. Each class is claimed on its own, so a `tool.run` job never
+   * `render`, `tool`) or `options.limit`, oldest first. Each class is claimed on its own, so a `tool.run` job never
    * waits for a chat turn or a render, and a `tool.run` job goes only to an agent that advertised
    * the type and a `tool` credit.
    * The claimed jobs are `dispatched` to the device, with the attempt counted. A job whose type
    * has MCP access gets a fresh job token in the same transaction; any token left from an earlier
    * assignment is revoked first.
    */
-  claim(target: DispatchTarget): Promise<Assignment[]>;
-  /** Asks for a dispatch round. Calls while a round runs are folded into one more round. */
+  claim(target: DispatchTarget, options?: ClaimOptions): Promise<Assignment[]>;
+  /**
+   * Asks for a dispatch round. A round is fair: for each class it orders the agents by load
+   * (`busy / slots`, least first, ties by a rotation that moves each round) and gives each agent
+   * **one** job, then repeats these passes until one assigns nothing. Two agents with two free
+   * slots each and two queued jobs get one job each. Calls while a round runs are folded into one more round. */
   trigger(): void;
   /** Runs dispatch rounds until no trigger is pending. */
   run(): Promise<void>;
@@ -94,6 +111,24 @@ function typesByClass(types: readonly JobType[]): Map<ConcurrencyClass, JobType[
     result.set(cls, [...(result.get(cls) ?? []), type]);
   }
   return result;
+}
+
+/** True when the agent has a free slot of `cls` and runs a job type of that class. */
+function takesClass(target: DispatchTarget, cls: ConcurrencyClass): boolean {
+  return (
+    target.credits[cls] > 0 &&
+    target.jobTypes.some((type) => getJobDefinition(type).concurrencyClass === cls)
+  );
+}
+
+/**
+ * How busy an agent is in `cls`, from 0 (idle) to 1 (full): `busy / slots`. Free credits above
+ * the reported slots (an agent that grew its slots) read as an idle agent.
+ */
+export function loadOf(target: DispatchTarget, cls: ConcurrencyClass): number {
+  const free = target.credits[cls];
+  const slots = Math.max(target.slots?.[cls] ?? free, free);
+  return slots === 0 ? 1 : (slots - free) / slots;
 }
 
 export function createDispatcher(deps: DispatcherDeps): Dispatcher {
@@ -127,9 +162,10 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     };
   }
 
-  async function claim(target: DispatchTarget): Promise<Assignment[]> {
+  async function claim(target: DispatchTarget, options: ClaimOptions = {}): Promise<Assignment[]> {
     const byClass = typesByClass(target.jobTypes);
-    const wanted = CONCURRENCY_CLASSES.filter(
+    const classes = options.classes ?? CONCURRENCY_CLASSES;
+    const wanted = classes.filter(
       (cls) => target.credits[cls] > 0 && (byClass.get(cls)?.length ?? 0) > 0,
     );
     if (wanted.length === 0) {
@@ -159,7 +195,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
             ),
           )
           .orderBy(asc(jobs.createdAt), asc(jobs.id))
-          .limit(target.credits[cls])
+          .limit(Math.min(target.credits[cls], options.limit ?? target.credits[cls]))
           .for("update", { of: jobs, skipLocked: true });
         if (candidates.length === 0) {
           continue;
@@ -197,17 +233,64 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     });
   }
 
-  async function dispatchTo(session: DispatchSession): Promise<void> {
+  /**
+   * Claims at most one job of `cls` for `session` and sends it. Returns how many were sent: an
+   * assignment that cannot be delivered goes back to the queue and counts as none.
+   */
+  async function dispatchOne(session: DispatchSession, cls: ConcurrencyClass): Promise<number> {
     const target = session.target();
-    if (target === null) {
-      return;
+    if (target === null || target.credits[cls] <= 0) {
+      return 0;
     }
-    const assignments = await claim(target);
+    const assignments = await claim(target, { classes: [cls], limit: 1 });
+    let sent = 0;
     for (const { job, credentials } of assignments) {
-      if (!session.assign(job, credentials)) {
-        logger.info({ jobId: job.id, deviceId: job.claimedByDevice }, "assignment not delivered");
-        // Re-queueing revokes the job token minted for this assignment.
-        await lifecycle.requeueDispatched(target.deviceId, job.id);
+      if (session.assign(job, credentials)) {
+        sent += 1;
+        continue;
+      }
+      logger.info({ jobId: job.id, deviceId: job.claimedByDevice }, "assignment not delivered");
+      // Re-queueing revokes the job token minted for this assignment.
+      await lifecycle.requeueDispatched(target.deviceId, job.id);
+    }
+    return sent;
+  }
+
+  /** Passes over the agents that may take a job of `cls`, one job each, until a pass sends none. */
+  async function dispatchClass(
+    cls: ConcurrencyClass,
+    sessions: readonly DispatchSession[],
+  ): Promise<void> {
+    const finished = new Set<DispatchSession>();
+    for (;;) {
+      const ranked: { session: DispatchSession; load: number; rank: number }[] = [];
+      for (const [rank, session] of sessions.entries()) {
+        if (finished.has(session)) {
+          continue;
+        }
+        const target = session.target();
+        if (target === null || !takesClass(target, cls)) {
+          finished.add(session);
+          continue;
+        }
+        ranked.push({ session, load: loadOf(target, cls), rank });
+      }
+      ranked.sort((a, b) => a.load - b.load || a.rank - b.rank);
+      let sent = 0;
+      for (const { session } of ranked) {
+        try {
+          const count = await dispatchOne(session, cls);
+          if (count === 0) {
+            finished.add(session);
+          }
+          sent += count;
+        } catch (error) {
+          finished.add(session);
+          logger.error({ err: error, deviceId: session.deviceId }, "dispatch failed");
+        }
+      }
+      if (sent === 0) {
+        return;
       }
     }
   }
@@ -217,15 +300,12 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     if (sessions.length === 0) {
       return;
     }
-    // Start with a different agent each round so no device always gets the oldest jobs first.
+    // Agents equally loaded are served in an order that starts somewhere else each round, so no
+    // device always gets the oldest jobs first.
     rotation = (rotation + 1) % sessions.length;
     const ordered = [...sessions.slice(rotation), ...sessions.slice(0, rotation)];
-    for (const session of ordered) {
-      try {
-        await dispatchTo(session);
-      } catch (error) {
-        logger.error({ err: error, deviceId: session.deviceId }, "dispatch failed");
-      }
+    for (const cls of CONCURRENCY_CLASSES) {
+      await dispatchClass(cls, ordered);
     }
   }
 
