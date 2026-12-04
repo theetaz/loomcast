@@ -38,6 +38,7 @@ import { postDetailQueryOptions, useExtractPosts, useSaveToKnowledge } from "../
 import { usePostsLive } from "../posts/use-posts-live";
 import { BeatsCard, HookCard } from "./Breakdown";
 import { KeyframesCard } from "./Keyframes";
+import { MadeOfCard, SignatureCard } from "./MadeOf";
 import { failureOf, intelWarningText, taskWaitText, unavailableText } from "./words";
 
 const postedDate = new Intl.DateTimeFormat("en-GB", {
@@ -102,19 +103,34 @@ function PostView({
       <PostHeader detail={detail} workspaceParam={workspaceParam} readOnly={readOnly} />
       <PostStatus detail={detail} workspaceParam={workspaceParam} readOnly={readOnly} />
       {intel ? (
-        <div data-slot="post-main" className="flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1">
-          <KeyframesCard
-            sprite={detail.sprite}
-            frames={detail.frames}
-            shots={detail.shots}
-            note={
-              detail.sprite
-                ? `one sprite · ${detail.frames.length} cells · ${detail.sprite.cellW} px`
-                : undefined
-            }
-          />
-          <HookCard intel={intel} />
-          <BeatsCard intel={intel} shots={detail.shots} />
+        <div
+          data-slot="post-grid"
+          className="grid items-stretch gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]"
+        >
+          <div
+            data-slot="post-main"
+            className="flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1"
+          >
+            <KeyframesCard
+              sprite={detail.sprite}
+              frames={detail.frames}
+              shots={detail.shots}
+              note={
+                detail.sprite
+                  ? `one sprite · ${detail.frames.length} cells · ${detail.sprite.cellW} px`
+                  : undefined
+              }
+            />
+            <HookCard intel={intel} />
+            <BeatsCard intel={intel} shots={detail.shots} />
+          </div>
+          <div
+            data-slot="post-side"
+            className="flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1"
+          >
+            <MadeOfCard intel={intel} />
+            <SignatureCard intel={intel} />
+          </div>
         </div>
       ) : (
         <>

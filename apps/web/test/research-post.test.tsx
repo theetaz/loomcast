@@ -3,12 +3,23 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   beatSegments,
+  captionsText,
+  ctaText,
   failureOf,
   frameRole,
+  hashText,
   madeWithLabel,
+  madeWithText,
+  musicText,
+  pacingText,
+  sfxText,
+  styleGroups,
   taskWaitText,
+  textStyleText,
   unavailableText,
+  voiceText,
 } from "@/features/research/post/words";
+import { mockStoredIntel } from "@/mocks/research";
 import { recordRequests } from "./support/kb";
 import { renderApp } from "./support/render";
 import { postPath, researchPostsSetup } from "./support/research-posts";
@@ -313,5 +324,112 @@ describe("post page", () => {
       expect(screen.queryByRole("button", { name: /^Extract/ })).not.toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: "Save to Knowledge" })).not.toBeInTheDocument();
+  });
+});
+
+/** Colour 0.5, layout 0.1, pacing 1, production 0 and 0.25 alternating, sound 0.8. */
+function fixedVector(): number[] {
+  return [
+    ...Array<number>(16).fill(0.5),
+    ...Array<number>(13).fill(0.1),
+    ...Array<number>(6).fill(1),
+    ...Array.from({ length: 8 }, (_, i) => (i % 2 === 0 ? 0 : 0.25)),
+    ...Array<number>(5).fill(0.8),
+  ];
+}
+
+describe("what a post is made of", () => {
+  it("words each part of the intel", () => {
+    const intel = mockStoredIntel(Date.parse(NOW));
+    expect(pacingText(intel.pacing)).toBe(
+      "5.1 cuts a minute · 11.8 s a shot · 168 words a minute · speech 92%",
+    );
+    expect(voiceText(intel.voice)).toBe("A person, male, English");
+    expect(voiceText({ present: true, source: "tts", gender: null, language: null })).toBe(
+      "Text to speech",
+    );
+    expect(voiceText(null)).toBe("No voice");
+    expect(musicText(intel.music)).toBe("92 BPM · A minor · ambient · licensed");
+    expect(musicText({ ...intel.music, present: false } as never)).toBe("None");
+    expect(sfxText(intel.sfx)).toBe("Whoosh ×3, impact ×1");
+    expect(sfxText([])).toBe("None");
+    expect(textStyleText(intel.textStyle)).toBe(
+      "Caps, bold, animated · top and middle · covers 6%",
+    );
+    expect(captionsText(intel.captions)).toBe("Burned in, 3 words a line, middle, pop");
+    expect(madeWithText(intel.madeWith)).toBe("3D render 70%, Screen recording 30%");
+    expect(ctaText(intel.cta)).toBe("“Follow to build the next one” (follow, at 1:08)");
+    expect(ctaText(null)).toBe("None");
+    expect(hashText("8f3a1c0e5b7d2946")).toBe("8f3a·1c0e·5b7d·2946");
+  });
+
+  it("cuts the style vector into its five groups", () => {
+    const groups = styleGroups(fixedVector());
+    expect(groups?.map((group) => [group.label, group.values.length, group.mean])).toEqual([
+      ["Colour", 16, 0.5],
+      ["Layout", 13, 0.1],
+      ["Pacing", 6, 1],
+      ["Production", 8, 0.13],
+      ["Sound", 5, 0.8],
+    ]);
+    expect(styleGroups(null)).toBeNull();
+    expect(styleGroups([0.1, 0.2])).toBeNull();
+  });
+
+  it("shows the palette and the style groups as bars beside the breakdown", async () => {
+    const { db, seed, state } = researchPostsSetup(Date.parse(NOW));
+    const facts = state.facts[seed.posts.done.id];
+    if (!facts?.intel) throw new Error("no intel");
+    facts.intel = { ...facts.intel, styleVec: fixedVector() };
+    const { container } = renderApp(postPath(seed.posts.done.id), db);
+
+    const made = await screen.findByRole("region", { name: "Made of" });
+    expect(within(made).getByText("A person, male, English")).toBeVisible();
+    expect(within(made).getByText("9:16 · 1:11")).toBeVisible();
+    expect(within(made).getByRole("list", { name: "Takeaways" })).toHaveTextContent(
+      "One problem per beat.",
+    );
+
+    const signature = screen.getByRole("region", { name: /^Signature/ });
+    expect(within(signature).getByText("pHash 8f3a·1c0e·5b7d·2946")).toBeVisible();
+    const palette = within(signature).getByRole("img", { name: /^Palette:/ });
+    expect(palette).toHaveAccessibleName(
+      "Palette: #1a1c20 48%, #c8a26b 24%, #f2efe9 14%, #5b6b7a 9%, #9a3b2e 5%",
+    );
+    const swatches = Array.from(palette.querySelectorAll<HTMLElement>("[data-hex]"));
+    expect(swatches.map((swatch) => swatch.style.flexGrow)).toEqual([
+      "0.48",
+      "0.24",
+      "0.14",
+      "0.09",
+      "0.05",
+    ]);
+
+    const vector = within(signature).getByRole("list", { name: "Style vector" });
+    expect(within(vector).getByRole("img", { name: "Colour: 16 values, mean 0.50" })).toBeVisible();
+    const production = within(vector).getByRole("img", { name: /^Production/ });
+    expect(Array.from(production.children).map((bar) => (bar as HTMLElement).style.height)).toEqual(
+      ["0%", "25%", "0%", "25%", "0%", "25%", "0%", "25%"],
+    );
+    expect(within(vector).getByRole("img", { name: /^Sound/ }).children).toHaveLength(5);
+
+    // Two columns that end level: they stretch, and each one's last card grows.
+    const grid = container.querySelector("[data-slot=post-grid]");
+    expect(grid).toHaveClass("grid", "items-stretch");
+    for (const slot of ["post-main", "post-side"]) {
+      expect(container.querySelector(`[data-slot=${slot}]`)).toHaveClass("*:last:flex-1");
+    }
+    expect(container.querySelector("[data-slot=post-side]")?.lastElementChild).toBe(signature);
+  });
+
+  it("says when there is no style vector", async () => {
+    const { db, seed, state } = researchPostsSetup(Date.parse(NOW));
+    const facts = state.facts[seed.posts.done.id];
+    if (!facts?.intel) throw new Error("no intel");
+    facts.intel = { ...facts.intel, styleVec: null, hookPhash: null };
+    renderApp(postPath(seed.posts.done.id), db);
+    expect(
+      await screen.findByText("No style vector: this extraction kept no frames to measure it on."),
+    ).toBeVisible();
   });
 });

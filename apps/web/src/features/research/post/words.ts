@@ -195,3 +195,157 @@ export function unavailableText(detail: ResearchPostDetail): string | null {
       return `The post started asking for a login${on}. What we measured is kept.`;
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Made of and Signature
+
+const languageNames = (() => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" });
+  } catch {
+    return null;
+  }
+})();
+
+/** `en` is "English"; an unknown code stays as it is. */
+export function languageName(code: string | null): string | null {
+  if (!code) return null;
+  try {
+    return languageNames?.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+const oneDecimal = (value: number) => `${Math.round(value * 10) / 10}`;
+
+/** "5.1 cuts a minute · 11.8 s a shot · 168 words a minute · speech 92%". */
+export function pacingText(pacing: StoredPostIntel["pacing"]): string {
+  const parts = [
+    pacing.cutsPerMinute !== null ? `${oneDecimal(pacing.cutsPerMinute)} cuts a minute` : null,
+    pacing.avgShotS !== null ? `${oneDecimal(pacing.avgShotS)} s a shot` : null,
+    pacing.wordsPerMinute !== null ? `${Math.round(pacing.wordsPerMinute)} words a minute` : null,
+    pacing.speechShare !== null ? `speech ${percent(pacing.speechShare)}` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : `${pacing.shots} shots`;
+}
+
+const VOICE_SOURCES = { human: "A person", tts: "Text to speech", unknown: "A voice" } as const;
+
+/** "A person, male, English", "Text to speech", "No voice". */
+export function voiceText(voice: StoredPostIntel["voice"]): string {
+  if (!voice?.present) return "No voice";
+  return [VOICE_SOURCES[voice.source], voice.gender, languageName(voice.language)]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** "92 BPM · A minor · ambient · licensed", or "None". */
+export function musicText(music: StoredPostIntel["music"]): string {
+  if (!music?.present) return "None";
+  const parts = [
+    music.bpm !== null ? `${Math.round(music.bpm)} BPM` : null,
+    music.key,
+    music.genre,
+    music.source,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : "Present";
+}
+
+/** "Whoosh ×3, impact ×1", or "None". */
+export function sfxText(sfx: StoredPostIntel["sfx"]): string {
+  if (sfx.length === 0) return "None";
+  return sfx
+    .map((effect, index) => {
+      const name =
+        index === 0 ? effect.type.charAt(0).toUpperCase() + effect.type.slice(1) : effect.type;
+      return `${name} ×${effect.times.length}`;
+    })
+    .join(", ");
+}
+
+/** "Caps, bold, animated · top and middle · covers 6%", or "No text". */
+export function textStyleText(style: StoredPostIntel["textStyle"]): string {
+  if (!style) return "No text";
+  const look = [style.caps ? "Caps" : null, style.weight, style.animated ? "animated" : null]
+    .filter(Boolean)
+    .join(", ");
+  const where =
+    style.positions.length > 1
+      ? `${style.positions.slice(0, -1).join(", ")} and ${style.positions.at(-1)}`
+      : style.positions[0];
+  return [look || null, where ?? null, `covers ${percent(style.density)}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** "Burned in, 3 words a line, middle, pop", or "None". */
+export function captionsText(captions: StoredPostIntel["captions"]): string {
+  if (!captions?.present) return "None";
+  return [
+    captions.burnedIn === false ? "Added by the platform" : captions.burnedIn ? "Burned in" : null,
+    captions.wordsPerLine !== null ? `${Math.round(captions.wordsPerLine)} words a line` : null,
+    captions.position,
+    captions.style,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** "3D render 70%, Screen recording 30%", biggest first. */
+export function madeWithText(madeWith: StoredPostIntel["madeWith"]): string {
+  const entries = Object.entries(madeWith).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return "Unknown";
+  return entries.map(([kind, share]) => `${madeWithLabel(kind)} ${percent(share)}`).join(", ");
+}
+
+/** The call to action and where it comes. */
+export function ctaText(cta: StoredPostIntel["cta"]): string {
+  if (!cta) return "None";
+  const at = cta.atS !== null ? `at ${formatAt(cta.atS)}` : null;
+  const meta = [cta.type, at].filter(Boolean).join(", ");
+  return meta ? `“${cta.text}” (${meta})` : `“${cta.text}”`;
+}
+
+/** A 64-bit hash in four groups for reading: `8f3a·1c0e·5b7d·2946`. */
+export function hashText(hash: string): string {
+  return hash.match(/.{1,4}/g)?.join("·") ?? hash;
+}
+
+/** The style vector's five groups, in the order `cm signature` writes them (spec 8b). */
+export const STYLE_GROUPS = [
+  { key: "colour", label: "Colour", size: 16 },
+  { key: "layout", label: "Layout", size: 13 },
+  { key: "pacing", label: "Pacing", size: 6 },
+  { key: "production", label: "Production", size: 8 },
+  { key: "sound", label: "Sound", size: 5 },
+] as const;
+
+export interface StyleGroup {
+  key: (typeof STYLE_GROUPS)[number]["key"];
+  label: string;
+  values: number[];
+  /** The group's mean, 0..1. */
+  mean: number;
+}
+
+/** The 48 numbers cut into their groups; null when the vector is missing or not 48 long. */
+export function styleGroups(vector: readonly number[] | null): StyleGroup[] | null {
+  const total = STYLE_GROUPS.reduce((sum, group) => sum + group.size, 0);
+  if (!vector || vector.length !== total) return null;
+  let start = 0;
+  return STYLE_GROUPS.map((group) => {
+    const values = vector
+      .slice(start, start + group.size)
+      .map((value) => Math.min(1, Math.max(0, value)));
+    start += group.size;
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    return { key: group.key, label: group.label, values, mean: Math.round(mean * 100) / 100 };
+  });
+}
+
+/** "#1a1c20 48%, #c8a26b 24%, …" for the palette's spoken name. */
+export function paletteText(palette: StoredPostIntel["palette"]): string {
+  return palette.map((color) => `${color.hex} ${percent(color.share)}`).join(", ");
+}
