@@ -1,6 +1,7 @@
 import {
   CreateStudioArtifactUploadRequestSchema,
   CreateStudioCommentRequestSchema,
+  CreateStudioLibraryItemRequestSchema,
   CreateStudioNoteRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
@@ -20,6 +21,7 @@ import type { ModuleDeps } from "../../deps";
 import { notFound, validationFailed } from "../../lib/errors";
 import { idParam, issueDetails, readJson } from "../../lib/http";
 import type { AppEnv } from "../../types";
+import { contentServiceFor } from "../content";
 import { serviceFor } from "../content/support";
 import { userStudioActor } from "./actor";
 import { createRunExecutor } from "./executor";
@@ -79,7 +81,11 @@ export {
  */
 export function studioServiceFor(deps: ModuleDeps): StudioService {
   return serviceFor(deps, "studio", () =>
-    createStudioService({ ...deps, runExecutor: createRunExecutor(deps) }),
+    createStudioService({
+      ...deps,
+      runExecutor: createRunExecutor(deps),
+      content: contentServiceFor(deps),
+    }),
   );
 }
 
@@ -230,6 +236,12 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
 
   router.post(routes["studio.artifacts.markFinal"].path, async (c) => {
     return c.json(await studio.scripts.markFinal(idParam(c), userStudioActor(c)), 201);
+  });
+
+  router.post(routes["studio.artifacts.toLibrary"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioLibraryItemRequestSchema);
+    return c.json(await studio.library.toLibrary(idParam(c), input, actor), 201);
   });
 
   router.delete(routes["studio.artifacts.delete"].path, async (c) => {

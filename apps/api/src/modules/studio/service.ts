@@ -4,12 +4,14 @@ import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
+import type { ContentService } from "../content";
 import type { JobsService } from "../jobs/service";
 import { type ArtifactsService, createArtifactsService } from "./artifacts";
 import { createStudioChanges } from "./changes";
 import { type CommentsService, createCommentsService } from "./comments";
 import type { StudioContext } from "./context";
 import { createItemsService, type ItemsService } from "./items";
+import { createLibraryService, type LibraryService } from "./library";
 import { NO_CAPACITY, OFFLINE_PRESENCE, type RunLive } from "./live";
 import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
@@ -32,6 +34,8 @@ export interface StudioServiceDeps {
   capacity?: CapacityReader;
   /** Queues the jobs of reviews and skill runs; without it they stay `queued` with no job. */
   jobs?: Pick<JobsService, "enqueue">;
+  /** Makes Library items for "Send to Library"; without it that answers 503. */
+  content?: Pick<ContentService, "create" | "createVersion">;
 }
 
 /** Leaves every run `queued`, with no job. */
@@ -58,6 +62,8 @@ export interface StudioService {
   items: ItemsService;
   /** Text artifacts written in the app or by agents, and script versions. */
   scripts: ScriptsService;
+  /** Sends a project's video or image to the Library as a draft item. */
+  library: LibraryService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -87,5 +93,6 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     comments: createCommentsService(ctx),
     items: createItemsService(ctx, projects.get),
     scripts: createScriptsService(ctx),
+    library: createLibraryService(ctx, deps.content ?? null),
   };
 }
