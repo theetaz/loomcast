@@ -45,11 +45,14 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "d3-geo": "^3.1.1",
     "jsdom": "catalog:",
     "msw": "^3.0.3",
     "tailwindcss": "catalog:",
+    "topojson-client": "^3.1.0",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "world-atlas": "^2.0.2"
   }
 }
