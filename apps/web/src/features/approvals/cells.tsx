@@ -1,13 +1,16 @@
 import type { ApprovalItem, Channel, ContentItem, ScheduledPost } from "@loomcast/contracts";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
-import { TriangleAlertIcon } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { PlayIcon, TriangleAlertIcon } from "lucide-react";
+import { type KeyboardEvent, useCallback } from "react";
 import { channelLabel, PlatformDot, platformLabel } from "@/features/channels/platforms";
 import { ItemLink } from "@/features/content-item/ItemLink";
+import { contentItemQueryOptions } from "@/features/content-item/queries";
 import { formatDuration } from "@/features/library/format";
 import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { deadlineOf } from "@/features/review-queue/deadline";
+import { Poster } from "@/features/review-queue/Poster";
 import { formatDateTime } from "@/lib/format";
 import { type CountdownTone, slotCountdown } from "./countdown";
 
@@ -18,6 +21,59 @@ import { type CountdownTone, slotCountdown } from "./countdown";
 
 /** Marks the title links that `j` and `k` move between (`useQueueKeys`). */
 export const ROW_LINK = "a[data-queue-link]";
+
+/** Marks the button that opened the quick-look player, where focus returns when it closes. */
+export const WATCH_BUTTON = "[data-watch-button]";
+
+/**
+ * Reads a video's detail (for its render) ahead of a click: on hover and focus of what plays it.
+ * The list items carry the poster, not the render.
+ */
+export function usePrefetchItem(): (itemId: string) => void {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (itemId) => void queryClient.prefetchQuery(contentItemQueryOptions(itemId)),
+    [queryClient],
+  );
+}
+
+/** Opens the quick-look player from a title link: Space, as Enter opens the page. */
+export function watchOnSpace(onWatch: () => void) {
+  return (event: KeyboardEvent<HTMLAnchorElement>) => {
+    if (event.key !== " " || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+      return;
+    }
+    // Space would scroll the page.
+    event.preventDefault();
+    onWatch();
+  };
+}
+
+/** The table's thumbnail: a button that opens the quick-look player, with a play glyph on hover. */
+export function WatchThumbnail({ entry, onWatch }: { entry: ApprovalItem; onWatch: () => void }) {
+  const { item } = entry;
+  const prefetch = usePrefetchItem();
+  return (
+    <button
+      type="button"
+      data-watch-button=""
+      aria-label={`Watch ${item.title}`}
+      title="Watch"
+      onClick={onWatch}
+      onPointerEnter={() => prefetch(item.id)}
+      onFocus={() => prefetch(item.id)}
+      className="group/watch relative shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Poster preview={item.preview} format={item.format} className="w-10" />
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 grid place-items-center rounded-sm bg-black/40 opacity-0 transition-opacity duration-150 group-hover/watch:opacity-100 group-focus-visible/watch:opacity-100 motion-reduce:transition-none"
+      >
+        <PlayIcon className="size-4 fill-white text-white" />
+      </span>
+    </button>
+  );
+}
 
 /** Only a passed or near slot takes a colour; the rest stays quiet. */
 const TONES: Record<CountdownTone, string> = {

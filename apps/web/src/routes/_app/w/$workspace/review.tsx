@@ -1,3 +1,4 @@
+import { IdSchema } from "@loomcast/contracts";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { PageHeader } from "@/components/PageHeader";
@@ -5,11 +6,15 @@ import { ApprovalsInbox, type ReviewTab } from "@/features/approvals/ApprovalsIn
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 import { pageParam, sizeParam } from "@/lib/page-search";
 
-/** The open tab (To review stays out of the address) and its page and rows per page. */
+/**
+ * The open tab (To review stays out of the address), its page and rows per page, and the video
+ * open in the quick-look player.
+ */
 const ReviewSearchSchema = z.object({
   tab: z.enum(["missed"]).optional().catch(undefined),
   page: pageParam,
   size: sizeParam,
+  watch: IdSchema.optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_app/w/$workspace/review")({
@@ -26,6 +31,12 @@ function ReviewPage() {
     void navigate({
       search: (prev) => ({ tab: tab === "missed" ? "missed" : undefined, size: prev.size }),
     });
+  // Opening the player pushes, so Back closes it; stepping and closing replace.
+  const watch = (itemId: string | null, replace: boolean) =>
+    void navigate({
+      search: (prev) => ({ ...prev, watch: itemId ?? undefined }),
+      replace,
+    });
   return (
     <WorkspacePage title="Review">
       {(workspace) => (
@@ -39,6 +50,7 @@ function ReviewPage() {
             workspaceId={workspace.id}
             search={search}
             onTabChange={changeTab}
+            onWatch={watch}
           />
         </>
       )}

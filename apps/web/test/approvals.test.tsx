@@ -519,6 +519,7 @@ describe("review page", () => {
     const { user } = renderApp(REVIEW, db);
     await findQueue();
     const expected = [
+      "WatchSpace",
       "OpenEnter",
       "Open in new tab",
       "Approve",
@@ -664,6 +665,159 @@ describe("review page", () => {
     await user.keyboard("x");
     expect(requests.some((request) => request.method === "POST")).toBe(false);
     expect(waitingTitles()).toContain(review.soon.title);
+  });
+
+  it("opens a video from its thumbnail to watch, and closes back to the thumbnail", async () => {
+    const { db, review } = approvalsSetup();
+    const { user, router } = renderApp(REVIEW, db);
+    await findQueue();
+    const thumbnail = screen.getByRole("button", { name: `Watch ${review.tomorrow.title}` });
+
+    await user.click(thumbnail);
+    const dialog = await screen.findByRole("dialog", { name: review.tomorrow.title });
+    expect(router.state.location.search).toEqual({ watch: review.tomorrow.id });
+    expect(within(dialog).getByText("2 of 4")).toBeInTheDocument();
+    expect(await within(dialog).findByLabelText(review.tomorrow.title)).toBeInstanceOf(
+      HTMLVideoElement,
+    );
+    expect(within(dialog).getByRole("link", { name: "Open full page" })).toHaveAttribute(
+      "href",
+      `/w/rust-in-60-seconds/content/${review.tomorrow.id}?from=review`,
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.search).toEqual({});
+    expect(thumbnail).toHaveFocus();
+  });
+
+  it("opens the player from a link with watch, and drops a watch not on the page", async () => {
+    const { db, review } = approvalsSetup();
+    const { router } = renderApp(`${REVIEW}?watch=${review.later.id}`, db);
+    expect(
+      await screen.findByRole("dialog", { name: review.later.title }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+
+    act(() => {
+      void router.navigate({
+        href: `${REVIEW}?watch=00000000-0000-4000-8000-00000000beef`,
+      });
+    });
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens the player with Space on a title link", async () => {
+    const { db, review } = approvalsSetup();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.keyboard("jj");
+    expect(screen.getByRole("link", { name: review.tomorrow.title })).toHaveFocus();
+    await user.keyboard(" ");
+    expect(await screen.findByRole("dialog", { name: review.tomorrow.title })).toBeInTheDocument();
+  });
+
+  it("steps through the page in the player, replacing the address", async () => {
+    const { db, review } = approvalsSetup();
+    const { user, router, history } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Watch ${review.soon.title}` }));
+    const dialog = await screen.findByRole("dialog", { name: review.soon.title });
+    expect(within(dialog).getByRole("button", { name: "Previous video" })).toBeDisabled();
+    const length = history.length;
+
+    const next = within(dialog).getByRole("button", { name: "Next video" });
+    await user.click(next);
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ watch: review.tomorrow.id }),
+    );
+    expect(screen.getByRole("dialog", { name: review.tomorrow.title })).toBeInTheDocument();
+    // → and ← step too, outside the player and fields.
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(router.state.location.search).toEqual({ watch: review.later.id }));
+    await user.keyboard("{ArrowLeft}");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ watch: review.tomorrow.id }),
+    );
+    expect(history.length).toBe(length);
+  });
+
+  it("approves in the player and moves to the next video, or the one before after the last", async () => {
+    const { db, review } = approvalsSetup();
+    const { user, router } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Watch ${review.later.title}` }));
+    let dialog = await screen.findByRole("dialog", { name: review.later.title });
+
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    dialog = await screen.findByRole("dialog", { name: review.undated.title });
+    expect(router.state.location.search).toEqual({ watch: review.undated.id });
+    expect(within(dialog).getByText("3 of 3")).toBeInTheDocument();
+    expect(await findToast("Approved", review.later.title)).toBeInTheDocument();
+
+    // The last on the page: the one before moves into view.
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    dialog = await screen.findByRole("dialog", { name: review.tomorrow.title });
+    expect(db.contentItems.find((item) => item.id === review.undated.id)?.state).toBe("approved");
+  });
+
+  it("closes the player when the page has nothing left", async () => {
+    const { db, review } = approvalsSetup();
+    db.contentItems = db.contentItems.filter(
+      (item) => item.state !== "review" || item.id === review.soon.id,
+    );
+    const { user, router } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Watch ${review.soon.title}` }));
+    const dialog = await screen.findByRole("dialog", { name: review.soon.title });
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.search).toEqual({});
+    expect(await screen.findByText("Nothing to review")).toBeInTheDocument();
+  });
+
+  it("asks for changes in place in the player, and Cancel goes back", async () => {
+    const { db, review } = approvalsSetup();
+    const requests = recordRequests();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Watch ${review.soon.title}` }));
+    const dialog = await screen.findByRole("dialog", { name: review.soon.title });
+
+    await user.click(within(dialog).getByRole("button", { name: "Request changes" }));
+    const form = within(dialog).getByRole("form", {
+      name: `Request changes to ${review.soon.title}`,
+    });
+    // No second dialog; the player's time is offered.
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(within(form).getByRole("button", { name: "Add 0:00" })).toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(within(dialog).queryByRole("form")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Request changes" }));
+    await user.type(within(dialog).getByLabelText("What should change?"), "Shorter hook.");
+    await user.click(within(dialog).getByRole("button", { name: "Request changes" }));
+    expect(await screen.findByRole("dialog", { name: review.tomorrow.title })).toBeInTheDocument();
+    expect(requests.find((request) => request.method === "POST")?.body).toMatchObject({
+      decision: "request_changes",
+      comment: "Shorter hook.",
+    });
+  });
+
+  it("does not offer Approve in the player for a video that is not rendered", async () => {
+    const { db, review } = approvalsSetup();
+    const version = db.contentVersions.find((entry) => entry.id === review.soon.currentVersionId);
+    if (version) version.renderAssetId = null;
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Watch ${review.soon.title}` }));
+    const dialog = await screen.findByRole("dialog", { name: review.soon.title });
+    expect(await within(dialog).findByText("Not rendered yet")).toBeInTheDocument();
+    const approve = within(dialog).getByRole("button", { name: "Approve" });
+    expect(approve).toBeDisabled();
+    expect(approve).toHaveAccessibleDescription("Approving needs a rendered video.");
+    expect(within(dialog).queryByRole("button", { name: /^Play/ })).toBeNull();
   });
 
   it("reschedules a missed post, which then waits for its new time", async () => {

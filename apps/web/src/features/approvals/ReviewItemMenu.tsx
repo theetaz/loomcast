@@ -26,6 +26,7 @@ import {
   ExternalLinkIcon,
   LinkIcon,
   MessageSquareWarningIcon,
+  PlayIcon,
   SquareArrowOutUpRightIcon,
   ThumbsDownIcon,
 } from "lucide-react";
@@ -79,10 +80,13 @@ export function ReviewMenuItems({
   kit,
   entry,
   actions,
+  omit = [],
 }: {
   kit: MenuKit;
   entry: ApprovalItem;
   actions: ReviewActions;
+  /** Items left out: Watch inside the player itself. */
+  omit?: readonly "watch"[];
 }) {
   const { Item, Separator, Shortcut } = kit;
   const { item } = entry;
@@ -91,6 +95,8 @@ export function ReviewMenuItems({
   const { options, href } = useReviewItemHref(item.id);
   const detail = useQuery(contentItemQueryOptions(item.id));
   const renderId = detail.data?.currentVersion.renderAssetId ?? null;
+  // Until the detail has loaded, Watch opens the player, which says what it finds.
+  const playable = detail.data === undefined || renderId !== null;
   const pending = actions.isPending(item.id);
 
   const copyLink = async () => {
@@ -110,6 +116,13 @@ export function ReviewMenuItems({
 
   return (
     <>
+      {omit.includes("watch") ? null : (
+        <Item disabled={!playable} onSelect={() => actions.watch(item)}>
+          <PlayIcon aria-hidden="true" />
+          Watch
+          <Shortcut>Space</Shortcut>
+        </Item>
+      )}
       <Item onSelect={() => void navigate(options)}>
         <ExternalLinkIcon aria-hidden="true" />
         Open
@@ -154,10 +167,12 @@ export function ReviewMenuItems({
 export function ReviewRowMenu({
   entry,
   actions,
+  omit,
   className,
 }: {
   entry: ApprovalItem;
   actions: ReviewActions;
+  omit?: readonly "watch"[];
   className?: string;
 }) {
   return (
@@ -174,7 +189,7 @@ export function ReviewRowMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <ReviewMenuItems kit={DROPDOWN_KIT} entry={entry} actions={actions} />
+        <ReviewMenuItems kit={DROPDOWN_KIT} entry={entry} actions={actions} omit={omit} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

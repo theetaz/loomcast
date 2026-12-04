@@ -10,8 +10,14 @@ import {
 } from "@loomcast/ui/components/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@loomcast/ui/components/tooltip";
 import { CheckIcon, MessageSquareWarningIcon } from "lucide-react";
-import { Poster } from "@/features/review-queue/Poster";
-import { ItemFacts, PostChannels, SlotCountdown, TitleLink } from "./cells";
+import {
+  ItemFacts,
+  PostChannels,
+  SlotCountdown,
+  TitleLink,
+  WatchThumbnail,
+  watchOnSpace,
+} from "./cells";
 import { ReviewContextMenu, ReviewRowMenu } from "./ReviewItemMenu";
 import type { ReviewActions } from "./review-actions";
 
@@ -100,9 +106,13 @@ function ReviewRow({
         {/* `max-w-0` with `w-full`: the column takes the rest and its text truncates. */}
         <TableCell className="w-full max-w-0 py-2">
           <div className="flex min-w-0 items-center gap-3">
-            <Poster preview={item.preview} format={item.format} className="w-10" />
+            <WatchThumbnail entry={entry} onWatch={() => actions.watch(item)} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <TitleLink entry={entry} onFocus={onFocus} />
+              <TitleLink
+                entry={entry}
+                onFocus={onFocus}
+                onKeyDown={watchOnSpace(() => actions.watch(item))}
+              />
               <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm">
                 {seriesName ? <span className="min-w-0 truncate">{seriesName}</span> : null}
                 <span className="contents lg:hidden">

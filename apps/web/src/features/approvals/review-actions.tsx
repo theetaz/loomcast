@@ -19,6 +19,8 @@ import { applyApprovalItem, decisionErrorMessage, useDecide } from "./queries";
 
 /** Everything the Review page can do to a video, shared by the row, the card and the menus. */
 export interface ReviewActions {
+  /** Opens the quick-look player on the video. */
+  watch(item: ContentItem): void;
   approve(item: ContentItem): void;
   /** Opens the request-changes dialog; `atMs` offers the player's time as a chip. */
   requestChanges(item: ContentItem, atMs?: number | (() => number)): void;
@@ -26,6 +28,8 @@ export interface ReviewActions {
   reject(item: ContentItem): void;
   /** Opens the confirmation, then archives. */
   archive(item: ContentItem): void;
+  /** Sends a request for changes written in place (the quick-look player's form). */
+  submitChanges(item: ContentItem, comment: string, enqueueRevision: boolean): Promise<void>;
   /** A decision on this video is being sent. */
   isPending(itemId: string): boolean;
   /** The request-changes dialog and the two confirmations, rendered once by the list. */
@@ -33,6 +37,8 @@ export interface ReviewActions {
 }
 
 export interface ReviewActionsOptions {
+  /** Opens the quick-look player on a video. */
+  onWatch?(itemId: string): void;
   /** A decision on `item` is being sent: the list remembers where its row was. */
   onDecide?(item: ContentItem): void;
   /** That decision failed, so the row stays. */
@@ -144,6 +150,15 @@ export function useReviewActions(options: ReviewActionsOptions = {}): ReviewActi
     );
   };
 
+  const submitChanges = useCallback(
+    async (item: ContentItem, comment: string, enqueueRevision: boolean) => {
+      await run(item, () =>
+        decide.mutateAsync({ item, decision: "request_changes", comment, enqueueRevision }),
+      );
+    },
+    [decide, run],
+  );
+
   const dialogs = (
     <>
       <RequestChangesDialog
@@ -156,9 +171,7 @@ export function useReviewActions(options: ReviewActionsOptions = {}): ReviewActi
           if (!changes) return;
           const { item } = changes;
           setChangesError(null);
-          run(item, () =>
-            decide.mutateAsync({ item, decision: "request_changes", comment, enqueueRevision }),
-          ).then(
+          submitChanges(item, comment, enqueueRevision).then(
             () => {
               decided.current = true;
               setChanges(null);
@@ -230,7 +243,9 @@ export function useReviewActions(options: ReviewActionsOptions = {}): ReviewActi
 
   const actions = useMemo(
     () => ({
+      watch: (item: ContentItem) => optionsRef.current.onWatch?.(item.id),
       approve,
+      submitChanges,
       requestChanges: (item: ContentItem, atMs?: number | (() => number)) => {
         remember();
         setChangesError(null);
@@ -248,7 +263,7 @@ export function useReviewActions(options: ReviewActionsOptions = {}): ReviewActi
       },
       isPending,
     }),
-    [approve, isPending],
+    [approve, isPending, submitChanges],
   );
 
   return { ...actions, dialogs };

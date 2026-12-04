@@ -16,7 +16,7 @@ import { useQueueKeys } from "@/features/review-queue/use-queue-keys";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
 import { useNow } from "@/lib/use-now";
-import { ROW_LINK, RowsSkeleton } from "./cells";
+import { ROW_LINK, RowsSkeleton, WATCH_BUTTON } from "./cells";
 import { useDecisionFocus } from "./decision-focus";
 import { MissedList } from "./MissedList";
 import {
@@ -24,6 +24,7 @@ import {
   approvalsPageQueryOptions,
   useApprovalsLive,
 } from "./queries";
+import { ReviewPlayerDialog } from "./ReviewPlayerDialog";
 import { ReviewTable } from "./ReviewTable";
 import { useReviewActions } from "./review-actions";
 import { useTopOnNewPage } from "./use-top-on-new-page";
@@ -37,6 +38,8 @@ export type ReviewTab = "waiting" | "missed";
 export interface ReviewSearch extends PageSearch {
   /** The open tab; To review stays out of the address. */
   tab?: "missed" | undefined;
+  /** The video open in the quick-look player. */
+  watch?: string | undefined;
 }
 
 /**
@@ -50,10 +53,13 @@ export function ApprovalsInbox({
   workspaceId,
   search,
   onTabChange,
+  onWatch,
 }: {
   workspaceId: string;
   search: ReviewSearch;
   onTabChange: (tab: ReviewTab) => void;
+  /** Opens the quick-look player on a video (pushed), steps or closes it (replaced). */
+  onWatch: (itemId: string | null, replace: boolean) => void;
 }) {
   useApprovalsLive();
   const tab: ReviewTab = search.tab === "missed" ? "missed" : "waiting";
@@ -95,6 +101,8 @@ export function ApprovalsInbox({
           pageSize={pageSize}
           seriesById={seriesById}
           channelById={channelById}
+          watchId={search.watch}
+          onWatch={onWatch}
         />
       ) : (
         <MissedList
@@ -118,12 +126,16 @@ function WaitingList({
   pageSize,
   seriesById,
   channelById,
+  watchId,
+  onWatch,
 }: {
   query: UseQueryResult<ApprovalItemsPage>;
   page: number;
   pageSize: number;
   seriesById: ReadonlyMap<string, Series>;
   channelById: ReadonlyMap<string, Channel>;
+  watchId: string | undefined;
+  onWatch: (itemId: string | null, replace: boolean) => void;
 }) {
   const now = useNow();
   const workspaceParam = useWorkspaceParam();
@@ -140,6 +152,7 @@ function WaitingList({
   useQueueKeys(listRef, ROW_LINK, activeIndex);
   const focus = useDecisionFocus(sectionRef, items);
   const actions = useReviewActions({
+    onWatch: (itemId) => onWatch(itemId, false),
     onDecide: focus.begin,
     onFailed: focus.fail,
     onDialogClosed: focus.afterDialog,
@@ -160,7 +173,7 @@ function WaitingList({
         ) : null}
         <p className="ml-auto hidden items-center gap-1 text-muted-foreground text-xs md:flex">
           <Kbd>j</Kbd>
-          <Kbd>k</Kbd> to move, <Kbd>Enter</Kbd> to open
+          <Kbd>k</Kbd> to move, <Kbd>Space</Kbd> to watch, <Kbd>Enter</Kbd> to open
         </p>
       </div>
 
@@ -243,6 +256,28 @@ function WaitingList({
           </>
         )}
       </section>
+      <ReviewPlayerDialog
+        items={items}
+        settled={data !== undefined && !pending && !query.isFetching}
+        watchId={watchId}
+        now={now}
+        seriesById={seriesById}
+        channelById={channelById}
+        actions={actions}
+        onWatch={onWatch}
+        onCloseFocus={(itemId, index, event) => {
+          // Back to the thumbnail that opened it; its row gone, the row now at its place.
+          event.preventDefault();
+          const section = sectionRef.current;
+          const row = section?.querySelector(`[data-item-id="${itemId}"]`);
+          const links = Array.from(section?.querySelectorAll<HTMLElement>(ROW_LINK) ?? []);
+          const target =
+            row?.querySelector<HTMLElement>(WATCH_BUTTON) ??
+            links[Math.min(index, links.length - 1)] ??
+            document.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
+          target?.focus();
+        }}
+      />
       {actions.dialogs}
     </>
   );
