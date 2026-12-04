@@ -149,7 +149,7 @@ describe("studio project runs", () => {
     const first = await openTunnel(online.db);
     await waitFor(() =>
       expect(
-        within(runRow(ids.decodeQueued)).getByText("Waiting for the studio agent"),
+        within(runRow(ids.decodeQueued)).getByText("Waiting for a free studio Mac."),
       ).toBeVisible(),
     );
     first.unmount();
@@ -158,7 +158,7 @@ describe("studio project runs", () => {
     await openTunnel(offline.db);
     const row = runRow(ids.decodeQueued);
     expect(
-      await within(row).findByText(/No studio agent is online\. It starts when one connects\./),
+      await within(row).findByText(/No studio Mac is online\. It starts when one connects\./),
     ).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "Devices" })).toHaveAttribute(
       "href",

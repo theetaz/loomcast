@@ -6,13 +6,22 @@ import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react";
+import { CheckIcon, ClockIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { RelativeTime } from "@/components/RelativeTime";
+import { DeviceChip } from "@/features/devices/DeviceChip";
+import { devicesCapacityQueryOptions, onlineMacs } from "@/features/devices/queries";
 import { errorMessage } from "@/lib/api";
-import { formatElapsed, plural, runPercent, runPhase, toolCommand } from "./format";
-import { runDetailQueryOptions, useCancelRun, useStartRun } from "./queries";
+import { formatElapsed, plural, runPercent, runPhase } from "./format";
+import {
+  projectQueryOptions,
+  runDetailQueryOptions,
+  useCancelRun,
+  useRetryNow,
+  useStartRun,
+} from "./queries";
+import { runLabel, type WaitView, waitedLongForMac, waitView } from "./run-words";
 
 /** Lines of a failed run's log that "Details" shows. */
 export const DETAIL_LOG_LINES = 20;
@@ -38,12 +47,25 @@ export function runDuration(run: StudioRun, now: number): number | null {
 
 export interface RunRowProps {
   run: StudioRun;
-  /** Whether any studio agent is connected: a queued run waits for one or for a free slot. */
+  /**
+   * Whether any studio agent is connected. Decides a queued row only when the server sent no
+   * wait reason (`run.wait`).
+   */
   agentOnline: boolean;
+  /** Paired Macs online now, for "Both Macs are busy". */
+  onlineMacs?: number;
+  /** The run's source platform, for "Instagram asked us to slow down". */
+  platform?: string | null;
   readOnly: boolean;
   onCancel: () => void;
   cancelling: boolean;
-  onRunAgain: () => void;
+  /** Left out when the run cannot be run again from here. */
+  onRunAgain?: () => void;
+  /** "Try now" on a run that waits to be retried. */
+  onTryNow?: () => void;
+  tryingNow?: boolean;
+  /** "Analyse again on any Mac" on a review whose Mac is offline. */
+  onAnalyseAgain?: () => void;
   /** A finished run's rows can be selected to read its outputs. */
   selected?: boolean;
   onSelect?: () => void;
@@ -59,10 +81,15 @@ export interface RunRowProps {
 export function RunRow({
   run,
   agentOnline,
+  onlineMacs: macs = 0,
+  platform = null,
   readOnly,
   onCancel,
   cancelling,
   onRunAgain,
+  onTryNow,
+  tryingNow = false,
+  onAnalyseAgain,
   selected = false,
   onSelect,
   children,
@@ -73,8 +100,10 @@ export function RunRow({
   const now = useSecondTicker(running);
   const duration = runDuration(run, now);
   const percent = runPercent(run.progress);
-  const command = toolCommand(run.tool);
+  const command = runLabel(run);
   const recorded = run.executor === "external";
+  // A run an outside agent recorded keeps its tag and names no Mac.
+  const chip = run.device && !recorded ? <DeviceChip device={run.device} /> : null;
   const selectable = run.status === "succeeded" && onSelect !== undefined;
 
   const tool = (
@@ -106,29 +135,16 @@ export function RunRow({
 
   let body: ReactNode;
   if (run.status === "queued") {
-    body = agentOnline ? (
-      <>
-        <LoaderCircleIcon
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-status-blue motion-safe:animate-spin"
-        />
-        {tool}
-        <span className="text-muted-foreground">Waiting for the studio agent</span>
-      </>
-    ) : (
-      <>
-        <StatusDot tone="amber" className="size-2" />
-        {tool}
-        <span className="text-muted-foreground">
-          No studio agent is online. It starts when one connects.{" "}
-          <Link
-            to="/settings/devices"
-            className="underline underline-offset-2 hover:text-foreground"
-          >
-            Devices
-          </Link>
-        </span>
-      </>
+    body = (
+      <WaitBody
+        view={waitView(run, { agentOnline, onlineMacs: macs, platform })}
+        tool={tool}
+        readOnly={readOnly || recorded}
+        urgent={waitedLongForMac(run, Date.now())}
+        onTryNow={onTryNow}
+        tryingNow={tryingNow}
+        onAnalyseAgain={onAnalyseAgain}
+      />
     );
   } else if (running) {
     body = (
@@ -158,6 +174,7 @@ export function RunRow({
         {duration !== null ? (
           <span className="text-muted-foreground tabular-nums">{formatElapsed(duration)}</span>
         ) : null}
+        {chip}
         {readOnly || recorded ? null : (
           <Button
             size="xs"
@@ -185,6 +202,7 @@ export function RunRow({
         <span className="text-muted-foreground tabular-nums">
           {plural(run.artifactCount, "output", "outputs")}
         </span>
+        {chip}
       </>
     );
   } else {
@@ -196,6 +214,7 @@ export function RunRow({
         <span className={cn("min-w-0", failed ? "text-status-red" : "text-muted-foreground")}>
           {failed ? (run.error?.message ?? "The run failed.") : "Cancelled"}
         </span>
+        {chip}
         <span className="ml-auto flex items-center gap-1">
           {failed ? (
             <Button
@@ -208,7 +227,7 @@ export function RunRow({
               Details
             </Button>
           ) : null}
-          {readOnly || recorded ? null : (
+          {readOnly || recorded || !onRunAgain ? null : (
             <Button size="xs" variant="outline" onClick={onRunAgain}>
               <RotateCwIcon aria-hidden="true" />
               Run again
@@ -244,6 +263,70 @@ export function RunRow({
   );
 }
 
+/** A queued row: why it waits, and the way on when there is one. */
+function WaitBody({
+  view,
+  tool,
+  readOnly,
+  urgent,
+  onTryNow,
+  tryingNow,
+  onAnalyseAgain,
+}: {
+  view: WaitView;
+  tool: ReactNode;
+  readOnly: boolean;
+  /** The run waited a day for its offline Mac: "Analyse again on any Mac" comes first. */
+  urgent: boolean;
+  onTryNow: (() => void) | undefined;
+  tryingNow: boolean;
+  onAnalyseAgain: (() => void) | undefined;
+}) {
+  const icon =
+    view.tone === "amber" ? (
+      <StatusDot tone="amber" className="size-2" />
+    ) : view.tone === "clock" ? (
+      <ClockIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-amber" />
+    ) : (
+      <LoaderCircleIcon
+        aria-hidden="true"
+        className="size-3.5 shrink-0 text-status-blue motion-safe:animate-spin"
+      />
+    );
+  return (
+    <>
+      {icon}
+      {tool}
+      <span data-slot="wait-reason" className="min-w-0 text-muted-foreground">
+        {view.text}
+        {view.action === "devices" ? (
+          <>
+            {" "}
+            <Link
+              to="/settings/devices"
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              Devices
+            </Link>
+          </>
+        ) : null}
+      </span>
+      {view.action === "try_now" && onTryNow && !readOnly ? (
+        <Button size="xs" variant="outline" disabled={tryingNow} onClick={onTryNow}>
+          <ButtonLabel labels={["Try now", "Trying…"]}>
+            {tryingNow ? "Trying…" : "Try now"}
+          </ButtonLabel>
+        </Button>
+      ) : null}
+      {view.action === "analyse_again" && onAnalyseAgain && !readOnly ? (
+        <Button size="xs" variant={urgent ? "default" : "outline"} onClick={onAnalyseAgain}>
+          Analyse again on any Mac
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 function RunLog({ id, runId }: { id: string; runId: string }) {
   const query = useQuery(runDetailQueryOptions(runId));
   const lines = query.data?.log.slice(-DETAIL_LOG_LINES) ?? [];
@@ -267,8 +350,9 @@ function RunLog({ id, runId }: { id: string; runId: string }) {
 }
 
 /**
- * A run row wired to the API: Cancel and Run again (the same tool, arguments and source). Run
- * again is offered only for tools Loomcast can run.
+ * A run row wired to the API: Cancel, Try now, and Run again (a tool with the same arguments and
+ * source; a review of the same analysis). It reads the Macs' load and the run's source from the
+ * caches the page already has.
  */
 export function ProjectRunRow({
   run,
@@ -279,29 +363,53 @@ export function ProjectRunRow({
   children,
 }: Pick<RunRowProps, "run" | "agentOnline" | "readOnly" | "selected" | "onSelect" | "children">) {
   const cancel = useCancelRun();
+  const retryNow = useRetryNow();
   const start = useStartRun(run.studioProjectId);
+  const capacity = useQuery(devicesCapacityQueryOptions());
+  // The project is already loaded wherever a run row shows; this only reads it.
+  const project = useQuery({ ...projectQueryOptions(run.studioProjectId), enabled: false });
+  const source = run.sourceId
+    ? project.data?.sources.find((entry) => entry.id === run.sourceId)
+    : undefined;
+  const fail = (error: unknown) => toast.error(errorMessage(error));
   const tool = run.tool;
+  const runAgain =
+    run.kind === "tool" && isRunnableTool(tool)
+      ? () =>
+          start.mutate(
+            {
+              tool,
+              ...(Object.keys(run.args).length > 0 ? { args: run.args } : {}),
+              ...(run.sourceId ? { sourceId: run.sourceId } : {}),
+              ...(run.stage ? { stage: run.stage } : {}),
+            },
+            { onError: fail },
+          )
+      : undefined;
+  const analyseAgain =
+    run.kind === "review" && run.sourceId
+      ? () =>
+          start.mutate(
+            { tool: "cm.analyze", sourceId: run.sourceId ?? undefined, followUps: ["review"] },
+            {
+              onSuccess: () => toast.success("Analyse queued on any free Mac, then the eye review"),
+              onError: fail,
+            },
+          )
+      : undefined;
   return (
     <RunRow
       run={run}
       agentOnline={agentOnline}
-      readOnly={readOnly || !isRunnableTool(tool)}
+      onlineMacs={onlineMacs(capacity.data)}
+      platform={source?.platform ?? null}
+      readOnly={readOnly}
       cancelling={cancel.isPending}
-      onCancel={() =>
-        cancel.mutate(run.id, { onError: (error) => toast.error(errorMessage(error)) })
-      }
-      onRunAgain={() => {
-        if (!isRunnableTool(tool)) return;
-        start.mutate(
-          {
-            tool,
-            ...(Object.keys(run.args).length > 0 ? { args: run.args } : {}),
-            ...(run.sourceId ? { sourceId: run.sourceId } : {}),
-            ...(run.stage ? { stage: run.stage } : {}),
-          },
-          { onError: (error) => toast.error(errorMessage(error)) },
-        );
-      }}
+      onCancel={() => cancel.mutate(run.id, { onError: fail })}
+      tryingNow={retryNow.isPending}
+      onTryNow={() => retryNow.mutate(run.id, { onError: fail })}
+      {...(runAgain ? { onRunAgain: runAgain } : {})}
+      {...(analyseAgain ? { onAnalyseAgain: analyseAgain } : {})}
       {...(selected !== undefined ? { selected } : {})}
       {...(onSelect ? { onSelect } : {})}
     >

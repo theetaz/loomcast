@@ -15,9 +15,10 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { errorMessage } from "@/lib/api";
 import { initials } from "@/lib/format";
 import { buildActivity } from "./activity";
-import { plural, toolCommand } from "./format";
+import { plural } from "./format";
 import { noteTitle } from "./NotesCard";
 import { useCreateComment, useResolveComment } from "./queries";
+import { runLabel } from "./run-words";
 import { type StudioTargetRef, useProjectSelection } from "./selection";
 
 /** Activity lines shown before "Show earlier". */
@@ -32,7 +33,7 @@ export function targetLabel(detail: StudioProjectDetail, target: StudioTargetRef
       return PROGRESS_STEP_LABELS[target.id as ProgressStepKey] ?? "a stage";
     case "run": {
       const run = detail.runs.find((entry) => entry.id === target.id);
-      return run ? toolCommand(run.tool) : "a run";
+      return run ? runLabel(run) : "a run";
     }
     case "artifact":
       return detail.artifacts.find((entry) => entry.id === target.id)?.title ?? "an output";

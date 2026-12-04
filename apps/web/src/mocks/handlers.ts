@@ -46,6 +46,7 @@ import { createSeriesHandlers } from "./series";
 import { createSkillDraftHandlers } from "./skill-draft-handlers";
 import { createSkillHandlers } from "./skills";
 import { createStudioHandlers } from "./studio-handlers";
+import { createStudioRunHandlers } from "./studio-runs-handlers";
 import { createToolHandlers } from "./tool-handlers";
 import { createUploadHandlers } from "./uploads";
 import { createUserHandlers } from "./users";
@@ -319,6 +320,7 @@ export function createHandlers(db: MockDb) {
     ...createCompetitorHandlers(db),
     ...createStudioHandlers(db),
     ...createSkillDraftHandlers(db),
+    ...createStudioRunHandlers(db),
     // Last, so handlers added for the same routes elsewhere take precedence.
     ...createContentItemHandlers(db),
   ];

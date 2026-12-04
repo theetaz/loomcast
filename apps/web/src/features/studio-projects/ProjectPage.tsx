@@ -18,7 +18,11 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
 import { type SectionTab, SectionTabs } from "@/components/SectionTabs";
-import { devicesQueryOptions, summarizeStudio } from "@/features/devices/queries";
+import {
+  devicesQueryOptions,
+  summarizeStudio,
+  useDevicesCapacityLive,
+} from "@/features/devices/queries";
 import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
 import { BriefCard } from "./BriefCard";
@@ -68,6 +72,7 @@ export interface ProjectPageProps {
 /** A project's page: loading, not found and error states, then the project. */
 export function ProjectPage({ workspace, projectId, search, onSearchChange }: ProjectPageProps) {
   useStudioLive();
+  useDevicesCapacityLive();
   const query = useQuery({ ...projectQueryOptions(projectId ?? ""), enabled: projectId !== null });
   useTitle(query.data ? `${query.data.project.title} · ${workspace.name}` : workspace.name);
 

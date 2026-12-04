@@ -225,6 +225,15 @@ export function useStartRun(projectId: string) {
   });
 }
 
+/** "Try now": a run that waits to be retried goes back in the queue at once. */
+export function useRetryNow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => api.request("studio.runs.retryNow", { params: { id: runId } }),
+    onSuccess: (run) => storeRun(queryClient, run),
+  });
+}
+
 /** A run with its artifacts and the last lines of its log. */
 export function runDetailQueryOptions(runId: string) {
   return queryOptions({
