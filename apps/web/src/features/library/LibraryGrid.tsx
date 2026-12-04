@@ -124,6 +124,7 @@ function GridCard({
       className={cn(
         "relative flex min-w-0 flex-col rounded-lg border bg-card shadow-card transition-colors hover:border-input",
         "has-[a[data-card-link]:focus-visible]:ring-2 has-[a[data-card-link]:focus-visible]:ring-ring",
+        "data-[focused=true]:ring-2 data-[focused=true]:ring-primary",
       )}
     >
       <div className="relative">

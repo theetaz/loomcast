@@ -18,6 +18,7 @@ import { StaleListPill } from "@/components/StaleListPill";
 import { TablePagination } from "@/components/TablePagination";
 import { pageOf, usePagedQuery } from "@/lib/page-search";
 import { clearListStale } from "@/lib/stale-lists";
+import { useFocusItem } from "@/lib/use-focus-item";
 import { nextSort, sortItems } from "./items";
 import { LibraryFilters } from "./LibraryFilters";
 import { LibraryGrid, LibraryGridSkeleton } from "./LibraryGrid";
@@ -134,6 +135,8 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
   const activeError = paged ? table.error : board.error;
   const retry = () => void (paged ? table.refetch() : board.refetch());
   const pagePending = paged && table.isPlaceholderData;
+  // A video to point out, such as one just sent back to the script.
+  useFocusItem(sectionRef, search.focus, status === "ready" && !pagePending);
   const changeSort = (next: LibrarySort) =>
     onSearchChange(searchFromFilter(filter, next, search.size));
 

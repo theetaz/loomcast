@@ -58,6 +58,26 @@ describe("production board", () => {
     expect(columns.find((c) => c.key === "script")?.items.map((i) => i.itemId)).toEqual(["c"]);
   });
 
+  it("puts a sent-back item under Script, as the server says, whatever the report", () => {
+    const ready = progress("sent-back", null, [step("idea", "done"), step("script", "done")]);
+    const columns = groupByStage([
+      {
+        ...ready,
+        itemState: "script",
+        stage: "script",
+        health: "idle",
+        changesRequested: {
+          reviewId: "00000000-0000-4000-8000-0000000000aa",
+          comment: "Open on the falling toast.",
+          requestedAt: at,
+        },
+      },
+    ]);
+    expect(columns.find((c) => c.key === "script")?.items.map((i) => i.itemId)).toEqual([
+      "sent-back",
+    ]);
+  });
+
   it("lists styles by how often they are used", () => {
     expect(
       stylesOf([

@@ -133,6 +133,8 @@ export function LibraryTable({
               className={cn(
                 "h-(--row-h) cursor-pointer border-divider border-t text-sm transition-colors first:border-t-0",
                 "hover:bg-muted/50 has-[a[data-row-link]:focus-visible]:bg-muted/50",
+                // Pointed out after a request for changes (`useFocusItem`).
+                "data-[focused=true]:bg-primary/8 data-[focused=true]:outline-2 data-[focused=true]:outline-primary data-[focused=true]:-outline-offset-2",
                 "has-[a[data-row-link]:focus-visible]:ring-2 has-[a[data-row-link]:focus-visible]:ring-ring has-[a[data-row-link]:focus-visible]:ring-inset",
               )}
             >

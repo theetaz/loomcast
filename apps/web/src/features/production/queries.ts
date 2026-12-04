@@ -46,10 +46,25 @@ export function upsertProgress(queryClient: QueryClient, progress: ContentProgre
   );
 }
 
-/** Keeps progress caches current while a page shows them. */
+/**
+ * Keeps progress caches current while a page shows them. An item whose pipeline state changed
+ * without a new report (it left the script, so a request for changes no longer holds) is read
+ * again: the server decides where its card goes.
+ */
 export function useProgressLive() {
   const queryClient = useQueryClient();
   useLiveEvent("content.progress.updated", (event) =>
     upsertProgress(queryClient, event.payload.progress),
   );
+  useLiveEvent("content.item.updated", (event) => {
+    const { item } = event.payload;
+    const cached = queryClient.getQueryData<ContentProgress | null>(progressKeys.item(item.id));
+    const listed = queryClient
+      .getQueryData<List<ContentProgress>>(progressKeys.list(item.workspaceId))
+      ?.items.find((entry) => entry.itemId === item.id);
+    const known = cached ?? listed;
+    if (!known || known.itemState === item.state) return;
+    void queryClient.invalidateQueries({ queryKey: progressKeys.list(item.workspaceId) });
+    void queryClient.invalidateQueries({ queryKey: progressKeys.item(item.id) });
+  });
 }

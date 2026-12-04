@@ -11,6 +11,7 @@ import {
 } from "@loomcast/contracts";
 import { z } from "zod";
 import { pageParam, sizeParam } from "@/lib/page-search";
+import { focusParam } from "@/lib/use-focus-item";
 
 /** Columns the table sorts by; the server sorts by the same ones. */
 export const LIBRARY_SORT_KEYS = CONTENT_SORT_KEYS;
@@ -87,6 +88,8 @@ export const LibrarySearchSchema = z
     /** The table's page and rows per page; the board ignores them. */
     page: pageParam,
     size: sizeParam,
+    /** A video to point out when the list opens; taken out of the address once shown. */
+    focus: focusParam,
   })
   // A range that ends before it starts keeps only its start.
   .transform((search) =>

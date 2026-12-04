@@ -1,14 +1,25 @@
 import { type ContentProgress, completeSteps, progressStage, routes } from "@loomcast/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { type ReactNode, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { landingPlace, useChangesRequestedToast } from "@/features/content-item/landing";
 import {
   RequestChangesDialog,
   type RequestChangesTarget,
 } from "@/features/content-item/RequestChangesDialog";
+import { progressKeys } from "@/features/production/queries";
 import { ApiError } from "@/lib/api";
 import { createQueryClient } from "@/lib/query-client";
 import { createMockDb } from "@/mocks/db";
@@ -264,5 +275,88 @@ describe("request changes dialog", () => {
     });
     await user.paste("x".repeat(4_000));
     expect(screen.getByText("4,000 / 5,000")).toBeInTheDocument();
+  });
+});
+
+describe("after changes are requested", () => {
+  it("lands a reported video on Production and any other on Videos filtered to Script", () => {
+    expect(landingPlace(item, reportedProgress())).toEqual({
+      label: "Script",
+      to: "/w/$workspace/production",
+      search: { focus: ITEM },
+    });
+    expect(landingPlace(item, null)).toEqual({
+      label: "Script",
+      to: "/w/$workspace/library",
+      search: { states: "script", focus: ITEM },
+    });
+  });
+
+  /** A page in a workspace that shows the toast, the way the review list or the video page would. */
+  function renderToast(progress: ContentProgress | null | undefined) {
+    const queryClient = createQueryClient();
+    if (progress !== undefined) queryClient.setQueryData(progressKeys.item(ITEM), progress);
+    const root = createRootRoute({ component: Outlet });
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: "/w/$workspace/review",
+      component: function Page() {
+        const show = useChangesRequestedToast();
+        return (
+          <button type="button" onClick={() => show(item)}>
+            Send
+          </button>
+        );
+      },
+    });
+    const elsewhere = createRoute({ getParentRoute: () => root, path: "$", component: () => null });
+    const router = createRouter({
+      routeTree: root.addChildren([page, elsewhere]),
+      history: createMemoryHistory({ initialEntries: ["/w/unfolded/review"] }),
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { router, user: userEvent.setup() };
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  /**
+   * Shows the toast and follows its action. The toast is read from sonner's call rather than its
+   * DOM: the toaster's timers and swipe handling make clicking it in jsdom unreliable.
+   */
+  async function sendAndShow(
+    router: ReturnType<typeof renderToast>["router"],
+    user: ReturnType<typeof userEvent.setup>,
+  ) {
+    const success = vi.spyOn(toast, "success");
+    const button = await screen.findByRole("button", { name: "Send" });
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+    await user.click(button);
+    expect(success).toHaveBeenCalledTimes(1);
+    const [title, options] = success.mock.calls[0] ?? [];
+    expect(title).toBe("Changes requested");
+    expect(options?.description).toBe(`${item.title} is back in Script.`);
+    const action = options?.action as { label: string; onClick: (event: unknown) => void };
+    expect(action.label).toBe("Show on board");
+    act(() => action.onClick({}));
+  }
+
+  it("says the video is back in Script and shows it on the Production board", async () => {
+    const { router, user } = renderToast(reportedProgress());
+    await sendAndShow(router, user);
+    await waitFor(() =>
+      expect(router.state.location.href).toBe(`/w/unfolded/production?focus=${ITEM}`),
+    );
+  });
+
+  it("shows a video made in Loomcast on Videos filtered to Script", async () => {
+    const { router, user } = renderToast(null);
+    await sendAndShow(router, user);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/w/unfolded/library"));
+    expect(router.state.location.search).toEqual({ states: "script", focus: ITEM });
   });
 });

@@ -109,6 +109,7 @@ function BoardCard({
       className={cn(
         "relative flex gap-2.5 rounded-lg border bg-card p-2.5 shadow-card transition-colors hover:border-input",
         "has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring",
+        "data-[focused=true]:ring-2 data-[focused=true]:ring-primary",
       )}
     >
       {item.preview ? (
