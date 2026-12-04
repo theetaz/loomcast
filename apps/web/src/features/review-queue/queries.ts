@@ -1,66 +1,18 @@
-import type { ContentItem, CursorPage, OffsetPage } from "@loomcast/contracts";
+import type { ContentItem, CursorPage } from "@loomcast/contracts";
 import {
   type InfiniteData,
   infiniteQueryOptions,
   type QueryClient,
   queryOptions,
-  useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useLiveEvent, useLiveReconnect } from "@/lib/live";
-import { markListStale } from "@/lib/stale-lists";
 
 export const REVIEW_PAGE_SIZE = 50;
 
 export const reviewQueueKeys = {
   all: ["reviews", "queue"] as const,
   list: (workspaceId: string | null) => ["reviews", "queue", workspaceId ?? "all"] as const,
-  pages: ["reviews", "queuePage"] as const,
-  page: (workspaceId: string, page: number, pageSize: number) =>
-    ["reviews", "queuePage", workspaceId, page, pageSize] as const,
 };
-
-/** The key a workspace's paged queue is marked stale under. */
-export function reviewQueueListKey(workspaceId: string): string {
-  return JSON.stringify(["review-queue", workspaceId]);
-}
-
-/** One numbered page of a workspace's review queue, in the queue's order. */
-export function reviewQueuePageQueryOptions(workspaceId: string, page: number, pageSize: number) {
-  return queryOptions({
-    queryKey: reviewQueueKeys.page(workspaceId, page, pageSize),
-    queryFn: ({ signal }) =>
-      api.request("reviews.queuePage", { query: { workspaceId, page, pageSize }, signal }),
-    staleTime: 0,
-  });
-}
-
-/**
- * Applies a live change to the paged queue without moving its rows: a row on screen is replaced
- * where it is, so a decision taken elsewhere shows as its new state; an item that may have joined
- * or left the queue marks it stale, for the reader to refresh.
- */
-function applyToQueuePages(queryClient: QueryClient, item: ContentItem) {
-  for (const [queryKey, data] of queryClient.getQueriesData<OffsetPage<ContentItem>>({
-    queryKey: reviewQueueKeys.pages,
-  })) {
-    if (!data || queryKey[2] !== item.workspaceId) continue;
-    const cached = data.items.find((entry) => entry.id === item.id);
-    if (cached) {
-      if (cached.updatedAt > item.updatedAt) continue;
-      queryClient.setQueryData<OffsetPage<ContentItem>>(
-        queryKey,
-        { ...data, items: data.items.map((entry) => (entry.id === item.id ? item : entry)) },
-        { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0 },
-      );
-      if (item.state !== "review" || item.targetAt !== cached.targetAt) {
-        markListStale(reviewQueueListKey(item.workspaceId), "changed");
-      }
-    } else if (item.state === "review") {
-      markListStale(reviewQueueListKey(item.workspaceId), "created");
-    }
-  }
-}
 
 export type ReviewQueuePages = InfiniteData<CursorPage<ContentItem>, string | undefined>;
 
@@ -99,7 +51,6 @@ export function reviewQueueQueryOptions(workspaceId: string | null) {
  * and the loaded rows re-sorted; anything else leaves the queue. Older copies are ignored.
  */
 export function applyToQueues(queryClient: QueryClient, item: ContentItem) {
-  applyToQueuePages(queryClient, item);
   for (const [queryKey, data] of queryClient.getQueriesData<ReviewQueuePages>({
     queryKey: reviewQueueKeys.all,
   })) {
@@ -123,15 +74,6 @@ export function applyToQueues(queryClient: QueryClient, item: ContentItem) {
     });
     queryClient.setQueryData<ReviewQueuePages>(queryKey, { ...data, pages });
   }
-}
-
-/** Keeps the review queue current with `content.item.*` events. */
-export function useReviewQueueLive() {
-  const queryClient = useQueryClient();
-  useLiveEvent("content.item.created", (event) => applyToQueues(queryClient, event.payload.item));
-  useLiveEvent("content.item.updated", (event) => applyToQueues(queryClient, event.payload.item));
-  // Events may have been missed while the stream was down.
-  useLiveReconnect(() => void queryClient.invalidateQueries({ queryKey: reviewQueueKeys.pages }));
 }
 
 /** A presigned URL for an asset, refetched shortly before it expires. */

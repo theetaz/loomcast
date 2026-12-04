@@ -39,7 +39,7 @@ import {
  * linked to a channel; the slot inside the one-hour lead time is produced right away, approved by
  * the system and published by the dry-run publisher at its slot, which records a `dryrun://`
  * permalink and the exact requests a live run would send. A second series on the same format
- * publishes to a channel that requires approval: its video waits in the approvals inbox until it
+ * publishes to a channel that requires approval: its video waits on the Review page until it
  * is approved there, then publishes at the same slot. A planned post is dragged to the next day on
  * the month view of the calendar.
  *
@@ -429,9 +429,9 @@ test("holds a video for a channel that requires approval until it is approved in
   // The sidebar works in the workspace whose calendar is open.
   await page
     .getByRole("navigation", { name: "Workspace" })
-    .getByRole("link", { name: "Approvals", exact: true })
+    .getByRole("link", { name: "Review", exact: true })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/w/${workspaceSlug}/approvals$`));
+  await expect(page).toHaveURL(new RegExp(`/w/${workspaceSlug}/review$`));
   const waiting = page.getByRole("list", { name: "Videos waiting for approval" });
   const row = waiting.getByRole("listitem", { name: title });
   await expect(row).toContainText(approvalSeriesName);

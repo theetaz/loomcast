@@ -1,10 +1,10 @@
-import type { ContentItem } from "@loomcast/contracts";
+import type { ApprovalItem } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
-import { compareQueue, reviewQueueQueryOptions } from "@/features/review-queue/queries";
+import { approvalsQueryOptions, compareApprovals } from "@/features/approvals/queries";
 
 export interface QueuePlace {
   /** 1-based. */
@@ -14,16 +14,19 @@ export interface QueuePlace {
   next: string | null;
 }
 
-/** Where an item sits in the review queue (in the queue's order), or null when it isn't in it. */
-export function queuePlace(items: readonly ContentItem[], itemId: string): QueuePlace | null {
-  const sorted = [...items].sort(compareQueue);
-  const index = sorted.findIndex((item) => item.id === itemId);
+/**
+ * Where an item sits among the videos in review, in the Review page's order (the nearest slot
+ * first, then the longest waiting), or null when it isn't in review.
+ */
+export function queuePlace(entries: readonly ApprovalItem[], itemId: string): QueuePlace | null {
+  const sorted = [...entries].sort(compareApprovals);
+  const index = sorted.findIndex((entry) => entry.item.id === itemId);
   if (index < 0) return null;
   return {
     position: index + 1,
     total: sorted.length,
-    previous: sorted[index - 1]?.id ?? null,
-    next: sorted[index + 1]?.id ?? null,
+    previous: sorted[index - 1]?.item.id ?? null,
+    next: sorted[index + 1]?.item.id ?? null,
   };
 }
 
@@ -40,11 +43,8 @@ export function ReviewNav({
   workspaceId: string;
   workspaceSlug: string;
 }) {
-  const queue = useInfiniteQuery(reviewQueueQueryOptions(workspaceId));
-  const place = useMemo(
-    () => queuePlace(queue.data?.pages.flatMap((page) => page.items) ?? [], itemId),
-    [queue.data, itemId],
-  );
+  const inbox = useQuery(approvalsQueryOptions(workspaceId));
+  const place = useMemo(() => queuePlace(inbox.data?.items ?? [], itemId), [inbox.data, itemId]);
 
   return (
     <nav aria-label="Review queue" className="flex items-center gap-1">
