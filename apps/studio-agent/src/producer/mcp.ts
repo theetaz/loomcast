@@ -71,6 +71,17 @@ const RESEARCH_READS: readonly McpToolName[] = (Object.keys(mcpTools) as McpTool
 );
 
 /**
+ * What a chat session may do with research: read pages, posts, schedules, tasks and usage, and
+ * ask for extractions of posts in its workspace (they run on a studio Mac; the server files them
+ * under the conversation). It never adds or scans a page, sets the niche or ingests a job's
+ * results: those need a person's token or the research job's own.
+ */
+export const CHAT_RESEARCH_TOOLS: readonly McpToolName[] = [
+  ...RESEARCH_READS,
+  "research.extract_posts",
+];
+
+/**
  * What a skill run's session may do: read its project and artifacts, add text artifacts and notes
  * to its own project and run (the permission guard checks the ids), search the knowledge base and
  * read research. It never runs a tool, schedules or publishes.
@@ -118,6 +129,7 @@ export const MCP_TOOL_ALLOW_LIST = {
     "kb.add_reference",
     "workspace.get",
     ...CHAT_STUDIO_TOOLS,
+    ...CHAT_RESEARCH_TOOLS,
   ],
   "kb.analyze_reference": ["kb.search", "kb.get", "workspace.get"],
   "kb.competitor_report": ["kb.search", "kb.get", "workspace.get"],

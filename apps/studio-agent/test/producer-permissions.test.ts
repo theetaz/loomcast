@@ -237,6 +237,21 @@ describe("permission matrix per job type", () => {
     "tool.list",
     "skill.list",
   ];
+  // The documented research list (spec 9c): the read-only research tools and extractions,
+  // never adding or scanning pages, the niche or a job's ingest tools.
+  const chatResearchMcp = [
+    "research.list_videos",
+    "research.top_topics",
+    "research.list_accounts",
+    "research.get_page",
+    "research.list_pages",
+    "research.search_posts",
+    "research.get_post",
+    "research.page_schedule",
+    "research.get_task",
+    "research.usage",
+    "research.extract_posts",
+  ];
   const chatMcp = [
     "kb.search",
     "kb.get",
@@ -245,6 +260,7 @@ describe("permission matrix per job type", () => {
     "kb.add_reference",
     "workspace.get",
     ...studioMcp,
+    ...chatResearchMcp,
   ];
   const analysisMcp = ["kb.search", "kb.get", "workspace.get"];
   const productionMcp = ["content.get", "format.get_rules", "kb.search", "kb.get", "workspace.get"];
@@ -329,6 +345,16 @@ describe("permission matrix per job type", () => {
       "studio.update_project",
       "studio.link_item",
       "tool.publish_catalog",
+      "research.set_niche",
+      "research.add_page",
+      "research.scan_page",
+      "research.track_account",
+      "research.add_videos",
+      "research.tag_video",
+      "research.ingest_listing",
+      "research.ingest_intel",
+      "research.put_frames",
+      "research.finalize_frames",
       ...Object.keys(mcpTools).filter((tool) => tool.startsWith("calendar.")),
     ];
     for (const tool of chatDenied) {
