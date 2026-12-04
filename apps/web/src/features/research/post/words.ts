@@ -349,3 +349,53 @@ export function styleGroups(vector: readonly number[] | null): StyleGroup[] | nu
 export function paletteText(palette: StoredPostIntel["palette"]): string {
   return palette.map((color) => `${color.hex} ${percent(color.share)}`).join(", ");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Numbers at capture
+
+const capturedDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+/** "captured 3 Dec, 9 days after posting", from the intel's capture or the post's last listing. */
+export function capturedText(detail: ResearchPostDetail): string {
+  const engagement = detail.intel?.engagement;
+  const at = engagement?.capturedAt ?? detail.snapshots.at(-1)?.capturedAt ?? detail.post.updatedAt;
+  const posted = detail.post.postedAt ? Date.parse(detail.post.postedAt) : null;
+  const age =
+    engagement?.ageDays ??
+    (posted !== null ? Math.max(0, Math.round((Date.parse(at) - posted) / 86_400_000)) : null);
+  const day = capturedDay.format(new Date(at));
+  if (age === null) return `captured ${day}`;
+  const days = Math.round(age);
+  return `captured ${day}, ${days === 0 ? "the day it was posted" : `${days} ${days === 1 ? "day" : "days"} after posting`}`;
+}
+
+export interface PostNumbers {
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saves: number | null;
+}
+
+/** The numbers when the post was extracted, else as last listed. */
+export function numbersAtCapture(detail: ResearchPostDetail): PostNumbers {
+  const engagement = detail.intel?.engagement;
+  if (engagement) {
+    return {
+      views: engagement.views,
+      likes: engagement.likes,
+      comments: engagement.comments,
+      shares: engagement.shares,
+      saves: engagement.saves,
+    };
+  }
+  const { views, likes, comments, shares, saves } = detail.post;
+  return { views, likes, comments, shares, saves };
+}
+
+/** The views of each snapshot, oldest first, skipping captures without them. */
+export function viewsOverTime(detail: ResearchPostDetail): number[] {
+  return detail.snapshots
+    .map((snapshot) => snapshot.views)
+    .filter((views): views is number => views !== null);
+}

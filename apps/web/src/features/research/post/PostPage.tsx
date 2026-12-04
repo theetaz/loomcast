@@ -39,6 +39,7 @@ import { usePostsLive } from "../posts/use-posts-live";
 import { BeatsCard, HookCard } from "./Breakdown";
 import { KeyframesCard } from "./Keyframes";
 import { MadeOfCard, SignatureCard } from "./MadeOf";
+import { NumbersCard } from "./Numbers";
 import { failureOf, intelWarningText, taskWaitText, unavailableText } from "./words";
 
 const postedDate = new Intl.DateTimeFormat("en-GB", {
@@ -128,15 +129,30 @@ function PostView({
             data-slot="post-side"
             className="flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1"
           >
+            <NumbersCard detail={detail} />
             <MadeOfCard intel={intel} />
             <SignatureCard intel={intel} />
           </div>
         </div>
       ) : (
-        <>
-          <ListedOnly detail={detail} readOnly={readOnly} />
-          {post.caption ? <CaptionCard caption={post.caption} /> : null}
-        </>
+        <div
+          data-slot="post-grid"
+          className="grid items-stretch gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]"
+        >
+          <div
+            data-slot="post-main"
+            className="flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1"
+          >
+            <ListedOnly detail={detail} readOnly={readOnly} />
+            {post.caption ? <CaptionCard caption={post.caption} /> : null}
+          </div>
+          <div
+            data-slot="post-side"
+            className="flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1"
+          >
+            <NumbersCard detail={detail} />
+          </div>
+        </div>
       )}
     </div>
   );

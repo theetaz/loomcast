@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   beatSegments,
   captionsText,
+  capturedText,
   ctaText,
   failureOf,
   frameRole,
@@ -11,6 +12,7 @@ import {
   madeWithLabel,
   madeWithText,
   musicText,
+  numbersAtCapture,
   pacingText,
   sfxText,
   styleGroups,
@@ -122,7 +124,8 @@ describe("post page", () => {
       await screen.findByRole("heading", { level: 1, name: "How a hole becomes a tunnel" }),
     ).toBeVisible();
     expect(screen.getByText("We keep the link, not the video.")).toBeVisible();
-    expect(screen.getByText("47×")).toBeVisible();
+    // In the header, and again in the numbers.
+    expect(screen.getAllByText("47×")).toHaveLength(2);
     expect(screen.getByText("Breakdown: full · checked by eye")).toBeVisible();
     expect(screen.getByText(/cm v0\.21\.0 ·/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Open original" })).toHaveAttribute(
@@ -431,5 +434,52 @@ describe("what a post is made of", () => {
     expect(
       await screen.findByText("No style vector: this extraction kept no frames to measure it on."),
     ).toBeVisible();
+  });
+});
+
+describe("a post's numbers over time", () => {
+  it("says when the numbers were captured and which ones", () => {
+    const { seed } = researchPostsSetup(Date.parse(NOW));
+    expect(capturedText(seed.postDetail)).toBe("captured 3 Dec, 9 days after posting");
+    expect(numbersAtCapture(seed.postDetail)).toEqual({
+      views: 801_000,
+      likes: 61_000,
+      comments: 900,
+      shares: 4_000,
+      saves: 7_000,
+    });
+    // Before an extraction: the post as last listed.
+    expect(capturedText(seed.postDetailListedOnly)).toBe("captured 26 Nov, 1 day after posting");
+    expect(numbersAtCapture(seed.postDetailListedOnly).views).toBe(20_000);
+  });
+
+  it("shows the numbers at capture and the views over the snapshots", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const { container } = renderApp(postPath(seed.posts.done.id), db);
+    const numbers = await screen.findByRole("region", { name: /^Numbers at capture/ });
+    expect(within(numbers).getByText("captured 3 Dec, 9 days after posting")).toBeVisible();
+    const value = (label: string) =>
+      within(numbers).getByText(label).nextElementSibling?.textContent;
+    expect(value("Views")).toBe("801K");
+    expect(value("Likes")).toBe("61K");
+    expect(value("Comments")).toBe("900");
+    expect(value("Shares")).toBe("4K");
+    expect(value("Saves")).toBe("7K");
+    expect(value("Outlier")).toBe("47×");
+    expect(within(numbers).getByText("Views over 6 captures: 120K to 770K")).toBeVisible();
+    // The first card of the column beside the breakdown.
+    expect(container.querySelector("[data-slot=post-side]")?.firstElementChild).toBe(numbers);
+  });
+
+  it("shows a listed post's numbers beside its caption, both columns level", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const { container } = renderApp(postPath(seed.posts.listedOnly.id), db);
+    const numbers = await screen.findByRole("region", { name: /^Numbers at capture/ });
+    expect(within(numbers).getByText("Views over 2 captures: 120K to 250K")).toBeVisible();
+    expect(within(numbers).getByText("Views").nextElementSibling).toHaveTextContent("20K");
+    const grid = container.querySelector("[data-slot=post-grid]");
+    expect(grid).toHaveClass("items-stretch");
+    expect(container.querySelector("[data-slot=post-side]")).toHaveClass("*:last:flex-1");
+    expect(container.querySelector("[data-slot=post-main]")).toHaveClass("*:last:flex-1");
   });
 });
