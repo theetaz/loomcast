@@ -40,6 +40,7 @@ import { BeatsCard, HookCard } from "./Breakdown";
 import { KeyframesCard } from "./Keyframes";
 import { MadeOfCard, SignatureCard } from "./MadeOf";
 import { NumbersCard } from "./Numbers";
+import { StartProjectButton } from "./StartProjectDialog";
 import { failureOf, intelWarningText, taskWaitText, unavailableText } from "./words";
 
 const postedDate = new Intl.DateTimeFormat("en-GB", {
@@ -257,6 +258,7 @@ function PostHeader({
           <SaveToKnowledgeButton detail={detail} workspaceParam={workspaceParam} />
         )}
         {readOnly || !intel || !canExtract(post) ? null : <ExtractButton detail={detail} />}
+        {readOnly ? null : <StartProjectButton detail={detail} workspaceParam={workspaceParam} />}
       </div>
     </header>
   );

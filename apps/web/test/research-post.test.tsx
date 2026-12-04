@@ -1,6 +1,7 @@
 import { routes, STUDIO_WAIT_REASONS } from "@loomcast/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { projectBriefFor, projectTitleFor } from "@/features/research/post/StartProjectDialog";
 import {
   beatSegments,
   captionsText,
@@ -22,8 +23,9 @@ import {
   voiceText,
 } from "@/features/research/post/words";
 import { mockStoredIntel } from "@/mocks/research";
+import { mockStudioOf } from "@/mocks/studio-handlers";
 import { recordRequests } from "./support/kb";
-import { renderApp } from "./support/render";
+import { currentPath, renderApp } from "./support/render";
 import { postPath, researchPostsSetup } from "./support/research-posts";
 
 const NOW = "2026-12-04T12:00:00.000Z";
@@ -481,5 +483,79 @@ describe("a post's numbers over time", () => {
     expect(grid).toHaveClass("items-stretch");
     expect(container.querySelector("[data-slot=post-side]")).toHaveClass("*:last:flex-1");
     expect(container.querySelector("[data-slot=post-main]")).toHaveClass("*:last:flex-1");
+  });
+});
+
+describe("starting a project from a post", () => {
+  it("names the project after the post's format and page", () => {
+    const { seed } = researchPostsSetup(Date.parse(NOW));
+    expect(projectTitleFor(seed.postDetail)).toBe("Video in the style of @mildly.elsewhere");
+    expect(
+      projectTitleFor({ ...seed.postDetail, post: { ...seed.posts.done, format: "Build Ladder" } }),
+    ).toBe("Build Ladder in the style of @mildly.elsewhere");
+    expect(projectBriefFor(seed.postDetail)).toBe(
+      "A build ladder: each beat is a failure on the machine, then the fix.",
+    );
+    expect(projectBriefFor(seed.postDetailListedOnly)).toBe("");
+  });
+
+  it("posts once and opens the new project", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const requests = recordRequests();
+    const { user, router } = renderApp(postPath(seed.posts.done.id), db);
+    await screen.findByRole("list", { name: "Keyframes" });
+
+    await user.click(screen.getByRole("button", { name: "Start a project" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a project from this post" });
+    expect(within(dialog).getByText(/Its breakdown and keyframes come along/)).toBeVisible();
+    expect(within(dialog).getByLabelText("Title")).toHaveValue(
+      "Video in the style of @mildly.elsewhere",
+    );
+    expect(within(dialog).getByLabelText("Brief")).toHaveValue(
+      "A build ladder: each beat is a failure on the machine, then the fix.",
+    );
+    await user.clear(within(dialog).getByLabelText("Title"));
+    await user.type(within(dialog).getByLabelText("Title"), "How a dam becomes a lake");
+    await user.dblClick(within(dialog).getByRole("button", { name: "Start project" }));
+
+    const project = await waitFor(() => {
+      const created = mockStudioOf(db).projects.find(
+        (candidate) => candidate.title === "How a dam becomes a lake",
+      );
+      if (!created) throw new Error("not created");
+      return created;
+    });
+    await waitFor(() =>
+      expect(currentPath(router)).toBe(`/w/unfolded/studio/projects/${project.id}`),
+    );
+    const posts = requests.filter(
+      (request) => request.method === "POST" && request.path.endsWith("/project"),
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      path: `/api/research/posts/${seed.posts.done.id}/project`,
+      body: {
+        title: "How a dam becomes a lake",
+        brief: "A build ladder: each beat is a failure on the machine, then the fix.",
+        clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      },
+    });
+    expect(mockStudioOf(db).projects.filter((p) => p.title === project.title)).toHaveLength(1);
+  });
+
+  it("asks for a title", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const requests = recordRequests();
+    const { user } = renderApp(postPath(seed.posts.listedOnly.id), db);
+    await screen.findByText("Extract to see how it was made");
+    await user.click(screen.getByRole("button", { name: "Start a project" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a project from this post" });
+    expect(within(dialog).getByText(/Extract it first to bring its breakdown along/)).toBeVisible();
+    expect(within(dialog).getByLabelText("Brief")).toHaveValue("");
+    await user.clear(within(dialog).getByLabelText("Title"));
+    await user.click(within(dialog).getByRole("button", { name: "Start project" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Give the project a title.");
+    expect(within(dialog).getByLabelText("Title")).toHaveFocus();
+    expect(requests.some((request) => request.path.endsWith("/project"))).toBe(false);
   });
 });

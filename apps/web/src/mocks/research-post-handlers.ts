@@ -1,5 +1,6 @@
 import {
   type ApiError,
+  CreateProjectFromResearchPostRequestSchema,
   ExtractResearchPostsRequestSchema,
   type ExtractResearchPostsResponse,
   RESEARCH_PLATFORMS,
@@ -16,6 +17,8 @@ import type { z } from "zod";
 import { type MockDb, mockId, publish } from "./db";
 import { mockKbEntry, mockReferenceDetail } from "./kb";
 import { type MockResearch, mockResearchTask, researchSeed, toPageRef } from "./research";
+import { mockStudioProject } from "./studio";
+import { mockStudioOf } from "./studio-handlers";
 
 // The mock API of Research > Posts and the post page (workstream E): the posts list with its
 // filters and cursor, extraction one by one or in bulk with its four outcomes, a post's detail,
@@ -294,6 +297,41 @@ export function createResearchPostHandlers(db: MockDb) {
       db.kbEntries.push(entry);
       rows.references[post.id] = entry.id;
       return HttpResponse.json({ entryId: entry.id, created: true });
+    }),
+
+    http.post(path("research.posts.toProject"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const parsed = CreateProjectFromResearchPostRequestSchema.safeParse(await request.json());
+      if (!parsed.success) return invalid(parsed.error);
+      const rows = state();
+      const post = rows.posts.find((entry) => entry.id === params.id);
+      const workspaceId = post ? workspaceOf(rows, post) : null;
+      if (!post || !workspaceId) return notFound();
+      const studio = mockStudioOf(db);
+      const { clientRequestId } = parsed.data;
+      const earlier = clientRequestId ? rows.projectRequests[clientRequestId] : undefined;
+      const reused = earlier
+        ? studio.projects.find((project) => project.id === earlier)
+        : undefined;
+      if (reused) return HttpResponse.json({ project: reused, reused: true }, { status: 201 });
+      const project = mockStudioProject({
+        id: mockId(),
+        workspaceId,
+        title: parsed.data.title ?? `${post.kind ?? "Post"} in the style of @${post.handle}`,
+        brief: parsed.data.brief ?? null,
+        createdBy: db.user.id,
+      });
+      studio.projects.push(project);
+      if (clientRequestId) rows.projectRequests[clientRequestId] = project.id;
+      rows.projectResearch[project.id] = {
+        inspiredBy: [post],
+        related: rows.posts
+          .filter((entry) => entry.id !== post.id && entry.accountId === post.accountId)
+          .filter((entry) => entry.hasIntel)
+          .slice(0, 5),
+      };
+      publish(db, { type: "studio.project.updated", payload: { project } });
+      return HttpResponse.json({ project, reused: false }, { status: 201 });
     }),
   ];
 }
