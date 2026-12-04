@@ -1,6 +1,7 @@
 import type { Credits, JobCredentials, JobType } from "@loomcast/contracts";
-import { createDb, type DbHandle, type JobRow, jobs } from "@loomcast/db";
+import { createDb, type DbHandle, devices, type JobRow, jobs } from "@loomcast/db";
 import { createTestDb, type TestDb } from "@loomcast/db/testing";
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createEventBus } from "../src/lib/bus";
 import { systemClock } from "../src/lib/clock";
@@ -144,6 +145,29 @@ describe("fair dispatch", () => {
         .map((row) => row.id)
         .sort(),
     );
+  });
+
+  it("keeps a job for its offline affinity Mac, and releases it once that Mac is revoked", async () => {
+    const holder = await pairDevice(testDb.db, fixtures.userId, "Mac mini");
+    const other = new FakeSession(
+      (await pairDevice(testDb.db, fixtures.userId)).deviceId,
+      credits(2),
+    );
+    const job = await enqueue(testDb.db, createEventBus(), {
+      workspaceId: fixtures.workspaceId,
+      createdBy: fixtures.userId,
+      deviceAffinity: holder.deviceId,
+    });
+    const dispatcher = dispatcherFor(() => [other]);
+    await dispatcher.run();
+    expect(other.assigned).toEqual([]);
+
+    await testDb.db
+      .update(devices)
+      .set({ revokedAt: new Date() })
+      .where(eq(devices.id, holder.deviceId));
+    await dispatcher.run();
+    expect(other.assigned.map((row) => row.id)).toEqual([job.id]);
   });
 
   it("measures load as busy over slots and treats unknown slots as the free credits", () => {
