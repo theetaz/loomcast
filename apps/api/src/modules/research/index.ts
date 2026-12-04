@@ -70,5 +70,10 @@ export function researchCoreFor(deps: ModuleDeps): ResearchCore {
 
 /** Research pages, posts, tasks, scans and the niche (spec 9a). */
 export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
-  return registerResearchRoutes(app, deps, researchCoreFor(deps));
+  const research = researchCoreFor(deps);
+  deps.scheduler.register("research.recompute", async ({ payload, logger }) => {
+    const pages = await research.recompute(payload.workspaceId);
+    logger.debug({ workspaceId: payload.workspaceId, pages }, "research recomputed");
+  });
+  return registerResearchRoutes(app, deps, research);
 }

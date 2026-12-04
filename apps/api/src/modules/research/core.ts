@@ -1,3 +1,5 @@
+import { researchAccounts } from "@loomcast/db";
+import { eq } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
 import { transaction } from "../../lib/db";
 import { createResearchContext, type ResearchCoreDeps } from "./context";
@@ -5,6 +7,7 @@ import { type ListingOrigin, parseListing, type StoredListing, storeListing } fr
 import { createNicheService, type NicheService } from "./niche";
 import { listInstagramOfficially, type OfficialListing } from "./official";
 import { createPagesService, type PagesService } from "./pages";
+import { recomputeWorkspace } from "./relevance";
 
 /**
  * Research (phase 3): pages, posts, tasks, scans, intel and frames, for the REST routes, the MCP
@@ -31,6 +34,11 @@ export interface ResearchCore {
      */
     official(pageId: string): Promise<OfficialListing | null>;
   };
+  /**
+   * `research.recompute`: every page's medians, outlier scores, cadence, rates and relevance in
+   * the workspace; publishes `research.page.updated` for each. Answers the pages recomputed.
+   */
+  recompute(workspaceId: string): Promise<number>;
 }
 
 export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
@@ -63,5 +71,20 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
       return outcome;
     },
   };
-  return { niche, pages, listings };
+  async function recompute(workspaceId: string) {
+    return transaction(ctx.db, async (tx) => {
+      if ((await ctx.workspace(tx, workspaceId)) === null) return 0;
+      const count = await recomputeWorkspace(tx, workspaceId, ctx.clock.now());
+      const ids = await tx
+        .select({ id: researchAccounts.id })
+        .from(researchAccounts)
+        .where(eq(researchAccounts.workspaceId, workspaceId));
+      await pages.announce(
+        tx,
+        ids.map((row) => row.id),
+      );
+      return count;
+    });
+  }
+  return { niche, pages, listings, recompute };
 }
