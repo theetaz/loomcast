@@ -139,15 +139,18 @@ function takesClass(target: DispatchTarget, cls: ConcurrencyClass): boolean {
   );
 }
 
-/** Keeps `tool.run` jobs whose tool the agent does not list out of its claim. */
+/**
+ * Keeps `tool.run` and `research.run` jobs whose tool the agent does not list out of its claim
+ * (an agent may take listings but not extractions, for example without a WebP encoder).
+ */
 function toolFilter(tools: readonly string[] | undefined) {
   if (tools === undefined) {
     return undefined;
   }
-  const notToolRun = sql`${jobs.type}::text <> 'tool.run'`;
+  const notToolJob = sql`${jobs.type}::text not in ('tool.run', 'research.run')`;
   return tools.length === 0
-    ? notToolRun
-    : or(notToolRun, inArray(sql`${jobs.payload}->>'tool'`, [...tools]));
+    ? notToolJob
+    : or(notToolJob, inArray(sql`${jobs.payload}->>'tool'`, [...tools]));
 }
 
 /** Slots and free slots of `cls` over every connected agent that runs a job type of the class. */

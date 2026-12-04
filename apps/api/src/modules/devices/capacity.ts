@@ -137,13 +137,16 @@ export function classOf(type: string): ConcurrencyClass | null {
   return isJobType(type) ? getJobDefinition(type).concurrencyClass : null;
 }
 
-/** True when `agent` may run `job`: it advertises the type, has slots of its class and the tool. */
+/**
+ * True when `agent` may run `job`: it advertises the type, has slots of its class and, for a tool
+ * or research job, lists the tool.
+ */
 export function canRun(agent: AgentLoad, job: Pick<WaitingJob, "type" | "payload">): boolean {
   const cls = classOf(job.type);
   if (cls === null || !agent.jobTypes.includes(job.type) || agent.slots[cls] <= 0) {
     return false;
   }
-  if (job.type === "tool.run" && agent.tools !== null) {
+  if ((job.type === "tool.run" || job.type === "research.run") && agent.tools !== null) {
     const tool = job.payload.tool;
     return typeof tool === "string" && agent.tools.includes(tool);
   }

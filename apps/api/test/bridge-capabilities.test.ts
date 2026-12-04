@@ -98,6 +98,47 @@ describe("hello capabilities", () => {
     expect(assign.payload.job.id).toBe(download.id);
   });
 
+  it("sends a research job only to an agent that lists its tool", async () => {
+    const server = await startBridgeServer(testDb.db);
+    servers.push(server);
+    const device = await pairDevice(testDb.db, fixtures.userId);
+    const agent = await FakeAgent.connect(server.port, { secret: device.secret });
+    agents.push(agent);
+    await agent.hello({
+      jobTypes: ["research.run"],
+      credits: { producer: 0, render: 0, tool: 1 },
+      capabilities: {
+        slots: { producer: 0, render: 0, tool: 1 },
+        cm: { version: "0.21.0" },
+        // cm.extract was withdrawn (no WebP encoder); listing still works.
+        tools: ["cm.research.page"],
+      },
+    });
+    const research = (payload: Record<string, unknown>) =>
+      enqueue(testDb.db, server.bus, {
+        type: "research.run",
+        payload: { workspaceId: fixtures.workspaceId, taskId: randomUUID(), ...payload },
+        workspaceId: fixtures.workspaceId,
+        createdBy: fixtures.userId,
+      });
+    await research({
+      tool: "cm.extract",
+      args: { depth: "quick" },
+      target: { kind: "url", url: "https://www.tiktok.com/@blendmaker/video/7301234567890" },
+    });
+    await server.hub.dispatcher.run();
+    await agent.sync();
+    expect(agent.all("job.assign")).toEqual([]);
+
+    const list = await research({
+      tool: "cm.research.page",
+      args: { scan: 50 },
+      target: { kind: "profile", platform: "tiktok", handle: "blendmaker" },
+    });
+    const assign = await agent.next("job.assign");
+    expect(assign.payload.job.id).toBe(list.id);
+  });
+
   it("sends no tool run to an agent that lists no tools", async () => {
     const { server, agent } = await setup({
       slots: { producer: 0, render: 0, tool: 1 },

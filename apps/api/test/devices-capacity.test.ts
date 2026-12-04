@@ -13,7 +13,12 @@ import type { RegisterModule } from "../src/deps";
 import { type BusEventOf, createEventBus } from "../src/lib/bus";
 import { systemClock } from "../src/lib/clock";
 import { createLogger } from "../src/lib/logger";
-import { type AgentLoad, createCapacityTracker, jobLabel } from "../src/modules/devices/capacity";
+import {
+  type AgentLoad,
+  canRun,
+  createCapacityTracker,
+  jobLabel,
+} from "../src/modules/devices/capacity";
 import {
   type BridgeServer,
   enqueue,
@@ -230,6 +235,17 @@ describe("capacity snapshot", () => {
         .sort(),
     ).toEqual(["Extract a post", "List @blendmaker"]);
     expect(byId(capacity, mac.deviceId)?.running.every((job) => job.runId === null)).toBe(true);
+  });
+
+  it("counts a Mac able to run a research job only when it lists the tool", () => {
+    const mac = load(randomUUID(), {
+      jobTypes: ["research.run"],
+      tools: ["cm.research.page"],
+    });
+    const job = (tool: string) => ({ type: "research.run" as const, payload: { tool } });
+    expect(canRun(mac, job("cm.research.page"))).toBe(true);
+    expect(canRun(mac, job("cm.extract"))).toBe(false);
+    expect(canRun({ ...mac, tools: null }, job("cm.extract"))).toBe(true);
   });
 
   it("names a running job by its tool, review, skill or type", () => {
