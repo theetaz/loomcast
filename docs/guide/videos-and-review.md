@@ -4,7 +4,7 @@ Every short video in Loomcast is a content item. It starts as an idea, the studi
 
 ## The pipeline
 
-A video moves through these states in order. The state is shown as a coloured label everywhere a video appears: in the library, on the board, in the review queue and on the video's own page.
+A video moves through these states in order. The state is shown as a coloured label everywhere a video appears: in the library, on the board, on the Review page and on the video's own page.
 
 | Label | What it means | What moves it here |
 |---|---|---|
@@ -122,33 +122,27 @@ Press **Reject** and confirm. The video is archived and leaves the pipeline. You
 
 Every decision is kept with the version it was about and listed under the Review panel and in the versions list.
 
-## The Review queue
+## Review
 
-**Review** in the sidebar lists the open workspace's videos waiting for your decision, the nearest target date first. Each row shows a poster, the series, the version, the length, how long it has been in review and when it is due.
+**Review** in the sidebar is where the open workspace's videos wait for your decision before their posts are due to go out. It has two tabs, each with its count: **To review** and **Missed posts**. The tab you are on is part of the address, so Back returns to the other one.
 
-![The Review queue with two videos waiting for a decision](images/review.png)
+![The Review page with videos waiting for a decision](images/review.png)
 
-- **j** and **k** move up and down the list, and **Enter** opens the selected video.
-- The decisions themselves are on the video page, in its Review panel.
+### To review
 
-## Approvals
-
-**Approvals** in the sidebar is the open workspace's inbox for videos that are waiting for a decision before a post is due to go out. It differs from the Review queue in two ways: it counts down to each video's first planned post, and it lets you decide from the list.
-
-![The Approvals inbox: two videos waiting for approval and one missed post](images/approvals.png)
-
-### Waiting for approval
-
-Each row shows the video, its series and version, the channels its posts go to, and the time left before its first slot. The countdown turns blue within three days, amber within a day and red under two hours or once the slot has passed. A video with no post planned shows **No slot**. The summary above the list counts the videos waiting and how many are due within a day.
+Every video in review, the nearest slot first. Videos without a planned post come after the others, the longest waiting first. Each row shows a poster, the video, its series, version and length, the channels its posts go to, and the time left before its first slot. The countdown turns blue within three days, amber within a day and red under two hours or once the slot has passed. A video with no post planned shows its target date instead, or **No slot** when it has neither. The summary above the list counts the videos waiting and how many are due within a day.
 
 - **Approve** approves the video straight from the row.
-- **Request changes** opens a box under the row. Write what should change, choose whether to **Ask the producer to revise**, and press **Send** (or ⌘Enter).
+- **Request changes** opens a box under the row. Write what should change, choose whether to **Ask the producer to revise**, and press **Send** (or ⌘Enter, Ctrl+Enter on Windows and Linux).
+- **j** and **k** move between the videos, and **Enter** opens the selected one. Click a title to open the video and watch it first.
 
-Open the video (click its title) if you want to watch it first.
+A video you decide on leaves the list at once and the next one moves up; the counts follow. Decisions taken on a video's page or by someone else show up here too.
+
+A long list is split into numbered pages. The page and the number of rows per page are part of the address, and **Per page** under the list changes how many you see.
 
 ### Missed posts
 
-A post is missed when its time comes before its video is approved. Missed posts are listed below, the most recent first. To publish one anyway:
+A post is missed when its time comes before its video is approved. Missed posts are listed the most recent first. To publish one anyway:
 
 1. Approve the video.
 2. Press **Reschedule** on the missed post, pick a **New time** at least two minutes ahead, and confirm.
