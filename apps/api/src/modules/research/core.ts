@@ -1,8 +1,10 @@
+import type { ResearchSearchHit } from "@loomcast/contracts";
 import { researchAccounts } from "@loomcast/db";
 import { eq } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
 import { transaction } from "../../lib/db";
-import { createResearchContext, type ResearchCoreDeps } from "./context";
+import { type ResearchSearchOptions, searchResearchPosts } from "../kb/research-search";
+import { createResearchContext, isId, type ResearchCoreDeps } from "./context";
 import { createFramesService, type FramesService, type UsageService } from "./frames";
 import { createIngestService, type IngestService } from "./ingest";
 import { type ListingOrigin, parseListing, type StoredListing, storeListing } from "./listing";
@@ -25,7 +27,15 @@ import { type Thinned, thinResearch } from "./thinning";
 export interface ResearchCore {
   niche: NicheService;
   pages: PagesService;
-  posts: PostsService & { extract: TasksService["extract"] } & ProjectService;
+  posts: PostsService &
+    ProjectService & {
+      extract: TasksService["extract"];
+      /**
+       * Research posts by caption, hook and transcript, for `kb.search` with
+       * `include: ["research"]`; one workspace, or every workspace without `workspaceId`.
+       */
+      search(input: ResearchSearchOptions): Promise<ResearchSearchHit[]>;
+    };
   tasks: TasksService;
   /** What research jobs send back, for the job token of the task's own job. */
   ingest: IngestService & FramesService;
@@ -81,6 +91,10 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     ...createPostsService(ctx),
     extract: tasks.extract,
     ...createProjectService(ctx),
+    async search(input: ResearchSearchOptions) {
+      if (input.workspaceId !== undefined && !isId(input.workspaceId)) return [];
+      return searchResearchPosts(ctx.db, input);
+    },
   };
   const ingestService = createIngestService(ctx, pages, posts);
   const { usage, ...frames } = createFramesService(ctx, ingestService, tasks, posts);
