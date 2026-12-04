@@ -5,6 +5,7 @@ import {
   DropResearchFramesRequestSchema,
   ExtractResearchPostsRequestSchema,
   PutWorkspaceNicheRequestSchema,
+  ResearchLandscapeQuerySchema,
   ResearchPagesQuerySchema,
   ResearchPostsQuerySchema,
   ResearchTasksQuerySchema,
@@ -54,6 +55,14 @@ export function registerResearchRoutes(
     const niche = await research.niche.put(idParam(c, "workspaceId"), input, actor);
     if (niche === null) throw workspaceNotFound();
     return c.json(niche, 200);
+  });
+
+  router.get(routes["research.landscape"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchLandscapeQuerySchema);
+    const landscape = await research.landscape(idParam(c, "workspaceId"), query);
+    if (landscape === null) throw workspaceNotFound();
+    return c.json(landscape, 200);
   });
 
   router.get(routes["research.pages.list"].path, async (c) => {

@@ -1,4 +1,4 @@
-import type { ResearchSearchHit } from "@loomcast/contracts";
+import type { ResearchLandscape, ResearchSearchHit } from "@loomcast/contracts";
 import { researchAccounts } from "@loomcast/db";
 import { eq } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
@@ -8,6 +8,7 @@ import { createResearchContext, isId, type ResearchCoreDeps } from "./context";
 import { createFramesService, type FramesService, type UsageService } from "./frames";
 import { createIngestService, type IngestService } from "./ingest";
 import { createKnowledgeService, type KnowledgeService } from "./knowledge";
+import { researchLandscape } from "./landscape";
 import { type ListingOrigin, parseListing, type StoredListing, storeListing } from "./listing";
 import { createNicheService, type NicheService } from "./niche";
 import { listInstagramOfficially, type OfficialListing } from "./official";
@@ -44,6 +45,11 @@ export interface ResearchCore {
   /** Budgets, settings and the frames store. */
   usage: UsageService;
   scans: ScansService;
+  /**
+   * `research.landscape`: the map of the workspace's followed pages, "Study first" and "This
+   * week". `projectId` (relevance to a project) waits for phase 4 and is ignored.
+   */
+  landscape(workspaceId: string, query?: { projectId?: string }): Promise<ResearchLandscape | null>;
   /** Studio analyses stored as research (the `tool.run` and `studio.review` hooks). */
   studio: StudioResearch;
   /** The scheduled refresh (`research.refresh`) and the extraction policies after a listing. */
@@ -160,6 +166,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     ingest,
     usage,
     scans,
+    landscape: (workspaceId) => researchLandscape(ctx, workspaceId),
     studio,
     refresh,
     listings,
