@@ -1,4 +1,14 @@
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { PostIntelSchema, type ResearchRunPayload } from "@loomcast/contracts";
 import { describe, expect, it } from "vitest";
@@ -188,5 +198,121 @@ describe("research.run: extract a post", () => {
     const failure = await failureOf(handler(jobContext("research.run", extractPayload()).ctx));
     expect(failure.code).toBe("cm_failed");
     expect(fake.intel).toHaveLength(0);
+  });
+});
+
+describe("research.run: delete the media after an extraction", () => {
+  const entries = (dir: string) => readdirSync(dir).sort();
+
+  it("leaves exactly meta.json and intel/ after a success", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    const { handler } = await researchHandlerFor(s, researchPlatform());
+    const result = await handler(jobContext("research.run", extractPayload()).ctx);
+    expect(entries(item)).toEqual(["intel", "meta.json"]);
+    expect(entries(join(item, "intel"))).toEqual(["cover.webp", "intel.json", "keyframes.webp"]);
+    expect(result.data).toMatchObject({ mediaRemoved: 4 });
+  });
+
+  it("cleans the post's folder after a failure, found by the link's id", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    write(
+      join(s.base, "result-extract.json"),
+      JSON.stringify({ ok: false, error: { kind: "network", message: "reset" } }),
+    );
+    write(join(s.base, "exit-extract"), "1");
+    const { handler } = await researchHandlerFor(s, researchPlatform());
+    const failure = await failureOf(handler(jobContext("research.run", extractPayload()).ctx));
+    expect(failure.code).toBe("network");
+    expect(entries(item)).toEqual(["intel", "meta.json"]);
+  });
+
+  it("cleans the post's folder after a cancel", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    const { handler } = await researchHandlerFor(s, researchPlatform());
+    const controller = new AbortController();
+    controller.abort(new Error("cancelled"));
+    const { ctx } = jobContext("research.run", extractPayload(), { signal: controller.signal });
+    await expect(handler(ctx)).rejects.toThrow("cancelled");
+    expect(entries(item)).toEqual(["intel", "meta.json"]);
+  });
+
+  it("fails the job when the item folder is a link out of the library", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    const outside = join(s.base, "outside-item");
+    renameSync(item, outside);
+    symlinkSync(outside, item);
+    const fake = researchPlatform();
+    const { handler } = await researchHandlerFor(s, fake);
+    const failure = await failureOf(handler(jobContext("research.run", extractPayload()).ctx));
+    // Its frames resolve outside the library too: they are not uploaded, and the folder is not
+    // cleaned through the link.
+    expect(failure.code).toBe("cm_failed");
+    expect(fake.calls.filter((call) => call.tool === "research.put_frames")).toHaveLength(0);
+    // Nothing outside the library was touched.
+    expect(entries(outside)).toContain("video.mp4");
+  });
+
+  it("fails as cleanup_failed when only the item folder is a link out of the library", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    // The frames stay inside the library; the folder cm reported is a link out of it.
+    const outside = join(s.base, "outside-item");
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, "video.mp4"), "media");
+    const linked = join(s.cmRoot, "library", "tiktok", "blendmaker", "linked");
+    symlinkSync(outside, linked);
+    const wrapper = JSON.parse(readFileSync(join(s.base, "result-extract.json"), "utf8"));
+    wrapper.item.dir = "library/tiktok/blendmaker/linked";
+    write(join(s.base, "result-extract.json"), JSON.stringify(wrapper));
+    const { handler } = await researchHandlerFor(s, researchPlatform());
+    const failure = await failureOf(handler(jobContext("research.run", extractPayload()).ctx));
+    expect(failure.code).toBe("cleanup_failed");
+    expect(failure.retryable).toBe(false);
+    expect(entries(outside)).toEqual(["video.mp4"]);
+    expect(entries(item)).toContain("video.mp4");
+  });
+
+  it("fails as cleanup_failed, keeping the intel, when media cannot be deleted", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    const fake = researchPlatform();
+    const { handler } = await researchHandlerFor(s, fake);
+    chmodSync(item, 0o555);
+    try {
+      const failure = await failureOf(handler(jobContext("research.run", extractPayload()).ctx));
+      expect(failure.code).toBe("cleanup_failed");
+      expect(failure.retryable).toBe(false);
+      expect(failure.message).toMatch(/intel was stored/);
+    } finally {
+      chmodSync(item, 0o755);
+    }
+    expect(fake.intel).toHaveLength(1);
+    expect(fake.calls.at(-1)?.tool).toBe("research.finalize_frames");
+  });
+
+  it("leaves an item another run holds, with a warning", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    writeFileSync(join(item, ".cm.lock"), "123 2026-12-04T12:00:00Z\n");
+    const { handler } = await researchHandlerFor(s, researchPlatform());
+    const result = await handler(jobContext("research.run", extractPayload()).ctx);
+    expect(entries(item)).toContain("video.mp4");
+    expect(result.warnings.map((warning) => warning.code)).toContain("cleanup_skipped");
+  });
+
+  it("cleans an item whose lock is stale", async () => {
+    const s = researchSetup();
+    const item = extractItem(s);
+    const lock = join(item, ".cm.lock");
+    writeFileSync(lock, "123 2026-12-01T12:00:00Z\n");
+    const old = new Date(Date.now() - 3 * 60 * 60_000);
+    utimesSync(lock, old, old);
+    const { handler } = await researchHandlerFor(s, researchPlatform());
+    await handler(jobContext("research.run", extractPayload()).ctx);
+    expect(entries(item)).toEqual([".cm.lock", "intel", "meta.json"]);
   });
 });

@@ -18,10 +18,11 @@ import type { Logger } from "../logger";
 import { parsePayload, withPlatform } from "../production/context";
 import { type PlatformClient, type PlatformConnector, PlatformError } from "../production/platform";
 import { type FetchLike, putFile, type Sleep, sha256OfFile } from "../production/upload";
-import { IntelError, intelFromCm, intelSource } from "../research/intel-from-cm";
+import { IntelError, intelFromCm, intelSource, platformOfUrl } from "../research/intel-from-cm";
 import { ListingError, listingFromCm } from "../research/listing-from-cm";
 import { webpFileSize } from "../research/webp";
 import type { CmAvailability } from "../tools/availability";
+import { type CleanupResult, cleanupItem, findItemOfUrl } from "../tools/cleanup";
 import { CmError, type CmProgress, cmJobFailure, runCm } from "../tools/cm";
 import { cmWarnings } from "../tools/collect";
 import { ToolArgsError } from "../tools/registry";
@@ -66,7 +67,8 @@ interface Outcome {
  *   the sprite, a PUT of each to the signed URL, and one `research.finalize_frames`. The server
  *   answers bytes it already has without asking for them again, so a requeued job uploads nothing
  *   twice. Over the workspace's frames budget the sprite is refused and the task still succeeds,
- *   with the warning `sprite_skipped`.
+ *   with the warning `sprite_skipped`. Afterwards, whatever happened, the post's item folder is
+ *   emptied down to `meta.json` and `intel/` (`cleanup.ts`).
  *
  * The argument vector is fixed (`researchArgv`): the tool's checked flags, then `--` and a target
  * the agent checked itself (a profile URL it built from the stored handle, or a public post link).
@@ -91,11 +93,15 @@ export function researchRunHandler(options: ResearchRunOptions): Handler<"resear
       throw error;
     }
 
-    const output = await runResearchCm(ctx, options, payload.tool, argv);
     const outcome =
       payload.tool === "cm.research.page"
-        ? await listPage(ctx, options, payload, output)
-        : await extractPost(ctx, options, payload, output);
+        ? await listPage(
+            ctx,
+            options,
+            payload,
+            await runResearchCm(ctx, options, payload.tool, argv),
+          )
+        : await extractAndClean(ctx, options, payload, argv);
     return {
       summary: outcome.summary,
       data: boundedResearchData(outcome.data),
@@ -179,6 +185,71 @@ async function listPage(
       limits: listing.profile.limits,
     },
     warnings: mapped.warnings,
+  };
+}
+
+/**
+ * `cm.extract`, then the item folder emptied down to `meta.json` and `intel/`, whether the
+ * extraction succeeded, failed or was cancelled. The folder is the one cm reported, or else the
+ * one of the link's post id. When media is still there afterwards, a job that had succeeded fails
+ * as `cleanup_failed` (never retried; the intel and frames it sent are kept); a job that had
+ * already failed keeps its own error.
+ */
+async function extractAndClean(
+  ctx: JobContext<"research.run">,
+  options: ResearchRunOptions,
+  payload: ResearchRunPayload,
+  argv: readonly string[],
+): Promise<Outcome> {
+  let reported: string | null = null;
+  let outcome: Outcome | null = null;
+  let failure: { error: unknown } | null = null;
+  try {
+    const output = await runResearchCm(ctx, options, payload.tool, argv);
+    reported = itemDirOf(record(record(output).item).dir);
+    outcome = await extractPost(ctx, options, payload, output);
+  } catch (error) {
+    failure = { error };
+  }
+
+  let cleaned: CleanupResult | null = null;
+  try {
+    const url = payload.target.kind === "url" ? payload.target.url : null;
+    const platform = url === null ? null : platformOfUrl(url);
+    const item =
+      reported ??
+      (url === null || platform === null
+        ? null
+        : await findItemOfUrl(options.cmRoot, platform, url));
+    cleaned = item === null ? null : await cleanupItem(options.cmRoot, item);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (failure !== null) {
+      ctx.log.warn("the downloaded media could not be deleted", { error: reason });
+      throw failure.error;
+    }
+    throw new JobFailure(
+      "cleanup_failed",
+      clip(`The post's intel was stored, but its downloaded media could not be deleted: ${reason}`),
+      false,
+    );
+  }
+  if (failure !== null) throw failure.error;
+  if (outcome === null) throw new Error("The extraction ended without an outcome");
+
+  // cm's own cleanup may have failed; the agent's passed, so its warning no longer holds.
+  const warnings = outcome.warnings.filter((warning) => warning.code !== "cleanup_failed");
+  if (cleaned?.busy === true) {
+    warnings.push({
+      code: "cleanup_skipped",
+      message:
+        "Another run is using this post on the Mac, so its media is left for the weekly prune.",
+    });
+  }
+  return {
+    ...outcome,
+    data: { ...outcome.data, mediaRemoved: cleaned?.removed.length ?? 0 },
+    warnings,
   };
 }
 
