@@ -124,6 +124,7 @@ export function createSessionsService(deps: { db: Database; clock: Clock }): Ses
           role: user.role,
           createdAt: user.createdAt,
           lastLoginAt: user.lastLoginAt,
+          clockTimeZones: user.clockTimeZones,
         },
         session: { id, userId: user.id, lastSeenAt, expiresAt },
         renewed,
