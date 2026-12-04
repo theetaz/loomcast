@@ -91,6 +91,7 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
         inferred: false,
         stage: "idea",
         health: "idle",
+        changesRequested: null,
         reportedAt: at,
         updatedAt: at,
       },

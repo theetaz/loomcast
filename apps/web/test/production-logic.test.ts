@@ -24,6 +24,7 @@ function progress(
     revision: 1,
     inferred: false,
     ...progressStage(complete),
+    changesRequested: null,
     reportedAt: at,
     updatedAt: at,
   };

@@ -61,6 +61,7 @@ export function toContentProgress(row: ContentProgressRow, item: ItemFields): Co
     inferred: row.inferred,
     stage,
     health,
+    changesRequested: null,
     reportedAt: row.reportedAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

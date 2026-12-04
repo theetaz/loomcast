@@ -113,6 +113,14 @@ export type ProgressReportInput = z.input<typeof ProgressReportSchema>;
 export const ProgressHealthSchema = z.enum(["idle", "active", "failed", "done"]);
 export type ProgressHealth = z.infer<typeof ProgressHealthSchema>;
 
+/** The reviewer's request for changes that sent a reported item back to the script. */
+export const ProgressChangesRequestedSchema = z.object({
+  reviewId: IdSchema,
+  comment: z.string(),
+  requestedAt: TimestampSchema,
+});
+export type ProgressChangesRequested = z.infer<typeof ProgressChangesRequestedSchema>;
+
 /** One item's stored progress, with the item fields its card needs. */
 export const ContentProgressSchema = z.object({
   itemId: IdSchema,
@@ -130,6 +138,11 @@ export const ContentProgressSchema = z.object({
   inferred: z.boolean(),
   stage: ProgressStepKeySchema,
   health: ProgressHealthSchema,
+  /**
+   * Set while a reviewer's request for changes is newer than the producer's last report: the item
+   * is back at the script, whatever the report says. Cleared by the next stored report.
+   */
+  changesRequested: ProgressChangesRequestedSchema.nullable(),
   reportedAt: TimestampSchema,
   updatedAt: TimestampSchema,
 });
