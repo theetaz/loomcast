@@ -137,9 +137,13 @@ function useBodyWidth(ref: RefObject<HTMLElement | null>): number {
   return width;
 }
 
-/** The stage's height: the viewport under the top bar, within limits. */
+/**
+ * The sticky columns' height: the viewport under the top bar, at least 26rem. It has no upper
+ * limit on purpose: a card shorter than the viewport would stop above the grid's end when the
+ * page is scrolled to the bottom, leaving a gap beside the tabs.
+ */
 const BODY_STYLE: CSSProperties & Record<"--stage-h", string> = {
-  "--stage-h": "clamp(26rem, calc(100dvh - var(--topbar-h) - 2 * var(--grid-gap)), 54rem)",
+  "--stage-h": "max(26rem, calc(100dvh - var(--topbar-h) - 2 * var(--grid-gap)))",
 };
 
 const STICKY_COLUMN = "sticky top-[calc(var(--topbar-h)+var(--grid-gap))] h-(--stage-h)";
