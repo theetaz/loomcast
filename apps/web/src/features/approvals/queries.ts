@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { applyPost } from "@/features/calendar/queries";
+import { useChangesRequestedToast } from "@/features/content-item/landing";
 import { upsertContentItem } from "@/features/library/queries";
 import { api, errorMessage, isApiError } from "@/lib/api";
 import { useLiveEvent, useLiveReconnect } from "@/lib/live";
@@ -308,48 +309,61 @@ export function useApprovalsLive() {
 
 export type Decision =
   | { item: ContentItem; decision: "approve" }
+  | { item: ContentItem; decision: "reject" }
   | { item: ContentItem; decision: "request_changes"; comment: string; enqueueRevision: boolean };
 
 function reviewBody(input: Decision): CreateReviewRequest {
-  return input.decision === "approve"
-    ? { versionId: input.item.currentVersionId, decision: "approve" }
-    : {
+  return input.decision === "request_changes"
+    ? {
         versionId: input.item.currentVersionId,
         decision: "request_changes",
         comment: input.comment,
         enqueueRevision: input.enqueueRevision,
-      };
+      }
+    : { versionId: input.item.currentVersionId, decision: input.decision };
+}
+
+/** What a failed decision says; a `409` means the list showed an older version. */
+export function decisionErrorMessage(error: unknown): string {
+  return isApiError(error, 409)
+    ? "The video changed since the list loaded. It now shows the latest version."
+    : errorMessage(error);
 }
 
 /**
- * Approves an item or asks for changes, on the version the inbox shows. The item leaves every
- * inbox and the Review page's page it is on (the pages are read again, so the next rows move up);
- * a `409` (a newer version, or decided elsewhere) refetches.
+ * Approves an item, rejects it (which archives it) or asks for changes, on the version the inbox
+ * shows. The item leaves every inbox and the Review page's page it is on (the pages are read
+ * again, so the next rows move up); a `409` (a newer version, or decided elsewhere) refetches.
+ * Several decisions can run at once through `mutateAsync`.
  *
- * The outcome toasts live here, not in the row's `mutate` callbacks: the row unmounts as soon as
- * its item leaves the inbox (from this cache update or from the live stream, which can arrive
- * before the response), and an unmounted row's callbacks never run.
+ * The outcome toasts live here, not in a caller's callbacks: the row unmounts as soon as its item
+ * leaves the inbox (from this cache update or from the live stream, which can arrive before the
+ * response), and an unmounted row's callbacks never run. A request for changes toasts with
+ * **Show on board**. Only a failed approval toasts its error: the request-changes form and the
+ * Reject confirmation show theirs in place.
  */
 export function useDecide() {
   const queryClient = useQueryClient();
+  const changesRequested = useChangesRequestedToast();
   return useMutation({
     mutationFn: (input: Decision) =>
       api.request("reviews.create", { params: { id: input.item.id }, body: reviewBody(input) }),
     onSuccess: ({ item }, input) => {
-      toast.success(input.decision === "approve" ? "Approved" : "Changes requested", {
-        description: input.item.title,
-      });
+      if (input.decision === "request_changes") changesRequested(input.item);
+      else {
+        toast.success(input.decision === "approve" ? "Approved" : "Rejected", {
+          description: input.item.title,
+        });
+      }
       applyApprovalItem(queryClient, item);
       upsertContentItem(queryClient, item);
       // A request for changes may have queued a revision.
       void queryClient.invalidateQueries({ queryKey: ["content", "detail", item.id] });
     },
     onError: (error, input) => {
-      toast.error(input.decision === "approve" ? "Couldn't approve" : "Couldn't request changes", {
-        description: isApiError(error, 409)
-          ? "The video changed since the inbox loaded. It now shows the latest version."
-          : errorMessage(error),
-      });
+      if (input.decision === "approve") {
+        toast.error("Couldn't approve", { description: decisionErrorMessage(error) });
+      }
       if (isApiError(error, 409) || isApiError(error, 404)) invalidateInboxes(queryClient);
     },
   });

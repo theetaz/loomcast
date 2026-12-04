@@ -1,11 +1,13 @@
-import type { ApprovalItem, Channel, ScheduledPost } from "@loomcast/contracts";
+import type { ApprovalItem, Channel, ContentItem, ScheduledPost } from "@loomcast/contracts";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
-import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
+import type { KeyboardEvent } from "react";
 import { channelLabel, PlatformDot, platformLabel } from "@/features/channels/platforms";
+import { ItemLink } from "@/features/content-item/ItemLink";
+import { formatDuration } from "@/features/library/format";
+import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { deadlineOf } from "@/features/review-queue/deadline";
-import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
 import { type CountdownTone, slotCountdown } from "./countdown";
 
@@ -29,24 +31,31 @@ const TONES: Record<CountdownTone, string> = {
 export function TitleLink({
   entry,
   onFocus,
+  onKeyDown,
+  className,
 }: {
   entry: ApprovalItem;
   /** The title link took focus: `j` and `k` move on from this video. */
   onFocus: () => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLAnchorElement>) => void;
+  className?: string;
 }) {
   const { item } = entry;
-  const workspaceParam = useWorkspaceParam();
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <Link
-        to="/w/$workspace/content/$itemId"
-        params={{ workspace: workspaceParam, itemId: item.id }}
+      <ItemLink
+        itemId={item.id}
+        from={{ key: "review" }}
         data-queue-link=""
         onFocus={onFocus}
-        className="truncate rounded-sm font-medium text-base text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        onKeyDown={onKeyDown}
+        className={cn(
+          "truncate rounded-sm font-medium text-base text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+          className,
+        )}
       >
         {item.title}
-      </Link>
+      </ItemLink>
       {item.lastError ? (
         <span title={item.lastError.message} className="inline-flex shrink-0 text-destructive">
           <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
@@ -54,6 +63,23 @@ export function TitleLink({
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** "Reel · v2 · 0:58": the format, the version and the length when there is one. */
+export function ItemFacts({ item }: { item: ContentItem }) {
+  return (
+    <>
+      <span data-format={item.format}>{formatLabel(item.format)}</span>
+      <span aria-hidden="true">·</span>
+      <span className="tabular-nums">v{item.versionNo}</span>
+      {item.durationMs !== null ? (
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">{formatDuration(item.durationMs)}</span>
+        </>
+      ) : null}
+    </>
   );
 }
 

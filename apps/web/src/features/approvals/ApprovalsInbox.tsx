@@ -17,6 +17,7 @@ import { useWorkspaceParam } from "@/features/workspace/current";
 import { type PageSearch, pageOf, usePagedQuery } from "@/lib/page-search";
 import { useNow } from "@/lib/use-now";
 import { ROW_LINK, RowsSkeleton } from "./cells";
+import { useDecisionFocus } from "./decision-focus";
 import { MissedList } from "./MissedList";
 import {
   APPROVALS_PAGE_SIZE_DEFAULT,
@@ -24,6 +25,7 @@ import {
   useApprovalsLive,
 } from "./queries";
 import { ReviewTable } from "./ReviewTable";
+import { useReviewActions } from "./review-actions";
 import { useTopOnNewPage } from "./use-top-on-new-page";
 
 const VIDEOS = ["video", "videos"] as const;
@@ -39,7 +41,7 @@ export interface ReviewSearch extends PageSearch {
 
 /**
  * The Review page: the workspace's videos in review with the time left before their first slot,
- * nearest first, approved or sent back from the row; and, on its own tab, posts whose time came
+ * nearest first, decided from the row or its actions menu; and, on its own tab, posts whose time came
  * before their video was approved, to reschedule. Each tab is a list read in numbered pages whose
  * tab, page and size live in the address. A decision takes its row off the page at once and the
  * page is read again, so the next videos move up and the counts follow.
@@ -108,7 +110,7 @@ export function ApprovalsInbox({
 
 /**
  * The To review tab: the count line, the section's loading, empty and error states and the paging
- * around one page of videos, which `ReviewTable` lists.
+ * around one page of videos, which `ReviewTable` lists, and the decisions on them.
  */
 function WaitingList({
   query,
@@ -136,6 +138,12 @@ function WaitingList({
     items.findIndex((entry) => entry.item.id === activeId),
   );
   useQueueKeys(listRef, ROW_LINK, activeIndex);
+  const focus = useDecisionFocus(sectionRef, items);
+  const actions = useReviewActions({
+    onDecide: focus.begin,
+    onFailed: focus.fail,
+    onDialogClosed: focus.afterDialog,
+  });
   useTopOnNewPage(sectionRef, query.isPlaceholderData ? undefined : data?.page);
   const pending = query.isPlaceholderData;
 
@@ -182,7 +190,11 @@ function WaitingList({
             description="Videos land here when they finish rendering and wait for your decision."
             action={
               <Button asChild variant="outline">
-                <Link to="/w/$workspace/library" params={{ workspace: workspaceParam }}>
+                <Link
+                  to="/w/$workspace/library"
+                  params={{ workspace: workspaceParam }}
+                  data-empty-action=""
+                >
                   All videos
                 </Link>
               </Button>
@@ -214,6 +226,7 @@ function WaitingList({
                   now={now}
                   seriesById={seriesById}
                   channelById={channelById}
+                  actions={actions}
                   onRowFocus={setActiveId}
                 />
               )}
@@ -230,6 +243,7 @@ function WaitingList({
           </>
         )}
       </section>
+      {actions.dialogs}
     </>
   );
 }

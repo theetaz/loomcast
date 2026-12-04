@@ -1,54 +1,73 @@
-import {
-  type ApprovalItem,
-  type Channel,
-  REVIEW_COMMENT_MAX_LENGTH,
-  type Series,
-} from "@loomcast/contracts";
+import type { ApprovalItem, Channel, Series } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import { Textarea } from "@loomcast/ui/components/textarea";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@loomcast/ui/components/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@loomcast/ui/components/tooltip";
 import { CheckIcon, MessageSquareWarningIcon } from "lucide-react";
-import { useId, useState } from "react";
-import { formatDuration } from "@/features/library/format";
-import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
-import { PostChannels, SlotCountdown, TitleLink } from "./cells";
-import { type Decision, useDecide } from "./queries";
+import { ItemFacts, PostChannels, SlotCountdown, TitleLink } from "./cells";
+import { ReviewContextMenu, ReviewRowMenu } from "./ReviewItemMenu";
+import type { ReviewActions } from "./review-actions";
 
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+export interface ReviewViewProps {
+  items: readonly ApprovalItem[];
+  now: number;
+  seriesById: ReadonlyMap<string, Series>;
+  channelById: ReadonlyMap<string, Channel>;
+  actions: ReviewActions;
+  /** A video's title link took focus: `j` and `k` move on from that video. */
+  onRowFocus: (itemId: string) => void;
+}
 
 /**
- * One page of the videos waiting for a decision, a row each, approved or sent back from the row.
- * The list around it (`ApprovalsInbox`) owns the page's data, its states and the paging.
+ * One page of the videos waiting for a decision as a table: the video, its details, channels and
+ * slot, and Approve, Request changes and the actions menu. Columns fold into the video's sub-line
+ * as the table narrows. Each row also opens the actions menu on right-click. The list around it
+ * (`ApprovalsInbox`) owns the page's data, its states and the paging.
  */
 export function ReviewTable({
   items,
   now,
   seriesById,
   channelById,
+  actions,
   onRowFocus,
-}: {
-  items: readonly ApprovalItem[];
-  now: number;
-  seriesById: ReadonlyMap<string, Series>;
-  channelById: ReadonlyMap<string, Channel>;
-  /** A row's title link took focus: `j` and `k` move on from that video. */
-  onRowFocus: (itemId: string) => void;
-}) {
+}: ReviewViewProps) {
   return (
-    <ol aria-label="Videos waiting for approval">
-      {items.map((entry) => (
-        <ReviewRow
-          key={entry.item.id}
-          entry={entry}
-          now={now}
-          seriesName={
-            entry.item.seriesId ? (seriesById.get(entry.item.seriesId)?.name ?? null) : null
-          }
-          channelById={channelById}
-          onFocus={() => onRowFocus(entry.item.id)}
-        />
-      ))}
-    </ol>
+    <Table aria-label="Videos waiting for approval">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead>Video</TableHead>
+          <TableHead className="max-lg:hidden">Details</TableHead>
+          <TableHead className="max-xl:hidden">Channels</TableHead>
+          <TableHead className="max-sm:hidden">Slot</TableHead>
+          <TableHead className="text-right">
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((entry) => (
+          <ReviewRow
+            key={entry.item.id}
+            entry={entry}
+            now={now}
+            seriesName={
+              entry.item.seriesId ? (seriesById.get(entry.item.seriesId)?.name ?? null) : null
+            }
+            channelById={channelById}
+            actions={actions}
+            onFocus={() => onRowFocus(entry.item.id)}
+          />
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
@@ -57,161 +76,101 @@ function ReviewRow({
   now,
   seriesName,
   channelById,
+  actions,
   onFocus,
 }: {
   entry: ApprovalItem;
   now: number;
   seriesName: string | null;
   channelById: ReadonlyMap<string, Channel>;
+  actions: ReviewActions;
   onFocus: () => void;
 }) {
   const { item, posts } = entry;
-  // One mutation per row, so decisions on several rows run side by side.
-  const decide = useDecide();
-  const busy = decide.isPending;
-  const ids = { comment: useId(), revise: useId(), error: useId() };
-  const [requesting, setRequesting] = useState(false);
-  const [comment, setComment] = useState("");
-  const [revise, setRevise] = useState(true);
-  const [missing, setMissing] = useState(false);
-  const context = seriesName ?? "";
-
-  // The outcome toasts come from `useDecide`, so they show even once this row has unmounted.
-  const onDecide = (input: Decision, onDone?: () => void) => {
-    decide.mutate(input, { onSuccess: () => onDone?.() });
-  };
-
-  const sendChanges = () => {
-    if (busy) return;
-    const text = comment.trim();
-    if (!text) {
-      setMissing(true);
-      return;
-    }
-    onDecide({ item, decision: "request_changes", comment: text, enqueueRevision: revise }, () =>
-      setRequesting(false),
-    );
-  };
+  const busy = actions.isPending(item.id);
 
   return (
-    <li
-      className="border-divider border-t first:border-t-0"
-      data-item-id={item.id}
-      aria-label={item.title}
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-(--card-pad) py-3">
-        <Poster preview={item.preview} format={item.format} className="w-10" />
-        <div className="flex min-w-0 flex-1 basis-52 flex-col gap-0.5">
-          <TitleLink entry={entry} onFocus={onFocus} />
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm">
-            {context ? <span className="min-w-0 truncate">{context}</span> : null}
-            {context ? <span aria-hidden="true">·</span> : null}
-            <span data-format={item.format}>{formatLabel(item.format)}</span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">v{item.versionNo}</span>
-            {item.durationMs !== null ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{formatDuration(item.durationMs)}</span>
-              </>
-            ) : null}
-            {posts.length > 0 ? <span aria-hidden="true">·</span> : null}
-            {posts.length > 0 ? <PostChannels posts={posts} channelById={channelById} /> : null}
-          </span>
-        </div>
-        <SlotCountdown entry={entry} now={now} className="max-sm:basis-full max-sm:pl-14" />
-        <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:pl-14">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => onDecide({ item, decision: "approve" })}
-            aria-label={`Approve ${item.title}`}
-          >
-            <CheckIcon aria-hidden="true" />
-            Approve
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            aria-expanded={requesting}
-            aria-label={`Request changes to ${item.title}`}
-            onClick={() => {
-              setRequesting((open) => !open);
-              setMissing(false);
-            }}
-          >
-            <MessageSquareWarningIcon aria-hidden="true" />
-            <span className="max-sm:hidden">Request changes</span>
-            <span className="sm:hidden">Changes</span>
-          </Button>
-        </div>
-      </div>
-      {requesting ? (
-        <form
-          aria-label={`Request changes to ${item.title}`}
-          className="flex flex-col gap-2 px-(--card-pad) pb-4 sm:pl-19"
-          onSubmit={(event) => {
-            event.preventDefault();
-            sendChanges();
-          }}
-        >
-          <Textarea
-            id={ids.comment}
-            // Opened by the user to type into straight away.
-            autoFocus
-            value={comment}
-            rows={2}
-            maxLength={REVIEW_COMMENT_MAX_LENGTH}
-            placeholder="What should change? The hook runs long."
-            aria-label="What should change?"
-            aria-invalid={missing || undefined}
-            aria-describedby={missing ? ids.error : undefined}
-            onChange={(event) => {
-              setComment(event.target.value);
-              if (missing && event.target.value.trim()) setMissing(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                sendChanges();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                setRequesting(false);
-              }
-            }}
-          />
-          {missing ? (
-            <p id={ids.error} role="alert" className="text-small text-destructive">
-              Say what should change.
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <label htmlFor={ids.revise} className="flex items-center gap-2 text-control">
-              <input
-                id={ids.revise}
-                type="checkbox"
-                checked={revise}
-                onChange={(event) => setRevise(event.target.checked)}
-                className="size-3.5 rounded-sm accent-primary"
-              />
-              Ask the producer to revise
-            </label>
-            <span className="ml-auto flex items-center gap-1.5">
-              <span className="text-small text-muted-foreground max-sm:hidden">
-                {isMac ? "⌘Enter" : "Ctrl+Enter"}
+    <ReviewContextMenu entry={entry} actions={actions}>
+      <TableRow
+        data-item-id={item.id}
+        aria-label={item.title}
+        // Marked while its context menu is open.
+        className="data-[state=open]:bg-muted/50"
+      >
+        {/* `max-w-0` with `w-full`: the column takes the rest and its text truncates. */}
+        <TableCell className="w-full max-w-0 py-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <Poster preview={item.preview} format={item.format} className="w-10" />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <TitleLink entry={entry} onFocus={onFocus} />
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm">
+                {seriesName ? <span className="min-w-0 truncate">{seriesName}</span> : null}
+                <span className="contents lg:hidden">
+                  {seriesName ? <span aria-hidden="true">·</span> : null}
+                  <ItemFacts item={item} />
+                </span>
+                {posts.length > 0 ? (
+                  <span className="contents xl:hidden">
+                    <span aria-hidden="true">·</span>
+                    <PostChannels posts={posts} channelById={channelById} />
+                  </span>
+                ) : null}
+                <span className="contents sm:hidden">
+                  <span aria-hidden="true">·</span>
+                  <SlotCountdown entry={entry} now={now} />
+                </span>
               </span>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setRequesting(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="outline" size="sm" disabled={busy}>
-                Send
-              </Button>
-            </span>
+            </div>
           </div>
-        </form>
-      ) : null}
-    </li>
+        </TableCell>
+        <TableCell className="text-muted-foreground max-lg:hidden">
+          <span className="flex items-center gap-x-1.5">
+            <ItemFacts item={item} />
+          </span>
+        </TableCell>
+        <TableCell className="max-xl:hidden">
+          {posts.length > 0 ? (
+            <PostChannels posts={posts} channelById={channelById} />
+          ) : (
+            <span className="text-muted-foreground text-sm">None</span>
+          )}
+        </TableCell>
+        <TableCell className="max-sm:hidden">
+          <SlotCountdown entry={entry} now={now} />
+        </TableCell>
+        <TableCell>
+          <div className="flex items-center justify-end gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => actions.approve(item)}
+              aria-label={`Approve ${item.title}`}
+              className="max-sm:w-(--control-h-sm) max-sm:px-0"
+            >
+              <CheckIcon aria-hidden="true" />
+              <span className="max-sm:hidden">Approve</span>
+            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  aria-label={`Request changes to ${item.title}`}
+                  onClick={() => actions.requestChanges(item)}
+                  className="max-xl:w-(--control-h-sm) max-xl:px-0"
+                >
+                  <MessageSquareWarningIcon aria-hidden="true" />
+                  <span className="max-xl:hidden">Request changes</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="xl:hidden">Request changes</TooltipContent>
+            </Tooltip>
+            <ReviewRowMenu entry={entry} actions={actions} />
+          </div>
+        </TableCell>
+      </TableRow>
+    </ReviewContextMenu>
   );
 }

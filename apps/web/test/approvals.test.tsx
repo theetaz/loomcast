@@ -1,6 +1,6 @@
 import type { ApprovalItem, ContentItem } from "@loomcast/contracts";
 import { routes } from "@loomcast/contracts";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { getResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatSpan, slotCountdown } from "@/features/approvals/countdown";
@@ -104,19 +104,25 @@ function manyWaiting(count: number) {
 }
 
 function findQueue() {
-  return screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+  return screen.findByRole("table", { name: "Videos waiting for approval" }, { timeout: 5000 });
+}
+
+/** The table's body rows: one per video, named by its title. Read under an open dialog too. */
+function waitingRows() {
+  const table = screen.getByRole("table", { name: "Videos waiting for approval", hidden: true });
+  return within(table)
+    .getAllByRole("row", { hidden: true })
+    .filter((row) => row.hasAttribute("data-item-id"));
 }
 
 function waitingTitles() {
-  const list = screen.getByRole("list", { name: "Videos waiting for approval" });
-  return within(list)
-    .getAllByRole("listitem")
-    .map((row) => row.getAttribute("aria-label"));
+  return waitingRows().map((row) => row.getAttribute("aria-label"));
 }
 
 function waitingRow(title: string) {
-  const list = screen.getByRole("list", { name: "Videos waiting for approval" });
-  return within(list).getByRole("listitem", { name: title });
+  const row = waitingRows().find((entry) => entry.getAttribute("aria-label") === title);
+  if (!row) throw new Error(`expected a row for ${title}`);
+  return row;
 }
 
 /** The toast with this title about this video; toasts of earlier tests may still be showing. */
@@ -142,7 +148,7 @@ describe("review page", () => {
     const { db, review } = approvalsSetup();
     renderApp("/review", db);
     const queue = await screen.findByRole("region", { name: "Review queue" }, { timeout: 5000 });
-    await within(queue).findByRole("list", { name: "Videos waiting for approval" });
+    await within(queue).findByRole("table", { name: "Videos waiting for approval" });
 
     expect(waitingTitles()).toEqual([
       review.soon.title,
@@ -159,13 +165,14 @@ describe("review page", () => {
     expect(countdownOf(waitingRow(review.later.title)).text).toMatch(/^2d 9h/);
     // Neither a slot nor a target date.
     expect(countdownOf(waitingRow(review.undated.title)).text).toMatch(/^No slot/);
+    // Narrow tables fold the channels and details into the title's sub-line; jsdom shows both.
     expect(
-      within(waitingRow(review.later.title)).getByText(
+      within(waitingRow(review.later.title)).getAllByText(
         "Posts on @rustin60 (Instagram), Rust threads (Threads)",
-      ),
+      )[0],
     ).toBeInTheDocument();
     // The length of a rendered video follows its version.
-    expect(within(waitingRow(review.soon.title)).getByText("0:42")).toBeInTheDocument();
+    expect(within(waitingRow(review.soon.title)).getAllByText("0:42")[0]).toBeInTheDocument();
     expect(screen.getByText(/4 videos waiting/)).toHaveTextContent(
       "4 videos waiting · 2 due within a day",
     );
@@ -384,10 +391,12 @@ describe("review page", () => {
     await user.click(
       screen.getByRole("button", { name: `Request changes to ${review.undated.title}` }),
     );
-    const form = screen.getByRole("form", { name: `Request changes to ${review.undated.title}` });
-    await user.type(within(form).getByLabelText("What should change?"), "The hook runs long.");
-    await user.click(within(form).getByRole("button", { name: "Send" }));
-    expect(await findToast("Changes requested", review.undated.title)).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Request changes" });
+    await user.type(within(dialog).getByLabelText("What should change?"), "The hook runs long.");
+    await user.click(within(dialog).getByRole("button", { name: "Request changes" }));
+    expect(
+      await findToast("Changes requested", `${review.undated.title} is back in Script.`),
+    ).toBeInTheDocument();
   });
 
   it("follows a decision taken elsewhere", async () => {
@@ -407,25 +416,32 @@ describe("review page", () => {
     );
   });
 
-  it("asks for changes inline, and needs a comment first", async () => {
+  it("asks for changes in a dialog, needs a comment first, and takes the row off", async () => {
     const { db, review } = approvalsSetup();
     const requests = recordRequests();
     const { user } = renderApp("/review", db);
     await findQueue();
 
-    await user.click(
-      screen.getByRole("button", { name: `Request changes to ${review.soon.title}` }),
-    );
-    const form = screen.getByRole("form", { name: `Request changes to ${review.soon.title}` });
-    await user.click(within(form).getByRole("button", { name: "Send" }));
-    expect(within(form).getByRole("alert")).toHaveTextContent("Say what should change.");
+    const trigger = screen.getByRole("button", { name: `Request changes to ${review.soon.title}` });
+    await user.click(trigger);
+    // A dialog, not a form inside the row.
+    expect(within(waitingRow(review.soon.title)).queryByRole("form")).toBeNull();
+    const dialog = await screen.findByRole("dialog", { name: "Request changes" });
+    const send = within(dialog).getByRole("button", { name: "Request changes" });
+    await user.click(send);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Say what should change.");
     expect(requests.some((request) => request.method === "POST")).toBe(false);
 
-    await user.type(within(form).getByLabelText("What should change?"), "The hook runs long.");
-    await user.click(within(form).getByRole("checkbox", { name: "Ask the producer to revise" }));
-    await user.click(within(form).getByRole("button", { name: "Send" }));
+    await user.type(within(dialog).getByLabelText("What should change?"), "The hook runs long.");
+    const revise = within(dialog).getByRole("checkbox", {
+      name: "Also ask the studio agent to rewrite the script now",
+    });
+    await waitFor(() => expect(revise).toBeEnabled());
+    await user.click(revise);
+    await user.click(send);
 
     await waitFor(() => expect(waitingTitles()).not.toContain(review.soon.title));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(requests.find((request) => request.method === "POST")?.body).toEqual({
       versionId: review.soon.currentVersionId,
       decision: "request_changes",
@@ -433,6 +449,25 @@ describe("review page", () => {
       enqueueRevision: false,
     });
     expect(db.contentItems.find((item) => item.id === review.soon.id)?.state).not.toBe("review");
+    // The row at that index now has focus.
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: review.tomorrow.title })).toHaveFocus(),
+    );
+  });
+
+  it("returns focus to the button that opened the dialog when it is cancelled", async () => {
+    const { db, review } = approvalsSetup();
+    const { user } = renderApp("/review", db);
+    await findQueue();
+    const trigger = screen.getByRole("button", {
+      name: `Request changes to ${review.later.title}`,
+    });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "Request changes" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(trigger).toHaveFocus();
+    expect(waitingTitles()).toContain(review.later.title);
   });
 
   it("says why a decision failed and reloads the page", async () => {
@@ -446,11 +481,189 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: `Approve ${review.later.title}` }));
     expect(await screen.findByText("Couldn't approve")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "The video changed since the inbox loaded. It now shows the latest version.",
-      ),
+      screen.getByText("The video changed since the list loaded. It now shows the latest version."),
     ).toBeInTheDocument();
     expect(waitingTitles()).toContain(review.later.title);
+  });
+
+  it("lists the videos in a table whose titles open the video from Review", async () => {
+    const { db, review } = approvalsSetup();
+    renderApp(REVIEW, db);
+    const table = await findQueue();
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((head) => head.textContent),
+    ).toEqual(["Video", "Details", "Channels", "Slot", "Actions"]);
+    const row = waitingRow(review.soon.title);
+    expect(row).toHaveAttribute("data-item-id", review.soon.id);
+    expect(within(row).getByRole("link", { name: review.soon.title })).toHaveAttribute(
+      "href",
+      `/w/rust-in-60-seconds/content/${review.soon.id}?from=review`,
+    );
+  });
+
+  it("puts focus on the row now at that place after approving from a row", async () => {
+    const { db, review } = approvalsSetup();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Approve ${review.tomorrow.title}` }));
+    await waitFor(() => expect(waitingTitles()).not.toContain(review.tomorrow.title));
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: review.later.title })).toHaveFocus(),
+    );
+  });
+
+  it("offers every action in one menu, from the button and on right-click", async () => {
+    const { db, review } = approvalsSetup();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    const expected = [
+      "OpenEnter",
+      "Open in new tab",
+      "Approve",
+      "Request changes…",
+      "Copy link",
+      "Download video",
+      "Reject…",
+      "Archive…",
+    ];
+
+    await user.click(screen.getByRole("button", { name: `Actions for ${review.later.title}` }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(expected);
+    expect(within(menu).getByRole("menuitem", { name: "Reject…" })).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    fireEvent.contextMenu(waitingRow(review.later.title));
+    const context = await screen.findByRole("menu", { name: `Actions for ${review.later.title}` });
+    expect(
+      within(context)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(expected);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    // Shift+F10 and the Menu key fire `contextmenu` on the focused title link.
+    const link = screen.getByRole("link", { name: review.soon.title });
+    link.focus();
+    fireEvent.contextMenu(link);
+    expect(
+      await screen.findByRole("menu", { name: `Actions for ${review.soon.title}` }),
+    ).toBeInTheDocument();
+  });
+
+  it("rejects from the menu only after asking", async () => {
+    const { db, review } = approvalsSetup();
+    const requests = recordRequests();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Actions for ${review.later.title}` }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reject…" }));
+
+    const confirm = await screen.findByRole("alertdialog", {
+      name: `Reject ${review.later.title}?`,
+    });
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
+    await user.click(within(confirm).getByRole("button", { name: "Reject" }));
+
+    await waitFor(() => expect(waitingTitles()).not.toContain(review.later.title));
+    expect(requests.find((request) => request.method === "POST")).toMatchObject({
+      path: `/api/content/${review.later.id}/reviews`,
+      body: { versionId: review.later.currentVersionId, decision: "reject" },
+    });
+    expect(await findToast("Rejected", review.later.title)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("archives from the menu only after asking", async () => {
+    const { db, review } = approvalsSetup();
+    const requests = recordRequests();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    fireEvent.contextMenu(waitingRow(review.soon.title));
+    await user.click(await screen.findByRole("menuitem", { name: "Archive…" }));
+
+    const confirm = await screen.findByRole("alertdialog", {
+      name: `Archive ${review.soon.title}?`,
+    });
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
+
+    fireEvent.contextMenu(waitingRow(review.soon.title));
+    await user.click(await screen.findByRole("menuitem", { name: "Archive…" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Archive" }),
+    );
+    await waitFor(() => expect(waitingTitles()).not.toContain(review.soon.title));
+    expect(requests.find((request) => request.method === "POST")?.path).toBe(
+      `/api/content/${review.soon.id}/archive`,
+    );
+    expect(db.contentItems.find((item) => item.id === review.soon.id)?.state).toBe("archived");
+  });
+
+  it("copies the video's link from the menu", async () => {
+    const { db, review } = approvalsSetup();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    await user.click(screen.getByRole("button", { name: `Actions for ${review.soon.title}` }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy link" }));
+    await waitFor(async () =>
+      expect(await navigator.clipboard.readText()).toBe(
+        `${window.location.origin}/w/rust-in-60-seconds/content/${review.soon.id}?from=review`,
+      ),
+    );
+  });
+
+  it("offers the download only for a rendered video", async () => {
+    const { db, review } = approvalsSetup();
+    const version = db.contentVersions.find(
+      (entry) => entry.id === review.undated.currentVersionId,
+    );
+    if (version) version.renderAssetId = null;
+    const { user, queryClient } = renderApp(REVIEW, db);
+    await findQueue();
+
+    await user.click(screen.getByRole("button", { name: `Actions for ${review.soon.title}` }));
+    await waitFor(() =>
+      expect(screen.getByRole("menuitem", { name: "Download video" })).not.toHaveAttribute(
+        "data-disabled",
+      ),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: `Actions for ${review.undated.title}` }));
+    const download = await screen.findByRole("menuitem", { name: "Download video" });
+    // Once the video's detail has loaded, it still has no render.
+    await waitFor(() =>
+      expect(queryClient.getQueryData(["content", "detail", review.undated.id])).toBeDefined(),
+    );
+    expect(download).toHaveAttribute("data-disabled");
+  });
+
+  it("approves nothing from a key alone", async () => {
+    const { db, review } = approvalsSetup();
+    const requests = recordRequests();
+    const { user } = renderApp(REVIEW, db);
+    await findQueue();
+    screen.getByRole("link", { name: review.soon.title }).focus();
+    await user.keyboard("a");
+    await user.keyboard("y");
+    await user.keyboard("r");
+    await user.keyboard("x");
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
+    expect(waitingTitles()).toContain(review.soon.title);
   });
 
   it("reschedules a missed post, which then waits for its new time", async () => {

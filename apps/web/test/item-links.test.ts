@@ -16,9 +16,6 @@ const ALLOWED = new Set([
   "features/content-item/ItemPage.tsx",
   // Generated from the routes.
   "routeTree.gen.ts",
-  // Until the review page and the video page's back link move to `ItemLink` (workstreams B, C).
-  "features/approvals/cells.tsx",
-  "features/approvals/MissedList.tsx",
 ]);
 
 function sources(dir: string): string[] {

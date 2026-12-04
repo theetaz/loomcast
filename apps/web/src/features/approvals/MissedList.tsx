@@ -2,15 +2,14 @@ import type { Channel, ScheduledPost } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
 import { cn } from "@loomcast/ui/lib/cn";
-import { Link } from "@tanstack/react-router";
 import { CalendarClockIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { TablePagination } from "@/components/TablePagination";
 import { channelLabel, PlatformDot, platformLabel } from "@/features/channels/platforms";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { FormatIcon } from "@/features/post-formats/FormatBadge";
-import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
 import { usePagedQuery } from "@/lib/page-search";
 import { RowsSkeleton } from "./cells";
@@ -136,7 +135,6 @@ function MissedRow({
   channel: Channel | undefined;
   onReschedule: () => void;
 }) {
-  const workspaceParam = useWorkspaceParam();
   const where = channel ? channelLabel(channel) : platformLabel(post.platform);
   return (
     <li
@@ -148,13 +146,13 @@ function MissedRow({
       <div className="flex min-w-0 flex-1 basis-52 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
           <FormatIcon format={post.item.format} label />
-          <Link
-            to="/w/$workspace/content/$itemId"
-            params={{ workspace: workspaceParam, itemId: post.itemId }}
+          <ItemLink
+            itemId={post.itemId}
+            from={{ key: "missed" }}
             className="truncate rounded-sm font-medium text-base text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             {post.item.title}
-          </Link>
+          </ItemLink>
         </span>
         <span className="truncate text-muted-foreground text-sm">
           {where} · was due{" "}
