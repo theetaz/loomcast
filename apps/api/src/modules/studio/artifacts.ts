@@ -1,4 +1,5 @@
 import {
+  type AssetMimeType,
   IdSchema,
   STUDIO_LIMITS,
   type StudioArtifact,
@@ -20,6 +21,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { type Executor, type Transaction, transaction } from "../../lib/db";
 import { forbidden, notFound, validationFailed } from "../../lib/errors";
+import type { AssetActor } from "../assets/service";
 import { actorColumns, loadActorNames, type StudioActor } from "./actor";
 import type { StudioContext } from "./context";
 import { loadArtifacts, toStudioArtifactDetail } from "./mappers";
@@ -43,6 +45,27 @@ export interface AddArtifactInput {
   origin?: StudioArtifactOrigin;
 }
 
+export interface UploadArtifactInput {
+  studioProjectId: string;
+  /** The run it came from. A job token may add artifacts to its own run only. */
+  runId?: string;
+  /** Default: the run's source. */
+  sourceId?: string;
+  /** Default: from the MIME type (image, video, audio, else file). */
+  kind?: StudioArtifactKind;
+  /** Default `upload`. */
+  role?: string;
+  /** Default: the file name. */
+  title?: string;
+  filename: string;
+  mime: AssetMimeType;
+  bytes: number;
+  /** Lowercase hex. */
+  sha256: string;
+  position?: number;
+  origin?: StudioArtifactOrigin;
+}
+
 export interface AddedArtifact {
   artifact: StudioArtifact;
   /** Where to PUT a file's bytes; null for text, or when the bytes are already stored. */
@@ -57,6 +80,18 @@ export interface ArtifactsService {
    * again returns the stored artifact, so a requeued run adds nothing twice.
    */
   add(input: AddArtifactInput, actor: StudioActor): Promise<AddedArtifact>;
+  /**
+   * Adds a file to a project or one of its runs: a `studio` asset of the workspace (at most
+   * 500 MB) and the artifact holding it, with the upload instructions (null when the workspace
+   * already stores those bytes). Within a run, the same role and SHA-256 again returns the stored
+   * artifact. PUT the bytes, then `finalize`.
+   */
+  upload(input: UploadArtifactInput, actor: StudioActor): Promise<AddedArtifact>;
+  /**
+   * Verifies an artifact's uploaded file (size and SHA-256); the asset becomes ready or failed.
+   * 409 `upload_missing` while nothing is stored yet.
+   */
+  finalize(id: string, actor: StudioActor): Promise<StudioArtifact>;
   /** The artifact with its text, or null. */
   get(id: string): Promise<StudioArtifactDetail | null>;
   /** Renames or pins an artifact. */
@@ -127,6 +162,23 @@ export async function nextPosition(tx: Transaction, runId: string | null, role: 
     .from(studioArtifacts)
     .where(and(eq(studioArtifacts.runId, runId), eq(studioArtifacts.role, role)));
   return row?.next ?? 0;
+}
+
+/** The kind of artifact a file is shown as, from its MIME type. */
+export function artifactKindOf(mime: string): StudioArtifactKind {
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  return "file";
+}
+
+/** Who uploads a studio file, as the assets service records it. */
+function assetActorOf(actor: StudioActor): AssetActor {
+  if (actor.kind === "user") return { kind: "user", id: actor.userId, userId: actor.userId };
+  if (actor.kind === "token") {
+    return { kind: "token", id: actor.tokenId, userId: actor.userId, jobId: actor.jobId ?? null };
+  }
+  throw forbidden("Files are uploaded by a person or an agent.");
 }
 
 export function defaultOrigin(run: StudioRunRow | null, actor: StudioActor): StudioArtifactOrigin {
@@ -206,6 +258,82 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
         if (row === undefined) throw new Error("the artifact was not inserted");
         await changes.project(tx, project.id);
         return { artifact: await listed(tx, row.id), upload: null, created: true };
+      });
+    },
+
+    async upload(input, actor) {
+      const assetActor = assetActorOf(actor);
+      const role = input.role ?? "upload";
+      const { project } = await transaction(db, (tx) =>
+        artifactTarget(tx, input.studioProjectId, input.runId, actor),
+      );
+      const { asset, upload } = await ctx.assets.createUpload(
+        {
+          workspaceId: project.workspaceId,
+          kind: "studio",
+          filename: input.filename,
+          mime: input.mime,
+          bytes: input.bytes,
+          sha256: input.sha256,
+        },
+        assetActor,
+      );
+      return transaction(db, async (tx) => {
+        const { run } = await artifactTarget(tx, input.studioProjectId, input.runId, actor);
+        if (run !== null) {
+          const [same] = await tx
+            .select({ id: studioArtifacts.id })
+            .from(studioArtifacts)
+            .where(
+              and(
+                eq(studioArtifacts.runId, run.id),
+                eq(studioArtifacts.role, role),
+                eq(studioArtifacts.assetId, asset.id),
+              ),
+            )
+            .limit(1);
+          if (same !== undefined) {
+            return { artifact: await listed(tx, same.id), upload, created: false };
+          }
+        }
+        const author = actorColumns(actor);
+        const [row] = await tx
+          .insert(studioArtifacts)
+          .values({
+            studioProjectId: project.id,
+            workspaceId: project.workspaceId,
+            runId: run?.id ?? null,
+            sourceId: input.sourceId ?? run?.sourceId ?? null,
+            kind: input.kind ?? artifactKindOf(input.mime),
+            role,
+            title: (input.title ?? input.filename).slice(0, STUDIO_LIMITS.artifactTitle),
+            assetId: asset.id,
+            origin: input.origin ?? defaultOrigin(run, actor),
+            position: input.position ?? (await nextPosition(tx, run?.id ?? null, role)),
+            createdByUser: author.userId,
+            createdByToken: author.tokenId,
+          })
+          .returning();
+        if (row === undefined) throw new Error("the artifact was not inserted");
+        await changes.project(tx, project.id);
+        return { artifact: await listed(tx, row.id), upload, created: true };
+      });
+    },
+
+    async finalize(id, actor) {
+      const assetActor = assetActorOf(actor);
+      const row = await transaction(db, async (tx) => {
+        const found = await findArtifactRow(tx, id);
+        if (found === null) throw artifactNotFound();
+        await artifactTarget(tx, found.studioProjectId, found.runId, actor);
+        return found;
+      });
+      if (row.assetId !== null) {
+        await ctx.assets.finalize(row.assetId, {}, assetActor);
+      }
+      return transaction(db, async (tx) => {
+        await ctx.changes.project(tx, row.studioProjectId);
+        return listed(tx, id);
       });
     },
 

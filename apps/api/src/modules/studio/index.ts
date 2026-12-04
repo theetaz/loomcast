@@ -1,4 +1,5 @@
 import {
+  CreateStudioArtifactUploadRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
   CreateStudioSourceRequestSchema,
@@ -30,8 +31,10 @@ export {
   type AddArtifactInput,
   type AddedArtifact,
   type ArtifactsService,
+  artifactKindOf,
   artifactNotFound,
   findArtifactRow,
+  type UploadArtifactInput,
 } from "./artifacts";
 export { createRunExecutor } from "./executor";
 export type { PipelineService } from "./pipeline";
@@ -163,6 +166,20 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const artifact = await studio.artifacts.get(idParam(c));
     if (artifact === null) throw notFound("No studio artifact has that id.");
     return c.json(artifact, 200);
+  });
+
+  router.post(routes["studio.artifacts.createUpload"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioArtifactUploadRequestSchema);
+    const { artifact, upload } = await studio.artifacts.upload(
+      { ...input, studioProjectId: idParam(c) },
+      actor,
+    );
+    return c.json({ artifact, upload }, 201);
+  });
+
+  router.post(routes["studio.artifacts.finalize"].path, async (c) => {
+    return c.json(await studio.artifacts.finalize(idParam(c), userStudioActor(c)), 200);
   });
 
   router.patch(routes["studio.artifacts.update"].path, async (c) => {
