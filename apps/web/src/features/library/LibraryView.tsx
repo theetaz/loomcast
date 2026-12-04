@@ -199,7 +199,11 @@ export function LibraryView({ workspaceId, search, onSearchChange }: LibraryView
       >
         <ListBody
           skeleton={
-            view === "grid" ? <LibraryGridSkeleton cards={pageSize} /> : <LibraryTableSkeleton />
+            view === "grid" ? (
+              <LibraryGridSkeleton cards={pageSize} />
+            ) : (
+              <LibraryTableSkeleton rows={pageSize} />
+            )
           }
           status={status}
           error={activeError}
