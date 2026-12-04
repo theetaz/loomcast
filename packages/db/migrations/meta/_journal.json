@@ -162,6 +162,13 @@
       "when": 1796394423901,
       "tag": "0022_add_studio_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796394539689,
+      "tag": "0023_add_tool_run_job",
+      "breakpoints": true
     }
   ]
 }

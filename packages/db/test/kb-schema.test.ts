@@ -493,4 +493,14 @@ describe("pg enums", () => {
     });
     expect(job.type).toBe("kb.analyze_reference");
   });
+
+  it("accept tool.run jobs", async () => {
+    const { user, workspace } = await setup();
+    const job = await insertJob(testDb.db, {
+      workspaceId: workspace.id,
+      createdBy: user.id,
+      type: "tool.run",
+    });
+    expect(job.type).toBe("tool.run");
+  });
 });
