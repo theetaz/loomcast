@@ -1,23 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { CompetitorPage } from "@/features/competitors/CompetitorPage";
-import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { competitorTarget } from "@/features/research/page/legacy";
 
+/** An old competitor opens the research page it became, or Pages when it has none. */
 export const Route = createFileRoute("/_app/w/$workspace/competitors/$competitorId/")({
-  component: CompetitorRoute,
+  beforeLoad: async ({ params, location, context }) => {
+    throw redirect({
+      href: await competitorTarget(
+        context.queryClient,
+        params.workspace,
+        params.competitorId,
+        location,
+      ),
+      replace: true,
+    });
+  },
 });
-
-function CompetitorRoute() {
-  const { workspace: workspaceParam, competitorId } = Route.useParams();
-  return (
-    <WorkspacePage title={null}>
-      {(workspace) => (
-        <CompetitorPage
-          key={competitorId}
-          workspace={workspace}
-          workspaceParam={workspaceParam}
-          competitorId={competitorId}
-        />
-      )}
-    </WorkspacePage>
-  );
-}

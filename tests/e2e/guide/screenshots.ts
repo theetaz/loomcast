@@ -132,26 +132,19 @@ const SHOTS: readonly Shot[] = [
     path: `${WORKSPACE}/kb`,
     steps: (page) => openFirst(page, /\/kb\/(?!new)[^/]+$/),
   },
-  { name: "competitors", path: `${WORKSPACE}/competitors` },
+  // Competitors became Research; the old scan screen has no link to it any more.
+  { name: "competitors", path: `${WORKSPACE}/research/pages` },
   {
     name: "competitor",
-    path: `${WORKSPACE}/competitors`,
-    steps: (page) => openNamed(page, /fastrust/),
+    path: `${WORKSPACE}/research/pages`,
+    steps: (page) => openNamed(page, /interestingengineering/),
   },
   {
     name: "competitor-scan-dialog",
-    path: `${WORKSPACE}/competitors`,
+    path: `${WORKSPACE}/research/pages`,
     steps: async (page) => {
-      await openNamed(page, /fastrust/);
-      await clickButton(page, /scan/i);
-    },
-  },
-  {
-    name: "competitor-scan",
-    path: `${WORKSPACE}/competitors`,
-    steps: async (page) => {
-      await openNamed(page, /fastrust/);
-      await openFirst(page, /\/scans\/[^/]+$/);
+      await openNamed(page, /interestingengineering/);
+      await clickButton(page, /scan now/i);
     },
   },
   { name: "workspace-settings-general", path: `${WORKSPACE}/settings` },

@@ -1,29 +1,18 @@
-import { IdSchema } from "@loomcast/contracts";
-import { createFileRoute, notFound } from "@tanstack/react-router";
-import { ScanPage } from "@/features/competitors/ScanPage";
-import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { competitorTarget } from "@/features/research/page/legacy";
 
+/** An old competitor scan opens its research page with the scan read-only beside it. */
 export const Route = createFileRoute("/_app/w/$workspace/competitors/$competitorId/scans/$scanId")({
-  beforeLoad: ({ params }) => {
-    if (!IdSchema.safeParse(params.scanId).success) throw notFound();
+  beforeLoad: async ({ params, location, context }) => {
+    throw redirect({
+      href: await competitorTarget(
+        context.queryClient,
+        params.workspace,
+        params.competitorId,
+        location,
+        params.scanId,
+      ),
+      replace: true,
+    });
   },
-  staticData: { breadcrumb: "Scan" },
-  component: ScanRoute,
 });
-
-function ScanRoute() {
-  const { workspace: workspaceParam, competitorId, scanId } = Route.useParams();
-  return (
-    <WorkspacePage title={null}>
-      {(workspace) => (
-        <ScanPage
-          key={scanId}
-          workspace={workspace}
-          workspaceParam={workspaceParam}
-          competitorId={competitorId}
-          scanId={scanId}
-        />
-      )}
-    </WorkspacePage>
-  );
-}

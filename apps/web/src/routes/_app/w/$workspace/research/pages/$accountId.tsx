@@ -1,7 +1,9 @@
 import { IdSchema } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { z } from "zod";
 import { Breakouts } from "@/features/research/page/Breakouts";
+import { LegacyScanPanel } from "@/features/research/page/LegacyScanPanel";
 import { PageCrumb } from "@/features/research/page/PageCrumb";
 import { PagePosts } from "@/features/research/page/PagePosts";
 import { PageProfile } from "@/features/research/page/PageProfile";
@@ -11,8 +13,12 @@ import { ScanDialog } from "@/features/research/page/ScanDialog";
 import { ShareCards } from "@/features/research/page/ShareCards";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
+/** `legacyScan` opens an old competitor scan beside the page, read-only. */
+const PageSearchSchema = z.object({ legacyScan: IdSchema.optional().catch(undefined) });
+
 /** A research page's profile; the crumb names the page. */
 export const Route = createFileRoute("/_app/w/$workspace/research/pages/$accountId")({
+  validateSearch: PageSearchSchema,
   beforeLoad: ({ params }) => {
     if (!IdSchema.safeParse(params.accountId).success) throw notFound();
   },
@@ -22,6 +28,8 @@ export const Route = createFileRoute("/_app/w/$workspace/research/pages/$account
 
 function PageRoute() {
   const { accountId } = Route.useParams();
+  const { legacyScan } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
     <WorkspacePage title={null}>
       {(workspace) => (
@@ -51,6 +59,18 @@ function PageRoute() {
                 workspaceSlug={workspace.slug}
                 pageId={detail.page.id}
               />
+              {legacyScan ? (
+                <LegacyScanPanel
+                  scanId={legacyScan}
+                  workspaceSlug={workspace.slug}
+                  onClose={() =>
+                    void navigate({
+                      search: ({ legacyScan: _gone, ...rest }) => rest,
+                      replace: true,
+                    })
+                  }
+                />
+              ) : null}
               <ReportCard
                 entryId={detail.latestReportEntryId}
                 workspaceSlug={workspace.slug}

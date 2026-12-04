@@ -394,3 +394,21 @@ export function useDropFrames(workspaceId: string) {
     onSuccess: ({ usage }) => queryClient.setQueryData(researchKeys.usage(workspaceId), usage),
   });
 }
+
+/** An old competitor, read once to find the research page it became. */
+export function legacyCompetitorQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: ["research", "legacy-competitor", id] as const,
+    queryFn: ({ signal }) => api.request("competitors.get", { params: { id }, signal }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+/** An old competitor scan, shown read-only beside the page it became. */
+export function legacyScanQueryOptions(id: string) {
+  return queryOptions({
+    queryKey: ["research", "legacy-scan", id] as const,
+    queryFn: ({ signal }) => api.request("competitorScans.get", { params: { id }, signal }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
