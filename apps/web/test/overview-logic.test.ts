@@ -167,7 +167,7 @@ describe("needs attention", () => {
     });
     expect(entries.map((entry) => [entry.kind, entry.target])).toEqual([
       ["failed-posts", "calendar"],
-      ["approvals", "approvals"],
+      ["approvals", "review"],
       ["studio", "devices"],
       ["reconnect", "channels"],
     ]);
@@ -177,6 +177,18 @@ describe("needs attention", () => {
       "MacBook Pro (studio) was last seen 2 days ago. Production jobs wait until it reconnects.",
     );
     expect(entries[3]?.title).toBe("Reconnect IG");
+  });
+
+  it("sends missed posts to the Review page's Missed posts tab", () => {
+    const entries = attentionEntries({
+      approvals: {
+        items: [],
+        missed: [post("Too late", "2026-11-28T08:00:00.000Z", "missed")],
+      },
+      channels: [facebook],
+      now,
+    });
+    expect(entries.map((entry) => [entry.kind, entry.target])).toEqual([["missed", "missed"]]);
   });
 
   it("is empty when everything is fine, and asks for a channel when there is none", () => {
