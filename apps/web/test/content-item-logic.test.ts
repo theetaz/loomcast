@@ -27,7 +27,7 @@ import {
   scriptDuration,
   timeSegments,
 } from "@/features/content-item/timing";
-import { stepFrame } from "@/features/content-item/VideoTab";
+import { stepFrame } from "@/features/player/time";
 import { mockScript, mockStoryboard } from "@/mocks/artifacts";
 import { mockContentItem } from "@/mocks/content";
 

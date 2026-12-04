@@ -11,24 +11,15 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
-import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { formatDuration } from "@/features/library/format";
+import { downloadAsset } from "@/features/player/download";
+import { PLAYBACK_RATES, stepFrame } from "@/features/player/time";
 import { errorMessage, isApiError } from "@/lib/api";
-import { assetUrlQueryOptions, useAssetUrl, useMediaSource } from "./asset-url";
+import { useAssetUrl, useMediaSource } from "./asset-url";
 import { formatBitRate, formatBytes, formatChannels, formatSampleRate } from "./media-format";
 import { assetQueryOptions } from "./queries";
 import type { ItemTabProps } from "./tab-props";
-
-export const PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
-
-/** Moves a video one frame back or forward, pausing it first. */
-export function stepFrame(video: HTMLVideoElement, direction: -1 | 1, fps: number) {
-  video.pause();
-  const next = video.currentTime + direction / fps;
-  const end = Number.isFinite(video.duration) ? video.duration : next;
-  video.currentTime = Math.min(Math.max(0, next), end);
-}
 
 /**
  * The rendered video in a 9:16 frame with its poster. It never plays on its own. `,` and `.` step
@@ -89,20 +80,8 @@ function VideoPreview({ renderId, posterId }: { renderId: string; posterId: stri
 
   const download = async () => {
     setDownloading(true);
-    try {
-      const link = await queryClient.fetchQuery(assetUrlQueryOptions(renderId, "attachment"));
-      const anchor = document.createElement("a");
-      anchor.href = link.url;
-      anchor.download = asset.data?.filename ?? "video.mp4";
-      anchor.rel = "noopener";
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-    } catch (error) {
-      toast.error("Couldn't start the download", { description: errorMessage(error) });
-    } finally {
-      setDownloading(false);
-    }
+    await downloadAsset(queryClient, renderId, asset.data?.filename ?? "video.mp4");
+    setDownloading(false);
   };
 
   const processing = source.isError && isApiError(source.error, 409);
