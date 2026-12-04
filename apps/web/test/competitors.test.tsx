@@ -50,13 +50,6 @@ describe("competitors list", () => {
     expect(within(page).getByText("Not scanned")).toBeVisible();
     const threads = within(list).getByRole("listitem", { name: "@ferris_daily (Threads)" });
     expect(within(threads).getByText("Analyzing")).toHaveAttribute("data-tone", "violet");
-
-    // The sidebar marks Competitors as the open page of the workspace.
-    const nav = screen.getByRole("navigation", { name: "Workspace" });
-    expect(within(nav).getByRole("link", { name: "Competitors" })).toHaveAttribute(
-      "data-active",
-      "true",
-    );
   });
 
   it("explains the feature when nothing is followed yet", async () => {

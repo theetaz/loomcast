@@ -71,7 +71,7 @@ describe("sidebar navigation registry", () => {
       home: ["overview"],
       publish: ["library", "review", "calendar", "analytics"],
       studio: ["projects", "chat", "studio-skills", "tools"],
-      plan: ["knowledge", "competitors", "series"],
+      plan: ["knowledge", "research", "series"],
       workspace: ["workspace-settings"],
       portfolio: ["portfolio"],
       app: ["guide", "skills", "all-tools", "settings"],
@@ -155,7 +155,7 @@ describe("app sidebar", () => {
     expect(href("Skills")).toBe(`/w/${RUST}/studio/skills`);
     expect(href("Tools")).toBe(`/w/${RUST}/studio/tools`);
     expect(href("Knowledge")).toBe(`/w/${RUST}/kb`);
-    expect(href("Competitors")).toBe(`/w/${RUST}/competitors`);
+    expect(href("Research")).toBe(`/w/${RUST}/research`);
     expect(href("Series")).toBe(`/w/${RUST}/series`);
     expect(href("Workspace settings")).toBe(`/w/${RUST}/settings`);
     expect(href("Guide")).toBe("/guide");
@@ -215,7 +215,7 @@ describe("app sidebar", () => {
         .map((link) => link.textContent);
     expect(rows("Publish")).toEqual(["Library", "Review", "Calendar", "Analytics"]);
     expect(rows("Studio")).toEqual(["Projects", "Chat", "Skills", "Tools"]);
-    expect(rows("Plan")).toEqual(["Knowledge", "Competitors", "Series"]);
+    expect(rows("Plan")).toEqual(["Knowledge", "Research", "Series"]);
     expect(rows("General")).toEqual(["Guide", "Account settings"]);
     // A line keeps the workspace's pages apart from the general ones.
     const general = within(nav).getByRole("list", { name: "General" });
