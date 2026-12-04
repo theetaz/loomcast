@@ -1,5 +1,6 @@
 import {
   type ApiError,
+  CreateStudioLibraryItemRequestSchema,
   CreateStudioSkillRunRequestSchema,
   CreateStudioTextArtifactRequestSchema,
   type DevicesCapacity,
@@ -18,6 +19,7 @@ import {
   utf8ByteLength,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
+import { mockContentItem } from "./content";
 import { mockConversation } from "./conversations";
 import { type MockDb, mockId, publish } from "./db";
 import { skillCatalogItems } from "./skills";
@@ -172,6 +174,39 @@ export function createStudioRunHandlers(db: MockDb) {
         createdAt: new Date().toISOString(),
       });
       return HttpResponse.json(saveMockRun(db, run), { status: 201 });
+    }),
+
+    http.post(path("studio.artifacts.toLibrary"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const artifact = studio().artifacts.find((entry) => entry.id === params.id);
+      const project = artifact && findProject(artifact.studioProjectId);
+      if (!artifact || !project) return apiError(404, "not_found", "No output has that id.");
+      if (project.status === "archived") return archived();
+      if ((artifact.kind !== "video" && artifact.kind !== "image") || !artifact.asset) {
+        return apiError(422, "validation_failed", "Only a video or an image goes to the Library.");
+      }
+      const parsed = CreateStudioLibraryItemRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) {
+        return apiError(422, "validation_failed", parsed.error.issues[0]?.message ?? "Invalid.");
+      }
+      // A draft item on the same stored file, linked to the project. Nothing is scheduled.
+      const { item, versions } = mockContentItem({
+        workspaceId: project.workspaceId,
+        title: parsed.data.title,
+        format: parsed.data.format,
+        createdBy: db.user.id,
+      });
+      db.contentItems.push(item);
+      db.contentVersions.push(...versions);
+      publish(db, { type: "content.item.created", payload: { item: { ...item } } });
+      touchStudioProject(db, project.id, (current) => ({
+        ...current,
+        itemIds: [...current.itemIds, item.id],
+        format: current.format ?? item.format,
+      }));
+      return HttpResponse.json(item, { status: 201 });
     }),
 
     http.post(path("studio.projects.conversation"), ({ params }) => {

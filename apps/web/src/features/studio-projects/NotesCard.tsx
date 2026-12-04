@@ -20,6 +20,7 @@ import {
   ChevronRightIcon,
   EllipsisIcon,
   FileIcon,
+  LibraryBigIcon,
   NotebookPenIcon,
   PlusIcon,
   Trash2Icon,
@@ -41,6 +42,7 @@ import {
   useDeleteNote,
   useUpdateNote,
 } from "./queries";
+import { canSendToLibrary, SendToLibraryDialog } from "./SendToLibraryDialog";
 import { useProjectSelection } from "./selection";
 import {
   PROJECT_FILE_ACCEPT,
@@ -427,6 +429,7 @@ function FileRow({
 }) {
   const selection = useProjectSelection();
   const remove = useDeleteArtifact(projectId);
+  const [sending, setSending] = useState(false);
   return (
     <li
       aria-label={`File: ${artifact.title}`}
@@ -468,6 +471,12 @@ function FileRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {!readOnly && canSendToLibrary(artifact) ? (
+              <DropdownMenuItem onSelect={() => setSending(true)}>
+                <LibraryBigIcon aria-hidden="true" />
+                Send to Library…
+              </DropdownMenuItem>
+            ) : null}
             {readOnly ? null : (
               <DropdownMenuItem
                 variant="destructive"
@@ -484,6 +493,13 @@ function FileRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <SendToLibraryDialog
+        projectId={projectId}
+        artifacts={[artifact]}
+        artifactId={artifact.id}
+        open={sending}
+        onOpenChange={setSending}
+      />
       {open ? (
         <div className="flex flex-col gap-2 pl-7">
           <ArtifactViewer artifact={artifact} />

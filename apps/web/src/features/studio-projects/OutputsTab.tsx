@@ -27,6 +27,7 @@ import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
 import { api, errorMessage } from "@/lib/api";
 import { useLinkItem, useNewIdeaFromProject } from "./queries";
+import { canSendToLibrary, SendToLibraryDialog } from "./SendToLibraryDialog";
 
 /**
  * The Library items the project ends in, the first being the primary one: link one from the
@@ -46,12 +47,23 @@ export function OutputsTab({
   const { project } = detail;
   const link = useLinkItem(project.id);
   const newIdea = useNewIdeaFromProject(project);
+  const [sending, setSending] = useState(false);
+  // Videos and images the project made or holds, newest first: each can become a draft item.
+  const media = detail.artifacts
+    .filter(canSendToLibrary)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const items = project.itemIds
     .map((id) => detail.items.find((item) => item.id === id))
     .filter((item): item is ContentItem => item !== undefined);
 
   const actions = readOnly ? null : (
     <>
+      {media.length > 0 ? (
+        <Button size="sm" variant="outline" onClick={() => setSending(true)}>
+          <LibraryBigIcon aria-hidden="true" />
+          Send to Library…
+        </Button>
+      ) : null}
       <Button size="sm" variant="outline" onClick={onLink}>
         <LinkIcon aria-hidden="true" />
         Link a Library item
@@ -77,12 +89,18 @@ export function OutputsTab({
 
   return (
     <SectionCard title="Outputs" note="Library items this project makes" flush action={actions}>
+      <SendToLibraryDialog
+        projectId={project.id}
+        artifacts={media}
+        open={sending}
+        onOpenChange={setSending}
+      />
       {items.length === 0 ? (
         <EmptyState
           size="compact"
           icon={LibraryBigIcon}
           title="No Library items yet"
-          description="Link the item this project makes, or start a new idea from it."
+          description="Link the item this project makes, start a new idea from it, or send a video or image to the Library."
         />
       ) : (
         <ul aria-label="Linked Library items" className="flex flex-col">

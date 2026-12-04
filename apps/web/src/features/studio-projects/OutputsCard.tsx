@@ -5,6 +5,7 @@ import { cn } from "@loomcast/ui/lib/cn";
 import { useNavigate } from "@tanstack/react-router";
 import {
   CircleCheckIcon,
+  LibraryBigIcon,
   LinkIcon,
   LoaderCircleIcon,
   PinIcon,
@@ -12,7 +13,7 @@ import {
   SparklesIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useOptionalWorkspaceParam } from "@/features/workspace/current";
 import { errorMessage } from "@/lib/api";
@@ -20,6 +21,7 @@ import { ArtifactViewer, DownloadArtifact } from "./ArtifactViewer";
 import { useReviewRun, useUpdateArtifact } from "./queries";
 import { canCheckByEye, checkedState, isAnalysis, newSkillDraftHref } from "./review";
 import { runLabel } from "./run-words";
+import { canSendToLibrary, SendToLibraryDialog } from "./SendToLibraryDialog";
 import { useProjectSelection } from "./selection";
 
 /** Said over an analysis nobody checked by eye (`data.reviewed === false`). */
@@ -88,6 +90,7 @@ export function OutputsCard({
   const review = useReviewRun();
   const navigate = useNavigate();
   const workspace = useOptionalWorkspaceParam();
+  const [sending, setSending] = useState<StudioArtifact | null>(null);
   const checked = run ? checkedState(run, runs) : { state: "none" as const };
   // An analysis (or its review) can become a skill: Skills > Drafts takes it from here.
   const analysis = run && (isAnalysis(run) || run.kind === "review") ? run : null;
@@ -220,6 +223,12 @@ export function OutputsCard({
                   </Button>
                 )}
                 {actions?.(artifact)}
+                {!readOnly && canSendToLibrary(artifact) ? (
+                  <Button size="xs" variant="ghost" onClick={() => setSending(artifact)}>
+                    <LibraryBigIcon aria-hidden="true" />
+                    Send to Library…
+                  </Button>
+                ) : null}
                 <Button
                   size="xs"
                   variant="ghost"
@@ -241,6 +250,17 @@ export function OutputsCard({
           ) : null}
         </>
       )}
+      {sending ? (
+        <SendToLibraryDialog
+          projectId={sending.studioProjectId}
+          artifacts={[sending]}
+          artifactId={sending.id}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSending(null);
+          }}
+        />
+      ) : null}
     </SectionCard>
   );
 }

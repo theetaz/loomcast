@@ -9,6 +9,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArchiveIcon,
   FolderXIcon,
+  LightbulbIcon,
   LinkIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
@@ -35,7 +36,7 @@ import { OutputsCard, RunChips } from "./OutputsCard";
 import { LinkItemDialog, OutputsTab } from "./OutputsTab";
 import { PipelineTab } from "./PipelineTab";
 import { ProjectHeader } from "./ProjectHeader";
-import { projectQueryOptions, useArchiveProject } from "./queries";
+import { projectQueryOptions, useArchiveProject, useNewIdeaFromProject } from "./queries";
 import { ProjectRunRow } from "./RunRow";
 import { isAnalysis, newSkillDraftHref } from "./review";
 import { hasScriptCard, ScriptCard } from "./ScriptCard";
@@ -184,6 +185,7 @@ function ProjectView({
   };
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
+  const newIdea = useNewIdeaFromProject(project);
   // The analysis a new skill learns from by default: the newest that succeeded.
   const newestAnalysis = detail.runs.find(
     (run) => (isAnalysis(run) || run.kind === "review") && run.status === "succeeded",
@@ -325,7 +327,32 @@ function ProjectView({
                     }
                   />
                   {hasScriptCard(detail) ? (
-                    <ScriptCard detail={detail} readOnly={readOnly} onAskInChat={openChat} />
+                    <ScriptCard
+                      detail={detail}
+                      readOnly={readOnly}
+                      onAskInChat={openChat}
+                      menuItems={
+                        readOnly
+                          ? undefined
+                          : (_version, text) => (
+                              <DropdownMenuItem
+                                disabled={text === null || newIdea.isPending}
+                                onSelect={() =>
+                                  newIdea.mutate(text ?? undefined, {
+                                    onSuccess: () =>
+                                      toast.success("New idea added to the Library and linked", {
+                                        description: "The script is its pitch.",
+                                      }),
+                                    onError: (error) => toast.error(errorMessage(error)),
+                                  })
+                                }
+                              >
+                                <LightbulbIcon aria-hidden="true" />
+                                New idea from this script
+                              </DropdownMenuItem>
+                            )
+                      }
+                    />
                   ) : null}
                   <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
                 </>

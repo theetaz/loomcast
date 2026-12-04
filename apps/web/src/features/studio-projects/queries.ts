@@ -1,6 +1,7 @@
 import {
   CONTENT_PITCH_MAX_LENGTH,
   type CreateStudioCommentRequest,
+  type CreateStudioLibraryItemRequest,
   type CreateStudioNoteRequest,
   type CreateStudioProjectInput,
   type CreateStudioRunRequest,
@@ -437,17 +438,18 @@ export function useLinkItem(projectId: string) {
   });
 }
 
-/** A new Library idea with the project's title and brief as its pitch, linked as an output. */
+/**
+ * A new Library idea with the project's title and brief as its pitch, linked as an output. Given
+ * a `pitch` (a script's text, "New idea from this script"), that is the pitch instead.
+ */
 export function useNewIdeaFromProject(project: StudioProject) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (pitch?: string) => {
+      const body = (pitch ?? project.brief)?.slice(0, CONTENT_PITCH_MAX_LENGTH);
       const detail = await api.request("content.create", {
         params: { workspaceId: project.workspaceId },
-        body: {
-          title: project.title,
-          ...(project.brief ? { pitch: project.brief.slice(0, CONTENT_PITCH_MAX_LENGTH) } : {}),
-        },
+        body: { title: project.title, ...(body ? { pitch: body } : {}) },
       });
       return api.request("studio.projects.linkItem", {
         params: { id: project.id, itemId: detail.item.id },
@@ -457,5 +459,23 @@ export function useNewIdeaFromProject(project: StudioProject) {
       storeProject(queryClient, next);
       void queryClient.invalidateQueries({ queryKey: studioKeys.detail(project.id) });
     },
+  });
+}
+
+/**
+ * "Send to Library": a draft Library item from a video or image artifact, on the same stored
+ * file, linked to the project. Nothing is scheduled; the caller opens the item.
+ */
+export function useSendToLibrary(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      artifactId,
+      body,
+    }: {
+      artifactId: string;
+      body: CreateStudioLibraryItemRequest;
+    }) => api.request("studio.artifacts.toLibrary", { params: { id: artifactId }, body }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: studioKeys.detail(projectId) }),
   });
 }
