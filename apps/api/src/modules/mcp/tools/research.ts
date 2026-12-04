@@ -6,17 +6,21 @@ import {
   type ResearchPostDetail,
   type ResearchSyncStatus,
   type ResearchTask,
+  type ResearchTaskKind,
+  type ResearchTaskStatus,
   type ResearchUsage,
   type ResearchVideo,
   researchTools,
+  TERMINAL_STUDIO_RUN_STATUSES,
 } from "@loomcast/contracts";
-import { type Database, researchAccounts, researchVideos } from "@loomcast/db";
+import { type Database, jobs, researchAccounts, researchTasks, researchVideos } from "@loomcast/db";
 import { eq, inArray } from "drizzle-orm";
+import { HttpError } from "../../../lib/errors";
 import type { ResearchService } from "../../research/service";
 import type { WorkspacesService } from "../../workspaces/service";
 import { ownerActor } from "./owner";
 import { defineTool, McpToolError, type ToolContext, type ToolDefinition } from "./registry";
-import type { ResearchIntelPort } from "./research-seam";
+import type { ResearchIntelPort, ResearchTaskRef } from "./research-seam";
 import {
   chatConversationOf,
   describeWait,
@@ -77,6 +81,33 @@ function describeVideo(video: ResearchVideo): string {
 
 function limited(lines: string[], total: number): string[] {
   return total > SUMMARY_LIMIT ? [...lines, `- and ${total - SUMMARY_LIMIT} more`] : lines;
+}
+
+const ENDED: readonly ResearchTaskStatus[] = TERMINAL_STUDIO_RUN_STATUSES;
+
+/** The research service's refusals a client acts on, under their own codes. */
+const REASON_CODES = new Set([
+  "frames_budget",
+  "duplicate",
+  "limit",
+  "scan_in_progress",
+  "upload_missing",
+  "not_ready",
+]);
+
+/** A `409` with one of `REASON_CODES` comes back as that code, such as `frames_budget: …`. */
+async function mapErrors<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409) {
+      const reason = (error.details as { reason?: unknown } | undefined)?.reason;
+      if (typeof reason === "string" && REASON_CODES.has(reason)) {
+        throw new McpToolError(reason, error.message);
+      }
+    }
+    throw error;
+  }
 }
 
 function percent(value: number | null): string {
@@ -231,6 +262,68 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     return ctx.workspaceId;
   }
 
+  async function taskWorkspace(taskId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ workspaceId: researchTasks.workspaceId })
+      .from(researchTasks)
+      .where(eq(researchTasks.id, taskId));
+    return row?.workspaceId ?? null;
+  }
+
+  /**
+   * The task an ingest call writes for, once the caller is shown to be its job. The contract can
+   * only say "job tokens allowed", so the rest is checked here: a user token (even the owner's),
+   * the token of any other job, or a job that is not a `research.run` is refused; so is a task of
+   * another kind or one that has ended. The service checks the status again as it writes.
+   */
+  async function ownTask(
+    ctx: ToolContext,
+    taskId: string,
+    kind: ResearchTaskKind,
+  ): Promise<ResearchTaskRef> {
+    const { caller } = ctx;
+    if (caller.token.kind !== "job" || caller.jobId === null) {
+      throw new McpToolError(
+        "forbidden",
+        "Only the job token of this task's research job may send its results.",
+      );
+    }
+    const [row] = await db
+      .select({
+        id: researchTasks.id,
+        workspaceId: researchTasks.workspaceId,
+        kind: researchTasks.kind,
+        status: researchTasks.status,
+        pageId: researchTasks.accountId,
+        postId: researchTasks.videoId,
+        jobId: researchTasks.jobId,
+        jobType: jobs.type,
+      })
+      .from(researchTasks)
+      .leftJoin(jobs, eq(jobs.id, researchTasks.jobId))
+      .where(eq(researchTasks.id, taskId));
+    if (row === undefined || row.workspaceId !== ctx.workspaceId) {
+      throw new McpToolError("not_found", "No research task has that id.");
+    }
+    if (row.jobId !== caller.jobId || row.jobType !== "research.run") {
+      throw new McpToolError("forbidden", "This job token belongs to another task.");
+    }
+    if (row.kind !== kind) {
+      throw new McpToolError("conflict", `Task ${row.id} is a ${row.kind} task, not ${kind}.`);
+    }
+    if (ENDED.includes(row.status)) {
+      throw new McpToolError("conflict", `Task ${row.id} has ended (${row.status}).`);
+    }
+    return {
+      id: row.id,
+      workspaceId: row.workspaceId,
+      kind: row.kind,
+      pageId: row.pageId,
+      postId: row.postId,
+      jobId: row.jobId,
+    };
+  }
+
   /**
    * How an extraction over MCP was asked for. Among job tokens only a Chat session's may ask:
    * a research job or a skill session never queues more research work on its own.
@@ -378,7 +471,7 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => workspaceOf(input.workspace),
     async handler(input, ctx) {
       const { workspace: _workspace, ...request } = input;
-      return intel.addPage(boundWorkspace(ctx), request, studioActor(ctx.caller));
+      return mapErrors(() => intel.addPage(boundWorkspace(ctx), request, studioActor(ctx.caller)));
     },
     summary: ({ page, created }) =>
       `${created ? "Added" : "The workspace already has"} ${describePage(page)}.` +
@@ -548,7 +641,9 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     async handler(input, ctx) {
       boundTo(ctx, "research page");
       const { pageId, ...request } = input;
-      return { scan: await intel.scanPage(pageId, request, studioActor(ctx.caller)) };
+      return {
+        scan: await mapErrors(() => intel.scanPage(pageId, request, studioActor(ctx.caller))),
+      };
     },
     summary: ({ scan }) =>
       `Scan ${scan.id} of page ${scan.pageId} is ${scan.status} ` +
@@ -570,6 +665,63 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
       `${niche.topics.length} topics, ${niche.exclusions.length} exclusions. Relevance is being recomputed.`,
   });
 
+  const ingestListing = defineTool(researchTools["research.ingest_listing"], {
+    resolveWorkspace: (input) => taskWorkspace(input.taskId),
+    async handler(input, ctx) {
+      const task = await ownTask(ctx, input.taskId, "list");
+      return mapErrors(() => intel.ingestListing(task, input.listing));
+    },
+    summary: ({ pageId, created, updated, snapshots, queuedExtractions }) =>
+      `Stored the listing of page ${pageId}: ${created} new and ${updated} updated posts, ` +
+      `${snapshots} snapshots, ${queuedExtractions} extractions queued.`,
+    auditData: ({ pageId, created, updated }) => ({ pageId, created, updated }),
+  });
+
+  const ingestIntel = defineTool(researchTools["research.ingest_intel"], {
+    resolveWorkspace: (input) => taskWorkspace(input.taskId),
+    async handler(input, ctx) {
+      const task = await ownTask(ctx, input.taskId, "extract");
+      return mapErrors(() => intel.ingestIntel(task, input.intel));
+    },
+    summary: ({ videoId, written }) =>
+      written
+        ? `Stored the intel of post ${videoId}, with its shots and frames.`
+        : `Post ${videoId} has this intel from this cm version already; nothing changed.`,
+    auditData: ({ videoId, written }) => ({ videoId, written }),
+  });
+
+  const putFrames = defineTool(researchTools["research.put_frames"], {
+    resolveWorkspace: (input) => taskWorkspace(input.taskId),
+    async handler(input, ctx) {
+      const task = await ownTask(ctx, input.taskId, "extract");
+      const { taskId: _taskId, ...frame } = input;
+      return mapErrors(() => intel.putFrame(task, frame));
+    },
+    summary: ({ assetId, upload }) =>
+      upload === null
+        ? `Frame ${assetId} is stored already; finish with research.finalize_frames.`
+        : `Frame ${assetId} is waiting for its bytes: PUT them with the returned headers before ` +
+          `${upload.expiresAt}, then call research.finalize_frames with its asset id.`,
+    auditData: ({ assetId }) => ({ assetId }),
+  });
+
+  const finalizeFrames = defineTool(researchTools["research.finalize_frames"], {
+    resolveWorkspace: (input) => taskWorkspace(input.taskId),
+    async handler(input, ctx) {
+      const task = await ownTask(ctx, input.taskId, "extract");
+      return mapErrors(() => intel.finalizeFrames(task, input.assetIds));
+    },
+    summary: ({ frames }) =>
+      frames
+        .map(
+          (frame) =>
+            `The ${frame.frame} ${frame.assetId} is ${frame.status}` +
+            (frame.status === "failed" ? ": its size or SHA-256 did not match." : "."),
+        )
+        .join("\n"),
+    auditData: ({ frames }) => ({ assetIds: frames.map((frame) => frame.assetId) }),
+  });
+
   return [
     trackAccount,
     syncAccount,
@@ -588,5 +740,9 @@ export function createResearchTools(deps: ResearchToolsDeps): ToolDefinition[] {
     extractPosts,
     scanPage,
     setNiche,
+    ingestListing,
+    ingestIntel,
+    putFrames,
+    finalizeFrames,
   ];
 }

@@ -26,6 +26,7 @@ import {
   researchVideos,
 } from "@loomcast/db";
 import { generatePrefixedToken } from "../src/lib/crypto";
+import { conflict } from "../src/lib/errors";
 import type { ResearchIntelPort, ResearchTaskRef } from "../src/modules/mcp/tools";
 import type { StudioActor } from "../src/modules/studio/actor";
 
@@ -347,6 +348,8 @@ export function fakeIntel() {
     posts: new Map<string, ResearchPostDetail>(),
     tasks: new Map<string, ResearchTask>(),
     searchHits: [] as ResearchSearchHit[],
+    /** When true, a sprite is refused as over the workspace's frames budget. */
+    framesBudgetFull: false,
   };
   const calls: IntelCalls = {
     addPage: [],
@@ -426,6 +429,9 @@ export function fakeIntel() {
     },
     async putFrame(ref, frame) {
       calls.putFrame.push({ task: ref, frame: frame.frame });
+      if (state.framesBudgetFull && frame.frame === "sprite") {
+        throw conflict("The workspace is over its frames budget.", { reason: "frames_budget" });
+      }
       return {
         assetId: randomUUID(),
         upload: {
