@@ -3,6 +3,7 @@ import {
   type ItemPreview,
   isRunnableTool,
   type PostFormat,
+  STUDIO_LIMITS,
   type StudioArtifact,
   type StudioArtifactDetail,
   type StudioComment,
@@ -11,6 +12,7 @@ import {
   type StudioProjectCounts,
   type StudioRun,
   type StudioRunSummary,
+  StudioRunWarningSchema,
   type StudioSource,
   studioPipelineStage,
   toolRegistry,
@@ -45,6 +47,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { z } from "zod";
 import type { Executor } from "../../lib/db";
 import { toAsset } from "../assets/mappers";
 import { selectItems } from "../content/queries";
@@ -289,6 +292,18 @@ export function toStudioSource(row: StudioSourceRow): StudioSource {
   };
 }
 
+const RunWarningsSchema = z.array(StudioRunWarningSchema).max(STUDIO_LIMITS.warnings);
+
+/** The warnings a tool reported in `data.warnings`; anything malformed reads as none. */
+function runWarnings(data: StudioRunRow["data"]): StudioRun["warnings"] {
+  const parsed = RunWarningsSchema.safeParse(data.warnings);
+  return parsed.success ? parsed.data : [];
+}
+
+/**
+ * Until runs store their kind, attempt and lineage, every run reads as a first-attempt tool run;
+ * the device and the wait reason are filled in by the run's service.
+ */
 export function toStudioRun(
   row: StudioRunRow,
   artifactCount: number,
@@ -297,12 +312,20 @@ export function toStudioRun(
   return {
     ...toStudioRunSummary(row),
     workspaceId: row.workspaceId,
+    kind: "tool",
     args: row.args,
     summary: row.summary,
     data: row.data,
     error: row.error ?? null,
     jobId: row.jobId,
     deviceId: row.deviceId,
+    device: null,
+    skill: null,
+    wait: null,
+    attempt: 1,
+    retryOf: null,
+    parentRunId: null,
+    warnings: runWarnings(row.data),
     requestedVia: row.requestedVia,
     requestedBy: toActorRef({ userId: row.requestedByUser, tokenId: row.requestedByToken }, names),
     conversationId: row.conversationId,

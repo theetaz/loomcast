@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
+import { ConcurrencyClassSchema } from "../jobs/concurrency";
 import { DeviceTokenSecretSchema } from "./tokens";
 
 /** Pairing-code characters: digits and capitals without the look-alikes 0, 1, I and O. */
@@ -54,3 +55,46 @@ export const PairResponseSchema = z.object({
   token: DeviceTokenSecretSchema,
 });
 export type PairResponse = z.infer<typeof PairResponseSchema>;
+
+const count = z.number().int().min(0);
+
+/** Slots of one concurrency class on a device, and how many of them run a job now. */
+export const DeviceClassLoadSchema = z.object({ slots: count, busy: count });
+export type DeviceClassLoad = z.infer<typeof DeviceClassLoadSchema>;
+
+/** A job running on a device, for the "Studio Macs" strip. */
+export const DeviceRunningJobSchema = z.object({
+  jobId: IdSchema,
+  /** The studio run the job runs, when it runs one. */
+  runId: IdSchema.nullable(),
+  /** Such as "cm analyze" or "Eye review". */
+  label: z.string().max(200),
+  startedAt: TimestampSchema,
+});
+export type DeviceRunningJob = z.infer<typeof DeviceRunningJobSchema>;
+
+/**
+ * One paired device's load. `slots` come from the agent's hello (`capabilities.slots`) and fall
+ * back to its first credits for an agent that sends none; an offline device has no slots and no
+ * running jobs. `cm` is null when the agent did not report a working `cm`.
+ */
+export const DeviceCapacitySchema = z.object({
+  id: IdSchema,
+  name: z.string(),
+  online: z.boolean(),
+  agentVersion: z.string().nullable(),
+  cm: z.object({ version: z.string().max(64) }).nullable(),
+  classes: z.record(ConcurrencyClassSchema, DeviceClassLoadSchema),
+  running: z.array(DeviceRunningJobSchema),
+});
+export type DeviceCapacity = z.infer<typeof DeviceCapacitySchema>;
+
+/**
+ * `GET /api/devices/capacity` and the `devices.capacity.changed` event: the signed-in user's
+ * paired devices (revoked ones left out) and the queued jobs per class.
+ */
+export const DevicesCapacitySchema = z.object({
+  devices: z.array(DeviceCapacitySchema),
+  queued: z.record(ConcurrencyClassSchema, count),
+});
+export type DevicesCapacity = z.infer<typeof DevicesCapacitySchema>;

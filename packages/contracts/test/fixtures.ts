@@ -4,6 +4,7 @@ import type {
   ContentItem,
   ContentVersion,
   ContentVersionSummary,
+  DevicesCapacity,
   JobSummary,
   KbEntry,
   Message,
@@ -13,6 +14,7 @@ import type {
   ScheduledPost,
   ScheduledTask,
   Script,
+  SkillDraft,
   SkillVersionSummary,
   Storyboard,
   StudioArtifact,
@@ -51,6 +53,7 @@ export const ids = {
   studioSource: "c6d7e8f9-a0b1-4c23-94d5-a6b7c8d9e0f1",
   studioRun: "d7e8f9a0-b1c2-4d34-a5e6-b7c8d9e0f1a2",
   studioArtifact: "e8f9a0b1-c2d3-4e45-b6f7-c8d9e0f1a2b3",
+  skillDraft: "f9a0b1c2-d3e4-4f56-87a8-d9e0f1a2b3c4",
 } as const;
 
 export const at = "2026-10-12T09:30:00.000Z";
@@ -361,6 +364,7 @@ export const studioRun: StudioRun = {
   id: ids.studioRun,
   studioProjectId: ids.studioProject,
   workspaceId: ids.workspace,
+  kind: "tool",
   sourceId: ids.studioSource,
   stage: "research",
   tool: "cm.analyze",
@@ -374,6 +378,13 @@ export const studioRun: StudioRun = {
   error: null,
   jobId: ids.job,
   deviceId: ids.device,
+  device: { id: ids.device, name: "Mac mini", online: true },
+  skill: null,
+  wait: null,
+  attempt: 1,
+  retryOf: null,
+  parentRunId: null,
+  warnings: [],
   requestedVia: "ui",
   requestedBy: { kind: "user", userId: ids.user, label: "Test User" },
   conversationId: null,
@@ -438,4 +449,54 @@ export const studioArtifact: StudioArtifact = {
   position: 0,
   createdBy: { kind: "system", userId: null, label: "Studio agent" },
   createdAt: at,
+};
+
+export const skillDraft: SkillDraft = {
+  id: ids.skillDraft,
+  workspaceId: ids.workspace,
+  studioProjectId: ids.studioProject,
+  name: "rust-in-60-seconds-mildly-elsewhere-style",
+  kind: "skill",
+  files: [
+    {
+      path: "SKILL.md",
+      content:
+        "---\nname: rust-in-60-seconds-mildly-elsewhere-style\ndescription: A ladder.\n---\n",
+    },
+    {
+      path: "skill.json",
+      content: JSON.stringify({
+        name: "rust-in-60-seconds-mildly-elsewhere-style",
+        kind: "skill",
+        description: "A ladder.",
+      }),
+    },
+  ],
+  status: "ready",
+  basedOn: null,
+  sourceArtifactIds: [ids.studioArtifact],
+  runId: ids.studioRun,
+  publishedSkill: null,
+  createdBy: { kind: "user", userId: ids.user, label: "Test User" },
+  createdAt: at,
+  updatedAt: at,
+};
+
+export const devicesCapacity: DevicesCapacity = {
+  devices: [
+    {
+      id: ids.device,
+      name: "Mac mini",
+      online: true,
+      agentVersion: "0.4.0",
+      cm: { version: "0.20.0" },
+      classes: {
+        producer: { slots: 1, busy: 0 },
+        render: { slots: 1, busy: 0 },
+        tool: { slots: 1, busy: 1 },
+      },
+      running: [{ jobId: ids.job, runId: ids.studioRun, label: "cm analyze", startedAt: at }],
+    },
+  ],
+  queued: { producer: 0, render: 0, tool: 3 },
 };

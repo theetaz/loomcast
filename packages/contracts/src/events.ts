@@ -5,6 +5,7 @@ import { ScheduledPostSchema } from "./api/calendar";
 import { ChannelSchema } from "./api/channels";
 import { ContentItemSchema, ContentVersionSummarySchema } from "./api/content";
 import { MessageSchema } from "./api/conversations";
+import { DevicesCapacitySchema } from "./api/devices";
 import { JobSummarySchema } from "./api/jobs";
 import { KbEntrySchema } from "./api/kb";
 import { ReviewSchema } from "./api/reviews";
@@ -16,6 +17,7 @@ import { PlatformSchema } from "./enums";
 import { ContentProgressSchema } from "./pipeline/progress";
 import { StudioProjectSchema } from "./studio/project";
 import { StudioRunSchema } from "./studio/run";
+import { SkillDraftSummarySchema } from "./studio/skill-draft";
 
 /** Server-sent events endpoint. Each event's `data` is one JSON-encoded `LiveEvent`. */
 export const LIVE_STREAM_PATH = "/api/stream";
@@ -116,6 +118,13 @@ export const LiveEventSchema = z.discriminatedUnion("type", [
     "studio.comment.changed",
     z.object({ workspaceId: IdSchema, studioProjectId: IdSchema }),
   ),
+  /**
+   * The user's devices' slots, load or queue changed: on hello, assign, complete and close. At
+   * most one a second; carries the whole picture, as `devices.capacity` answers it.
+   */
+  liveEvent("devices.capacity.changed", z.object({ capacity: DevicesCapacitySchema })),
+  /** A skill draft was created, saved, revised, published or discarded, or its author run ended. */
+  liveEvent("skill_draft.updated", z.object({ draft: SkillDraftSummarySchema })),
   /** A new tools catalogue was published; catalogues are global, not tied to a workspace. */
   liveEvent("tools.catalog.published", z.object({ version: z.string() })),
   /** A scheduled task used up its attempts and moved to the dead-letter list. */

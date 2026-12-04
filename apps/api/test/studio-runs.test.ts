@@ -103,7 +103,8 @@ describe("studio runs", () => {
     // The app's executor queues a tool.run job; with no studio agent the run waits as queued.
     const response = await runs({ tool: "cm.analyze", sourceId, args: { noStems: true } });
     expect(response.status).toBe(201);
-    const created = await json<StudioRun>(response);
+    const { run: created, reused } = await json<{ run: StudioRun; reused: boolean }>(response);
+    expect(reused).toBe(false);
     expect(created).toMatchObject({
       tool: "cm.analyze",
       toolLabel: "Analyse",
@@ -177,7 +178,7 @@ describe("studio runs", () => {
     expect(cancelled).toEqual([run.id]);
     expect(asked.status).toBe("queued");
 
-    const queued = await json<StudioRun>(
+    const { run: queued } = await json<{ run: StudioRun }>(
       await call(h, "POST", `/api/studio/projects/${project.id}/runs`, {
         tool: "cm.decode",
         sourceId: link.id,

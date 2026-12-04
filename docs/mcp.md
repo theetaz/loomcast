@@ -2277,7 +2277,7 @@ Add an output to a project, optionally to one of its runs: text (a document or d
 | `artifact.hasText` | boolean | yes |  |
 | `artifact.textBytes` | integer \| null | yes | at least 0 |
 | `artifact.asset` | object \| null | yes |  |
-| `artifact.origin` | "run" \| "upload" \| "agent" | yes |  |
+| `artifact.origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifact.pinned` | boolean | yes |  |
 | `artifact.position` | integer | yes | at least 0 |
 | `artifact.createdBy` | object | yes |  |
@@ -2433,6 +2433,7 @@ Cancel a queued or running run; the studio Mac stops the tool.
 | `run.id` | string (uuid) | yes |  |
 | `run.studioProjectId` | string (uuid) | yes |  |
 | `run.workspaceId` | string (uuid) | yes |  |
+| `run.kind` | "tool" \| "review" \| "skill" | yes |  |
 | `run.sourceId` | string (uuid) \| null | yes |  |
 | `run.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
 | `run.tool` | string | yes | 1 to 80 characters |
@@ -2446,6 +2447,15 @@ Cancel a queued or running run; the studio Mac stops the tool.
 | `run.error` | object \| null | yes |  |
 | `run.jobId` | string (uuid) \| null | yes |  |
 | `run.deviceId` | string (uuid) \| null | yes |  |
+| `run.device` | object \| null | yes |  |
+| `run.skill` | object \| null | yes |  |
+| `run.wait` | object \| null | yes |  |
+| `run.attempt` | integer | yes | at least 1 |
+| `run.retryOf` | string (uuid) \| null | yes |  |
+| `run.parentRunId` | string (uuid) \| null | yes |  |
+| `run.warnings` | object[] | yes | at most 50 items |
+| `run.warnings[].code` | string | yes | 1 to 64 characters |
+| `run.warnings[].message` | string | yes | at most 300 characters |
 | `run.requestedVia` | "ui" \| "chat" \| "mcp" | yes |  |
 | `run.requestedBy` | object | yes |  |
 | `run.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
@@ -2553,7 +2563,7 @@ Finish an artifact's upload: the server checks the size and SHA-256. A job token
 | `artifact.hasText` | boolean | yes |  |
 | `artifact.textBytes` | integer \| null | yes | at least 0 |
 | `artifact.asset` | object \| null | yes |  |
-| `artifact.origin` | "run" \| "upload" \| "agent" | yes |  |
+| `artifact.origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifact.pinned` | boolean | yes |  |
 | `artifact.position` | integer | yes | at least 0 |
 | `artifact.createdBy` | object | yes |  |
@@ -2591,7 +2601,7 @@ One artifact: its text in full, or a short-lived download link for a file. Trans
 | `artifact.hasText` | boolean | yes |  |
 | `artifact.textBytes` | integer \| null | yes | at least 0 |
 | `artifact.asset` | object \| null | yes |  |
-| `artifact.origin` | "run" \| "upload" \| "agent" | yes |  |
+| `artifact.origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifact.pinned` | boolean | yes |  |
 | `artifact.position` | integer | yes | at least 0 |
 | `artifact.createdBy` | object | yes |  |
@@ -2693,6 +2703,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `runs[].id` | string (uuid) | yes |  |
 | `runs[].studioProjectId` | string (uuid) | yes |  |
 | `runs[].workspaceId` | string (uuid) | yes |  |
+| `runs[].kind` | "tool" \| "review" \| "skill" | yes |  |
 | `runs[].sourceId` | string (uuid) \| null | yes |  |
 | `runs[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
 | `runs[].tool` | string | yes | 1 to 80 characters |
@@ -2706,6 +2717,15 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `runs[].error` | object \| null | yes |  |
 | `runs[].jobId` | string (uuid) \| null | yes |  |
 | `runs[].deviceId` | string (uuid) \| null | yes |  |
+| `runs[].device` | object \| null | yes |  |
+| `runs[].skill` | object \| null | yes |  |
+| `runs[].wait` | object \| null | yes |  |
+| `runs[].attempt` | integer | yes | at least 1 |
+| `runs[].retryOf` | string (uuid) \| null | yes |  |
+| `runs[].parentRunId` | string (uuid) \| null | yes |  |
+| `runs[].warnings` | object[] | yes | at most 50 items |
+| `runs[].warnings[].code` | string | yes | 1 to 64 characters |
+| `runs[].warnings[].message` | string | yes | at most 300 characters |
 | `runs[].requestedVia` | "ui" \| "chat" \| "mcp" | yes |  |
 | `runs[].requestedBy` | object | yes |  |
 | `runs[].requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
@@ -2727,7 +2747,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `artifacts[].hasText` | boolean | yes |  |
 | `artifacts[].textBytes` | integer \| null | yes | at least 0 |
 | `artifacts[].asset` | object \| null | yes |  |
-| `artifacts[].origin` | "run" \| "upload" \| "agent" | yes |  |
+| `artifacts[].origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifacts[].pinned` | boolean | yes |  |
 | `artifacts[].position` | integer | yes | at least 0 |
 | `artifacts[].createdBy` | object | yes |  |
@@ -2784,6 +2804,7 @@ A run with its status, progress, summary, data and artifact index. With waitSeco
 | `run.id` | string (uuid) | yes |  |
 | `run.studioProjectId` | string (uuid) | yes |  |
 | `run.workspaceId` | string (uuid) | yes |  |
+| `run.kind` | "tool" \| "review" \| "skill" | yes |  |
 | `run.sourceId` | string (uuid) \| null | yes |  |
 | `run.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
 | `run.tool` | string | yes | 1 to 80 characters |
@@ -2797,6 +2818,15 @@ A run with its status, progress, summary, data and artifact index. With waitSeco
 | `run.error` | object \| null | yes |  |
 | `run.jobId` | string (uuid) \| null | yes |  |
 | `run.deviceId` | string (uuid) \| null | yes |  |
+| `run.device` | object \| null | yes |  |
+| `run.skill` | object \| null | yes |  |
+| `run.wait` | object \| null | yes |  |
+| `run.attempt` | integer | yes | at least 1 |
+| `run.retryOf` | string (uuid) \| null | yes |  |
+| `run.parentRunId` | string (uuid) \| null | yes |  |
+| `run.warnings` | object[] | yes | at most 50 items |
+| `run.warnings[].code` | string | yes | 1 to 64 characters |
+| `run.warnings[].message` | string | yes | at most 300 characters |
 | `run.requestedVia` | "ui" \| "chat" \| "mcp" | yes |  |
 | `run.requestedBy` | object | yes |  |
 | `run.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
@@ -2818,7 +2848,7 @@ A run with its status, progress, summary, data and artifact index. With waitSeco
 | `artifacts[].hasText` | boolean | yes |  |
 | `artifacts[].textBytes` | integer \| null | yes | at least 0 |
 | `artifacts[].asset` | object \| null | yes |  |
-| `artifacts[].origin` | "run" \| "upload" \| "agent" | yes |  |
+| `artifacts[].origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifacts[].pinned` | boolean | yes |  |
 | `artifacts[].position` | integer | yes | at least 0 |
 | `artifacts[].createdBy` | object | yes |  |
@@ -2984,6 +3014,7 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 | `run.id` | string (uuid) | yes |  |
 | `run.studioProjectId` | string (uuid) | yes |  |
 | `run.workspaceId` | string (uuid) | yes |  |
+| `run.kind` | "tool" \| "review" \| "skill" | yes |  |
 | `run.sourceId` | string (uuid) \| null | yes |  |
 | `run.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
 | `run.tool` | string | yes | 1 to 80 characters |
@@ -2997,6 +3028,15 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 | `run.error` | object \| null | yes |  |
 | `run.jobId` | string (uuid) \| null | yes |  |
 | `run.deviceId` | string (uuid) \| null | yes |  |
+| `run.device` | object \| null | yes |  |
+| `run.skill` | object \| null | yes |  |
+| `run.wait` | object \| null | yes |  |
+| `run.attempt` | integer | yes | at least 1 |
+| `run.retryOf` | string (uuid) \| null | yes |  |
+| `run.parentRunId` | string (uuid) \| null | yes |  |
+| `run.warnings` | object[] | yes | at most 50 items |
+| `run.warnings[].code` | string | yes | 1 to 64 characters |
+| `run.warnings[].message` | string | yes | at most 300 characters |
 | `run.requestedVia` | "ui" \| "chat" \| "mcp" | yes |  |
 | `run.requestedBy` | object | yes |  |
 | `run.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
@@ -3035,6 +3075,7 @@ Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's sour
 | `run.id` | string (uuid) | yes |  |
 | `run.studioProjectId` | string (uuid) | yes |  |
 | `run.workspaceId` | string (uuid) | yes |  |
+| `run.kind` | "tool" \| "review" \| "skill" | yes |  |
 | `run.sourceId` | string (uuid) \| null | yes |  |
 | `run.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
 | `run.tool` | string | yes | 1 to 80 characters |
@@ -3048,6 +3089,15 @@ Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's sour
 | `run.error` | object \| null | yes |  |
 | `run.jobId` | string (uuid) \| null | yes |  |
 | `run.deviceId` | string (uuid) \| null | yes |  |
+| `run.device` | object \| null | yes |  |
+| `run.skill` | object \| null | yes |  |
+| `run.wait` | object \| null | yes |  |
+| `run.attempt` | integer | yes | at least 1 |
+| `run.retryOf` | string (uuid) \| null | yes |  |
+| `run.parentRunId` | string (uuid) \| null | yes |  |
+| `run.warnings` | object[] | yes | at most 50 items |
+| `run.warnings[].code` | string | yes | 1 to 64 characters |
+| `run.warnings[].message` | string | yes | at most 300 characters |
 | `run.requestedVia` | "ui" \| "chat" \| "mcp" | yes |  |
 | `run.requestedBy` | object | yes |  |
 | `run.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |

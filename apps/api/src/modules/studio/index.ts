@@ -163,7 +163,7 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const actor = userStudioActor(c);
     const input = await readJson(c, CreateStudioRunRequestSchema);
     const run = await studio.runs.create({ ...input, studioProjectId: idParam(c) }, actor);
-    return c.json(run, 201);
+    return c.json({ run, reused: false }, 201);
   });
 
   router.get(routes["studio.runs.get"].path, async (c) => {

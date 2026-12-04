@@ -23,4 +23,16 @@ export const STUDIO_LIMITS = {
   stageError: 1_000,
   localPath: 300,
   search: 200,
+  /** Queued or running runs of one project. */
+  activeRunsPerProject: 5,
+  /** Queued or running `skill` runs of one workspace (each is a producer session). */
+  activeSkillRunsPerWorkspace: 3,
+  /** "What should change?" of a skill run, and the notes for a skill draft's author. */
+  instruction: 2_000,
+  /** Artifacts a skill run reads. */
+  contextArtifacts: 20,
+  /** Warnings kept on one run. */
+  warnings: 50,
+  /** A run waiting this long for its offline Mac offers "Run on any Mac" first. */
+  offlineAffinityHintMs: 24 * 60 * 60_000,
 } as const;

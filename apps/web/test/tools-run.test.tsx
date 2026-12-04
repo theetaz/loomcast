@@ -86,14 +86,17 @@ function studioRoutes(workspaceId: string) {
       const body = (await request.json()) as CreateStudioRunRequest;
       runs.push({ projectId: String(params.id), body });
       return HttpResponse.json(
-        mockStudioRun({
-          id: "7f3b2c4d-5e6f-4071-ac8d-9e0f1a2b3c99",
-          studioProjectId: String(params.id),
-          workspaceId,
-          tool: body.tool,
-          status: "queued",
-          sourceId: body.sourceId ?? null,
-        }),
+        {
+          run: mockStudioRun({
+            id: "7f3b2c4d-5e6f-4071-ac8d-9e0f1a2b3c99",
+            studioProjectId: String(params.id),
+            workspaceId,
+            tool: body.tool,
+            status: "queued",
+            sourceId: body.sourceId ?? null,
+          }),
+          reused: false,
+        },
         { status: 201 },
       );
     }),

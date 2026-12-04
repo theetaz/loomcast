@@ -526,7 +526,7 @@ export function createStudioHandlers(db: MockDb) {
       studio().runs.unshift(run);
       publish(db, { type: "studio.run.updated", payload: { run } });
       touchStudioProject(db, project.id);
-      return HttpResponse.json(run, { status: 201 });
+      return HttpResponse.json({ run, reused: false }, { status: 201 });
     }),
 
     http.get(path("studio.runs.get"), ({ params }) => {

@@ -221,7 +221,7 @@ export function useStartRun(projectId: string) {
   return useMutation({
     mutationFn: (body: CreateStudioRunRequest) =>
       api.request("studio.runs.create", { params: { id: projectId }, body }),
-    onSuccess: (run) => storeRun(queryClient, run),
+    onSuccess: ({ run }) => storeRun(queryClient, run),
   });
 }
 

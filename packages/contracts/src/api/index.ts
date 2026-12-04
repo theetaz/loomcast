@@ -20,6 +20,7 @@ export * from "./reviews";
 export * from "./routes";
 export * from "./scheduler";
 export * from "./series";
+export * from "./skill-drafts";
 export * from "./skills";
 export * from "./studio";
 export * from "./system";
