@@ -3,6 +3,7 @@ import { transaction } from "../../lib/db";
 import { createResearchContext, type ResearchCoreDeps } from "./context";
 import { type ListingOrigin, parseListing, type StoredListing, storeListing } from "./listing";
 import { createNicheService, type NicheService } from "./niche";
+import { listInstagramOfficially, type OfficialListing } from "./official";
 import { createPagesService, type PagesService } from "./pages";
 
 /**
@@ -24,6 +25,11 @@ export interface ResearchCore {
       origin: ListingOrigin,
       executor?: Executor,
     ): Promise<StoredListing | null>;
+    /**
+     * Lists an Instagram page on the server through Business Discovery, or answers why not
+     * (`fallback`), in which case the page is listed by a studio Mac. Null for no page.
+     */
+    official(pageId: string): Promise<OfficialListing | null>;
   };
 }
 
@@ -43,6 +49,18 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
         return stored;
       };
       return executor === undefined ? transaction(ctx.db, run) : run(executor);
+    },
+    async official(pageId) {
+      const page = await pages.row(pageId);
+      if (page === null) return null;
+      const outcome = await listInstagramOfficially(ctx, page);
+      if (outcome.kind === "listed") {
+        await transaction(ctx.db, async (tx) => {
+          await pages.announce(tx, [page.id]);
+          await ctx.scheduleRecompute(tx, page.workspaceId);
+        });
+      }
+      return outcome;
     },
   };
   return { niche, pages, listings };

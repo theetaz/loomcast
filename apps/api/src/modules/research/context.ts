@@ -8,7 +8,7 @@ import { afterCommit, type Executor } from "../../lib/db";
 import { conflict } from "../../lib/errors";
 import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
-import type { DiscoveryDeps } from "../competitors/discovery";
+import type { DiscoveryDeps, lookupInstagramAccount } from "../competitors/discovery";
 import type { JobsService } from "../jobs/service";
 import type { KbService } from "../kb/service";
 import type { Scheduler } from "../scheduler/scheduler";
@@ -32,6 +32,8 @@ export interface ResearchCoreDeps extends DiscoveryDeps {
   presence?: Presence | undefined;
   capacity?: CapacityReader | undefined;
   random?: (() => number) | undefined;
+  /** Business Discovery; tests pass a fake. */
+  instagramLookup?: typeof lookupInstagramAccount | undefined;
 }
 
 /** The deps with defaults filled in, shared by the research services. */
