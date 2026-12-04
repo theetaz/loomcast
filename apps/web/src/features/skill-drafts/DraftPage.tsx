@@ -14,7 +14,14 @@ import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FileXIcon, LaptopIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  FileXIcon,
+  LaptopIcon,
+  LoaderCircleIcon,
+  MessageSquareTextIcon,
+  RotateCwIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -33,6 +40,7 @@ import {
   useDiscardSkillDraft,
   useSkillDraftsLive,
 } from "./queries";
+import { ReviseDialog, type ReviseMode } from "./ReviseDialog";
 
 export interface DraftPageProps {
   workspace: Workspace;
@@ -75,6 +83,8 @@ function DraftView({ workspace, draft }: { workspace: Workspace; draft: SkillDra
   const authorRun = run.data?.run ?? null;
   const canWrite = workspace.status === "active";
   const editable = canWrite && (draft.status === "ready" || draft.status === "failed");
+  const [dirty, setDirty] = useState(false);
+  const [revise, setRevise] = useState<ReviseMode | null>(null);
 
   return (
     <div className="flex flex-col gap-(--grid-gap)">
@@ -82,7 +92,13 @@ function DraftView({ workspace, draft }: { workspace: Workspace; draft: SkillDra
         title={<span className="break-all font-mono">{draft.name}</span>}
         description={<DraftMeta draft={draft} workspaceSlug={workspace.slug} run={authorRun} />}
         actions={
-          <DraftActions workspace={workspace} draft={draft} run={authorRun} canWrite={canWrite} />
+          <DraftActions
+            workspace={workspace}
+            draft={draft}
+            run={authorRun}
+            canWrite={canWrite}
+            onRevise={setRevise}
+          />
         }
       />
       {draft.status === "drafting" ? (
@@ -91,10 +107,21 @@ function DraftView({ workspace, draft }: { workspace: Workspace; draft: SkillDra
         <>
           <StatusBanner draft={draft} run={authorRun} />
           {draft.files.length > 0 ? (
-            <DraftReview key={draft.id} draft={draft} readOnly={!editable} />
+            <DraftReview
+              key={draft.id}
+              draft={draft}
+              readOnly={!editable}
+              onDirtyChange={setDirty}
+            />
           ) : null}
         </>
       )}
+      <ReviseDialog
+        draftId={draft.id}
+        mode={revise}
+        dirty={dirty && draft.status !== "drafting"}
+        onClose={() => setRevise(null)}
+      />
     </div>
   );
 }
@@ -166,19 +193,38 @@ function DraftActions({
   draft,
   run,
   canWrite,
+  onRevise,
 }: {
   workspace: Workspace;
   draft: SkillDraft;
   run: StudioRun | null;
   canWrite: boolean;
+  onRevise: (mode: ReviseMode) => void;
 }) {
   if (!canWrite) return null;
   switch (draft.status) {
     case "drafting":
       return <CancelAuthorButton draft={draft} run={run} />;
     case "ready":
+      return (
+        <>
+          <Button variant="outline" onClick={() => onRevise("changes")}>
+            <MessageSquareTextIcon aria-hidden="true" />
+            Ask for changes
+          </Button>
+          <DiscardButton workspaceSlug={workspace.slug} draft={draft} />
+        </>
+      );
     case "failed":
-      return <DiscardButton workspaceSlug={workspace.slug} draft={draft} />;
+      return (
+        <>
+          <Button variant="outline" onClick={() => onRevise("retry")}>
+            <RotateCwIcon aria-hidden="true" />
+            Try again
+          </Button>
+          <DiscardButton workspaceSlug={workspace.slug} draft={draft} />
+        </>
+      );
     default:
       return null;
   }

@@ -80,6 +80,16 @@ export function useUpdateSkillDraft(id: string) {
   });
 }
 
+/** Queues an author run that edits the draft as asked; the draft reads as drafting meanwhile. */
+export function useReviseSkillDraft(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (instruction: string) =>
+      api.request("skillDrafts.revise", { params: { id }, body: { instruction } }),
+    onSuccess: (draft) => storeSkillDraft(queryClient, draft),
+  });
+}
+
 /** Discards a draft (it stays, as discarded) and cancels its active author run. */
 export function useDiscardSkillDraft(draft: Pick<SkillDraft, "id" | "workspaceId">) {
   const queryClient = useQueryClient();
