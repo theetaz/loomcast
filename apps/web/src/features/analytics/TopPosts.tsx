@@ -9,8 +9,8 @@ import {
   TableRow,
 } from "@loomcast/ui/components/table";
 import { cn } from "@loomcast/ui/lib/cn";
-import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon } from "lucide-react";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { ShareBar } from "./ByChannel";
 import { BUSY_FADE } from "./chart-kit";
@@ -89,13 +89,14 @@ export function TopPostsTable({ posts }: { posts: readonly PostPerformance[] }) 
             <TableRow key={post.postId}>
               <TableCell className="text-right text-muted-foreground tnum">{index + 1}</TableCell>
               <th scope="row" className="h-(--row-h) max-w-72 px-3 text-left font-normal">
-                <Link
-                  to="/w/$workspace/content/$itemId"
-                  params={{ workspace: workspaceParam, itemId: post.itemId }}
+                <ItemLink
+                  itemId={post.itemId}
+                  from={{ key: "analytics" }}
+                  workspace={workspaceParam}
                   className="block truncate rounded-sm font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {post.title}
-                </Link>
+                </ItemLink>
               </th>
               <TableCell className="text-text-2">
                 <PlatformLabel platform={post.platform} />

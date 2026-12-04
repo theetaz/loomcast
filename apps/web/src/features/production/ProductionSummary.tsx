@@ -14,6 +14,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import { Bar, BarChart, XAxis, YAxis } from "recharts";
 import { ErrorState } from "@/components/ErrorState";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { ProgressPreview } from "./ProgressPreview";
 import { StepStrip } from "./ProgressSteps";
 import { progressListQueryOptions, useProgressLive } from "./queries";
@@ -167,9 +168,10 @@ function stageNote(item: ContentProgress): string {
 function ActiveRow({ item, workspaceSlug }: { item: ContentProgress; workspaceSlug: string }) {
   return (
     <li className="border-divider border-t">
-      <Link
-        to="/w/$workspace/content/$itemId"
-        params={{ workspace: workspaceSlug, itemId: item.itemId }}
+      <ItemLink
+        itemId={item.itemId}
+        from={{ key: "overview" }}
+        workspace={workspaceSlug}
         className="flex items-center gap-3 px-(--card-pad) py-3 outline-none transition-colors hover:bg-secondary focus-visible:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span className="w-9 shrink-0">
@@ -189,7 +191,7 @@ function ActiveRow({ item, workspaceSlug }: { item: ContentProgress; workspaceSl
             {stageNote(item)}
           </span>
         </span>
-      </Link>
+      </ItemLink>
     </li>
   );
 }

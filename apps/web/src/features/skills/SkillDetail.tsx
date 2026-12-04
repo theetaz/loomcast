@@ -11,7 +11,6 @@ import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { FileTextIcon, LoaderCircleIcon, PuzzleIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/EmptyState";
@@ -20,6 +19,7 @@ import { PageState } from "@/components/layout/PageColumn";
 import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { useMe } from "@/features/auth/queries";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { Markdown } from "@/features/conversation/Markdown";
 import { useTitle } from "@/lib/use-title";
 import {
@@ -123,6 +123,7 @@ export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps)
         </div>
       )}
       <UsedIn
+        skill={name}
         items={usage.data}
         loading={usage.isPending}
         error={usage.isError ? usage.error : null}
@@ -277,11 +278,14 @@ function VersionHistory({
 }
 
 function UsedIn({
+  skill,
   items,
   loading,
   error,
   onRetry,
 }: {
+  /** The skill's name, so a video opened from here leads back to it. */
+  skill: string;
   items: SkillUsageItem[] | undefined;
   loading: boolean;
   error: Error | null;
@@ -314,13 +318,14 @@ function UsedIn({
                 className="relative flex min-h-14 items-center gap-3 border-divider border-t px-(--card-pad) py-2.5 transition-colors hover:bg-muted/50 has-[a:focus-visible]:bg-muted/50"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <Link
-                    to="/w/$workspace/content/$itemId"
-                    params={{ workspace: item.workspaceSlug, itemId: item.itemId }}
+                  <ItemLink
+                    itemId={item.itemId}
+                    from={{ key: "skill", id: skill }}
+                    workspace={item.workspaceSlug}
                     className="truncate font-medium text-foreground outline-none after:absolute after:inset-0 after:content-['']"
                   >
                     {item.title}
-                  </Link>
+                  </ItemLink>
                   <span className="truncate text-small text-muted-foreground">
                     {item.workspaceName} · used in{" "}
                     {item.steps.map((key) => PROGRESS_STEP_LABELS[key]).join(", ")}

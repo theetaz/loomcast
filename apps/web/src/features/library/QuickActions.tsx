@@ -22,6 +22,7 @@ import { ArchiveIcon, EllipsisIcon, ExternalLinkIcon, WandSparklesIcon } from "l
 import { useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth/queries";
+import { useItemLinkOptions } from "@/features/content-item/ItemLink";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { errorMessage } from "@/lib/api";
 import { useArchiveItem, useProduceThroughReview } from "./queries";
@@ -34,6 +35,7 @@ export function QuickActions({ item }: { item: ContentItem }) {
   const workspaceParam = useWorkspaceParam();
   const me = useMe();
   const navigate = useNavigate();
+  const itemLink = useItemLinkOptions();
   const produce = useProduceThroughReview();
   const archive = useArchiveItem();
   const [confirming, setConfirming] = useState(false);
@@ -69,10 +71,9 @@ export function QuickActions({ item }: { item: ContentItem }) {
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() =>
-              void navigate({
-                to: "/w/$workspace/content/$itemId",
-                params: { workspace: workspaceParam, itemId: item.id },
-              })
+              void navigate(
+                itemLink(item.id, { key: "videos" }, undefined, { workspace: workspaceParam }),
+              )
             }
           >
             <ExternalLinkIcon aria-hidden="true" />

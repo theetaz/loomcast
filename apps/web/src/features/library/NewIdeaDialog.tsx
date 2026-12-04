@@ -28,6 +28,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useItemLinkOptions } from "@/features/content-item/ItemLink";
 import { useOptionalWorkspaceParam } from "@/features/workspace/current";
 import { workspacesQueryOptions } from "@/features/workspaces/queries";
 import { errorMessage } from "@/lib/api";
@@ -85,6 +86,7 @@ function NewIdeaForm({
   const id = useId();
   const titleRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const itemLink = useItemLinkOptions();
   const create = useCreateIdea();
 
   const workspaces = useQuery({ ...workspacesQueryOptions(), enabled: fixedWorkspaceId === null });
@@ -142,13 +144,11 @@ function NewIdeaForm({
             action: {
               label: "Open",
               onClick: () =>
-                void navigate({
-                  to: "/w/$workspace/content/$itemId",
-                  params: {
+                void navigate(
+                  itemLink(detail.item.id, { key: "videos" }, undefined, {
                     workspace: workspaceParam ?? detail.item.workspaceId,
-                    itemId: detail.item.id,
-                  },
-                }),
+                  }),
+                ),
             },
           });
         },

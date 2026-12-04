@@ -54,6 +54,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { useMe } from "@/features/auth/queries";
 import { ChannelSettingsLink } from "@/features/channels/ChannelSettingsLink";
 import { channelsQueryOptions } from "@/features/channels/queries";
+import { useItemLinkOptions } from "@/features/content-item/ItemLink";
 import { seriesListQueryOptions } from "@/features/library/queries";
 import {
   platformsFor,
@@ -154,6 +155,7 @@ function Composer({
   const me = useMe();
 
   const workspaceParam = useOptionalWorkspaceParam();
+  const itemLink = useItemLinkOptions();
   const workspaces = useQuery({ ...workspacesQueryOptions(), enabled: fixedWorkspaceId === null });
   const activeWorkspaces = (workspaces.data ?? []).filter(
     (workspace) => workspace.status === "active",
@@ -385,10 +387,11 @@ function Composer({
             variant="outline"
             onClick={() => {
               onClose();
-              void navigate({
-                to: "/w/$workspace/content/$itemId",
-                params: { workspace: workspaceParam ?? item.workspaceId, itemId: item.id },
-              });
+              void navigate(
+                itemLink(item.id, { key: "videos" }, undefined, {
+                  workspace: workspaceParam ?? item.workspaceId,
+                }),
+              );
             }}
           >
             Open post

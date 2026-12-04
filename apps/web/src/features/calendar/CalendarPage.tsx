@@ -13,6 +13,7 @@ import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ErrorState } from "@/components/ErrorState";
 import { channelsQueryOptions } from "@/features/channels/queries";
 import { NewPostDialog } from "@/features/composer/NewPostDialog";
+import { useItemLinkOptions } from "@/features/content-item/ItemLink";
 import { type SeriesOption, useSeriesOptions } from "@/features/library/queries";
 import { useNow } from "@/lib/use-now";
 import { useTitle } from "@/lib/use-title";
@@ -70,6 +71,7 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
   useTitle(`Calendar · ${workspace.name}`);
   useCalendarLive();
   const navigate = useNavigate();
+  const itemLink = useItemLinkOptions();
   const now = useNow();
 
   const view: CalendarView = search.view ?? "week";
@@ -124,11 +126,10 @@ export function CalendarPage({ workspace, search, onSearchChange }: CalendarPage
   const [slot, setSlot] = useState<CalendarSlot | null>(null);
   const onOpenPost = useCallback(
     (post: ScheduledPost) =>
-      void navigate({
-        to: "/w/$workspace/content/$itemId",
-        params: { workspace: workspace.slug, itemId: post.itemId },
-      }),
-    [navigate, workspace.slug],
+      void navigate(
+        itemLink(post.itemId, { key: "calendar" }, undefined, { workspace: workspace.slug }),
+      ),
+    [navigate, itemLink, workspace.slug],
   );
   const onShowDay = useCallback((day: string) => update({ view: undefined, date: day }), [update]);
 

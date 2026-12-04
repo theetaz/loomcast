@@ -2,10 +2,11 @@ import type { ContentItem } from "@loomcast/contracts";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { ArrowDownIcon, ArrowUpIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ItemLink, useItemLinkOptions } from "@/features/content-item/ItemLink";
 import { FormatIcon } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
 import { useWorkspaceParam } from "@/features/workspace/current";
@@ -49,6 +50,7 @@ export function LibraryTable({
 }: LibraryTableProps) {
   const workspaceParam = useWorkspaceParam();
   const navigate = useNavigate();
+  const itemLink = useItemLinkOptions();
   const now = useNow();
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -79,10 +81,7 @@ export function LibraryTable({
     // Links, buttons and menus inside the row handle their own clicks.
     if ((event.target as HTMLElement).closest("a, button, [role=menu], [role=menuitem]")) return;
     if (window.getSelection()?.toString()) return;
-    void navigate({
-      to: "/w/$workspace/content/$itemId",
-      params: { workspace: workspaceParam, itemId: item.id },
-    });
+    void navigate(itemLink(item.id, { key: "videos" }, undefined, { workspace: workspaceParam }));
   };
 
   return (
@@ -145,16 +144,17 @@ export function LibraryTable({
                     className="hidden w-6 sm:flex"
                   />
                   <FormatIcon format={item.format} label className="sr-only" />
-                  <Link
-                    to="/w/$workspace/content/$itemId"
-                    params={{ workspace: workspaceParam, itemId: item.id }}
+                  <ItemLink
+                    itemId={item.id}
+                    from={{ key: "videos" }}
+                    workspace={workspaceParam}
                     data-row-link=""
                     tabIndex={index === activeIndex ? 0 : -1}
                     onFocus={() => setActiveId(item.id)}
                     className="min-w-0 truncate font-medium text-foreground outline-none"
                   >
                     {item.title}
-                  </Link>
+                  </ItemLink>
                   {item.lastError ? (
                     <span
                       title={item.lastError.message}

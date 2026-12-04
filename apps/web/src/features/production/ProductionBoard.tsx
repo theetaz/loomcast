@@ -16,13 +16,13 @@ import {
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { CircleDashedIcon, FactoryIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { columnBleed } from "@/components/layout/PageColumn";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { ProgressPreview } from "./ProgressPreview";
 import { StepBy, StepStrip } from "./ProgressSteps";
@@ -187,13 +187,14 @@ function ProgressCard({ item }: { item: ContentProgress }) {
         <ProgressPreview assetId={item.previewAssetId} title={item.title} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <Link
-          to="/w/$workspace/content/$itemId"
-          params={{ workspace: workspaceParam, itemId: item.itemId }}
+        <ItemLink
+          itemId={item.itemId}
+          from={{ key: "production" }}
+          workspace={workspaceParam}
           className="line-clamp-2 font-medium text-foreground text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
         >
           {item.title}
-        </Link>
+        </ItemLink>
         <StepStrip steps={item.steps} />
         {stageStep ? (
           // Above the card's own link, so the skill and tool open the catalogue instead.

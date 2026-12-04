@@ -17,6 +17,7 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
+import { ItemLink } from "@/features/content-item/ItemLink";
 import { cadenceSummary, formatSlot, upcomingSlots } from "@/features/formats/cadence";
 import { formatsListQueryOptions } from "@/features/formats/queries";
 import { formatTargetDay } from "@/features/library/format";
@@ -238,13 +239,14 @@ function SeriesRow({
           <Skeleton className="h-2.5 w-28" />
         ) : next ? (
           <div className="flex min-w-0 flex-col">
-            <Link
-              to="/w/$workspace/content/$itemId"
-              params={{ workspace: workspaceParam, itemId: next.id }}
+            <ItemLink
+              itemId={next.id}
+              from={{ key: "series", id: series.id }}
+              workspace={workspaceParam}
               className="truncate rounded-sm text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               {next.title}
-            </Link>
+            </ItemLink>
             <span className="truncate text-small text-muted-foreground">
               {next.targetAt ? (
                 <time dateTime={next.targetAt} title={formatDateTime(next.targetAt)}>

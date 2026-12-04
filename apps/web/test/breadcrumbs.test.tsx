@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { itemSetup, renderItem } from "./support/content-item";
+import { renderApp } from "./support/render";
 
 /** The trail's items as text, the workspace crumb's avatar letter included. */
 async function trailOf(last: string) {
@@ -116,6 +117,32 @@ describe("video page breadcrumbs", () => {
     expect(within(trail).getByRole("link", { name: "Review" })).toHaveAttribute(
       "href",
       `/w/${slug}/review?page=2`,
+    );
+  });
+
+  it("records the list's address when a video is opened from it, and a series as the origin", async () => {
+    const { db, items, series, workspace } = itemSetup();
+    const { user, router } = renderApp(`/w/${workspace.slug}/series/${series.id}`, db);
+    const link = await screen.findByRole("link", { name: items.review.title });
+    expect(link).toHaveAttribute(
+      "href",
+      `/w/${workspace.slug}/content/${items.review.id}?from=series.${series.id}`,
+    );
+    await user.click(link);
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/w/${workspace.slug}/content/${items.review.id}`,
+      ),
+    );
+    expect(router.state.location.state.originHref).toBe(`/w/${workspace.slug}/series/${series.id}`);
+    const trail = await trailOf(items.review.title);
+    await waitFor(() =>
+      expect(labels(trail)).toEqual([
+        "RRust in 60 seconds",
+        "Series",
+        "Ownership basics",
+        items.review.title,
+      ]),
     );
   });
 });
