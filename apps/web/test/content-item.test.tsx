@@ -1,8 +1,8 @@
 import { routes } from "@loomcast/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mockVersion } from "@/mocks/content";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockContentItem, mockVersion } from "@/mocks/content";
 import { mockAsset } from "@/mocks/content-item";
 import { itemSetup, renderItem, startJob } from "./support/content-item";
 import { recordRequests } from "./support/kb";
@@ -30,17 +30,26 @@ function bodiesOf(requests: ReturnType<typeof recordRequests>, method: string, s
     .map((request) => request.body);
 }
 
+/** Opens the header's `⋯` menu and returns its items' names. */
+async function menuItems(user: ReturnType<typeof renderItem>["user"]) {
+  await user.click(within(header()).getByRole("button", { name: "More actions" }));
+  const menu = await screen.findByRole("menu");
+  return within(menu)
+    .getAllByRole("menuitem")
+    .map((entry) => entry.textContent?.trim());
+}
+
 describe("item page actions", () => {
-  it("offers review decisions for an item in review, and no production", async () => {
+  it("offers one set of review actions, with the rest in the menu", async () => {
     const { db, items } = itemSetup();
-    renderItem(db, items.review.id);
+    const { user } = renderItem(db, items.review.id);
     await heading(items.review.title);
     await headerPill("In review");
-    expect(await screen.findAllByRole("button", { name: "Approve" })).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "Request changes" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Reject" }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Archive" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Request changes" })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Review" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Produce" })).not.toBeInTheDocument();
+    expect(await menuItems(user)).toEqual(["Download video", "Copy link", "Reject…", "Archive…"]);
   });
 
   it("offers production, not review, for an item being scripted", async () => {
@@ -49,7 +58,12 @@ describe("item page actions", () => {
     const { user } = renderItem(db, items.script.id);
     await heading(items.script.title);
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Review" })).not.toBeInTheDocument();
+    expect(await menuItems(user)).toEqual(["Download video", "Copy link", "Archive…"]);
+    expect(screen.getByRole("menuitem", { name: "Download video" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Produce" }));
     await waitFor(() =>
       expect(bodiesOf(requests, "POST", "/actions")).toEqual([
@@ -61,99 +75,172 @@ describe("item page actions", () => {
     expect(screen.getByRole("button", { name: "Produce" })).toBeDisabled();
   });
 
+  it("offers Render the video when there is a voice but no render", async () => {
+    const { db, items } = itemSetup();
+    const item = db.contentItems.find((entry) => entry.id === items.review.id);
+    const current = db.contentVersions.find((v) => v.id === items.review.currentVersionId);
+    if (!item || !current) throw new Error("setup");
+    item.state = "render";
+    current.renderAssetId = null;
+    const requests = recordRequests();
+    const { user } = renderItem(db, items.review.id);
+    await heading(items.review.title);
+    expect(screen.queryByRole("region", { name: "Video" })).not.toBeInTheDocument();
+    expect(await menuItems(user)).toContain("Render the video");
+    await user.click(screen.getByRole("menuitem", { name: "Render the video" }));
+    await waitFor(() =>
+      expect(bodiesOf(requests, "POST", "/actions")).toEqual([{ action: "render" }]),
+    );
+  });
+
   it("only restores an archived item and only archives a published one", async () => {
     const { db, items } = itemSetup();
     const first = renderItem(db, items.archived.id);
     await heading(items.archived.title);
     expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+    expect(await menuItems(first.user)).toEqual(["Copy link"]);
     first.unmount();
 
-    renderItem(db, items.published.id);
+    const second = renderItem(db, items.published.id);
     await heading(items.published.title);
-    expect(screen.getByRole("button", { name: "Archive" })).toBeInTheDocument();
-    for (const name of ["Produce", "Approve", "Reject", "Restore", "Edit script"]) {
+    for (const name of ["Produce", "Approve", "Restore", "Edit script"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
+    expect(await menuItems(second.user)).toEqual(["Download video", "Copy link", "Archive…"]);
   });
 
-  it("keeps Approve off for an item in review without a render", async () => {
+  it("copies the video's address", async () => {
+    const { db, items } = itemSetup();
+    const { user } = renderItem(db, items.review.id, "?from=review&tab=script");
+    // user-event puts its own clipboard on the navigator; watch what reaches it.
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await heading(items.review.title);
+    await menuItems(user);
+    await user.click(screen.getByRole("menuitem", { name: "Copy link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = new URL(String(writeText.mock.calls[0]?.[0]));
+    expect(copied.pathname).toBe(`/w/rust-in-60-seconds/content/${items.review.id}`);
+    expect(copied.search).toBe("");
+    expect(await screen.findByText("Link copied")).toBeInTheDocument();
+  });
+
+  it("keeps Approve off for an item in review without a render, and says why", async () => {
     const { db, items } = itemSetup();
     const current = db.contentVersions.find((v) => v.id === items.review.currentVersionId);
     if (current) current.renderAssetId = null;
     renderItem(db, items.review.id, "?tab=script");
     await heading(items.review.title);
-    const panel = await screen.findByRole("region", { name: "Review" });
-    expect(within(panel).getByRole("button", { name: "Approve" })).toBeDisabled();
-    expect(within(panel).getByText("Approving needs a rendered video.")).toBeInTheDocument();
-    // The header lists only what is allowed.
-    expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
+    const approve = screen.getByRole("button", { name: "Approve" });
+    expect(approve).toBeDisabled();
+    expect(approve).toHaveAccessibleDescription("Approving needs a rendered video.");
+    expect(screen.queryByRole("region", { name: "Video" })).not.toBeInTheDocument();
   });
 
-  it("approves the current version", async () => {
+  it("approves the current version and offers the way back when it was the last", async () => {
     const { db, items } = itemSetup();
     const requests = recordRequests();
-    const { user } = renderItem(db, items.review.id, "?tab=script");
-    const panel = await screen.findByRole("region", { name: "Review" });
-    await user.click(within(panel).getByRole("button", { name: "Approve" }));
+    const { user, router } = renderItem(db, items.review.id, "?tab=script&from=review");
+    await heading(items.review.title);
+    await user.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() =>
       expect(bodiesOf(requests, "POST", "/reviews")).toEqual([
         { versionId: items.review.currentVersionId, decision: "approve" },
       ]),
     );
     await headerPill("Approved");
+    await user.click(await screen.findByRole("button", { name: "Back to Review" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/w/rust-in-60-seconds/review"),
+    );
   });
 
-  it("needs a comment to request changes and sends it with ⌘Enter", async () => {
+  it("offers the next video in review after approving", async () => {
+    const { db, items } = itemSetup();
+    const other = mockContentItem({
+      workspaceId: items.review.workspaceId,
+      seriesId: items.review.seriesId,
+      title: "Lifetimes are not timers",
+      state: "review",
+      versionNo: 1,
+    });
+    db.contentItems.push(other.item);
+    db.contentVersions.push(...other.versions);
+    const { user, router } = renderItem(db, items.review.id, "?from=review");
+    await heading(items.review.title);
+    expect(await screen.findByText(/of 2/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(await screen.findByRole("button", { name: "Next video" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/w/rust-in-60-seconds/content/${other.item.id}`),
+    );
+    expect(router.state.location.search).toMatchObject({ from: "review" });
+  });
+
+  it("asks what should change in a dialog, with the player's time on the chip", async () => {
     const { db, items } = itemSetup();
     const requests = recordRequests();
     const { user } = renderItem(db, items.review.id, "?tab=script");
-    const panel = await screen.findByRole("region", { name: "Review" });
-    const comment = within(panel).getByRole("textbox", { name: "What should change?" });
-    expect(
-      within(panel).getByRole("checkbox", { name: "Ask the producer to revise" }),
-    ).toBeChecked();
+    await heading(items.review.title);
+    const video = within(await screen.findByRole("region", { name: "Video" })).getByLabelText(
+      items.review.title,
+    );
+    await waitFor(() => expect(video.getAttribute("src")).toContain("/mock-media/"));
+    await waitFor(() =>
+      expect(screen.getByRole("slider", { name: "Seek" })).not.toHaveAttribute("aria-disabled"),
+    );
+    video.focus();
+    await user.keyboard("{Shift>}{ArrowRight}{ArrowRight}{/Shift}");
 
-    await user.click(within(panel).getByRole("button", { name: "Request changes" }));
-    expect(await within(panel).findByText("Say what should change.")).toBeInTheDocument();
-    expect(bodiesOf(requests, "POST", "/reviews")).toEqual([]);
-
-    // The header button takes the reviewer to the comment.
-    await user.click(screen.getAllByRole("button", { name: "Request changes" })[0] as HTMLElement);
+    await user.click(screen.getByRole("button", { name: "Request changes" }));
+    const dialog = await screen.findByRole("dialog", { name: "Request changes" });
+    const comment = within(dialog).getByRole("textbox", { name: "What should change?" });
     expect(comment).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Add 0:10" }));
     await user.type(comment, "Open on the error.");
-    await user.click(within(panel).getByRole("checkbox", { name: "Ask the producer to revise" }));
+    // Without a rewrite queued, no job hides the banner.
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: "Also ask the studio agent to rewrite the script now",
+      }),
+    );
     await user.click(comment);
     await user.keyboard("{Meta>}{Enter}{/Meta}");
     await waitFor(() =>
       expect(bodiesOf(requests, "POST", "/reviews")).toEqual([
-        {
+        expect.objectContaining({
           versionId: items.review.currentVersionId,
           decision: "request_changes",
-          comment: "Open on the error.",
+          comment: "[0:10] Open on the error.",
           enqueueRevision: false,
-        },
+        }),
       ]),
     );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await headerPill("Script");
+    expect(await screen.findByText(`${items.review.title} is back in Script.`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show on board" })).toBeInTheDocument();
+    const banner = await screen.findByRole("region", { name: "Changes requested" });
+    expect(banner).toHaveTextContent("[0:10] Open on the error.");
   });
 
   it("asks before rejecting, and has no single-key shortcuts", async () => {
     const { db, items } = itemSetup();
     const requests = recordRequests();
     const { user } = renderItem(db, items.review.id, "?tab=script");
-    await screen.findByRole("region", { name: "Review" });
+    await heading(items.review.title);
     await user.keyboard("a");
     await user.keyboard("r");
     expect(bodiesOf(requests, "POST", "/reviews")).toEqual([]);
 
-    await user.click(screen.getAllByRole("button", { name: "Reject" })[0] as HTMLElement);
+    await menuItems(user);
+    await user.click(screen.getByRole("menuitem", { name: "Reject…" }));
     const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(bodiesOf(requests, "POST", "/reviews")).toEqual([]);
 
-    await user.click(screen.getAllByRole("button", { name: "Reject" })[0] as HTMLElement);
+    await menuItems(user);
+    await user.click(screen.getByRole("menuitem", { name: "Reject…" }));
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Reject" }),
     );
@@ -164,6 +251,50 @@ describe("item page actions", () => {
     );
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(await screen.findByRole("button", { name: "Restore" })).toBeInTheDocument();
+  });
+
+  it("clamps a long pitch to two lines with More and Less", async () => {
+    const { db, items } = itemSetup();
+    const item = db.contentItems.find((entry) => entry.id === items.script.id);
+    if (item) item.pitch = "A pitch long enough to need more than two lines. ".repeat(6);
+    // jsdom has no layout: the clamped paragraph reports more content than it shows.
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("line-clamp-2") ? 120 : 0;
+    });
+    const { user } = renderItem(db, items.script.id);
+    await heading(items.script.title);
+    const more = await screen.findByRole("button", { name: "More" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    await user.click(more);
+    expect(screen.getByRole("button", { name: "Less" })).toHaveAttribute("aria-expanded", "true");
+    spy.mockRestore();
+  });
+
+  it("shows no More for a pitch that fits", async () => {
+    const { db, items } = itemSetup();
+    const item = db.contentItems.find((entry) => entry.id === items.script.id);
+    if (item) item.pitch = "Short.";
+    renderItem(db, items.script.id);
+    await heading(items.script.title);
+    expect(screen.getByText("Short.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
+  });
+});
+
+describe("phone width", () => {
+  withColumnWidth(600);
+
+  it("moves the review actions to a bar at the foot of the screen", async () => {
+    const { db, items } = itemSetup();
+    renderItem(db, items.review.id);
+    await heading(items.review.title);
+    const bar = await screen.findByRole("toolbar", { name: "Review actions" });
+    expect(within(bar).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "Request changes" })).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "More actions" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
   });
 });
 

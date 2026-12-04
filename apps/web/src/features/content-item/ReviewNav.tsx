@@ -30,6 +30,21 @@ export function queuePlace(entries: readonly ApprovalItem[], itemId: string): Qu
   };
 }
 
+/** The item's place in the review queue while it is in review; null otherwise. */
+export function useQueuePlace(
+  item: { id: string; state: string },
+  workspaceId: string,
+): QueuePlace | null {
+  const inbox = useQuery({
+    ...approvalsQueryOptions(workspaceId),
+    enabled: item.state === "review",
+  });
+  return useMemo(
+    () => (item.state === "review" ? queuePlace(inbox.data?.items ?? [], item.id) : null),
+    [inbox.data, item.id, item.state],
+  );
+}
+
 /**
  * Back to the review queue, the item's place in it, and the videos before and after it, so a
  * reviewer can go through the queue without leaving the page.

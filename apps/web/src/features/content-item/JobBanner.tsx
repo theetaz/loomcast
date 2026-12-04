@@ -1,6 +1,6 @@
-import type { ContentItemError, JobSummary } from "@loomcast/contracts";
+import type { ContentItem, ContentItemError, JobSummary, Review } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
-import { CircleAlertIcon, LoaderCircleIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon, LoaderCircleIcon, MessageSquareWarningIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { RelativeTime } from "@/components/RelativeTime";
 import { errorMessage } from "@/lib/api";
@@ -90,6 +90,50 @@ export function LastErrorBanner({ error }: { error: ContentItemError }) {
           {error.message || "The studio agent gave no reason."}{" "}
           <span className="font-mono text-mono text-muted-foreground">{error.code}</span>
         </p>
+      </div>
+    </section>
+  );
+}
+
+/** The newest review when it sent the item back for changes; null otherwise. */
+export function changesRequestedReview(
+  item: Pick<ContentItem, "state">,
+  reviews: readonly Review[],
+): Review | null {
+  if (item.state !== "script") return null;
+  const newest = reviews.reduce<Review | null>(
+    (latest, review) => (!latest || review.createdAt > latest.createdAt ? review : latest),
+    null,
+  );
+  return newest?.decision === "request_changes" ? newest : null;
+}
+
+/** A reviewer sent the video back: when, their note, and whether a revision was queued. */
+export function ChangesRequestedBanner({ review }: { review: Review }) {
+  return (
+    <section
+      aria-label="Changes requested"
+      className="flex items-start gap-2.5 rounded-xl bg-card px-(--card-pad) py-4 shadow-card"
+    >
+      <MessageSquareWarningIcon
+        aria-hidden="true"
+        className="mt-0.5 size-4 shrink-0 text-status-amber"
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="font-medium text-body text-foreground">
+          Changes requested <RelativeTime value={review.createdAt} format="relative" />
+          {review.enqueueRevision ? (
+            <span className="font-normal text-muted-foreground"> · revision queued</span>
+          ) : null}
+        </p>
+        {review.comment ? (
+          <p
+            className="line-clamp-2 whitespace-pre-wrap break-words text-small text-text-2"
+            title={review.comment}
+          >
+            {review.comment}
+          </p>
+        ) : null}
       </div>
     </section>
   );

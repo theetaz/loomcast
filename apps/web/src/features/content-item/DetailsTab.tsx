@@ -17,7 +17,7 @@ import type { ItemTabProps } from "./tab-props";
  * The rendered file's technical details with a download, and under it the cards that used to sit
  * in the rail (the production steps a producer reported). The video itself plays on the stage.
  */
-export function DetailsTab({ detail, version, decisions, viewingCurrent }: ItemTabProps) {
+export function DetailsTab({ detail, version }: ItemTabProps) {
   const renderId = version.renderAssetId;
   const cards = itemCards("rail");
 
@@ -34,18 +34,6 @@ export function DetailsTab({ detail, version, decisions, viewingCurrent }: ItemT
             File
           </h2>
           <p className="text-small text-muted-foreground">No file yet.</p>
-          {decisions.can("render") && viewingCurrent ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="self-start"
-              disabled={decisions.busy || decisions.hasActiveJob}
-              onClick={() => decisions.start("render")}
-            >
-              Render the video
-            </Button>
-          ) : null}
         </section>
       )}
       {cards.map(({ id, component: Card }) => (

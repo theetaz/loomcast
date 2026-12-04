@@ -21,7 +21,9 @@ export function installBrowserStubs() {
     disconnect() {}
   };
 
+  // Sonner's toasts capture the pointer on press; without these a click on a toast's action throws.
   Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.setPointerCapture ??= () => {};
   Element.prototype.releasePointerCapture ??= () => {};
   Element.prototype.scrollIntoView ??= () => {};
   window.scrollTo = () => {};

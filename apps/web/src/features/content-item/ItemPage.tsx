@@ -11,9 +11,10 @@ import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@loomcast/ui/components/tabs";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link, Navigate, useRouter } from "@tanstack/react-router";
 import { FileQuestionIcon, HistoryIcon } from "lucide-react";
 import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { DEFAULT_ORIGIN, parseOrigin } from "@/app/nav/origin";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
@@ -28,9 +29,15 @@ import { DetailsTab } from "./DetailsTab";
 import { useItemDecisions } from "./decisions";
 import { editBlockedReason } from "./EditNotices";
 import { ItemChat } from "./ItemChat";
-import { ItemHeader } from "./ItemHeader";
+import { ItemActionBar, ItemHeader } from "./ItemHeader";
+import { useItemLinkOptions } from "./ItemLink";
 import { ItemStage } from "./ItemStage";
-import { JobBanner, LastErrorBanner } from "./JobBanner";
+import {
+  ChangesRequestedBanner,
+  changesRequestedReview,
+  JobBanner,
+  LastErrorBanner,
+} from "./JobBanner";
 import { PostTab } from "./PostTab";
 import {
   contentItemQueryOptions,
@@ -38,7 +45,7 @@ import {
   useFormatTarget,
   versionQueryOptions,
 } from "./queries";
-import { ReviewPanel } from "./ReviewPanel";
+import { ReviewNav, useQueuePlace } from "./ReviewNav";
 import { ScriptSkeleton, ScriptTab } from "./ScriptTab";
 import { StoryboardTab } from "./StoryboardTab";
 import type { ItemSearch, ItemTab } from "./search";
@@ -205,14 +212,39 @@ function ItemView({
   onSearchChange,
 }: Omit<ItemPageProps, "itemId"> & { detail: ContentItemDetail }) {
   const { item, currentVersion } = detail;
-  const commentRef = useRef<HTMLTextAreaElement>(null);
+  const workspace = useCurrentWorkspace();
   const bodyRef = useRef<HTMLDivElement>(null);
   // The stage player; the scene controls of the tabs drive it through this handle.
   const playerRef = useRef<ReelPlayerHandle>(null);
   const [scheduling, setScheduling] = useState(false);
   const { job, activity } = useItemJob(detail);
-  const decisions = useItemDecisions(detail, job !== null);
   const reviews = useQuery(reviewsQueryOptions(item.id));
+  const origin = parseOrigin(search.from) ?? DEFAULT_ORIGIN;
+  const place = useQueuePlace(item, workspace.id);
+  const linkOptions = useItemLinkOptions();
+  const router = useRouter();
+  const decisions = useItemDecisions(detail, job !== null, {
+    // The place is read before the decision takes the video out of the queue.
+    afterApprove: () => {
+      if (!place) return null;
+      const target = place.next ?? place.previous;
+      if (target) {
+        return {
+          label: "Next video",
+          onClick: () =>
+            void router.navigate(linkOptions(target, origin, undefined, { keepOrigin: true })),
+        };
+      }
+      return {
+        label: "Back to Review",
+        onClick: () =>
+          void router.navigate({
+            to: "/w/$workspace/review",
+            params: { workspace: workspace.slug },
+          }),
+      };
+    },
+  });
   const format = useFormatTarget(item.seriesId, currentVersion.formatVersionId);
 
   const otherId =
@@ -252,29 +284,44 @@ function ItemView({
   const compareWith = (id?: string) =>
     onSearchChange((previous) => ({ ...previous, tab: "script", compare: id }));
 
-  const requestChanges = () => {
-    const field = commentRef.current;
-    if (!field) return;
-    field.scrollIntoView({ block: "center" });
-    field.focus();
-  };
+  // The chip in the dialog reads the stage player's time when there is one.
+  const requestChanges = () =>
+    decisions.openRequestChanges(
+      playerRef.current ? () => playerRef.current?.currentMs() ?? 0 : undefined,
+    );
 
   const mainCards = itemCards("main");
   const beside = columns > 1;
+  // On a phone-width page the review actions move to a bar at the foot of the screen.
+  const actionBar = item.state === "review" && width > 0 && width < TWO_COLUMNS_PX;
+  const sentBack = changesRequestedReview(item, reviews.data ?? []);
+  const actionContext = {
+    item,
+    decisions,
+    renderAssetId: currentVersion.renderAssetId,
+    hasVoice: currentVersion.voiceAssetId !== null,
+    onRequestChanges: requestChanges,
+    onSchedule: () => setScheduling(true),
+  };
 
   return (
     <>
       <ItemHeader
-        item={item}
+        {...actionContext}
         series={format.series}
-        decisions={decisions}
-        onRequestChanges={requestChanges}
-        onSchedule={() => setScheduling(true)}
+        actionBar={actionBar}
+        nav={
+          item.state === "review" ? (
+            <ReviewNav itemId={item.id} workspaceId={workspace.id} workspaceSlug={workspace.slug} />
+          ) : null
+        }
       />
       {job ? (
         <JobBanner job={job} activity={activity} />
       ) : item.lastError ? (
         <LastErrorBanner error={item.lastError} />
+      ) : sentBack ? (
+        <ChangesRequestedBanner review={sentBack} />
       ) : null}
       {!viewingCurrent ? (
         <div
@@ -384,15 +431,12 @@ function ItemView({
       {mainCards.map(({ id, component: Card }) => (
         <Card key={id} detail={detail} />
       ))}
-      {item.state === "review" ? (
-        // Until the header's request-changes dialog lands, the review form stays reachable here.
-        <ReviewPanel
-          item={item}
-          versionNo={currentVersion.versionNo}
-          decisions={decisions}
-          reviews={reviews.data ?? []}
-          commentRef={commentRef}
-        />
+      {actionBar ? (
+        <>
+          {/* Room for the bar, so it never covers the end of the page. */}
+          <div aria-hidden="true" className="h-16 shrink-0" />
+          <ItemActionBar {...actionContext} />
+        </>
       ) : null}
       {decisions.dialogs}
       <ScheduleDialog
