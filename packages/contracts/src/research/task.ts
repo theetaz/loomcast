@@ -75,3 +75,21 @@ export const ResearchTaskSchema = z.object({
   finishedAt: TimestampSchema.nullable(),
 });
 export type ResearchTask = z.infer<typeof ResearchTaskSchema>;
+
+/** Block on the Chat `event` message that says a research task the conversation asked for ended. */
+export const RESEARCH_TASK_END_BLOCK = "research_task_end";
+
+/**
+ * `{ type: "research_task_end", taskId, kind, status, pageId, postId }`: the page a `list` task
+ * listed, or the page and post an `extract` task extracted, so Chat shows them as cards.
+ */
+export const ResearchTaskEndBlockSchema = z.object({
+  type: z.literal(RESEARCH_TASK_END_BLOCK),
+  taskId: IdSchema,
+  /** `list` or `extract` today; the graph's tasks (phase 4) add kinds. */
+  kind: z.string().min(1).max(40),
+  status: ResearchTaskStatusSchema,
+  pageId: IdSchema,
+  postId: IdSchema.nullable(),
+});
+export type ResearchTaskEndBlock = z.infer<typeof ResearchTaskEndBlockSchema>;

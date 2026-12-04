@@ -1,7 +1,9 @@
 import {
   type JobError,
+  RESEARCH_TASK_END_BLOCK,
   type ResearchExtractStatus,
   ResearchRunResultSchema,
+  type ResearchTaskEndBlock,
   type StudioRunStatus,
   type StudioRunWarning,
   TERMINAL_STUDIO_RUN_STATUSES,
@@ -119,16 +121,27 @@ export function createResearchRunHooks(deps: ResearchRunHooksDeps): JobTypeHooks
     return task === undefined || ended(task.status) ? null : task;
   }
 
-  /** Tells the task's conversation it has ended. */
-  async function announce(tx: Transaction, job: JobRef, text: string) {
+  /**
+   * Tells the task's conversation it has ended, with a `research_task_end` block naming the page
+   * and post so Chat shows them as cards.
+   */
+  async function announce(tx: Transaction, job: JobRef, task: ResearchTaskRow, text: string) {
     if (job.conversationId === null) return;
+    const block: ResearchTaskEndBlock = {
+      type: RESEARCH_TASK_END_BLOCK,
+      taskId: task.id,
+      kind: task.kind,
+      status: task.status,
+      pageId: task.accountId,
+      postId: task.videoId,
+    };
     const [message] = await tx
       .insert(messages)
       .values({
         conversationId: job.conversationId,
         role: "event",
         jobId: job.id,
-        content: { text },
+        content: { text, blocks: [block] },
       })
       .returning();
     if (message === undefined) return;
@@ -173,7 +186,7 @@ export function createResearchRunHooks(deps: ResearchRunHooksDeps): JobTypeHooks
       progress: null,
       finishedAt: clock.now(),
     });
-    await announce(tx, job, `${task.label}: ${note}`);
+    await announce(tx, job, updated, `${task.label}: ${note}`);
     await core.tasks.onEnded?.(tx, updated);
   }
 

@@ -284,5 +284,18 @@ describe("a research task follows its job", () => {
     expect(said.map((m) => [m.role, (m.content as { text: string }).text])).toEqual([
       ["event", `${queued.label}: cancelled.`],
     ]);
+    // The block names the task's page and post, for Chat's cards.
+    expect(said[0]?.content).toMatchObject({
+      blocks: [
+        {
+          type: "research_task_end",
+          taskId: queued.id,
+          kind: queued.kind,
+          status: "cancelled",
+          pageId: queued.accountId,
+          postId: queued.videoId,
+        },
+      ],
+    });
   });
 });
