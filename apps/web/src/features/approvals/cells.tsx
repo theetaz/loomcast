@@ -88,17 +88,20 @@ export function TitleLink({
   entry,
   onFocus,
   onKeyDown,
+  lines = 1,
   className,
 }: {
   entry: ApprovalItem;
   /** The title link took focus: `j` and `k` move on from this video. */
   onFocus: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLAnchorElement>) => void;
+  /** One line, truncated (the table), or up to two (the grid's cards). */
+  lines?: 1 | 2;
   className?: string;
 }) {
   const { item } = entry;
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className={cn("flex min-w-0 gap-1.5", lines === 1 ? "items-center" : "items-start")}>
       <ItemLink
         itemId={item.id}
         from={{ key: "review" }}
@@ -106,7 +109,8 @@ export function TitleLink({
         onFocus={onFocus}
         onKeyDown={onKeyDown}
         className={cn(
-          "truncate rounded-sm font-medium text-base text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+          "rounded-sm font-medium text-base text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+          lines === 1 ? "truncate" : "line-clamp-2 break-words",
           className,
         )}
       >

@@ -820,6 +820,91 @@ describe("review page", () => {
     expect(within(dialog).queryByRole("button", { name: /^Play/ })).toBeNull();
   });
 
+  it("switches between the table and the grid, keeping the page, and remembers it", async () => {
+    const { db } = manyWaiting(20);
+    const { user, router } = renderApp(`${REVIEW}?page=2&size=10`, db);
+    await findQueue();
+    const view = screen.getByRole("radiogroup", { name: "View" });
+    expect(within(view).getByRole("radio", { name: "Table" })).toBeChecked();
+
+    await user.click(within(view).getByRole("radio", { name: "Grid" }));
+    const grid = await screen.findByRole("list", { name: "Videos waiting for approval" });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(router.state.location.search).toEqual({ page: 2, size: 10 });
+    const cards = within(grid).getAllByRole("listitem");
+    expect(cards).toHaveLength(10);
+    expect(cards[0]).toHaveAttribute("aria-label", "Video 08");
+    expect(window.localStorage.getItem("loomcast.review.view")).toBe("grid");
+
+    await user.click(within(view).getByRole("radio", { name: "Table" }));
+    await findQueue();
+    expect(waitingTitles()[0]).toBe("Video 08");
+    expect(window.localStorage.getItem("loomcast.review.view")).toBe("table");
+  });
+
+  it("opens in the remembered grid, where j and k and Space work too", async () => {
+    window.localStorage.setItem("loomcast.review.view", "grid");
+    const { db, review } = approvalsSetup();
+    const { user } = renderApp(REVIEW, db);
+    const grid = await screen.findByRole(
+      "list",
+      { name: "Videos waiting for approval" },
+      { timeout: 5000 },
+    );
+    expect(
+      within(grid)
+        .getAllByRole("listitem")
+        .map((card) => card.getAttribute("aria-label")),
+    ).toEqual([review.soon.title, review.tomorrow.title, review.later.title, review.undated.title]);
+    await user.keyboard("jj");
+    expect(screen.getByRole("link", { name: review.tomorrow.title })).toHaveFocus();
+    await user.keyboard(" ");
+    expect(await screen.findByRole("dialog", { name: review.tomorrow.title })).toBeInTheDocument();
+  });
+
+  it("plays a card in place, one at a time, and expands it into quick look", async () => {
+    window.localStorage.setItem("loomcast.review.view", "grid");
+    const { db, review } = approvalsSetup();
+    const { user, router } = renderApp(REVIEW, db);
+    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+    const card = (title: string) =>
+      within(screen.getByRole("list", { name: "Videos waiting for approval" })).getByRole(
+        "listitem",
+        { name: title },
+      );
+
+    await user.click(screen.getByRole("button", { name: `Play ${review.soon.title}` }));
+    const first = await within(card(review.soon.title)).findByLabelText(review.soon.title, {
+      selector: "video",
+    });
+    await waitFor(() => expect((first as HTMLVideoElement).paused).toBe(false));
+
+    await user.click(screen.getByRole("button", { name: `Play ${review.later.title}` }));
+    const second = await within(card(review.later.title)).findByLabelText(review.later.title, {
+      selector: "video",
+    });
+    await waitFor(() => expect((second as HTMLVideoElement).paused).toBe(false));
+    expect((first as HTMLVideoElement).paused).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: `Expand ${review.later.title}` }));
+    expect(await screen.findByRole("dialog", { name: review.later.title })).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ watch: review.later.id });
+  });
+
+  it("offers no Play on a card whose video is not rendered", async () => {
+    window.localStorage.setItem("loomcast.review.view", "grid");
+    const { db, review } = approvalsSetup();
+    const item = db.contentItems.find((entry) => entry.id === review.undated.id);
+    if (item) item.durationMs = null;
+    renderApp(REVIEW, db);
+    await screen.findByRole("list", { name: "Videos waiting for approval" }, { timeout: 5000 });
+    expect(screen.queryByRole("button", { name: `Play ${review.undated.title}` })).toBeNull();
+    expect(screen.getByRole("button", { name: `Play ${review.soon.title}` })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `Approve ${review.undated.title}` }),
+    ).toBeInTheDocument();
+  });
+
   it("reschedules a missed post, which then waits for its new time", async () => {
     const { db, missed, items } = approvalsSetup();
     const loadedAt = missed.updatedAt;

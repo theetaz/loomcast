@@ -1,10 +1,11 @@
 import type { ApprovalItemsPage, Channel, Series } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { Kbd } from "@loomcast/ui/components/kbd";
+import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ClipboardCheckIcon } from "lucide-react";
+import { ClipboardCheckIcon, LayoutGridIcon, Rows3Icon } from "lucide-react";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -24,10 +25,12 @@ import {
   approvalsPageQueryOptions,
   useApprovalsLive,
 } from "./queries";
+import { ReviewGrid, ReviewGridSkeleton } from "./ReviewGrid";
 import { ReviewPlayerDialog } from "./ReviewPlayerDialog";
 import { ReviewTable } from "./ReviewTable";
 import { useReviewActions } from "./review-actions";
 import { useTopOnNewPage } from "./use-top-on-new-page";
+import { type ReviewView, useReviewView } from "./view-preference";
 
 const VIDEOS = ["video", "videos"] as const;
 const countFormat = new Intl.NumberFormat();
@@ -139,6 +142,10 @@ function WaitingList({
 }) {
   const now = useNow();
   const workspaceParam = useWorkspaceParam();
+  // Both views read the same page, so switching keeps the page, the size and the counts.
+  const [view, setView] = useReviewView();
+  const View = view === "grid" ? ReviewGrid : ReviewTable;
+  const skeleton = view === "grid" ? <ReviewGridSkeleton cards={pageSize} /> : <RowsSkeleton />;
   const sectionRef = useRef<HTMLElement>(null);
   // The view's container: `j` and `k` move between the title links inside it.
   const listRef = useRef<HTMLDivElement>(null);
@@ -175,6 +182,23 @@ function WaitingList({
           <Kbd>j</Kbd>
           <Kbd>k</Kbd> to move, <Kbd>Space</Kbd> to watch, <Kbd>Enter</Kbd> to open
         </p>
+        <ToggleGroup
+          type="single"
+          size="sm"
+          value={view}
+          onValueChange={(value) => {
+            if (value) setView(value as ReviewView);
+          }}
+          aria-label="View"
+          className="max-md:ml-auto"
+        >
+          <ToggleGroupItem value="table" title="Table" aria-label="Table">
+            <Rows3Icon aria-hidden="true" />
+          </ToggleGroupItem>
+          <ToggleGroupItem value="grid" title="Grid" aria-label="Grid">
+            <LayoutGridIcon aria-hidden="true" />
+          </ToggleGroupItem>
+        </ToggleGroup>
       </div>
 
       <section
@@ -193,7 +217,7 @@ function WaitingList({
               retrying={query.isFetching}
             />
           ) : (
-            <RowsSkeleton />
+            skeleton
           )
         ) : data.total === 0 ? (
           <EmptyState
@@ -215,7 +239,7 @@ function WaitingList({
           />
         ) : items.length === 0 ? (
           // The last row of a page was decided: the page is being read again.
-          <RowsSkeleton />
+          skeleton
         ) : (
           <>
             <div
@@ -234,7 +258,7 @@ function WaitingList({
                   retrying={query.isFetching}
                 />
               ) : (
-                <ReviewTable
+                <View
                   items={items}
                   now={now}
                   seriesById={seriesById}
