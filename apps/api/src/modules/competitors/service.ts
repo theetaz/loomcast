@@ -14,6 +14,8 @@ import {
   KB_TITLE_MAX_LENGTH,
   normalizeResearchHandle,
   parseCompetitorUrl,
+  RESEARCH_BUDGETS,
+  researchProfileUrl,
   type UpdateCompetitorRequest,
 } from "@loomcast/contracts";
 import {
@@ -24,9 +26,10 @@ import {
   competitors,
   kbEntries,
   kbReferences,
+  researchAccounts,
   workspaces,
 } from "@loomcast/db";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { audit } from "../../lib/audit";
 import { type Executor, isUniqueViolation, type Transaction, transaction } from "../../lib/db";
 import { conflict, HttpError, validationFailed } from "../../lib/errors";
@@ -133,6 +136,7 @@ export function toCompetitor(
   row: CompetitorRow,
   latestScan: CompetitorScanSummary | null,
   latestReportEntryId: string | null,
+  researchPageId: string | null = null,
 ): Competitor {
   return {
     id: row.id,
@@ -148,6 +152,8 @@ export function toCompetitor(
     },
     latestScan,
     latestReportEntryId,
+    // The research page this competitor became: the web app redirects there.
+    researchPageId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -161,6 +167,129 @@ export function scanVideoTitle(handle: string, rank: number, caption: string | n
       ? `@${handle} video ${rank}`
       : `@${handle} · ${text.length > TITLE_CAPTION_LENGTH ? `${text.slice(0, TITLE_CAPTION_LENGTH).trimEnd()}…` : text}`;
   return title.slice(0, KB_TITLE_MAX_LENGTH);
+}
+
+/**
+ * The research page of each competitor (spec 12b, decision 3): the page linked to it, else the
+ * workspace's page of the same platform and handle.
+ */
+export async function researchPageIds(
+  executor: Executor,
+  rows: readonly Pick<CompetitorRow, "id" | "workspaceId" | "platform" | "handle">[],
+): Promise<Map<string, string>> {
+  if (rows.length === 0) return new Map();
+  const pages = await executor
+    .select({
+      id: researchAccounts.id,
+      competitorId: researchAccounts.competitorId,
+      workspaceId: researchAccounts.workspaceId,
+      platform: researchAccounts.platform,
+      handle: researchAccounts.handle,
+    })
+    .from(researchAccounts)
+    .where(
+      or(
+        inArray(
+          researchAccounts.competitorId,
+          rows.map((row) => row.id),
+        ),
+        and(
+          inArray(researchAccounts.workspaceId, [...new Set(rows.map((row) => row.workspaceId))]),
+          inArray(researchAccounts.handle, [
+            ...new Set(rows.map((row) => row.handle.toLowerCase())),
+          ]),
+        ),
+      ),
+    );
+  const found = new Map<string, string>();
+  for (const row of rows) {
+    const page =
+      pages.find((candidate) => candidate.competitorId === row.id) ??
+      pages.find(
+        (candidate) =>
+          candidate.workspaceId === row.workspaceId &&
+          candidate.platform === row.platform &&
+          candidate.handle === row.handle.toLowerCase(),
+      );
+    if (page !== undefined) found.set(row.id, page.id);
+  }
+  return found;
+}
+
+/**
+ * Makes a new competitor a followed research page, as the migration did for the existing ones:
+ * the workspace's page of the profile is linked (and a suggestion tracked), or an active, weekly
+ * page due now is added, which the hourly research refresh lists. 409 `limit` past the research
+ * pages a workspace may follow.
+ */
+async function followAsPage(tx: Transaction, row: CompetitorRow): Promise<string> {
+  const handle = row.handle.toLowerCase();
+  const [existing] = await tx
+    .select()
+    .from(researchAccounts)
+    .where(
+      and(
+        eq(researchAccounts.workspaceId, row.workspaceId),
+        eq(researchAccounts.platform, row.platform),
+        eq(researchAccounts.handle, handle),
+      ),
+    )
+    .for("update");
+  const followsIt = existing?.status === "active" || existing?.status === "paused";
+  if (!followsIt) {
+    const [followed] = await tx
+      .select({ total: count() })
+      .from(researchAccounts)
+      .where(
+        and(
+          eq(researchAccounts.workspaceId, row.workspaceId),
+          inArray(researchAccounts.status, ["active", "paused"]),
+        ),
+      );
+    if ((followed?.total ?? 0) >= RESEARCH_BUDGETS.pagesPerWorkspace) {
+      throw conflict(
+        `A workspace follows at most ${RESEARCH_BUDGETS.pagesPerWorkspace} research pages.`,
+        { reason: "limit", max: RESEARCH_BUDGETS.pagesPerWorkspace },
+      );
+    }
+  }
+  const now = new Date();
+  if (existing !== undefined) {
+    await tx
+      .update(researchAccounts)
+      .set({
+        competitorId: row.id,
+        notes: existing.notes ?? row.notes,
+        ...(followsIt
+          ? {}
+          : {
+              status: "active" as const,
+              source: "tracked" as const,
+              nextRefreshAt: existing.refreshCadence === "manual" ? null : now,
+            }),
+        updatedAt: now,
+      })
+      .where(eq(researchAccounts.id, existing.id));
+    return existing.id;
+  }
+  const [page] = await tx
+    .insert(researchAccounts)
+    .values({
+      workspaceId: row.workspaceId,
+      platform: row.platform,
+      handle,
+      profileUrl: researchProfileUrl(row.platform, handle),
+      source: "tracked",
+      competitorId: row.id,
+      notes: row.notes,
+      status: "active",
+      refreshCadence: "weekly",
+      // Facebook pages take pasted links only: never listed on a schedule.
+      nextRefreshAt: row.platform === "facebook" ? null : now,
+    })
+    .returning({ id: researchAccounts.id });
+  if (page === undefined) throw new Error("the research page was not inserted");
+  return page.id;
 }
 
 export function createCompetitorsService(deps: CompetitorsServiceDeps): CompetitorsService {
@@ -227,8 +356,14 @@ export function createCompetitorsService(deps: CompetitorsServiceDeps): Competit
       );
     const latestBy = new Map(latest.map((row) => [row.competitorId, toSummary(row)]));
     const reportBy = new Map(reports.map((row) => [row.competitorId, row.reportEntryId]));
+    const pageBy = await researchPageIds(executor, rows);
     return rows.map((row) =>
-      toCompetitor(row, latestBy.get(row.id) ?? null, reportBy.get(row.id) ?? null),
+      toCompetitor(
+        row,
+        latestBy.get(row.id) ?? null,
+        reportBy.get(row.id) ?? null,
+        pageBy.get(row.id) ?? null,
+      ),
     );
   }
 
@@ -517,14 +652,20 @@ export function createCompetitorsService(deps: CompetitorsServiceDeps): Competit
           if (row === undefined) {
             throw new Error("competitor was not inserted");
           }
+          const pageId = await followAsPage(tx, row);
           await audit(tx, {
             ...auditActor(actor),
             action: "competitor.create",
             targetType: "competitor",
             targetId: row.id,
-            data: { workspaceId, platform: row.platform, handle: row.handle },
+            data: {
+              workspaceId,
+              platform: row.platform,
+              handle: row.handle,
+              researchPageId: pageId,
+            },
           });
-          return toCompetitor(row, null, null);
+          return toCompetitor(row, null, null, pageId);
         });
       } catch (error) {
         if (isUniqueViolation(error, "competitors_workspace_id_platform_handle_uq")) {
@@ -554,6 +695,10 @@ export function createCompetitorsService(deps: CompetitorsServiceDeps): Competit
         if (row === undefined) {
           return null;
         }
+        await tx
+          .update(researchAccounts)
+          .set({ notes, updatedAt: new Date() })
+          .where(eq(researchAccounts.competitorId, row.id));
         await audit(tx, {
           ...auditActor(actor),
           action: "competitor.update",
@@ -575,6 +720,16 @@ export function createCompetitorsService(deps: CompetitorsServiceDeps): Competit
           .update(competitors)
           .set({ deletedAt: sql`now()` })
           .where(eq(competitors.id, existing.id));
+        // Its research page stops being followed and keeps what it measured.
+        await tx
+          .update(researchAccounts)
+          .set({ status: "archived", nextRefreshAt: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(researchAccounts.competitorId, existing.id),
+              inArray(researchAccounts.status, ["active", "paused", "suggested"]),
+            ),
+          );
         const cancelled = await tx
           .update(competitorScans)
           .set({ status: "cancelled", finishedAt: sql`now()` })

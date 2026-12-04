@@ -15,6 +15,7 @@ export const RESEARCH_PLATFORMS = [
   "youtube",
   "facebook",
   "threads",
+  "x",
 ] as const;
 export const ResearchPlatformSchema = z.enum(RESEARCH_PLATFORMS);
 export type ResearchPlatform = (typeof RESEARCH_PLATFORMS)[number];
@@ -111,11 +112,13 @@ const EXTERNAL_ID_PATTERNS: Readonly<Record<ResearchPlatform, readonly RegExp[]>
   ],
   facebook: [/\/reel\/(\d+)/, /\/videos\/(?:[^/?#]+\/)?(\d+)/, /[?&]v=(\d+)/],
   threads: [/\/post\/([A-Za-z0-9_-]+)/],
+  x: [/\/status(?:es)?\/(\d+)/],
 };
 
 /**
  * The platform's id of a video from its link: the Instagram shortcode (`/reel/<code>/`), the
- * TikTok video id, the YouTube video id, the Facebook video id or the Threads post code. Null when
+ * TikTok video id, the YouTube video id, the Facebook video id, the Threads post code or the X
+ * post id (`/status/<id>`). Null when
  * the link has none. Videos are keyed by this id, so the same video added from a scan and from an
  * MCP client is one row.
  */

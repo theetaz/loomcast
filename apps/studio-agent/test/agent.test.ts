@@ -111,6 +111,27 @@ describe("studio agent over the bridge", () => {
     });
   });
 
+  it("lists the research tools in hello when cm has the research commands", async () => {
+    const handlers = registry(() => {});
+    handlers.cm.set({
+      cmPath: "/opt/cm",
+      cmRoot: "/srv/content-machine",
+      setCmRoot: true,
+      cmVersion: "0.21.0",
+      analyzeReady: true,
+      commands: ["cm.extract", "cm.library.prune", "cm.signature"],
+    });
+    start(handlers);
+    const hello = await bridge.waitFor("hello");
+    expect(hello.payload.capabilities?.tools).toEqual([
+      "cm.download",
+      "cm.decode",
+      "cm.analyze",
+      "cm.research.page",
+      "cm.extract",
+    ]);
+  });
+
   it("replays unacked durable events after a forced disconnect", async () => {
     const step = deferred();
     const finish = deferred();

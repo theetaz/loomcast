@@ -23,7 +23,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
  * The sidebar, organised by scope. In a workspace: the switcher and search, the Overview, the work
  * in three groups named after it (Publish: the library, review, calendar and analytics, with the
  * channels right under them, since each channel opens the calendar; Studio: projects, chat,
- * skills and tools; Plan: knowledge, competitors and series), then the workspace's settings. On
+ * skills and tools; Plan: knowledge, research and series), then the workspace's settings. On
  * "All workspaces": the portfolio's Overview and every active workspace with its health. Below a
  * line at the foot, the pages that are the same everywhere (Guide, Agent skills, Account
  * settings), which keep the scope the app was last used in; then the quiet system status and the account. On wide screens

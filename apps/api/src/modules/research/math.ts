@@ -25,6 +25,18 @@ export function median(values: readonly number[]): number | null {
   return Math.round(value);
 }
 
+/** The median of `values` to two decimals (outlier scores, rates); null for an empty list. */
+export function preciseMedian(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const value =
+    sorted.length % 2 === 1
+      ? (sorted[middle] as number)
+      : ((sorted[middle - 1] as number) + (sorted[middle] as number)) / 2;
+  return Math.round(value * 100) / 100;
+}
+
 /**
  * A video's outlier score: its views divided by its account's median views, rounded to two
  * decimals. Null when either is unknown or the median is 0.

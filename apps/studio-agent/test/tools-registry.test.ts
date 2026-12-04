@@ -25,6 +25,37 @@ function combinations(fields: Record<string, readonly unknown[]>): Record<string
   return result;
 }
 
+describe("cm analyze --intel", () => {
+  it("passes --intel unless the run asks for none, only to a cm that has it", () => {
+    const has = { intel: true };
+    expect(cmArgv("cm.analyze", {}, url, has)).toEqual(["analyze", "--intel", ...OUT, "--", URL_]);
+    expect(cmArgv("cm.analyze", { noIntel: false, noStems: true }, url, has)).toEqual([
+      "analyze",
+      "--no-stems",
+      "--intel",
+      ...OUT,
+      "--",
+      URL_,
+    ]);
+    expect(cmArgv("cm.analyze", { noIntel: true }, url, has)).toEqual([
+      "analyze",
+      ...OUT,
+      "--",
+      URL_,
+    ]);
+    // An older cm would refuse the flag.
+    expect(cmArgv("cm.analyze", { noIntel: false }, url)).toEqual(["analyze", ...OUT, "--", URL_]);
+    expect(cmArgv("cm.analyze", {}, url, { intel: false })).toEqual([
+      "analyze",
+      ...OUT,
+      "--",
+      URL_,
+    ]);
+    // Other tools never get it.
+    expect(cmArgv("cm.decode", {}, url, has)).toEqual(["decode", ...OUT, "--", URL_]);
+  });
+});
+
 describe("cm argument vectors", () => {
   it("builds exact vectors for the documented examples", () => {
     expect(cmArgv("cm.download", {}, url)).toEqual(["download", ...OUT, "--", URL_]);

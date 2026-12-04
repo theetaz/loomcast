@@ -1,12 +1,11 @@
 import {
   CreateCompetitorRequestSchema,
-  CreateCompetitorScanRequestSchema,
   routes,
   UpdateCompetitorRequestSchema,
 } from "@loomcast/contracts";
 import { type Context, Hono } from "hono";
 import type { ModuleDeps } from "../../deps";
-import { notFound } from "../../lib/errors";
+import { conflict, notFound } from "../../lib/errors";
 import { clientIp, idParam, readJson } from "../../lib/http";
 import type { AppEnv } from "../../types";
 import { currentUser } from "../auth/guards";
@@ -34,6 +33,7 @@ export {
   type CompetitorsService,
   type CompetitorsServiceDeps,
   createCompetitorsService,
+  researchPageIds,
   scanVideoTitle,
   toCompetitor,
 } from "./service";
@@ -55,10 +55,11 @@ export function competitorsServiceFor(deps: ModuleDeps): CompetitorsService {
 }
 
 /**
- * Competitor research endpoints: the competitors a workspace follows, their scans, starting a scan
- * (the most viewed Instagram videos through Business Discovery, or pasted links) and cancelling
- * one. Every write is audited; the references and the report a scan writes go through the
- * knowledge-base service and publish `kb.entry.*` events. See `docs/competitor-research.md`.
+ * The Competitors endpoints, now a shim over Research (spec 12b, decision 3): a competitor is a
+ * followed research page (`researchPageId`), following one follows its page, its notes are the
+ * page's, and removing it archives the page with what it measured. New scans happen on the page
+ * (`competitors.scan` answers 409 `moved_to_research`); old scans, their references and reports
+ * still read, and cancelling one still works. Every write is audited. See `docs/research.md`.
  */
 export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   const service = competitorsServiceFor(deps);
@@ -127,14 +128,17 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     return c.json({ items }, 200);
   });
 
+  // Scans moved to Research (spec 12b): a competitor is scanned as its research page.
   router.post(routes["competitors.scan"].path, async (c) => {
-    const id = idParam(c);
-    const input = await readJson(c, CreateCompetitorScanRequestSchema);
-    const scan = await service.startScan(id, input, actor(c));
-    if (scan === null) {
+    currentUser(c);
+    const competitor = await service.get(idParam(c));
+    if (competitor === null) {
       throw competitorNotFound();
     }
-    return c.json(scan, 201);
+    throw conflict("Competitor scans moved to Research. Scan the competitor's research page.", {
+      reason: "moved_to_research",
+      researchPageId: competitor.researchPageId,
+    });
   });
 
   router.get(routes["competitorScans.get"].path, async (c) => {

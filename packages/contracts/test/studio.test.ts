@@ -254,7 +254,7 @@ describe("studio requests", () => {
 
   it("declare every studio route as a session route", () => {
     const names = Object.keys(routes).filter((name) => name.startsWith("studio."));
-    expect(names.length).toBe(32);
+    expect(names.length).toBe(33);
     for (const name of names) {
       expect(routes[name as keyof typeof routes].auth, name).toBe("session");
     }

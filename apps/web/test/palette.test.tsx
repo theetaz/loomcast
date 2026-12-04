@@ -288,7 +288,7 @@ describe("command palette", () => {
       "Skills",
       "Tools",
       "Knowledge",
-      "Competitors",
+      "Research",
       "Series",
       "Workspace settings",
       "Guide",

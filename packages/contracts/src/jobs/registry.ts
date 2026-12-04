@@ -12,13 +12,7 @@ import {
   MAX_ASSISTANT_TEXT_LENGTH,
   MessageTextSchema,
 } from "../common";
-import {
-  CompetitorPlatformSchema,
-  JOB_TYPES,
-  type JobType,
-  type McpTokenScope,
-  ReferencePlatformSchema,
-} from "../enums";
+import { JOB_TYPES, type JobType, type McpTokenScope, ReferencePlatformSchema } from "../enums";
 import { MAX_ANALYSIS_SUMMARY_LENGTH, ReferenceAnalysisSchema } from "../kb/analysis";
 import {
   COMPETITOR_REPORT_LIMITS,
@@ -39,7 +33,15 @@ import {
 } from "../pipeline/format-rules";
 import { ProgressStepKeySchema } from "../pipeline/progress";
 import { SkillNameSchema, SkillVersionNumberSchema } from "../pipeline/skills";
+import { ResearchPlatformSchema } from "../research/research";
+import {
+  parseResearchToolArgs,
+  ResearchRunTargetSchema,
+  ResearchToolSchema,
+  researchToolRegistry,
+} from "../research/tools";
 import { STUDIO_LIMITS } from "../studio/limits";
+import { StudioRunWarningSchema } from "../studio/run";
 import { checkToolArgs, RUNNABLE_TOOLS, toolRegistry } from "../studio/tools";
 import { COMPETITOR_HANDLE_RE, isPublicVideoUrl } from "../util/competitor-url";
 import { StudioSourceUrlSchema } from "../util/source-url";
@@ -194,10 +196,14 @@ export const KbAnalyzeReferenceResultSchema = z.object({
 });
 export type KbAnalyzeReferenceResult = z.infer<typeof KbAnalyzeReferenceResultSchema>;
 
-/** One analysed video in a `kb.competitor_report` payload. */
+/**
+ * One analysed video in a `kb.competitor_report` payload: a competitor scan's reference entry
+ * (`entryId`), or a research scan's post (`videoId`, with `entryId` null).
+ */
 export const CompetitorReportVideoSchema = z.object({
   rank: z.number().int().min(1),
-  entryId: IdSchema,
+  entryId: IdSchema.nullable(),
+  videoId: IdSchema.optional(),
   url: ReferenceUrlSchema,
   caption: z.string().max(COMPETITOR_REPORT_LIMITS.caption).nullable(),
   metrics: CompetitorVideoMetricsSchema,
@@ -208,7 +214,8 @@ export const CompetitorReportVideoSchema = z.object({
 export type CompetitorReportVideo = z.infer<typeof CompetitorReportVideoSchema>;
 
 /**
- * Writes one competitor report from the analyses of a scan's videos. Captions, transcripts and
+ * Writes one competitor report from the analyses of a scan's videos: a competitor scan, or a
+ * research scan whose videos carry their stored intel mapped onto `ReferenceAnalysis`. Captions, transcripts and
  * analyses come from the competitor and are untrusted; the session is read-only. The server stores
  * the result as a `note` entry and links it to the scan.
  */
@@ -216,7 +223,8 @@ export const KbCompetitorReportPayloadSchema = z.object({
   workspaceId: IdSchema,
   scanId: IdSchema,
   competitor: z.object({
-    platform: CompetitorPlatformSchema,
+    /** A competitor scan's platform, or any research platform for a research scan's report. */
+    platform: ResearchPlatformSchema,
     handle: z.string().regex(COMPETITOR_HANDLE_RE),
     displayName: z.string().max(300).nullable(),
     followersCount: z.number().int().min(0).nullable(),
@@ -542,6 +550,62 @@ export const StudioRunSkillResultSchema = z.object({
 });
 export type StudioRunSkillResult = z.infer<typeof StudioRunSkillResultSchema>;
 
+/**
+ * Runs one research tool for a research task: list a page (`cm.research.page`, target
+ * `profile`) or extract one post (`cm.extract`, target `url`). `args` are re-parsed with the
+ * tool's own schema and the target must suit the tool; Facebook pages are never listed by `cm`
+ * (they take pasted links). The agent sends the listing to `research.ingest_listing`, the intel to
+ * `research.ingest_intel` and the two WebP frames through `research.put_frames` and
+ * `research.finalize_frames`, all with the job token, before `job.complete`.
+ */
+export const ResearchRunPayloadSchema = z
+  .object({
+    workspaceId: IdSchema,
+    taskId: IdSchema,
+    tool: ResearchToolSchema,
+    args: JsonObjectSchema,
+    target: ResearchRunTargetSchema,
+  })
+  .superRefine((payload, ctx) => {
+    const parsed = parseResearchToolArgs(payload.tool, payload.args);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({ code: "custom", message: issue.message, path: ["args", ...issue.path] });
+      }
+    }
+    const wants = researchToolRegistry[payload.tool].target;
+    if (payload.target.kind !== wants) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${payload.tool} runs on a ${wants}`,
+        path: ["target", "kind"],
+      });
+    }
+    if (payload.target.kind === "profile" && payload.target.platform === "facebook") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Facebook pages take pasted links; cm never lists them",
+        path: ["target", "platform"],
+      });
+    }
+  });
+export type ResearchRunPayload = z.infer<typeof ResearchRunPayloadSchema>;
+
+/**
+ * What a research job did. The listing, intel and frames were sent through MCP before
+ * `job.complete`; `data` holds small facts for the task row (`posts`, `durationMs`, `cmItem`).
+ */
+export const ResearchRunResultSchema = z.object({
+  summary: z.string().trim().min(1).max(2_000),
+  data: JsonObjectSchema.refine(
+    (data) => utf8ByteLength(JSON.stringify(data)) <= TOOL_RUN_DATA_MAX_BYTES,
+    { message: "Research run data must be at most 64 KiB" },
+  ),
+  cmVersion: z.string().max(64),
+  warnings: z.array(StudioRunWarningSchema).max(50),
+});
+export type ResearchRunResult = z.infer<typeof ResearchRunResultSchema>;
+
 const PRODUCER_STEP_EVENTS = ["status", "session", "tool.activity", "usage", "log"] as const;
 const RENDER_STEP_EVENTS = ["status", "log"] as const;
 
@@ -674,6 +738,20 @@ export const jobRegistry = {
     timeoutMs: 30 * 60_000,
     retry: { maxAttempts: 1, onLeaseExpiry: "fail" },
     concurrencyClass: "producer",
+    mcpAccess: "read_write",
+  },
+  /**
+   * Requeueing is safe: ingesting the same listing or intel again is a no-op and frames are
+   * deduplicated by SHA-256. A server retry by error kind is a new job keyed
+   * `research.task:<id>:<attempt>`.
+   */
+  "research.run": {
+    payload: ResearchRunPayloadSchema,
+    result: ResearchRunResultSchema,
+    durableEventKinds: RENDER_STEP_EVENTS,
+    timeoutMs: 25 * 60_000,
+    retry: { maxAttempts: 2, onLeaseExpiry: "requeue" },
+    concurrencyClass: "tool",
     mcpAccess: "read_write",
   },
 } as const satisfies { readonly [T in JobType]: JobDefinition };

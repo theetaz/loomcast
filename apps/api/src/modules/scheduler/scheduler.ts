@@ -12,6 +12,7 @@ import {
   type TaskError,
   type TaskStatus,
   taskRetryDelayMs,
+  WEEKLY_TASK_INTERVAL_MS,
 } from "@loomcast/contracts";
 import {
   claimDueTasks,
@@ -70,6 +71,8 @@ const STALLED_MIN_MS = 60_000;
 export const RECURRING_TASKS: Readonly<Partial<Record<ScheduledTaskKind, number>>> = {
   "cadence.plan": RECURRING_TASK_INTERVAL_MS,
   "assets.cleanup": RECURRING_TASK_INTERVAL_MS,
+  "research.refresh": RECURRING_TASK_INTERVAL_MS,
+  "research.thin_snapshots": WEEKLY_TASK_INTERVAL_MS,
 };
 
 /** Dedupe key of the recurring task of `kind`. */

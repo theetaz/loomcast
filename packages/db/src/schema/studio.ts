@@ -49,6 +49,7 @@ import {
 import { series } from "./formats";
 import { jobs } from "./jobs";
 import { kbEntries } from "./kb";
+import { researchVideos } from "./research";
 import { skills, skillVersions } from "./skills";
 import { users } from "./users";
 import { workspaces } from "./workspaces";
@@ -157,6 +158,10 @@ export const studioSources = pgTable(
     assetId: uuid("asset_id").references(() => assets.id, { onDelete: "cascade" }),
     itemId: uuid("item_id").references(() => contentItems.id, { onDelete: "cascade" }),
     kbEntryId: uuid("kb_entry_id").references(() => kbEntries.id, { onDelete: "cascade" }),
+    /** The research post a link source was started from ("Start a project from this post"). */
+    researchVideoId: uuid("research_video_id").references(() => researchVideos.id, {
+      onDelete: "set null",
+    }),
     title: text("title").notNull(),
     note: text("note"),
     facts: jsonb("facts").$type<StudioSourceFacts>().notNull().default({}),
@@ -169,6 +174,7 @@ export const studioSources = pgTable(
     index("studio_sources_asset_id_idx").on(t.assetId),
     index("studio_sources_item_id_idx").on(t.itemId),
     index("studio_sources_kb_entry_id_idx").on(t.kbEntryId),
+    index("studio_sources_research_video_id_idx").on(t.researchVideoId),
     check(
       "studio_sources_kind_ck",
       sql`case ${t.kind}

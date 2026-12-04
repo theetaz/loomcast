@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ToolRunPayload } from "@loomcast/contracts";
+import { PostIntelSchema, type ToolRunPayload } from "@loomcast/contracts";
 import { describe, expect, it } from "vitest";
 import { JobFailure } from "../src/handlers";
 import { createHandlers, type OptionalHandler } from "../src/jobs/index";
@@ -46,6 +46,8 @@ case "$1" in
       printf '[{"name":"ffmpeg","ok":false,"detail":"not on PATH"},{"name":"workspace","ok":true,"detail":"%s"}]\\n' "$CM_ROOT"
     fi
     exit 1 ;;
+  tools)
+    if [ -f "$CM_ROOT/../catalog.json" ]; then cat "$CM_ROOT/../catalog.json"; else echo "cm: unknown command "tools"" >&2; exit 2; fi ;;
   *)
     for a in "$@"; do printf '%s\\n' "$a"; done > "$CM_ROOT/../argv-$1.txt"
     echo '{"phase":"shots","done":1,"total":4,"message":"shots (1/4)"}' >&2
@@ -181,6 +183,95 @@ describe("tool.run", () => {
     expect(added.every((call) => call.runId === RUN)).toBe(true);
     expect(added[0]?.text).toBe("# Workflow\n");
     expect(fake.toolCalls("studio.finalize_artifact")).toHaveLength(3);
+  });
+
+  it("analyses with --intel and uploads the intel and keyframes where cm has them", async () => {
+    const s = setup();
+    writeCatalog(s, [
+      { id: "cm.extract", status: "done" },
+      { id: "cm.signature", status: "done" },
+    ]);
+    const item = join(s.cmRoot, ITEM);
+    write(
+      join(item, "meta.json"),
+      JSON.stringify({
+        url: URL_,
+        platform: "instagram",
+        id: "DAbc123",
+        handle: "somepage",
+        media: [],
+      }),
+    );
+    write(
+      join(item, "analysis", "intel.json"),
+      readFileSync(join(import.meta.dirname, "fixtures", "intel.v1.json")),
+    );
+    write(join(item, "analysis", "keyframes.webp"), Buffer.alloc(96, 9));
+    const fake = platform();
+    const { handler } = await handlerFor(s, fake);
+    const result = await handler(jobContext("tool.run", payload()).ctx);
+
+    expect(argvOf(s, "analyze")).toEqual([
+      "analyze",
+      "--no-stems",
+      "--intel",
+      "--json",
+      "--progress",
+      "ndjson",
+      "--",
+      URL_,
+    ]);
+    const added = fake.toolCalls("studio.add_artifact") as {
+      role: string;
+      kind: string;
+      text?: string;
+    }[];
+    expect(added.map((call) => call.role)).toEqual([
+      "analysis.workflow",
+      "analysis.video",
+      "analysis.storyboard",
+      "analysis.shots",
+      "analysis.shots",
+      "analysis.intel",
+      "analysis.keyframes",
+    ]);
+    const intel = added.find((call) => call.role === "analysis.intel");
+    expect(intel?.kind).toBe("data");
+    const parsed = PostIntelSchema.safeParse(JSON.parse(intel?.text ?? "null"));
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.source).toEqual({
+      platform: "instagram",
+      url: URL_,
+      externalId: "DAbc123",
+      handle: "somepage",
+    });
+    expect(result.artifactIds).toHaveLength(7);
+  });
+
+  it("succeeds without intel or keyframes when cm wrote none", async () => {
+    const s = setup();
+    writeCatalog(s, [
+      { id: "cm.extract", status: "done" },
+      { id: "cm.signature", status: "done" },
+    ]);
+    const fake = platform();
+    const { handler } = await handlerFor(s, fake);
+    const result = await handler(jobContext("tool.run", payload()).ctx);
+    expect(result.artifactIds).toHaveLength(5);
+    expect(result.data.warnings).toBeUndefined();
+  });
+
+  it("leaves out an intel it cannot map, with a warning", async () => {
+    const s = setup();
+    write(join(s.cmRoot, ITEM, "analysis", "intel.json"), JSON.stringify({ intelVersion: 9 }));
+    const fake = platform();
+    const { handler } = await handlerFor(s, fake);
+    const result = await handler(jobContext("tool.run", payload()).ctx);
+    const roles = (fake.toolCalls("studio.add_artifact") as { role: string }[]).map((c) => c.role);
+    expect(roles).not.toContain("analysis.intel");
+    expect(result.data.warnings).toEqual([
+      { code: "output_skipped", message: expect.stringMatching(/^intel\.json: /) },
+    ]);
   });
 
   it("succeeds with cm's warnings in the run's data", async () => {
@@ -416,7 +507,59 @@ describe("tool.run", () => {
       setCmRoot: false,
       cmVersion: "1.4.0",
       analyzeReady: true,
+      commands: [],
     });
+  });
+
+  it("lists the built catalogue commands of cm tools ls", async () => {
+    const s = setup();
+    writeCatalog(s, [
+      { id: "cm.signature", status: "done" },
+      { id: "cm.extract", status: "done" },
+      { id: "cm.research.discover", status: "planned" },
+      { id: "Not An Id", status: "done" },
+    ]);
+    const probe = await probeCm({ cmPath: s.cmPath, cmRoot: s.cmRoot, env: BASE_ENV });
+    expect(probe.commands).toEqual(["cm.extract", "cm.signature"]);
+  });
+
+  it("offers the research tools only when cm lists cm.extract and cm.signature as built", async () => {
+    const cases: [{ id: string; status: string }[] | null, string[]][] = [
+      [null, []],
+      [[{ id: "cm.extract", status: "done" }], []],
+      [
+        [
+          { id: "cm.extract", status: "done" },
+          { id: "cm.signature", status: "planned" },
+        ],
+        [],
+      ],
+      [
+        [
+          { id: "cm.extract", status: "done" },
+          { id: "cm.signature", status: "done" },
+        ],
+        ["cm.research.page", "cm.extract"],
+      ],
+    ];
+    for (const [catalog, research] of cases) {
+      const s = setup();
+      if (catalog !== null) writeCatalog(s, catalog);
+      const registry = await createHandlers(
+        {
+          config: testConfig({
+            cmPath: s.cmPath,
+            cmRoot: s.cmRoot,
+            workspaceRoot: s.workspaceRoot,
+          }),
+          paths: tempAgentPaths(),
+          log: silentLogger,
+        },
+        [toolRunEntry(platform())],
+      );
+      expect(registry.cm.researchTools()).toEqual(research);
+      expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode", "cm.analyze", ...research]);
+    }
   });
 
   it("records cm and its tools on the registry for hello", async () => {
@@ -464,6 +607,11 @@ describe("tool.run", () => {
     expect(registry.cm.tools()).toEqual([]);
   });
 });
+
+/** The catalogue the fake `cm tools ls --json` prints. */
+function writeCatalog(s: Setup, tools: { id: string; status: string }[]): void {
+  write(join(s.base, "catalog.json"), JSON.stringify({ source: "content-machine", tools }));
+}
 
 function toolRunEntry(
   fake: FakePlatform,

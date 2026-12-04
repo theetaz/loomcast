@@ -4,6 +4,16 @@ import { type OAuthProvider, OAuthProviderSchema } from "../enums";
 import { PostFormatsOutputSchema } from "../mcp/post-tools";
 import { ContentProgressSchema } from "../pipeline/progress";
 import { SkillNameSchema } from "../pipeline/skills";
+import { ResearchUsageSchema, UpdateResearchSettingsRequestSchema } from "../research/limits";
+import { PutWorkspaceNicheRequestSchema, WorkspaceNicheSchema } from "../research/niche";
+import { ResearchPageSchema } from "../research/page";
+import { ResearchPostDetailSchema, ResearchPostSchema } from "../research/post";
+import {
+  CreateResearchScanRequestSchema,
+  ResearchScanDetailSchema,
+  ResearchScanSchema,
+} from "../research/scan";
+import { ResearchTaskSchema } from "../research/task";
 import { StudioArtifactDetailSchema, StudioArtifactSchema } from "../studio/artifact";
 import { StudioCommentSchema } from "../studio/comment";
 import { StudioNoteSchema } from "../studio/note";
@@ -139,6 +149,27 @@ import {
 } from "./oauth";
 import { PortfolioQuerySchema, PortfolioSchema } from "./portfolio";
 import { PublishAttemptSchema, PublisherStatusSchema } from "./publisher";
+import {
+  CreateProjectFromResearchPostRequestSchema,
+  CreateProjectFromResearchPostResponseSchema,
+  CreateResearchPagesRequestSchema,
+  CreateResearchPagesResponseSchema,
+  DropResearchFramesRequestSchema,
+  DropResearchFramesResponseSchema,
+  ExtractResearchPostsRequestSchema,
+  ExtractResearchPostsResponseSchema,
+  ResearchLandscapeQuerySchema,
+  ResearchLandscapeSchema,
+  ResearchPageDetailSchema,
+  ResearchPageHistorySchema,
+  ResearchPageScheduleSchema,
+  ResearchPagesQuerySchema,
+  ResearchPostReferenceResponseSchema,
+  ResearchPostsQuerySchema,
+  ResearchTasksQuerySchema,
+  StudioProjectResearchSchema,
+  UpdateResearchPageRequestSchema,
+} from "./research";
 import {
   CreateReviewRequestSchema,
   CreateReviewResponseSchema,
@@ -555,7 +586,7 @@ export const routes = {
     response: listSchema(CompetitorScanSchema),
     status: 200,
   }),
-  /** See `CreateCompetitorScanRequestSchema` for the errors. */
+  /** Always `409 conflict` with `reason: "moved_to_research"`: scan the research page instead. */
   "competitors.scan": route({
     method: "POST",
     path: "/api/competitors/:id/scans",
@@ -580,6 +611,247 @@ export const routes = {
     auth: "session",
     params: IdParamsSchema,
     response: CompetitorScanSchema,
+    status: 200,
+  }),
+
+  // Research (spec 9a). Pages are `research_accounts` rows and posts `research_videos` rows.
+  "niche.get": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/niche",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    response: WorkspaceNicheSchema,
+    status: 200,
+  }),
+  /** Replaces the niche and queues `research.recompute`. */
+  "niche.put": route({
+    method: "PUT",
+    path: "/api/workspaces/:workspaceId/niche",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    body: PutWorkspaceNicheRequestSchema,
+    response: WorkspaceNicheSchema,
+    status: 200,
+  }),
+  "research.landscape": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/landscape",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ResearchLandscapeQuerySchema,
+    response: ResearchLandscapeSchema,
+    status: 200,
+  }),
+  "research.pages.list": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/pages",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ResearchPagesQuerySchema,
+    response: listSchema(ResearchPageSchema),
+    status: 200,
+  }),
+  /** See `CreateResearchPagesRequestSchema` for the refusals. */
+  "research.pages.create": route({
+    method: "POST",
+    path: "/api/workspaces/:workspaceId/research/pages",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    body: CreateResearchPagesRequestSchema,
+    response: CreateResearchPagesResponseSchema,
+    status: 201,
+  }),
+  "research.pages.get": route({
+    method: "GET",
+    path: "/api/research/pages/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchPageDetailSchema,
+    status: 200,
+  }),
+  "research.pages.update": route({
+    method: "PATCH",
+    path: "/api/research/pages/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    body: UpdateResearchPageRequestSchema,
+    response: ResearchPageSchema,
+    status: 200,
+  }),
+  /** Cancels the page's tasks, then deletes it with its posts, intel and frames. */
+  "research.pages.delete": route({
+    method: "DELETE",
+    path: "/api/research/pages/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: null,
+    status: 204,
+  }),
+  "research.pages.history": route({
+    method: "GET",
+    path: "/api/research/pages/:id/history",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchPageHistorySchema,
+    status: 200,
+  }),
+  "research.pages.schedule": route({
+    method: "GET",
+    path: "/api/research/pages/:id/schedule",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchPageScheduleSchema,
+    status: 200,
+  }),
+  /** "Scan now". See `CreateResearchScanRequestSchema` for the refusals. */
+  "research.pages.scan": route({
+    method: "POST",
+    path: "/api/research/pages/:id/scans",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateResearchScanRequestSchema,
+    response: ResearchScanSchema,
+    status: 201,
+  }),
+  /** "Refresh now": a scan of kind `refresh`; `409 scan_in_progress` while one is active. */
+  "research.pages.refresh": route({
+    method: "POST",
+    path: "/api/research/pages/:id/refresh",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchScanSchema,
+    status: 201,
+  }),
+  "research.posts.list": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/posts",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ResearchPostsQuerySchema,
+    response: cursorPageSchema(ResearchPostSchema),
+    status: 200,
+  }),
+  /** Registered before `research.posts.get`. See `ExtractResearchPostsRequestSchema`. */
+  "research.posts.extract": route({
+    method: "POST",
+    path: "/api/research/posts/extract",
+    auth: "session",
+    body: ExtractResearchPostsRequestSchema,
+    response: ExtractResearchPostsResponseSchema,
+    status: 200,
+  }),
+  "research.posts.get": route({
+    method: "GET",
+    path: "/api/research/posts/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchPostDetailSchema,
+    status: 200,
+  }),
+  /** "Save to Knowledge": a reference entry for the post, or the one already made. */
+  "research.posts.toKnowledge": route({
+    method: "POST",
+    path: "/api/research/posts/:id/reference",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchPostReferenceResponseSchema,
+    status: 200,
+  }),
+  /** "Start a project from this post". */
+  "research.posts.toProject": route({
+    method: "POST",
+    path: "/api/research/posts/:id/project",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateProjectFromResearchPostRequestSchema,
+    response: CreateProjectFromResearchPostResponseSchema,
+    status: 201,
+  }),
+  "research.tasks.list": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/tasks",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ResearchTasksQuerySchema,
+    response: cursorPageSchema(ResearchTaskSchema),
+    status: 200,
+  }),
+  "research.tasks.get": route({
+    method: "GET",
+    path: "/api/research/tasks/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchTaskSchema,
+    status: 200,
+  }),
+  "research.tasks.cancel": route({
+    method: "POST",
+    path: "/api/research/tasks/:id/cancel",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchTaskSchema,
+    status: 200,
+  }),
+  /** Runs a task waiting for an automatic retry (`backoff`) now; `409` for any other status. */
+  "research.tasks.retryNow": route({
+    method: "POST",
+    path: "/api/research/tasks/:id/retry-now",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchTaskSchema,
+    status: 200,
+  }),
+  "research.scans.get": route({
+    method: "GET",
+    path: "/api/research/scans/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchScanDetailSchema,
+    status: 200,
+  }),
+  /** Cancels the scan's queued and running tasks. */
+  "research.scans.cancel": route({
+    method: "POST",
+    path: "/api/research/scans/:id/cancel",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ResearchScanSchema,
+    status: 200,
+  }),
+  "research.usage": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/usage",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    response: ResearchUsageSchema,
+    status: 200,
+  }),
+  /** The two daily caps, within `RESEARCH_BUDGET_MAX`. */
+  "research.settings": route({
+    method: "PATCH",
+    path: "/api/workspaces/:workspaceId/research/settings",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    body: UpdateResearchSettingsRequestSchema,
+    response: ResearchUsageSchema,
+    status: 200,
+  }),
+  "research.frames.drop": route({
+    method: "POST",
+    path: "/api/workspaces/:workspaceId/research/frames/drop-oldest",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    body: DropResearchFramesRequestSchema,
+    response: DropResearchFramesResponseSchema,
+    status: 200,
+  }),
+  /** The research posts a studio project started from, and the five most relevant others. */
+  "studio.projects.research": route({
+    method: "GET",
+    path: "/api/studio/projects/:id/research",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioProjectResearchSchema,
     status: 200,
   }),
 

@@ -1,16 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { CompetitorsPage } from "@/features/competitors/CompetitorsPage";
-import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { competitorsListTarget } from "@/features/research/page/legacy";
 
+/** Competitors became Research: the old list opens Research > Pages, keeping search and hash. */
 export const Route = createFileRoute("/_app/w/$workspace/competitors/")({
-  component: CompetitorsTab,
+  beforeLoad: ({ params, location }) => {
+    throw redirect({ href: competitorsListTarget(params.workspace, location), replace: true });
+  },
 });
-
-function CompetitorsTab() {
-  const { workspace: workspaceParam } = Route.useParams();
-  return (
-    <WorkspacePage title="Competitors">
-      {(workspace) => <CompetitorsPage workspace={workspace} workspaceParam={workspaceParam} />}
-    </WorkspacePage>
-  );
-}

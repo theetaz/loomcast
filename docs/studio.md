@@ -58,7 +58,7 @@ or free text), the source it runs on, the stage a run is filed under and a timeo
 |---|---|---|---|
 | `cm.download` | `infoOnly`, `force` | a source | 10 min |
 | `cm.decode` | `force`, `interval` (0.2 to 10 s), `maxFrames` (1 to 200) | a source | 20 min |
-| `cm.analyze` | `lang` (`en`, `zh`), `force`, `noOcr`, `noStems` | a source | 30 min |
+| `cm.analyze` | `lang` (`en`, `zh`), `force`, `noOcr`, `noStems`, `noIntel` (intel is written unless set) | a source | 30 min |
 
 The agent maps the arguments to fixed flags (`apps/studio-agent/src/tools/registry.ts`). The
 target always comes last, after `--`, so no value can add a flag:
@@ -67,7 +67,7 @@ target always comes last, after `--`, so no value can add a flag:
 |---|---|
 | `cm.download` | `download [--info-only] [--force] --json --progress ndjson -- <target>` |
 | `cm.decode` | `decode [--force] [--interval=<s>] [--max-frames=<n>] --json --progress ndjson -- <target>` |
-| `cm.analyze` | `analyze [--lang=en\|zh] [--force] [--no-ocr] [--no-stems] --json --progress ndjson -- <target>` |
+| `cm.analyze` | `analyze [--lang=en\|zh] [--force] [--no-ocr] [--no-stems] [--intel] --json --progress ndjson -- <target>` (`--intel` only where `cm` lists `cm.signature`) |
 
 **Never runnable from Loomcast:** `cm post schedule|reschedule|cancel` (scheduling stays in the
 Calendar with its confirmation), `cm brand new`, `cm skills sync`, `cm loomcast call`, `cm serve`,
@@ -178,7 +178,7 @@ skipped; a missing required one fails the run.
 |---|---|
 | `cm.download` | `download.meta` → data (`meta.json`, required); `download.media` → video, for a link target only, at most 300 MB |
 | `cm.decode` | `decode.transcript` → document (timed text); `decode.timeline` → data (required); `decode.frames` → up to 24 images, evenly spread |
-| `cm.analyze` | `analysis.workflow` → document (`workflow.md`, required); `analysis.video` (`VIDEO.md`), `analysis.report` (`report.md`), `analysis.script` (`voiceover.txt`) → documents; `analysis.storyboard` → image; `analysis.shots` → up to 40 contact sheets; `analysis.workflow-data` → data (`workflow.json`) |
+| `cm.analyze` | `analysis.workflow` → document (`workflow.md`, required); `analysis.video` (`VIDEO.md`), `analysis.report` (`report.md`), `analysis.script` (`voiceover.txt`) → documents; `analysis.storyboard` → image; `analysis.shots` → up to 40 contact sheets; `analysis.workflow-data` → data (`workflow.json`); with `--intel`, `analysis.intel` → data (`intel.json` as `PostIntel` v1) and `analysis.keyframes` → image (`keyframes.webp`) |
 
 Not uploaded: `breakdown.json`, stems, `sfx/` and `report.html`. The run's `data.cmItem` names
 where they are on the Mac, such as `library/instagram/<handle>/<id>/analysis`.

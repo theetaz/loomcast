@@ -95,7 +95,9 @@ function videoSection(video: CompetitorReportVideo): string {
     `- Comments: ${numberOrUnknown(metrics.comments)}`,
     `- Posted: ${metrics.postedAt ?? "unknown"}`,
     `- Length: ${video.durationMs === null ? "unknown" : `${(video.durationMs / 1000).toFixed(1)} s`}`,
-    `- Knowledge-base entry: ${video.entryId}`,
+    video.entryId === null
+      ? `- Research post: ${video.videoId ?? "unknown"}`
+      : `- Knowledge-base entry: ${video.entryId}`,
   ].join("\n");
   const data = JSON.stringify(
     { caption: video.caption, analysis: video.analysis, summaryMd: video.summaryMd },

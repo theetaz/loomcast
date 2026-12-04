@@ -1,0 +1,608 @@
+{
+  "intel": {
+    "intelVersion": 1,
+    "depth": "full",
+    "reviewed": true,
+    "durationS": 20.8,
+    "aspect": "9:16",
+    "language": "en",
+    "transcript": "This bottle is a game changer. Banana, oats, milk and two dates. Blend it for thirty seconds, right in the bottle. Smooth, cold and ready to go. Follow for the next recipe.",
+    "lines": [
+      {
+        "startS": 0.13,
+        "endS": 2.4,
+        "text": "This bottle is a game changer."
+      },
+      {
+        "startS": 3.9,
+        "endS": 6.4,
+        "text": "Banana, oats, milk and two dates."
+      },
+      {
+        "startS": 9,
+        "endS": 11.6,
+        "text": "Blend it for thirty seconds, right in the bottle."
+      },
+      {
+        "startS": 15,
+        "endS": 17.6,
+        "text": "Smooth, cold and ready to go."
+      },
+      {
+        "startS": 18.2,
+        "endS": 20.4,
+        "text": "Follow for the next recipe."
+      }
+    ],
+    "hook": {
+      "words": "This bottle is a game changer.",
+      "endS": 2.32,
+      "visual": "Hand holds a banana beside the bottle",
+      "onScreenText": "This bottle is a GAME CHANGER",
+      "type": "statement",
+      "patternKey": null
+    },
+    "beats": [
+      {
+        "label": "Hook",
+        "role": "hook",
+        "startS": 0,
+        "endS": 0.73,
+        "summary": "Open on the finished promise: an on-screen claim names the product while a hand shows the first ingredient."
+      },
+      {
+        "label": "Information",
+        "role": "info",
+        "startS": 0.73,
+        "endS": 8.73,
+        "summary": "First step of the recipe, shown not told. Next ingredient goes in. Pour shown close up. Pour continues; pacing stays quick. Add the powder, with a quantity on screen. Third ingredient. Ingredient goes in. Close it up."
+      },
+      {
+        "label": "Proof",
+        "role": "proof",
+        "startS": 8.73,
+        "endS": 14.6,
+        "summary": "Demonstrate the product doing the work. Show the result inside the product."
+      },
+      {
+        "label": "Payoff",
+        "role": "payoff",
+        "startS": 14.6,
+        "endS": 19.03,
+        "summary": "Serve it: the result in a glass. Show the finished drink."
+      },
+      {
+        "label": "Call to action",
+        "role": "cta",
+        "startS": 19.03,
+        "endS": 20.7,
+        "summary": "Second way to use it, leaving the viewer wanting one."
+      }
+    ],
+    "pacing": {
+      "shots": 14,
+      "avgShotS": 1.49,
+      "cutsPerMinute": 37.5,
+      "wordsPerMinute": 92.3,
+      "speechShare": 0.585
+    },
+    "textStyle": {
+      "density": 0.05,
+      "positions": ["top", "middle", "bottom"],
+      "caps": "mixed",
+      "weight": 0.235,
+      "colors": ["#f8faf7", "#ffffff", "#f2d33b"],
+      "animated": true,
+      "source": "ocr"
+    },
+    "captions": {
+      "present": true,
+      "burnedIn": true,
+      "wordsPerLine": 3,
+      "position": "bottom",
+      "style": "white text, black outline"
+    },
+    "voice": {
+      "present": true,
+      "source": "human",
+      "gender": "male",
+      "language": "en"
+    },
+    "music": {
+      "present": false,
+      "bpm": null,
+      "key": null,
+      "genre": null,
+      "source": null
+    },
+    "sfx": [
+      {
+        "type": "ding",
+        "times": [0.72, 5.21, 9.78]
+      },
+      {
+        "type": "pop",
+        "times": [2.06, 5.94, 16.36, 18.92]
+      },
+      {
+        "type": "click",
+        "times": [3.17]
+      }
+    ],
+    "madeWith": [
+      {
+        "label": "live_action",
+        "share": 1
+      }
+    ],
+    "palette": [
+      {
+        "hex": "#988a82",
+        "share": 0.416
+      },
+      {
+        "hex": "#271a17",
+        "share": 0.247
+      },
+      {
+        "hex": "#7ad412",
+        "share": 0.157
+      },
+      {
+        "hex": "#8201d7",
+        "share": 0.135
+      },
+      {
+        "hex": "#db82ec",
+        "share": 0.045
+      }
+    ],
+    "cta": {
+      "text": "Follow for the next recipe.",
+      "type": "follow",
+      "atS": 18.2
+    },
+    "summary": "A 21-second product demo: one smoothie made start to finish in a portable blender bottle, filmed handheld on a phone in a real kitchen.",
+    "takeaways": [
+      "Every ingredient gets its own sub-second shot (0.7–8.7 s), so the recipe reads at a glance without narration",
+      "Quantities appear as on-screen numbers on each pour, turning the demo into a recipe people can copy",
+      "The product is shown working (8.7–14.6 s) before the result, then the result two ways: poured into a glass and drunk straight from the bottle (14.6–20.7 s)"
+    ],
+    "engagement": {
+      "views": 1840000,
+      "likes": 152000,
+      "comments": 1830,
+      "shares": 9100,
+      "saves": 22400,
+      "capturedAt": "2026-12-01T12:00:00Z",
+      "ageDays": 11.1
+    },
+    "hookPhash": "-8786787756296155505",
+    "styleVec": [
+      0.1648, 0.0156, 0.1061, 0.0573, 0.1634, 0.0406, 0.091, 0.0172, 0.1685, 0.0704, 0.0798, 0.0252,
+      0.4718, 0.6104, 0.4336, 0.3117, 0.01, 0.0265, 0.015, 0.0414, 0.0665, 0.0464, 0.069, 0.11,
+      0.069, 0.0503, 0, 0, 1, 0.625, 0.1486, 0.2743, 0.3692, 0.5851, 0.3, 1, 0, 0, 0, 0, 0, 0, 0, 1,
+      0.2, 0, 0, 0.7692
+    ],
+    "spriteLayout": {
+      "cols": 6,
+      "rows": 2,
+      "cellW": 320,
+      "cellH": 570
+    },
+    "cmVersion": "v0.20.0",
+    "shots": [
+      {
+        "idx": 0,
+        "startS": 0,
+        "endS": 0.73,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "hook",
+        "shows": "Hand holds a banana beside the bottle",
+        "camera": "handheld",
+        "transition": null,
+        "onScreenText": "This bottle is a GAME CHANGER",
+        "confidence": 0.77
+      },
+      {
+        "idx": 1,
+        "startS": 0.73,
+        "endS": 1.5,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "Banana drops into the bottle",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.767
+      },
+      {
+        "idx": 2,
+        "startS": 1.5,
+        "endS": 2.2,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "Oats poured from a jar",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.772
+      },
+      {
+        "idx": 3,
+        "startS": 2.2,
+        "endS": 3.1,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "Milk pours in close up",
+        "camera": "handheld",
+        "transition": "cut",
+        "onScreenText": "Banana, oats, milk and two dates",
+        "confidence": 0.77
+      },
+      {
+        "idx": 4,
+        "startS": 3.1,
+        "endS": 4,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "Two dates go in",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": "40 g",
+        "confidence": 0.767
+      },
+      {
+        "idx": 5,
+        "startS": 4,
+        "endS": 5,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "A scoop of powder with the amount on screen",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.772
+      },
+      {
+        "idx": 6,
+        "startS": 5,
+        "endS": 6.1,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "Ice cubes",
+        "camera": "handheld",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.77
+      },
+      {
+        "idx": 7,
+        "startS": 6.1,
+        "endS": 7.4,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "Lid screwed on",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.767
+      },
+      {
+        "idx": 8,
+        "startS": 7.4,
+        "endS": 8.73,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "info",
+        "shows": "Bottle blending on the counter",
+        "camera": "handheld, pan",
+        "transition": "whip",
+        "onScreenText": null,
+        "confidence": 0.772
+      },
+      {
+        "idx": 9,
+        "startS": 8.73,
+        "endS": 10.9,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "proof",
+        "shows": "Close-up of the blades",
+        "camera": "handheld",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.77
+      },
+      {
+        "idx": 10,
+        "startS": 10.9,
+        "endS": 12.8,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "proof",
+        "shows": "Bottle shaken once",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.767
+      },
+      {
+        "idx": 11,
+        "startS": 12.8,
+        "endS": 14.6,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "payoff",
+        "shows": "Pour into a glass",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.772
+      },
+      {
+        "idx": 12,
+        "startS": 14.6,
+        "endS": 17,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "payoff",
+        "shows": "First sip, smiling",
+        "camera": "handheld",
+        "transition": "cut",
+        "onScreenText": null,
+        "confidence": 0.77
+      },
+      {
+        "idx": 13,
+        "startS": 17,
+        "endS": 20.7,
+        "madeWith": "live_action",
+        "route": "film",
+        "role": "cta",
+        "shows": "Finished drink held to camera",
+        "camera": "handheld, pan",
+        "transition": "cut",
+        "onScreenText": "FOLLOW FOR MORE",
+        "confidence": 0.767
+      }
+    ],
+    "frames": [
+      {
+        "idx": 0,
+        "shotIdx": 0,
+        "tS": 0.5,
+        "role": "hook",
+        "phash": "-8786787756296155505",
+        "dhash": "1736164148113840152",
+        "palette": [
+          {
+            "hex": "#cd9d81",
+            "share": 0.36
+          },
+          {
+            "hex": "#aafe08",
+            "share": 0.323
+          },
+          {
+            "hex": "#9e07f9",
+            "share": 0.317
+          }
+        ],
+        "textDensity": 0.089,
+        "layout": [0, 0, 0, 0.098, 0.15, 0.098, 0.13, 0.2, 0.13],
+        "textSource": "ocr"
+      },
+      {
+        "idx": 1,
+        "shotIdx": 1,
+        "tS": 1.117,
+        "role": "shot",
+        "phash": "-1595787607292790560",
+        "dhash": "468082163496843582",
+        "palette": [
+          {
+            "hex": "#db82ec",
+            "share": 0.455
+          },
+          {
+            "hex": "#776e55",
+            "share": 0.279
+          },
+          {
+            "hex": "#3a9f1a",
+            "share": 0.266
+          }
+        ],
+        "textDensity": 0.089,
+        "layout": [0, 0, 0, 0.098, 0.15, 0.098, 0.13, 0.2, 0.13],
+        "textSource": "ocr"
+      },
+      {
+        "idx": 2,
+        "shotIdx": 2,
+        "tS": 1.85,
+        "role": "shot",
+        "phash": "-4324507622221595963",
+        "dhash": "-6931139",
+        "palette": [
+          {
+            "hex": "#756965",
+            "share": 0.546
+          },
+          {
+            "hex": "#7600ac",
+            "share": 0.256
+          },
+          {
+            "hex": "#80bf0e",
+            "share": 0.198
+          }
+        ],
+        "textDensity": 0.089,
+        "layout": [0, 0, 0, 0.098, 0.15, 0.098, 0.13, 0.2, 0.13],
+        "textSource": "ocr"
+      },
+      {
+        "idx": 3,
+        "shotIdx": 4,
+        "tS": 3.55,
+        "role": "shot",
+        "phash": "-1335966952990235643",
+        "dhash": "-6203165677857395028",
+        "palette": [
+          {
+            "hex": "#969696",
+            "share": 0.885
+          },
+          {
+            "hex": "#858585",
+            "share": 0.1
+          },
+          {
+            "hex": "#6c6c6c",
+            "share": 0.015
+          }
+        ],
+        "textDensity": 0,
+        "layout": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "textSource": "ocr"
+      },
+      {
+        "idx": 4,
+        "shotIdx": 6,
+        "tS": 5.55,
+        "role": "shot",
+        "phash": "-2456433375703859049",
+        "dhash": "5303029331562977202",
+        "palette": [
+          {
+            "hex": "#090909",
+            "share": 0.582
+          },
+          {
+            "hex": "#252525",
+            "share": 0.275
+          },
+          {
+            "hex": "#464646",
+            "share": 0.143
+          }
+        ],
+        "textDensity": 0.086,
+        "layout": [0, 0, 0, 0.06, 0.1, 0.06, 0.15, 0.25, 0.15],
+        "textSource": "ocr"
+      },
+      {
+        "idx": 5,
+        "shotIdx": 10,
+        "tS": 11.85,
+        "role": "shot",
+        "phash": "-8457630720578835032",
+        "dhash": "0",
+        "palette": [
+          {
+            "hex": "#58140b",
+            "share": 0.475
+          },
+          {
+            "hex": "#009601",
+            "share": 0.265
+          },
+          {
+            "hex": "#000397",
+            "share": 0.26
+          }
+        ],
+        "textDensity": 0,
+        "layout": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "textSource": "ocr"
+      },
+      {
+        "idx": 6,
+        "shotIdx": 12,
+        "tS": 15.8,
+        "role": "shot",
+        "phash": "-893500368709299082",
+        "dhash": "1758347687748940312",
+        "palette": [
+          {
+            "hex": "#aa8b7a",
+            "share": 0.485
+          },
+          {
+            "hex": "#a602fa",
+            "share": 0.259
+          },
+          {
+            "hex": "#a4fe19",
+            "share": 0.256
+          }
+        ],
+        "textDensity": 0,
+        "layout": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "textSource": "ocr"
+      },
+      {
+        "idx": 7,
+        "shotIdx": 13,
+        "tS": 20.3,
+        "role": "end",
+        "phash": "-6245913166499693108",
+        "dhash": "-4095237785967844136",
+        "palette": [
+          {
+            "hex": "#080808",
+            "share": 0.647
+          },
+          {
+            "hex": "#262626",
+            "share": 0.249
+          },
+          {
+            "hex": "#4a4a4a",
+            "share": 0.104
+          }
+        ],
+        "textDensity": 0.05,
+        "layout": [0.1, 0.25, 0.1, 0, 0, 0, 0, 0, 0],
+        "textSource": "ocr"
+      }
+    ]
+  },
+  "item": {
+    "dir": "library/tiktok/blendmaker/7301234567890",
+    "path": "/Users/owner/content-machine/library/tiktok/blendmaker/7301234567890",
+    "url": "https://www.tiktok.com/@blendmaker/video/7301234567890",
+    "platform": "tiktok",
+    "handle": "blendmaker",
+    "id": "7301234567890"
+  },
+  "files": {
+    "cover": "/Users/owner/content-machine/library/tiktok/blendmaker/7301234567890/intel/cover.webp",
+    "intel": "/Users/owner/content-machine/library/tiktok/blendmaker/7301234567890/intel/intel.json",
+    "signature": "/Users/owner/content-machine/library/tiktok/blendmaker/7301234567890/intel/signature.json",
+    "sprite": "/Users/owner/content-machine/library/tiktok/blendmaker/7301234567890/intel/keyframes.webp"
+  },
+  "spriteBytes": 193800,
+  "coverBytes": 6200,
+  "warnings": [
+    {
+      "code": "stems_failed",
+      "message": "stems failed"
+    }
+  ],
+  "cleanup": {
+    "mode": "none",
+    "removed": [],
+    "freedBytes": 0
+  }
+}

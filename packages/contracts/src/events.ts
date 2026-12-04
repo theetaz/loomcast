@@ -15,6 +15,11 @@ import { WorkspaceSchema } from "./api/workspaces";
 import { IdSchema, TimestampSchema } from "./common";
 import { PlatformSchema } from "./enums";
 import { ContentProgressSchema } from "./pipeline/progress";
+import { ResearchUsageSchema } from "./research/limits";
+import { ResearchPageSchema } from "./research/page";
+import { ResearchPostSchema } from "./research/post";
+import { ResearchScanSchema } from "./research/scan";
+import { ResearchTaskSchema } from "./research/task";
 import { StudioProjectSchema } from "./studio/project";
 import { StudioRunSchema } from "./studio/run";
 import { SkillDraftSummarySchema } from "./studio/skill-draft";
@@ -125,6 +130,20 @@ export const LiveEventSchema = z.discriminatedUnion("type", [
   liveEvent("devices.capacity.changed", z.object({ capacity: DevicesCapacitySchema })),
   /** A skill draft was created, saved, revised, published or discarded, or its author run ended. */
   liveEvent("skill_draft.updated", z.object({ draft: SkillDraftSummarySchema })),
+  /**
+   * Research. Pages, posts, tasks and scans carry the whole row; `research.intel.changed` says a
+   * post's intel, shots or frames were written or dropped (similarity caches drop it);
+   * `research.usage.changed` follows each listing, extraction and frame upload.
+   */
+  liveEvent("research.page.updated", z.object({ page: ResearchPageSchema })),
+  liveEvent("research.post.updated", z.object({ post: ResearchPostSchema })),
+  liveEvent("research.task.updated", z.object({ task: ResearchTaskSchema })),
+  liveEvent("research.scan.updated", z.object({ scan: ResearchScanSchema })),
+  liveEvent("research.intel.changed", z.object({ workspaceId: IdSchema, videoId: IdSchema })),
+  liveEvent(
+    "research.usage.changed",
+    z.object({ workspaceId: IdSchema, usage: ResearchUsageSchema }),
+  ),
   /** A new tools catalogue was published; catalogues are global, not tied to a workspace. */
   liveEvent("tools.catalog.published", z.object({ version: z.string() })),
   /** A scheduled task used up its attempts and moved to the dead-letter list. */

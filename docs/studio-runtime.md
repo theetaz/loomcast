@@ -32,7 +32,7 @@ files of their own item (see the [studio agent README](../apps/studio-agent/READ
   CLI's cache (`~/.cache/hyperframes/chrome/`). It never downloads a browser; installing one is a
   deliberate step (see the [M3 acceptance runbook](runbooks/m3-acceptance.md)).
 - **The TTS provider key**, for voice jobs and for transcribing reference media (below).
-- **yt-dlp**, only for [competitor research](competitor-research.md) (for example
+- **yt-dlp**, only for [research](research.md) (for example
   `brew install yt-dlp`). The agent runs `yt-dlp` from the `PATH`, or the binary named by
   `ytDlpPath` in `~/.config/loomcast-agent/config.json`. Without it, competitor videos fail with
   `downloader_missing` and everything else keeps working.

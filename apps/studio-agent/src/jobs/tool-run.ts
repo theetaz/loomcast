@@ -7,6 +7,7 @@ import {
   type JobType,
   type JsonObject,
   TOOL_RUN_DATA_MAX_BYTES,
+  ToolIdSchema,
   type ToolRunPayload,
   type ToolRunResult,
 } from "@loomcast/contracts";
@@ -86,7 +87,9 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
     ctx.emit("status", { state: "starting" });
 
     const target = await resolveTarget(ctx, options, payload);
-    const argv = cmArgv(payload.tool, payload.args, target);
+    const argv = cmArgv(payload.tool, payload.args, target, {
+      intel: options.availability?.supports("cm.signature") ?? false,
+    });
 
     let logEvents = 0;
     const onLog = (line: string): void => {
@@ -180,7 +183,11 @@ export function collectFailure(error: CollectError): JobFailure {
 }
 
 /** A progress line as a `status` event. */
-function statusOf(progress: CmProgress): { state: string; progress?: number; message?: string } {
+export function statusOf(progress: CmProgress): {
+  state: string;
+  progress?: number;
+  message?: string;
+} {
   const event: { state: string; progress?: number; message?: string } = {
     state: progress.phase.slice(0, 64),
   };
@@ -396,7 +403,9 @@ const ENGINE_CHECK = "breakdown engine";
  * Checks that `cm` runs and its workspace is usable: `cm doctor --offline --json` must report the
  * `workspace` check as ok (other checks may fail: they concern commands studio runs do not use).
  * Throws with the reason otherwise; the caller then leaves `tool.run` unadvertised. A failing
- * `breakdown engine` check only leaves `cm.analyze` out (`analyzeReady`).
+ * `breakdown engine` check only leaves `cm.analyze` out (`analyzeReady`). `cm tools ls --json`
+ * then says which catalogue commands are built (`commands`): the research tools need
+ * `RESEARCH_REQUIRED_CM_COMMANDS`.
  */
 export async function probeCm(options: {
   readonly cmPath: string;
@@ -456,7 +465,51 @@ export async function probeCm(options: {
     setCmRoot: options.cmRoot !== undefined,
     cmVersion,
     analyzeReady: engine === undefined || engine.ok === true,
+    commands: await cmCommandsOf({ ...options, signal }),
   };
+}
+
+/** The most catalogue commands read from `cm tools ls --json`. */
+const CATALOG_COMMANDS_MAX = 300;
+
+/**
+ * The commands `cm tools ls --json` lists as built (`tools[].id` with `status: "done"`), sorted.
+ * A `cm` without the catalogue, or one that fails to print it, lists none: it then simply gets no
+ * research work.
+ */
+export async function cmCommandsOf(options: {
+  readonly cmPath: string;
+  readonly cmRoot?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly signal: AbortSignal;
+}): Promise<string[]> {
+  let output: unknown;
+  try {
+    output = (
+      await runCm({
+        cmPath: options.cmPath,
+        argv: ["tools", "ls", "--json"],
+        ...(options.cmRoot === undefined ? {} : { cmRoot: options.cmRoot }),
+        ...(options.env === undefined ? {} : { env: options.env }),
+        signal: options.signal,
+        timeoutMs: PROBE_TIMEOUT_MS,
+      })
+    ).output;
+  } catch (error) {
+    if (options.signal.aborted) throw error;
+    return [];
+  }
+  const tools = (output as { tools?: unknown } | null)?.tools;
+  if (!Array.isArray(tools)) return [];
+  const commands = new Set<string>();
+  for (const tool of tools) {
+    const { id, status } = (tool ?? {}) as { id?: unknown; status?: unknown };
+    if (status === "done" && typeof id === "string" && ToolIdSchema.safeParse(id).success) {
+      commands.add(id);
+    }
+    if (commands.size >= CATALOG_COMMANDS_MAX) break;
+  }
+  return [...commands].sort();
 }
 
 /** `cm --version` ("cm version 1.4.0" → "1.4.0"), or "unknown". */
@@ -496,7 +549,7 @@ export async function installToolRun(
     ...(extra.env === undefined ? {} : { env: extra.env }),
   });
   const connect = extra.connect ?? (await import("../production/platform")).mcpPlatformConnector();
-  const { analyzeReady: _analyzeReady, ...install } = probe;
+  const { analyzeReady: _analyzeReady, commands: _commands, ...install } = probe;
   registry.cm.set(probe);
   registry.register(
     "tool.run",
@@ -515,6 +568,11 @@ export async function installToolRun(
     cmRoot: probe.cmRoot,
     tools: registry.cm.tools(),
   });
+  if (registry.cm.researchTools().length === 0) {
+    (extra.log ?? deps.log).info(
+      "cm does not list cm.extract and cm.signature; research tools are not offered",
+    );
+  }
   if (!probe.analyzeReady) {
     (extra.log ?? deps.log).warn(
       "cm doctor found no breakdown engine; cm.analyze is not offered (run cm analyze setup)",

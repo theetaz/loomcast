@@ -7,7 +7,7 @@ import { listChannels } from "../../channels/mappers";
 import { contentServiceFor } from "../../content";
 import { formatsServiceFor } from "../../formats";
 import { progressServiceFor } from "../../progress";
-import { researchServiceFor } from "../../research";
+import { researchCoreFor, researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
 import { skillDraftsServiceFor } from "../../skill-drafts";
@@ -27,6 +27,7 @@ import { createPostTools } from "./posts";
 import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
+import { type ResearchIntelPort, researchIntelFromCore } from "./research-seam";
 import { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 import { createSkillTools } from "./skills";
 import { createStudioTools, type StudioToolsDeps } from "./studio";
@@ -54,6 +55,13 @@ export {
   type ToolImplementation,
 } from "./registry";
 export { createResearchTools, type ResearchToolsDeps } from "./research";
+export {
+  type ResearchCoreForMcp,
+  type ResearchFrameUpload,
+  type ResearchIntelPort,
+  type ResearchTaskRef,
+  researchIntelFromCore,
+} from "./research-seam";
 export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
 export {
@@ -70,6 +78,7 @@ export interface McpToolOverrides {
   library?: StudioToolsDeps["library"];
   capacity?: StudioToolsDeps["capacity"];
   skillDrafts?: SkillDraftToolsDeps["drafts"];
+  researchIntel?: ResearchIntelPort;
 }
 
 /**
@@ -86,9 +95,10 @@ export function createMcpTools(
   const users = createUsersService({ db, bus, clock, sessions, tokens, passwordTokens });
   const content = contentServiceFor(deps);
   const studio = studioServiceFor(deps);
+  const researchIntel = overrides.researchIntel ?? researchIntelFromCore(researchCoreFor(deps));
   return [
     ...createWorkspaceTools({ workspaces, appOrigin: config.appOrigin }),
-    ...createKbTools({ kb, db, appOrigin: config.appOrigin }),
+    ...createKbTools({ kb, db, appOrigin: config.appOrigin, research: researchIntel }),
     ...createAdminTools({ users }),
     ...createPipelineTools({
       db,
@@ -113,7 +123,13 @@ export function createMcpTools(
       assets: deps.assets,
     }),
     ...createProgressTools({ progress: progressServiceFor(deps), workspaces }),
-    ...createResearchTools({ research: researchServiceFor(deps), workspaces }),
+    ...createResearchTools({
+      research: researchServiceFor(deps),
+      intel: researchIntel,
+      db,
+      bus,
+      workspaces,
+    }),
     ...createAnalyticsTools({ analytics: createAnalyticsService(db), workspaces }),
     ...createCatalogTools({
       tools: toolCatalogServiceFor(deps),

@@ -37,6 +37,7 @@ import { LinkItemDialog, OutputsTab } from "./OutputsTab";
 import { PipelineTab } from "./PipelineTab";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject, useNewIdeaFromProject } from "./queries";
+import { ResearchCard } from "./ResearchCard";
 import { ProjectRunRow } from "./RunRow";
 import { isAnalysis, newSkillDraftHref } from "./review";
 import { hasScriptCard, ScriptCard } from "./ScriptCard";
@@ -276,7 +277,10 @@ function ProjectView({
           ) : shown === "chat" ? (
             <ProjectChat project={project} className="h-[min(48rem,calc(100svh-14rem))]" />
           ) : shown === "outputs" ? (
-            <OutputsTab detail={detail} readOnly={readOnly} onLink={() => setLinking(true)} />
+            <>
+              <OutputsTab detail={detail} readOnly={readOnly} onLink={() => setLinking(true)} />
+              <ResearchCard projectId={project.id} />
+            </>
           ) : (
             <WorkspaceGrid
               main={

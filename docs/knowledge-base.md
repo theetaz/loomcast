@@ -64,10 +64,12 @@ none ──Analyze──▶ queued ──agent accepts──▶ running ──�
 - When the studio agent measured the media it analysed (length, cuts per minute, words per
   minute), the server keeps those numbers on the reference (`kb_references.media_facts`).
 
-Competitor research writes to the knowledge base too: each video a scan picks is a `reference`
-tagged `competitor` and `competitor-<platform>-<handle>`, analysed from the public video, and each
-finished scan adds a `note` tagged `competitor-report`. See
-[competitor-research.md](competitor-research.md).
+Research writes to the knowledge base only when asked: a page scan adds its report as a `note`
+tagged `research`, `research:<platform>:<handle>` and `competitor-report`, and **Save to
+Knowledge** on a post adds a `reference` tagged `research`. Extracted posts are not entries;
+`kb.search` with `include: ["research"]` finds them beside the entries. Older competitor scans
+added a `reference` per picked video, tagged `competitor` and `competitor-<platform>-<handle>`.
+See [research.md](research.md).
 
 ## Search
 

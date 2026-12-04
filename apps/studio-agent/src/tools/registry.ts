@@ -19,11 +19,20 @@ export type CmTarget =
   | { readonly kind: "file"; readonly path: string }
   | { readonly kind: "none" };
 
+/** What the agent's `cm` can do beyond the tool's own flags. */
+export interface CmFeatures {
+  /**
+   * `cm analyze --intel` writes the research intel and keyframes (a `cm` that lists
+   * `cm signature`). An older `cm` would refuse the flag, so it is never passed to one.
+   */
+  readonly intel?: boolean;
+}
+
 interface ToolCommand<T extends RunnableTool> {
   /** The command path after `cm`, such as `["analyze"]`. */
   readonly command: readonly string[];
   /** The flags of the checked arguments, always in the same order. */
-  readonly flags: (args: RunnableToolArgs<T>) => string[];
+  readonly flags: (args: RunnableToolArgs<T>, features: CmFeatures) => string[];
 }
 
 const flag = (on: boolean | undefined, name: string): string[] => (on === true ? [name] : []);
@@ -36,7 +45,8 @@ function numeric(value: number): string {
   return String(value);
 }
 
-const valued = (name: string, value: number | string | undefined): string[] =>
+/** `--name=value` when the value is set; numbers are checked to be finite and not negative. */
+export const valued = (name: string, value: number | string | undefined): string[] =>
   value === undefined ? [] : [`${name}=${typeof value === "number" ? numeric(value) : value}`];
 
 export const TOOL_COMMANDS: { readonly [T in RunnableTool]: ToolCommand<T> } = {
@@ -54,11 +64,13 @@ export const TOOL_COMMANDS: { readonly [T in RunnableTool]: ToolCommand<T> } = {
   },
   "cm.analyze": {
     command: ["analyze"],
-    flags: (args) => [
+    // `--intel` is on unless the run asked for no intel (`noIntel`), where `cm` has it.
+    flags: (args, features) => [
       ...valued("--lang", args.lang),
       ...flag(args.force, "--force"),
       ...flag(args.noOcr, "--no-ocr"),
       ...flag(args.noStems, "--no-stems"),
+      ...flag(features.intel === true && args.noIntel !== true, "--intel"),
     ],
   },
 };
@@ -72,13 +84,22 @@ export class ToolArgsError extends Error {
  * The full argument vector of one run, without the binary: the command, the flags of `args`
  * (checked again against the tool's schema), the output flags, then `--` and the target.
  */
-export function cmArgv<T extends RunnableTool>(tool: T, args: unknown, target: CmTarget): string[] {
+export function cmArgv<T extends RunnableTool>(
+  tool: T,
+  args: unknown,
+  target: CmTarget,
+  features: CmFeatures = {},
+): string[] {
   const parsed = parseToolArgs(tool, args ?? {});
   if (!parsed.success) {
     throw new ToolArgsError(`The arguments of ${tool} are invalid`);
   }
   const definition = TOOL_COMMANDS[tool] as ToolCommand<T>;
-  const options = [...definition.command, ...definition.flags(parsed.data), ...CM_OUTPUT_FLAGS];
+  const options = [
+    ...definition.command,
+    ...definition.flags(parsed.data, features),
+    ...CM_OUTPUT_FLAGS,
+  ];
   for (const option of options) {
     if (FORBIDDEN_CM_FLAGS.some((name) => option === name || option.startsWith(`${name}=`))) {
       throw new ToolArgsError(`${option} is never passed to cm`);
@@ -111,7 +132,11 @@ export type OutputRule =
       readonly base: OutputBase;
       readonly file: string;
       readonly required: boolean;
-      readonly render?: "transcript";
+      /**
+       * `transcript` renders `transcript.json` as timed plain text; `intel` maps cm's intel onto
+       * `PostIntel` v1 (an intel that cannot be mapped is left out with a warning).
+       */
+      readonly render?: "transcript" | "intel";
       /** The artifact's title; defaults to the file name. */
       readonly title?: string;
     }
@@ -236,5 +261,17 @@ export const TOOL_OUTPUTS: { readonly [T in RunnableTool]: readonly OutputRule[]
       file: "workflow.json",
       required: false,
     },
+    // Written with `--intel`: the post's research intel, which the server stores as research,
+    // and its keyframe sprite. An older `cm` writes neither, and the run succeeds without them.
+    {
+      type: "text",
+      role: "analysis.intel",
+      kind: "data",
+      base: "analysis",
+      file: "intel.json",
+      required: false,
+      render: "intel",
+    },
+    { type: "image", role: "analysis.keyframes", base: "analysis", file: "keyframes.webp" },
   ],
 };

@@ -11,6 +11,14 @@ import {
   type ContentUploadAssetInput,
   type ContentUploadAssetOutput,
   ContentUploadAssetOutputSchema,
+  type ResearchFinalizeFramesInputSchema,
+  ResearchFinalizeFramesOutputSchema,
+  type ResearchIngestIntelInputSchema,
+  ResearchIngestIntelOutputSchema,
+  type ResearchIngestListingInputSchema,
+  ResearchIngestListingOutputSchema,
+  type ResearchPutFramesInputSchema,
+  ResearchPutFramesOutputSchema,
   type SkillGetDraftInputSchema,
   SkillGetDraftOutputSchema,
   type SkillPullInput,
@@ -41,6 +49,14 @@ export type StudioGetRunInput = z.input<typeof StudioGetRunInputSchema>;
 export type StudioGetRunOutput = z.output<typeof StudioGetRunOutputSchema>;
 export type SkillGetDraftInput = z.input<typeof SkillGetDraftInputSchema>;
 export type SkillGetDraftOutput = z.output<typeof SkillGetDraftOutputSchema>;
+export type ResearchIngestListingInput = z.input<typeof ResearchIngestListingInputSchema>;
+export type ResearchIngestListingOutput = z.output<typeof ResearchIngestListingOutputSchema>;
+export type ResearchIngestIntelInput = z.input<typeof ResearchIngestIntelInputSchema>;
+export type ResearchIngestIntelOutput = z.output<typeof ResearchIngestIntelOutputSchema>;
+export type ResearchPutFramesInput = z.input<typeof ResearchPutFramesInputSchema>;
+export type ResearchPutFramesOutput = z.output<typeof ResearchPutFramesOutputSchema>;
+export type ResearchFinalizeFramesInput = z.input<typeof ResearchFinalizeFramesInputSchema>;
+export type ResearchFinalizeFramesOutput = z.output<typeof ResearchFinalizeFramesOutputSchema>;
 
 /**
  * What production jobs read from and write to the platform. Every call goes through the
@@ -63,6 +79,14 @@ export interface PlatformClient {
   getStudioRun(input: StudioGetRunInput): Promise<StudioGetRunOutput>;
   /** A skill draft with its files and checks (`skill.get_draft`). */
   getSkillDraft(input: SkillGetDraftInput): Promise<SkillGetDraftOutput>;
+  /** Stores the listing of the job token's own `list` task (`research.ingest_listing`). */
+  ingestResearchListing(input: ResearchIngestListingInput): Promise<ResearchIngestListingOutput>;
+  /** Stores the intel of the job token's own `extract` task (`research.ingest_intel`). */
+  ingestResearchIntel(input: ResearchIngestIntelInput): Promise<ResearchIngestIntelOutput>;
+  /** Starts the upload of one WebP frame of the task's post (`research.put_frames`). */
+  putResearchFrame(input: ResearchPutFramesInput): Promise<ResearchPutFramesOutput>;
+  /** Finishes the task's frame uploads (`research.finalize_frames`). */
+  finalizeResearchFrames(input: ResearchFinalizeFramesInput): Promise<ResearchFinalizeFramesOutput>;
   close(): Promise<void>;
 }
 
@@ -180,6 +204,14 @@ export function createPlatformClient(
       invoke("studio.get_artifact", input, StudioGetArtifactOutputSchema),
     getStudioRun: (input) => invoke("studio.get_run", input, StudioGetRunOutputSchema),
     getSkillDraft: (input) => invoke("skill.get_draft", input, SkillGetDraftOutputSchema),
+    ingestResearchListing: (input) =>
+      invoke("research.ingest_listing", input, ResearchIngestListingOutputSchema),
+    ingestResearchIntel: (input) =>
+      invoke("research.ingest_intel", input, ResearchIngestIntelOutputSchema),
+    putResearchFrame: (input) =>
+      invoke("research.put_frames", input, ResearchPutFramesOutputSchema),
+    finalizeResearchFrames: (input) =>
+      invoke("research.finalize_frames", input, ResearchFinalizeFramesOutputSchema),
     close,
   };
 }

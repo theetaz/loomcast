@@ -66,6 +66,7 @@ export function mockCompetitor(
     account: { displayName: null, followersCount: null, mediaCount: null },
     latestScan: null,
     latestReportEntryId: null,
+    researchPageId: null,
     createdAt: at,
     updatedAt: at,
     ...overrides,

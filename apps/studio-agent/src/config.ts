@@ -60,6 +60,12 @@ export const AgentConfigSchema = z.object({
    * its own workspace and the agent reads it from `cm doctor`.
    */
   cmRoot: z.string().min(1).max(1_000).optional(),
+  /**
+   * Prune the Content Machine library once a week while the agent is idle (`cm library prune
+   * --older-than 30d --keep intel,reports --yes`): media of older items is deleted, their
+   * `meta.json`, intel and reports are kept. Off unless set.
+   */
+  cmPrune: z.boolean().optional(),
 });
 export type AgentConfig = z.output<typeof AgentConfigSchema>;
 
@@ -121,6 +127,7 @@ export const CONFIG_KEYS = [
   "workspaceRoot",
   "cmPath",
   "cmRoot",
+  "cmPrune",
   "ytDlpPath",
   "concurrency.producer",
   "concurrency.render",
@@ -129,7 +136,7 @@ export const CONFIG_KEYS = [
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 
 /** The settings `config unset` takes: the optional ones, which then fall back to their default. */
-export const UNSETTABLE_CONFIG_KEYS = ["cmPath", "cmRoot", "ytDlpPath"] as const;
+export const UNSETTABLE_CONFIG_KEYS = ["cmPath", "cmRoot", "cmPrune", "ytDlpPath"] as const;
 export type UnsettableConfigKey = (typeof UNSETTABLE_CONFIG_KEYS)[number];
 
 export function isConfigKey(value: string): value is ConfigKey {
@@ -170,6 +177,13 @@ export function setConfigValue(config: AgentConfig, key: ConfigKey, value: strin
     case "cmPath":
     case "ytDlpPath":
       return { ...config, [key]: programSetting(key, value) };
+    case "cmPrune": {
+      const flag = value.trim().toLowerCase();
+      if (flag !== "true" && flag !== "false") {
+        throw new ConfigError("cmPrune must be true or false");
+      }
+      return { ...config, cmPrune: flag === "true" };
+    }
     case "concurrency.producer":
     case "concurrency.render":
     case "concurrency.tool": {

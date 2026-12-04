@@ -20,6 +20,9 @@ export const SCHEDULED_TASK_KINDS = [
   "channel.refresh_token",
   "channel.verify",
   "insights.pull",
+  "research.refresh",
+  "research.thin_snapshots",
+  "research.recompute",
 ] as const;
 export const ScheduledTaskKindSchema = z.enum(SCHEDULED_TASK_KINDS);
 export type ScheduledTaskKind = (typeof SCHEDULED_TASK_KINDS)[number];
@@ -104,6 +107,37 @@ export const InsightsPullPayloadSchema = z.object({
 });
 export type InsightsPullPayload = z.infer<typeof InsightsPullPayloadSchema>;
 
+/**
+ * The hourly research sweep: lists every active page whose `nextRefreshAt` is due, within the
+ * workspace's daily caps, for one workspace or (without `workspaceId`) all of them.
+ */
+export const ResearchRefreshPayloadSchema = z.object({
+  workspaceId: IdSchema.optional(),
+});
+export type ResearchRefreshPayload = z.infer<typeof ResearchRefreshPayloadSchema>;
+
+/**
+ * The weekly thinning: post snapshots are kept at every change for 30 days after posting, then one
+ * a week, then one a month after a year; research tasks older than 90 days are deleted.
+ */
+export const ResearchThinSnapshotsPayloadSchema = z.object({});
+export type ResearchThinSnapshotsPayload = z.infer<typeof ResearchThinSnapshotsPayloadSchema>;
+
+/**
+ * Recomputes a workspace's page medians, cadence, rates and relevance parts (`keywords`,
+ * `formats`) after listings, intel or the niche changed. Debounced: one task per workspace with
+ * the dedupe key `research.recompute:<workspaceId>`.
+ */
+export const ResearchRecomputePayloadSchema = z.object({
+  workspaceId: IdSchema,
+});
+export type ResearchRecomputePayload = z.infer<typeof ResearchRecomputePayloadSchema>;
+
+/** How often the weekly research thinning runs. */
+export const WEEKLY_TASK_INTERVAL_MS = 7 * 24 * 60 * 60_000;
+/** How long `research.recompute` waits after the last write of a workspace before it runs. */
+export const RESEARCH_RECOMPUTE_DEBOUNCE_MS = 30_000;
+
 /** How often the daily credential sweeps (`channel.refresh_token`, `channel.verify`) run. */
 export const DAILY_TASK_INTERVAL_MS = 24 * 60 * 60_000;
 
@@ -178,6 +212,24 @@ export const scheduledTaskRegistry = {
     maxAttempts: 4,
     backoffBaseMs: 5 * 60_000,
     leaseMs: 2 * 60_000,
+  },
+  "research.refresh": {
+    payload: ResearchRefreshPayloadSchema,
+    maxAttempts: 3,
+    backoffBaseMs: 60_000,
+    leaseMs: 5 * 60_000,
+  },
+  "research.thin_snapshots": {
+    payload: ResearchThinSnapshotsPayloadSchema,
+    maxAttempts: 3,
+    backoffBaseMs: 5 * 60_000,
+    leaseMs: 10 * 60_000,
+  },
+  "research.recompute": {
+    payload: ResearchRecomputePayloadSchema,
+    maxAttempts: 3,
+    backoffBaseMs: 30_000,
+    leaseMs: 5 * 60_000,
   },
 } as const satisfies Record<ScheduledTaskKind, ScheduledTaskDefinition>;
 

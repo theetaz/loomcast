@@ -11,6 +11,8 @@ import { seedFormatDemo } from "./formats";
 import { createHandlers, createStreamHandler } from "./handlers";
 import { demoKb } from "./kb";
 import { mockOAuthStart } from "./oauth";
+import { seedResearchDemo } from "./research-handlers";
+import { seedResearchPostsDemo } from "./research-post-handlers";
 import { seedSchedulerDemo } from "./scheduler";
 import { seedSkillDraftsDemo } from "./skill-draft-handlers";
 import { seedStudioDemo } from "./studio-handlers";
@@ -55,6 +57,8 @@ export async function startMockApi() {
   seedCompetitorDemo(db, now);
   seedStudioDemo(db, now);
   seedSkillDraftsDemo(db, now);
+  seedResearchDemo(db, now);
+  seedResearchPostsDemo(db, now);
 
   window.loomcastMock = {
     setStudioOnline(online) {

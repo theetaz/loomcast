@@ -40,7 +40,14 @@ const TABLES = [
   "password_tokens",
   "post_metrics",
   "publish_attempts",
+  "research_account_snapshots",
   "research_accounts",
+  "research_frames",
+  "research_post_intel",
+  "research_post_shots",
+  "research_scans",
+  "research_settings",
+  "research_tasks",
   "research_video_snapshots",
   "research_videos",
   "reviews",
@@ -61,6 +68,7 @@ const TABLES = [
   "studio_sources",
   "tool_catalogs",
   "users",
+  "workspace_niches",
   "workspaces",
 ];
 

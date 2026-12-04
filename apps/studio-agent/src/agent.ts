@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { PROTOCOL_VERSION } from "@loomcast/contracts";
 import { AGENT_VERSION, detectPlatform } from "./agent-info";
 import type { BackoffPolicy } from "./backoff";
@@ -12,6 +13,7 @@ import { ensurePrivateDir } from "./private-fs";
 import { type BridgeTransport, JobRunner, type RunnerOptions } from "./runner";
 import { bridgeUrl } from "./server-url";
 import { agentCapabilities } from "./tools/availability";
+import { LibraryPruner } from "./tools/prune";
 
 export interface AgentOptions {
   readonly config: AgentConfig;
@@ -28,6 +30,8 @@ export interface AgentOptions {
 export interface RunningAgent {
   readonly runner: JobRunner;
   readonly connection: BridgeConnection;
+  /** The weekly library prune (`cmPrune`); it checks nothing when pruning is off. */
+  readonly pruner: LibraryPruner;
   /** Resolves when the connection stops for good; running jobs are aborted first. */
   readonly done: Promise<StopReason>;
   /** Aborts running jobs as interrupted, reports them if possible and disconnects. */
@@ -89,7 +93,16 @@ export function startAgent(options: AgentOptions): RunningAgent {
   });
   connection = bridge;
 
+  const pruner = new LibraryPruner({
+    enabled: config.cmPrune === true,
+    cm: options.handlers.cm,
+    idle: () => runner.runningJobIds().length === 0,
+    stateFile: join(paths.home, "prune.json"),
+    log,
+  });
+
   const done = bridge.done.then(async (reason) => {
+    pruner.stop();
     await runner.shutdown();
     return reason;
   });
@@ -101,14 +114,18 @@ export function startAgent(options: AgentOptions): RunningAgent {
     jobTypes: runner.jobTypes(),
     cmVersion: options.handlers.cm.probe()?.cmVersion ?? null,
     tools: options.handlers.cm.tools(),
+    cmPrune: config.cmPrune === true,
   });
   bridge.start();
+  pruner.start();
 
   return {
     runner,
     connection: bridge,
+    pruner,
     done,
     stop: async () => {
+      pruner.stop();
       await runner.shutdown();
       bridge.stop();
       return done;

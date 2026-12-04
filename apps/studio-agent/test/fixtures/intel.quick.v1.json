@@ -1,0 +1,326 @@
+{
+  "intelVersion": 1,
+  "depth": "quick",
+  "reviewed": false,
+  "durationS": 20.8,
+  "aspect": "9:16",
+  "language": "en",
+  "transcript": "This bottle is a game changer. Banana, oats, milk and two dates. Blend it for thirty seconds, right in the bottle. Smooth, cold and ready to go. Follow for the next recipe.",
+  "lines": [
+    {
+      "startS": 0.13,
+      "endS": 2.4,
+      "text": "This bottle is a game changer."
+    },
+    {
+      "startS": 3.9,
+      "endS": 6.4,
+      "text": "Banana, oats, milk and two dates."
+    },
+    {
+      "startS": 9,
+      "endS": 11.6,
+      "text": "Blend it for thirty seconds, right in the bottle."
+    },
+    {
+      "startS": 15,
+      "endS": 17.6,
+      "text": "Smooth, cold and ready to go."
+    },
+    {
+      "startS": 18.2,
+      "endS": 20.4,
+      "text": "Follow for the next recipe."
+    }
+  ],
+  "hook": {
+    "words": "This bottle is a game changer.",
+    "endS": 2.32,
+    "visual": null,
+    "onScreenText": null,
+    "type": "statement",
+    "patternKey": null
+  },
+  "beats": [],
+  "pacing": {
+    "shots": 14,
+    "avgShotS": 1.49,
+    "cutsPerMinute": 37.5,
+    "wordsPerMinute": 92.3,
+    "speechShare": 0.585
+  },
+  "textStyle": {
+    "density": 0.172,
+    "positions": ["top", "middle", "bottom"],
+    "caps": null,
+    "weight": null,
+    "colors": [],
+    "animated": null,
+    "source": "heuristic"
+  },
+  "captions": null,
+  "voice": {
+    "present": true,
+    "source": "unknown",
+    "gender": null,
+    "language": "en"
+  },
+  "music": null,
+  "sfx": [],
+  "madeWith": null,
+  "palette": [
+    {
+      "hex": "#988a82",
+      "share": 0.416
+    },
+    {
+      "hex": "#271a17",
+      "share": 0.247
+    },
+    {
+      "hex": "#7ad412",
+      "share": 0.157
+    },
+    {
+      "hex": "#8201d7",
+      "share": 0.135
+    },
+    {
+      "hex": "#db82ec",
+      "share": 0.045
+    }
+  ],
+  "cta": {
+    "text": "Follow for the next recipe.",
+    "type": "follow",
+    "atS": 18.2
+  },
+  "summary": "",
+  "takeaways": [],
+  "engagement": {
+    "views": 1840000,
+    "likes": 152000,
+    "comments": 1830,
+    "shares": 9100,
+    "saves": 22400,
+    "capturedAt": "2026-12-01T12:00:00Z",
+    "ageDays": 11.1
+  },
+  "hookPhash": "-8786787756296155505",
+  "styleVec": [
+    0.1648, 0.0156, 0.1061, 0.0573, 0.1634, 0.0406, 0.091, 0.0172, 0.1685, 0.0704, 0.0798, 0.0252,
+    0.4718, 0.6104, 0.4336, 0.3117, 0.1396, 0.1372, 0.1432, 0.1384, 0.1343, 0.132, 0.136, 0.1477,
+    0.1444, 0.1392, 0.3352, 0.323, 0.3417, 0.625, 0.1486, 0.2809, 0.3692, 0.5851, 0.3, 0, 0, 0, 0,
+    0, 0, 0, 0, 1, 0.5, 0, 0, 0
+  ],
+  "spriteLayout": {
+    "cols": 6,
+    "rows": 2,
+    "cellW": 320,
+    "cellH": 570
+  },
+  "cmVersion": "v0.20.0",
+  "shots": [],
+  "frames": [
+    {
+      "idx": 0,
+      "shotIdx": 0,
+      "tS": 0.5,
+      "role": "hook",
+      "phash": "-8786787756296155505",
+      "dhash": "1736164148113840152",
+      "palette": [
+        {
+          "hex": "#cd9d81",
+          "share": 0.36
+        },
+        {
+          "hex": "#aafe08",
+          "share": 0.323
+        },
+        {
+          "hex": "#9e07f9",
+          "share": 0.317
+        }
+      ],
+      "textDensity": 0.007,
+      "layout": [0.057, 0, 0, 0, 0, 0, 0, 0, 0],
+      "textSource": "heuristic"
+    },
+    {
+      "idx": 1,
+      "shotIdx": 1,
+      "tS": 1.117,
+      "role": "shot",
+      "phash": "-1595787607292790560",
+      "dhash": "468082163496843582",
+      "palette": [
+        {
+          "hex": "#db82ec",
+          "share": 0.455
+        },
+        {
+          "hex": "#776e55",
+          "share": 0.279
+        },
+        {
+          "hex": "#3a9f1a",
+          "share": 0.266
+        }
+      ],
+      "textDensity": 0.006,
+      "layout": [0, 0, 0.029, 0.012, 0, 0.006, 0, 0.003, 0.003],
+      "textSource": "heuristic"
+    },
+    {
+      "idx": 2,
+      "shotIdx": 2,
+      "tS": 1.85,
+      "role": "shot",
+      "phash": "-4324507622221595963",
+      "dhash": "-6931139",
+      "palette": [
+        {
+          "hex": "#756965",
+          "share": 0.546
+        },
+        {
+          "hex": "#7600ac",
+          "share": 0.256
+        },
+        {
+          "hex": "#80bf0e",
+          "share": 0.198
+        }
+      ],
+      "textDensity": 0.011,
+      "layout": [0, 0, 0, 0.033, 0, 0.013, 0.022, 0.013, 0.02],
+      "textSource": "heuristic"
+    },
+    {
+      "idx": 3,
+      "shotIdx": 4,
+      "tS": 3.55,
+      "role": "shot",
+      "phash": "-1335966952990235643",
+      "dhash": "-6203165677857395028",
+      "palette": [
+        {
+          "hex": "#969696",
+          "share": 0.885
+        },
+        {
+          "hex": "#858585",
+          "share": 0.1
+        },
+        {
+          "hex": "#6c6c6c",
+          "share": 0.015
+        }
+      ],
+      "textDensity": 0,
+      "layout": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "textSource": "heuristic"
+    },
+    {
+      "idx": 4,
+      "shotIdx": 6,
+      "tS": 5.55,
+      "role": "shot",
+      "phash": "-2456433375703859049",
+      "dhash": "5303029331562977202",
+      "palette": [
+        {
+          "hex": "#090909",
+          "share": 0.582
+        },
+        {
+          "hex": "#252525",
+          "share": 0.275
+        },
+        {
+          "hex": "#464646",
+          "share": 0.143
+        }
+      ],
+      "textDensity": 0.726,
+      "layout": [0.747, 0.766, 0.766, 0.711, 0.756, 0.663, 0.708, 0.712, 0.702],
+      "textSource": "heuristic"
+    },
+    {
+      "idx": 5,
+      "shotIdx": 10,
+      "tS": 11.85,
+      "role": "shot",
+      "phash": "-8457630720578835032",
+      "dhash": "0",
+      "palette": [
+        {
+          "hex": "#58140b",
+          "share": 0.475
+        },
+        {
+          "hex": "#009601",
+          "share": 0.265
+        },
+        {
+          "hex": "#000397",
+          "share": 0.26
+        }
+      ],
+      "textDensity": 0,
+      "layout": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "textSource": "heuristic"
+    },
+    {
+      "idx": 6,
+      "shotIdx": 12,
+      "tS": 15.8,
+      "role": "shot",
+      "phash": "-893500368709299082",
+      "dhash": "1758347687748940312",
+      "palette": [
+        {
+          "hex": "#aa8b7a",
+          "share": 0.485
+        },
+        {
+          "hex": "#a602fa",
+          "share": 0.259
+        },
+        {
+          "hex": "#a4fe19",
+          "share": 0.256
+        }
+      ],
+      "textDensity": 0.014,
+      "layout": [0, 0.029, 0.019, 0, 0, 0, 0.016, 0.06, 0.01],
+      "textSource": "heuristic"
+    },
+    {
+      "idx": 7,
+      "shotIdx": 13,
+      "tS": 20.3,
+      "role": "end",
+      "phash": "-6245913166499693108",
+      "dhash": "-4095237785967844136",
+      "palette": [
+        {
+          "hex": "#080808",
+          "share": 0.647
+        },
+        {
+          "hex": "#262626",
+          "share": 0.249
+        },
+        {
+          "hex": "#4a4a4a",
+          "share": 0.104
+        }
+      ],
+      "textDensity": 0.61,
+      "layout": [0.592, 0.548, 0.599, 0.628, 0.587, 0.619, 0.602, 0.619, 0.696],
+      "textSource": "heuristic"
+    }
+  ]
+}
