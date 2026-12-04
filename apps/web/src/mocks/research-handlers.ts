@@ -3,7 +3,6 @@ import {
   CreateResearchPagesRequestSchema,
   CreateResearchScanRequestSchema,
   DropResearchFramesRequestSchema,
-  ExtractResearchPostsRequestSchema,
   isActiveResearchScanStatus,
   isActiveStudioRunStatus,
   PutWorkspaceNicheRequestSchema,
@@ -18,7 +17,6 @@ import {
   type ResearchPageSchedule,
   ResearchPagesQuerySchema,
   type ResearchPost,
-  ResearchPostsQuerySchema,
   type ResearchScan,
   type ResearchScanKind,
   type ResearchScanSummary,
@@ -49,8 +47,9 @@ import {
 // The mock API of Research (spec 9a) over the fixtures in `research.ts`: the niche, the
 // landscape, pages with their profile, the posts a page profile lists, tasks, scans and usage.
 // It answers like the API: `400 validation_failed` with a path, `409 conflict` with a reason, and
-// the live events the server publishes after each write. The posts workstream adds the post page,
-// "Save to Knowledge" and "Start a project" over the same rows (`mockResearchOf`).
+// the live events the server publishes after each write. The posts list, extraction, the post
+// page, "Save to Knowledge" and "Start a project" are served over the same rows
+// (`mockResearchOf`) by `research-post-handlers.ts`.
 
 const path = (name: keyof typeof routes) => `*${routes[name].path}`;
 
@@ -307,7 +306,7 @@ function scheduleFromPosts(store: MockResearchStore, page: ResearchPage): Resear
 }
 
 /** Why a new task waits: for any Mac when one is online, for a Mac to connect otherwise. */
-function newTaskWait(db: MockDb): StudioRunWait {
+export function newTaskWait(db: MockDb): StudioRunWait {
   return db.devices.some((device) => device.online && device.revokedAt === null)
     ? { reason: "busy", ahead: 0 }
     : { reason: "no_agent" };
@@ -339,7 +338,6 @@ export function createResearchHandlers(db: MockDb) {
   const findPage = (id: unknown) => store().pages.find((page) => page.id === id);
   const findTask = (id: unknown) => store().tasks.find((task) => task.id === id);
   const findScan = (id: unknown) => store().scans.find((scan) => scan.id === id);
-  const workspaceOfPost = (post: ResearchPost) => findPage(post.accountId)?.workspaceId;
   const usageOf = (workspaceId: string) => {
     const usage = store().usage.get(workspaceId) ?? mockResearchUsage();
     store().usage.set(workspaceId, usage);
@@ -662,79 +660,8 @@ export function createResearchHandlers(db: MockDb) {
       return HttpResponse.json(scan, { status: 201 });
     }),
 
-    // Posts: the list a page profile shows, and extraction.
-    http.get(path("research.posts.list"), ({ params, request }) => {
-      if (!db.signedIn) return unauthorized();
-      const parsed = ResearchPostsQuerySchema.safeParse(queryOf(request));
-      if (!parsed.success) return invalid(parsed.error);
-      const query = parsed.data;
-      const text = query.q?.toLowerCase();
-      const rows = store()
-        .posts.filter(
-          (post) =>
-            workspaceOfPost(post) === params.workspaceId &&
-            (query.pageId === undefined || post.accountId === query.pageId) &&
-            (query.platform === undefined || post.platform === query.platform) &&
-            (query.kind === undefined || post.kind === query.kind) &&
-            (query.minOutlier === undefined || (post.outlierScore ?? 0) >= query.minOutlier) &&
-            (query.since === undefined || (post.postedAt ?? "") >= query.since) &&
-            (query.extracted === undefined || post.hasIntel === query.extracted) &&
-            (text === undefined ||
-              (post.caption ?? "").toLowerCase().includes(text) ||
-              (post.hook ?? "").toLowerCase().includes(text)),
-        )
-        .sort((a, b) => {
-          if (query.sort === "outlier") return (b.outlierScore ?? -1) - (a.outlierScore ?? -1);
-          if (query.sort === "views") return (b.views ?? -1) - (a.views ?? -1);
-          return (b.postedAt ?? "").localeCompare(a.postedAt ?? "");
-        });
-      return HttpResponse.json(paginate(rows, query.cursor, query.limit));
-    }),
-
-    http.post(path("research.posts.extract"), async ({ request }) => {
-      if (!db.signedIn) return unauthorized();
-      const parsed = ExtractResearchPostsRequestSchema.safeParse(
-        await request.json().catch(() => null),
-      );
-      if (!parsed.success) return invalid(parsed.error);
-      const posts = parsed.data.videoIds.map((id) => store().posts.find((post) => post.id === id));
-      const missing = posts.indexOf(undefined);
-      if (missing !== -1) return notFound("post");
-      const now = new Date().toISOString();
-      const results = (posts as ResearchPost[]).map((post) => {
-        const active = store().tasks.find(
-          (task) =>
-            task.postId === post.id &&
-            task.kind === "extract" &&
-            isActiveStudioRunStatus(task.status),
-        );
-        if (active) return { videoId: post.id, outcome: "reused" as const, task: active };
-        if (post.kind === "image" || post.kind === "text") {
-          return { videoId: post.id, outcome: "skipped" as const, task: null };
-        }
-        if (post.extractStatus === "done" && !parsed.data.force) {
-          return { videoId: post.id, outcome: "already_done" as const, task: null };
-        }
-        const page = findPage(post.accountId);
-        const task = saveMockResearchTask(
-          db,
-          mockResearchTask({
-            id: mockId(),
-            workspaceId: page?.workspaceId ?? "",
-            pageId: post.accountId,
-            postId: post.id,
-            kind: "extract",
-            label: `Extract ${post.externalId}`,
-            status: "queued",
-            wait: newTaskWait(db),
-            createdAt: now,
-          }),
-        );
-        saveMockResearchPost(db, { ...post, extractStatus: "queued", extractError: null });
-        return { videoId: post.id, outcome: "queued" as const, task };
-      });
-      return HttpResponse.json({ results });
-    }),
+    // Posts: the list, extraction and the post page are served by `research-post-handlers.ts`
+    // over these rows.
 
     // Tasks and scans
     http.get(path("research.tasks.list"), ({ params, request }) => {

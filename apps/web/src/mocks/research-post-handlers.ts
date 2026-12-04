@@ -3,7 +3,10 @@ import {
   CreateProjectFromResearchPostRequestSchema,
   ExtractResearchPostsRequestSchema,
   type ExtractResearchPostsResponse,
+  isActiveStudioRunStatus,
+  RESEARCH_LENGTH_RANGES,
   RESEARCH_PLATFORMS,
+  type ResearchLengthBucket,
   type ResearchPage,
   type ResearchPost,
   type ResearchPostDetail,
@@ -17,14 +20,20 @@ import type { z } from "zod";
 import { type MockDb, mockId, publish } from "./db";
 import { mockKbEntry, mockReferenceDetail } from "./kb";
 import { type MockResearch, mockResearchTask, researchSeed, toPageRef } from "./research";
+import {
+  mockResearchOf,
+  newTaskWait,
+  saveMockResearchPost,
+  saveMockResearchTask,
+} from "./research-handlers";
 import { mockStudioProject } from "./studio";
 import { mockStudioOf } from "./studio-handlers";
 
 // The mock API of Research > Posts and the post page (workstream E): the posts list with its
 // filters and cursor, extraction one by one or in bulk with its four outcomes, a post's detail,
-// "Save to Knowledge", "Start a project from this post" and a project's Research card. It keeps
-// its own rows per db; the pages, Activity and the Landscape are served by the research shell's
-// handlers.
+// "Save to Knowledge", "Start a project from this post" and a project's Research card. Pages,
+// posts and tasks are the research shell's rows (`mockResearchOf`), so a post extracted here shows
+// in Activity and on its page's profile; this file adds what only the post page shows.
 
 const path = (name: keyof typeof routes) => `*${routes[name].path}`;
 
@@ -56,7 +65,7 @@ export interface MockResearchPosts {
   posts: ResearchPost[];
   /** By post id; a post without facts reads as listed only. */
   facts: Record<string, MockPostFacts>;
-  /** Extraction tasks, newest last. */
+  /** Research tasks, newest first. */
   tasks: ResearchTask[];
   /** Knowledge entries made by "Save to Knowledge", by post id. */
   references: Record<string, string>;
@@ -66,33 +75,97 @@ export interface MockResearchPosts {
   projectRequests: Record<string, string>;
 }
 
-const statesByDb = new WeakMap<MockDb, MockResearchPosts>();
+/** What only the posts screens keep; pages, posts and tasks live in the research store. */
+type PostExtras = Pick<
+  MockResearchPosts,
+  "facts" | "references" | "projectResearch" | "projectRequests"
+>;
 
-function emptyState(): MockResearchPosts {
+const extrasByDb = new WeakMap<MockDb, PostExtras>();
+
+function extrasOf(db: MockDb): PostExtras {
+  let extras = extrasByDb.get(db);
+  if (!extras) {
+    extras = { facts: {}, references: {}, projectResearch: {}, projectRequests: {} };
+    extrasByDb.set(db, extras);
+  }
+  return extras;
+}
+
+/**
+ * The research post rows the mock API keeps for `db`; empty until a test or the demo seeds them.
+ * `pages`, `posts` and `tasks` read and write the research store itself.
+ */
+export function mockResearchPostsOf(db: MockDb): MockResearchPosts {
+  const store = mockResearchOf(db);
+  const extras = extrasOf(db);
   return {
-    pages: [],
-    posts: [],
-    facts: {},
-    tasks: [],
-    references: {},
-    projectResearch: {},
-    projectRequests: {},
+    get pages() {
+      return store.pages;
+    },
+    set pages(pages) {
+      store.pages = pages;
+    },
+    get posts() {
+      return store.posts;
+    },
+    set posts(posts) {
+      store.posts = posts;
+    },
+    get tasks() {
+      return store.tasks;
+    },
+    set tasks(tasks) {
+      store.tasks = tasks;
+    },
+    get facts() {
+      return extras.facts;
+    },
+    set facts(facts) {
+      extras.facts = facts;
+    },
+    get references() {
+      return extras.references;
+    },
+    set references(references) {
+      extras.references = references;
+    },
+    get projectResearch() {
+      return extras.projectResearch;
+    },
+    set projectResearch(projectResearch) {
+      extras.projectResearch = projectResearch;
+    },
+    get projectRequests() {
+      return extras.projectRequests;
+    },
+    set projectRequests(projectRequests) {
+      extras.projectRequests = projectRequests;
+    },
   };
 }
 
-/** The research post rows the mock API keeps for `db`; empty until a test or the demo seeds them. */
-export function mockResearchPostsOf(db: MockDb): MockResearchPosts {
-  let state = statesByDb.get(db);
-  if (!state) {
-    state = emptyState();
-    statesByDb.set(db, state);
-  }
-  return state;
+/** Rows of `added` in place of those of `rows` with the same id, the rest appended. */
+function mergeById<T extends { id: string }>(rows: T[], added: readonly T[]): T[] {
+  const byId = new Map(added.map((row) => [row.id, row]));
+  const kept = rows.map((row) => byId.get(row.id) ?? row);
+  const known = new Set(rows.map((row) => row.id));
+  return [...kept, ...added.filter((row) => !known.has(row.id))];
 }
 
+/** Puts `state` behind the mock API of `db`; answers the live view of it. */
 export function seedResearchPosts(db: MockDb, state: MockResearchPosts): MockResearchPosts {
-  statesByDb.set(db, state);
-  return state;
+  const store = mockResearchOf(db);
+  store.pages = mergeById(store.pages, state.pages);
+  store.posts = mergeById(store.posts, state.posts);
+  store.tasks = mergeById(store.tasks, state.tasks);
+  extrasByDb.set(db, {
+    facts: state.facts,
+    references: state.references,
+    projectResearch: state.projectResearch,
+    projectRequests: state.projectRequests,
+  });
+  return mockResearchPostsOf(db);
 }
 
 /** The posts of `researchSeed`, each with the facts of its state (5e). */
@@ -152,17 +225,19 @@ function detailOf(state: MockResearchPosts, post: ResearchPost): ResearchPostDet
     snapshots: [],
     task: null,
   };
-  const newest = [...state.tasks].reverse().find((task) => task.postId === post.id);
+  const newest = state.tasks.find((task) => task.postId === post.id);
   return { post, page: toPageRef(page), ...facts, task: newest ?? facts.task };
-}
-
-function storePost(db: MockDb, state: MockResearchPosts, post: ResearchPost) {
-  state.posts = state.posts.map((entry) => (entry.id === post.id ? post : entry));
-  publish(db, { type: "research.post.updated", payload: { post } });
 }
 
 function matches(text: string | null, words: string): boolean {
   return (text ?? "").toLowerCase().includes(words.toLowerCase());
+}
+
+/** Whether a post's length falls in `bucket`; a post without a length never does. */
+function inBucket(post: ResearchPost, bucket: ResearchLengthBucket): boolean {
+  if (post.durationS === null) return false;
+  const [from, to] = RESEARCH_LENGTH_RANGES[bucket];
+  return post.durationS >= from && (to === null || post.durationS < to);
 }
 
 const SORTS = {
@@ -191,6 +266,7 @@ export function createResearchPostHandlers(db: MockDb) {
         .filter((post) => !query.pageId || post.accountId === query.pageId)
         .filter((post) => !query.platform || post.platform === query.platform)
         .filter((post) => !query.kind || post.kind === query.kind)
+        .filter((post) => !query.length || query.length.some((bucket) => inBucket(post, bucket)))
         .filter(
           (post) =>
             query.minOutlier === undefined ||
@@ -226,34 +302,42 @@ export function createResearchPostHandlers(db: MockDb) {
       const results: ExtractResearchPostsResponse["results"] = [];
       for (const post of posts as ResearchPost[]) {
         const current = detailOf(rows, post)?.task ?? null;
+        const active = rows.tasks.find(
+          (task) =>
+            task.postId === post.id &&
+            task.kind === "extract" &&
+            isActiveStudioRunStatus(task.status),
+        );
         if (post.kind === "image" || post.kind === "text" || post.extractStatus === "skipped") {
           results.push({ videoId: post.id, outcome: "skipped", task: null });
-        } else if (post.extractStatus === "queued" || post.extractStatus === "running") {
-          results.push({ videoId: post.id, outcome: "reused", task: current });
+        } else if (active || post.extractStatus === "queued" || post.extractStatus === "running") {
+          results.push({ videoId: post.id, outcome: "reused", task: active ?? current });
         } else if (post.extractStatus === "done" && !parsed.data.force) {
           results.push({ videoId: post.id, outcome: "already_done", task: null });
         } else {
-          const task = mockResearchTask(
-            {
-              id: mockId(),
-              workspaceId: workspaceOf(rows, post) ?? "",
-              pageId: post.accountId,
-              postId: post.id,
-              label: `Extract ${post.externalId}`,
-              status: "queued",
-              wait: { reason: "busy", ahead: 0 },
-              createdAt: new Date(now).toISOString(),
-            },
-            now,
+          const task = saveMockResearchTask(
+            db,
+            mockResearchTask(
+              {
+                id: mockId(),
+                workspaceId: workspaceOf(rows, post) ?? "",
+                pageId: post.accountId,
+                postId: post.id,
+                kind: "extract",
+                label: `Extract ${post.externalId}`,
+                status: "queued",
+                wait: newTaskWait(db),
+                createdAt: new Date(now).toISOString(),
+              },
+              now,
+            ),
           );
-          rows.tasks.push(task);
-          storePost(db, rows, {
+          saveMockResearchPost(db, {
             ...post,
             extractStatus: "queued",
             extractError: null,
             updatedAt: task.createdAt,
           });
-          publish(db, { type: "research.task.updated", payload: { task } });
           results.push({ videoId: post.id, outcome: "queued", task });
         }
       }
