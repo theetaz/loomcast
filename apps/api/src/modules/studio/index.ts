@@ -1,5 +1,6 @@
 import {
   CreateStudioProjectRequestSchema,
+  CreateStudioSourceRequestSchema,
   PageStudioProjectsQuerySchema,
   routes,
   SetStudioPipelineRequestSchema,
@@ -34,6 +35,12 @@ export {
 } from "./projects";
 export { mergeReported, reportedSteps } from "./reported";
 export { createStudioService, type StudioService, type StudioServiceDeps } from "./service";
+export {
+  findSourceRow,
+  type InsertedSource,
+  type SourcesService,
+  sourceNotFound,
+} from "./sources";
 
 /** The app's studio service (one per deps object), for the REST routes, MCP tools and job hooks. */
 export function studioServiceFor(deps: StudioServiceDeps): StudioService {
@@ -94,6 +101,18 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
 
   router.post(routes["studio.projects.restore"].path, async (c) => {
     return c.json(await studio.projects.restore(idParam(c), userStudioActor(c)), 200);
+  });
+
+  router.post(routes["studio.sources.create"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioSourceRequestSchema);
+    const { source } = await studio.sources.create(idParam(c), input, actor);
+    return c.json(source, 201);
+  });
+
+  router.delete(routes["studio.sources.delete"].path, async (c) => {
+    await studio.sources.delete(idParam(c), userStudioActor(c));
+    return c.body(null, 204);
   });
 
   app.route("/", router);

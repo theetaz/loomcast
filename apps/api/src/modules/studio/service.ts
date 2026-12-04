@@ -7,6 +7,7 @@ import { createStudioChanges } from "./changes";
 import type { StudioContext } from "./context";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
+import { createSourcesService, type SourcesService } from "./sources";
 
 export interface StudioServiceDeps {
   db: Database;
@@ -24,6 +25,7 @@ export interface StudioServiceDeps {
 export interface StudioService {
   projects: ProjectsService;
   pipeline: PipelineService;
+  sources: SourcesService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -39,5 +41,6 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
   return {
     projects,
     pipeline: createPipelineService(ctx, projects.get),
+    sources: createSourcesService(ctx),
   };
 }

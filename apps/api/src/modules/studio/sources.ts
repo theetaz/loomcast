@@ -1,14 +1,25 @@
 import {
   type CreateStudioSourceRequest,
+  IdSchema,
   normalizeReferenceUrl,
   STUDIO_LIMITS,
+  type StudioSource,
 } from "@loomcast/contracts";
-import { assets, type StudioProjectRow, type StudioSourceRow, studioSources } from "@loomcast/db";
+import {
+  assets,
+  contentItems,
+  kbEntries,
+  type StudioProjectRow,
+  type StudioSourceRow,
+  studioSources,
+} from "@loomcast/db";
 import { and, count, eq } from "drizzle-orm";
-import type { Transaction } from "../../lib/db";
-import { conflict, validationFailed } from "../../lib/errors";
+import { type Transaction, transaction } from "../../lib/db";
+import { conflict, notFound, validationFailed } from "../../lib/errors";
 import { actorUserId, type StudioActor } from "./actor";
 import type { StudioContext } from "./context";
+import { toStudioSource } from "./mappers";
+import { writableProject } from "./projects";
 
 export interface InsertedSource {
   row: StudioSourceRow;
@@ -81,7 +92,123 @@ export async function insertSourceTx(
     if (row === undefined) throw new Error("the source was not inserted");
     return { row, created: true };
   }
-  throw invalid("", "This kind of source cannot be added yet");
+  if ("itemId" in input) {
+    const [item] = await tx
+      .select({ id: contentItems.id, title: contentItems.title })
+      .from(contentItems)
+      .where(
+        and(eq(contentItems.id, input.itemId), eq(contentItems.workspaceId, project.workspaceId)),
+      )
+      .limit(1);
+    if (item === undefined) {
+      throw invalid("itemId", "No content item with that id in this workspace");
+    }
+    const existing = await findSource(tx, project.id, eq(studioSources.itemId, item.id));
+    if (existing !== null) return { row: existing, created: false };
+    await requireRoom(tx, project.id);
+    const [row] = await tx
+      .insert(studioSources)
+      .values({
+        ...base,
+        kind: "library_item",
+        itemId: item.id,
+        title: item.title.slice(0, STUDIO_LIMITS.sourceTitle),
+      })
+      .returning();
+    if (row === undefined) throw new Error("the source was not inserted");
+    return { row, created: true };
+  }
+  const [entry] = await tx
+    .select({ id: kbEntries.id, title: kbEntries.title, sourceUrl: kbEntries.sourceUrl })
+    .from(kbEntries)
+    .where(
+      and(
+        eq(kbEntries.id, input.kbEntryId),
+        eq(kbEntries.workspaceId, project.workspaceId),
+        eq(kbEntries.kind, "reference"),
+      ),
+    )
+    .limit(1);
+  if (entry === undefined) {
+    throw invalid("kbEntryId", "No Knowledge reference with that id in this workspace");
+  }
+  const existing = await findSource(tx, project.id, eq(studioSources.kbEntryId, entry.id));
+  if (existing !== null) return { row: existing, created: false };
+  await requireRoom(tx, project.id);
+  const [row] = await tx
+    .insert(studioSources)
+    .values({
+      ...base,
+      kind: "reference",
+      kbEntryId: entry.id,
+      title: entry.title.slice(0, STUDIO_LIMITS.sourceTitle),
+    })
+    .returning();
+  if (row === undefined) throw new Error("the source was not inserted");
+  return { row, created: true };
+}
+
+async function findSource(
+  tx: Transaction,
+  studioProjectId: string,
+  where: ReturnType<typeof eq>,
+): Promise<StudioSourceRow | null> {
+  const [row] = await tx
+    .select()
+    .from(studioSources)
+    .where(and(eq(studioSources.studioProjectId, studioProjectId), where))
+    .limit(1);
+  return row ?? null;
+}
+
+export const sourceNotFound = () => notFound("No studio source has that id.");
+
+/** A source row, or null. */
+export async function findSourceRow(
+  executor: Pick<Transaction, "select">,
+  id: string,
+): Promise<StudioSourceRow | null> {
+  if (!IdSchema.safeParse(id).success) return null;
+  const [row] = await executor.select().from(studioSources).where(eq(studioSources.id, id));
+  return row ?? null;
+}
+
+export interface SourcesService {
+  /**
+   * Adds a source to a project: a public post link, a ready uploaded `reference_media` asset, a
+   * Library item or a Knowledge reference of its workspace. The same link, item or reference again
+   * returns the existing source (`created: false`). No tool runs.
+   */
+  create(
+    studioProjectId: string,
+    input: CreateStudioSourceRequest,
+    actor: StudioActor,
+  ): Promise<{ source: StudioSource; created: boolean }>;
+  /** Removes a source; its runs stay, without the source. 404 for an unknown source. */
+  delete(id: string, actor: StudioActor): Promise<void>;
+}
+
+export function createSourcesService(ctx: StudioContext): SourcesService {
+  return {
+    async create(studioProjectId, input, actor) {
+      return transaction(ctx.db, async (tx) => {
+        const project = await writableProject(tx, studioProjectId);
+        const { row, created } = await insertSourceTx(ctx, tx, project, input, actor);
+        if (created) await ctx.changes.project(tx, project.id);
+        return { source: toStudioSource(row), created };
+      });
+    },
+
+    async delete(id, _actor) {
+      await transaction(ctx.db, async (tx) => {
+        const row = await findSourceRow(tx, id);
+        if (row === null) throw sourceNotFound();
+        await writableProject(tx, row.studioProjectId);
+        await tx.delete(studioSources).where(eq(studioSources.id, id));
+        await ctx.changes.project(tx, row.studioProjectId);
+      });
+    },
+  };
 }
 
 /** 409 once a project holds `STUDIO_LIMITS.sourcesPerProject` sources. */
