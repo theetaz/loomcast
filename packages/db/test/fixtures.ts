@@ -375,6 +375,27 @@ export async function insertSkill(db: Database, name: string, kind: SkillKind = 
 }
 
 /**
+ * Publishes a skill with its version 1 on a database from before `skills.meta`, written as SQL
+ * because the current schema names a column that does not exist there yet.
+ */
+export async function insertLegacySkill(db: Database, name: string) {
+  const skillId = randomUUID();
+  const versionId = randomUUID();
+  const { files, checksum } = skillFiles(name);
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`insert into skills (id, name, kind, current_version_id)
+          values (${skillId}, ${name}, 'skill', ${versionId})`,
+    );
+    await tx.execute(
+      sql`insert into skill_versions (id, skill_id, version, files, checksum)
+          values (${versionId}, ${skillId}, 1, ${JSON.stringify(files)}::jsonb, ${checksum})`,
+    );
+  });
+  return { skillId, versionId };
+}
+
+/**
  * Stored channel credentials as the token vault writes them: random bytes standing in for the
  * AES-GCM ciphertext (with its tag) and nonce. No secret is involved.
  */

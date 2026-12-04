@@ -20,5 +20,6 @@ export * from "./research";
 export * from "./scheduler";
 export * from "./skills";
 export * from "./studio";
+export * from "./tools";
 export * from "./users";
 export * from "./workspaces";

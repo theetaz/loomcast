@@ -169,6 +169,13 @@
       "when": 1796394539689,
       "tag": "0023_add_tool_run_job",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796394588161,
+      "tag": "0024_add_tool_catalog_and_skill_meta",
+      "breakpoints": true
     }
   ]
 }

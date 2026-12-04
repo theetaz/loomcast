@@ -58,6 +58,7 @@ const TABLES = [
   "studio_projects",
   "studio_runs",
   "studio_sources",
+  "tool_catalogs",
   "users",
   "workspaces",
 ];
