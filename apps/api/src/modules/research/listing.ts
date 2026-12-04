@@ -15,6 +15,7 @@ import { issueDetails } from "../../lib/http";
 import type { ResearchContext } from "./context";
 import { median } from "./math";
 import { plannedRefreshAt } from "./pages";
+import { recomputePageRates } from "./schedule";
 import { snapshotAccount } from "./snapshots";
 import { recomputeAccounts, type StoredVideo, upsertVideos, type VideoWrite } from "./store";
 
@@ -159,6 +160,7 @@ export async function storeListing(
     .where(eq(researchAccounts.id, page.id))
     .returning();
   if (account === undefined) throw new Error("the research page was not updated");
+  await recomputePageRates(executor, page.id, now);
   await snapshotAccount(executor, account, origin.source, now);
   return {
     created: posts.filter((post) => post.created).length,
