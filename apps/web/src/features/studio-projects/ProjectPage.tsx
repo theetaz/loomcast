@@ -11,12 +11,13 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
 import { type SectionTab, SectionTabs } from "@/components/SectionTabs";
+import { devicesQueryOptions, summarizeStudio } from "@/features/devices/queries";
 import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
 import { BriefCard } from "./BriefCard";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
-import { RunRow } from "./RunRow";
+import { ProjectRunRow } from "./RunRow";
 import { SourcesCard } from "./SourcesCard";
 import { StageStrip } from "./StageStrip";
 import type { ProjectSearch, ProjectTab } from "./search";
@@ -98,6 +99,9 @@ function ProjectView({
   // At `lg` Discussion is a column, not a tab.
   const shown: ProjectTab = wide && tab === "discussion" ? "workspace" : tab;
   const tabs: SectionTab[] = [{ value: "workspace", label: "Workspace" }];
+  const devices = useQuery(devicesQueryOptions());
+  // Until the devices load, a queued run reads as waiting rather than as having no agent.
+  const agentOnline = devices.data ? summarizeStudio(devices.data).state === "online" : true;
 
   return (
     <div className="flex flex-col gap-(--grid-gap)">
@@ -134,7 +138,14 @@ function ProjectView({
               <SourcesCard
                 detail={detail}
                 readOnly={readOnly}
-                renderRun={(run) => <RunRow key={run.id} run={run} />}
+                renderRun={(run) => (
+                  <ProjectRunRow
+                    key={run.id}
+                    run={run}
+                    agentOnline={agentOnline}
+                    readOnly={readOnly}
+                  />
+                )}
               />
             </>
           }

@@ -216,3 +216,20 @@ export function useStartRun(projectId: string) {
     onSuccess: (run) => storeRun(queryClient, run),
   });
 }
+
+/** A run with its artifacts and the last lines of its log. */
+export function runDetailQueryOptions(runId: string) {
+  return queryOptions({
+    queryKey: studioKeys.run(runId),
+    queryFn: ({ signal }) => api.request("studio.runs.get", { params: { id: runId }, signal }),
+  });
+}
+
+/** Cancels a queued or running run. */
+export function useCancelRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => api.request("studio.runs.cancel", { params: { id: runId } }),
+    onSuccess: (run) => storeRun(queryClient, run),
+  });
+}

@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { mockStudioRun } from "@/mocks/studio";
 import { recordRequests } from "./support/kb";
+import { fakeStream } from "./support/live";
 import { renderApp } from "./support/render";
 import { ids, projectPath, studioSetup } from "./support/studio";
 
@@ -132,5 +134,117 @@ describe("studio project sources", () => {
     expect(
       within(sourcesCard()).getByRole("listitem", { name: "Runs without a source" }),
     ).toBeInTheDocument();
+  });
+});
+
+const runRow = (id: string) => {
+  const row = document.querySelector<HTMLElement>(`[data-run-id="${id}"]`);
+  if (!row) throw new Error(`No row for run ${id}`);
+  return row;
+};
+
+describe("studio project runs", () => {
+  it("says why a queued run waits, with and without a studio agent", async () => {
+    const online = studioSetup();
+    const first = await openTunnel(online.db);
+    await waitFor(() =>
+      expect(
+        within(runRow(ids.decodeQueued)).getByText("Waiting for the studio agent"),
+      ).toBeVisible(),
+    );
+    first.unmount();
+
+    const offline = studioSetup({ devices: [] });
+    await openTunnel(offline.db);
+    const row = runRow(ids.decodeQueued);
+    expect(
+      await within(row).findByText(/No studio agent is online\. It starts when one connects\./),
+    ).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Devices" })).toHaveAttribute(
+      "href",
+      "/settings/devices",
+    );
+  });
+
+  it("shows a running tool's progress, follows it live and cancels it", async () => {
+    const { db, workspace, studio } = studioSetup();
+    const stream = fakeStream(db);
+    const { user } = renderApp(projectPath(ids.tunnel), db, [], {
+      createEventSource: stream.factory,
+    });
+    await screen.findByRole("heading", { level: 1, name: "How a hole becomes a tunnel" });
+    const row = runRow(ids.analyzeRunning);
+    expect(within(row).getByRole("progressbar", { name: "cm analyze progress" })).toBeVisible();
+    expect(within(row).getByText("breakdown 62%")).toBeVisible();
+
+    const running = studio.runs.find((run) => run.id === ids.analyzeRunning);
+    stream.latest().emit({
+      type: "studio.run.updated",
+      payload: {
+        run: mockStudioRun({
+          ...(running ?? {}),
+          id: ids.analyzeRunning,
+          studioProjectId: ids.tunnel,
+          workspaceId: workspace.id,
+          tool: "cm.analyze",
+          status: "running",
+          progress: { phase: "report", fraction: 0.8 },
+        }),
+      },
+    });
+    expect(await within(runRow(ids.analyzeRunning)).findByText("report 80%")).toBeVisible();
+
+    await user.click(
+      within(runRow(ids.analyzeRunning)).getByRole("button", { name: "Cancel cm analyze" }),
+    );
+    expect(await within(runRow(ids.analyzeRunning)).findByText("Cancelled")).toBeVisible();
+    expect(studio.runs.find((run) => run.id === ids.analyzeRunning)?.status).toBe("cancelled");
+  });
+
+  it("shows the phase when a tool gives no fraction", async () => {
+    const { db } = studioSetup();
+    renderApp(projectPath(ids.b2), db);
+    await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
+    const row = runRow(ids.decodePhase);
+    expect(within(row).getByText("transcribe 2/5")).toBeVisible();
+    expect(within(row).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("shows a finished run's outputs, a failure's reason and log, and runs again", async () => {
+    const { db, studio } = studioSetup();
+    const requests = recordRequests();
+    const { user } = await openTunnel(db);
+    expect(within(runRow(ids.decodeDone)).getByText("4 outputs")).toBeVisible();
+    expect(within(runRow(ids.decodeDone)).getByText("1m 0s")).toBeVisible();
+
+    const failed = runRow(ids.downloadFailed);
+    expect(within(failed).getByText(/Instagram asks for a login/)).toBeVisible();
+    await user.click(within(failed).getByRole("button", { name: "Details" }));
+    expect(await within(failed).findByLabelText("Last lines of the log")).toHaveTextContent(
+      "cm: download failed: login_required",
+    );
+    await user.click(within(failed).getByRole("button", { name: "Run again" }));
+    await waitFor(() =>
+      expect(requests.find((request) => request.path.endsWith("/runs"))?.body).toEqual({
+        tool: "cm.download",
+        sourceId: ids.tunnelReel,
+        stage: "research",
+      }),
+    );
+    expect(studio.runs[0]?.tool).toBe("cm.download");
+  });
+
+  it("offers Run again on a cancelled run and tags a recorded one", async () => {
+    const { db } = studioSetup();
+    const first = renderApp(projectPath(ids.b2), db);
+    await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
+    const cancelled = runRow(ids.decodeCancelled);
+    expect(within(cancelled).getByText("Cancelled")).toBeVisible();
+    expect(within(cancelled).getByRole("button", { name: "Run again" })).toBeVisible();
+    first.unmount();
+
+    renderApp(projectPath(ids.gears), db);
+    await screen.findByRole("heading", { level: 1, name: "Why gears have odd teeth" });
+    expect(within(runRow(ids.analyzeRecorded)).getByText("recorded · Claude Code")).toBeVisible();
   });
 });

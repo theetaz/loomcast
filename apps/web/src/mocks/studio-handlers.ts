@@ -29,6 +29,7 @@ import {
   studioProjectDetail,
   studioSeed,
   toStudioRunSummary,
+  withoutText,
 } from "./studio";
 
 // The mock API of Studio > Projects, over the fixtures in `studio.ts`. It answers like the API
@@ -496,6 +497,42 @@ export function createStudioHandlers(db: MockDb) {
       publish(db, { type: "studio.run.updated", payload: { run } });
       touchStudioProject(db, project.id);
       return HttpResponse.json(run, { status: 201 });
+    }),
+
+    http.get(path("studio.runs.get"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const run = rows.runs.find((entry) => entry.id === params.id);
+      if (!run) return apiError(404, "not_found", "No run has that id.");
+      return HttpResponse.json({
+        run,
+        artifacts: rows.artifacts
+          .filter((artifact) => artifact.runId === run.id)
+          .map(withoutText)
+          .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.position - b.position),
+        log: rows.runLogs[run.id] ?? [],
+      });
+    }),
+
+    http.post(path("studio.runs.cancel"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const index = rows.runs.findIndex((entry) => entry.id === params.id);
+      const current = rows.runs[index];
+      if (!current) return apiError(404, "not_found", "No run has that id.");
+      if (!isActiveStudioRunStatus(current.status)) {
+        return apiError(409, "conflict", "The run has already ended.");
+      }
+      const run: StudioRun = {
+        ...current,
+        status: "cancelled",
+        finishedAt: new Date().toISOString(),
+        error: { code: "cancelled", message: `Cancelled by ${db.user.name}.`, retryable: true },
+      };
+      rows.runs[index] = run;
+      publish(db, { type: "studio.run.updated", payload: { run } });
+      touchStudioProject(db, run.studioProjectId);
+      return HttpResponse.json(run);
     }),
 
     http.post(path("studio.projects.archive"), ({ params }) => {
