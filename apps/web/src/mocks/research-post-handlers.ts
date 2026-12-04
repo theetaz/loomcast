@@ -1,0 +1,186 @@
+import {
+  type ApiError,
+  type ResearchPage,
+  type ResearchPost,
+  type ResearchPostDetail,
+  ResearchPostsQuerySchema,
+  type ResearchTask,
+  routes,
+  type StudioProjectResearch,
+} from "@loomcast/contracts";
+import { HttpResponse, http } from "msw";
+import type { z } from "zod";
+import type { MockDb } from "./db";
+import { type MockResearch, researchSeed } from "./research";
+
+// The mock API of Research > Posts and the post page (workstream E): the posts list with its
+// filters and cursor, extraction one by one or in bulk with its four outcomes, a post's detail,
+// "Save to Knowledge", "Start a project from this post" and a project's Research card. It keeps
+// its own rows per db; the pages, Activity and the Landscape are served by the research shell's
+// handlers.
+
+const path = (name: keyof typeof routes) => `*${routes[name].path}`;
+
+function apiError(status: number, code: string, message: string, details?: unknown) {
+  return HttpResponse.json<ApiError>(
+    { error: { code, message, ...(details === undefined ? {} : { details }) } },
+    { status },
+  );
+}
+
+const unauthorized = () => apiError(401, "unauthorized", "Sign in to continue.");
+
+function invalid(error: z.ZodError) {
+  return apiError(
+    400,
+    "validation_failed",
+    error.issues[0]?.message ?? "The request is not valid.",
+    error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+  );
+}
+
+/** What a post's page holds besides the post row, which lives in `posts`. */
+export type MockPostFacts = Omit<ResearchPostDetail, "post" | "page">;
+
+export interface MockResearchPosts {
+  /** The pages the posts belong to (for workspace scoping and page refs). */
+  pages: ResearchPage[];
+  posts: ResearchPost[];
+  /** By post id; a post without facts reads as listed only. */
+  facts: Record<string, MockPostFacts>;
+  /** Extraction tasks, newest last. */
+  tasks: ResearchTask[];
+  /** Knowledge entries made by "Save to Knowledge", by post id. */
+  references: Record<string, string>;
+  /** The Research card of each project, by project id. */
+  projectResearch: Record<string, StudioProjectResearch>;
+  /** "Start a project" answers by `clientRequestId`, so a repeat returns the first project. */
+  projectRequests: Record<string, string>;
+}
+
+const statesByDb = new WeakMap<MockDb, MockResearchPosts>();
+
+function emptyState(): MockResearchPosts {
+  return {
+    pages: [],
+    posts: [],
+    facts: {},
+    tasks: [],
+    references: {},
+    projectResearch: {},
+    projectRequests: {},
+  };
+}
+
+/** The research post rows the mock API keeps for `db`; empty until a test or the demo seeds them. */
+export function mockResearchPostsOf(db: MockDb): MockResearchPosts {
+  let state = statesByDb.get(db);
+  if (!state) {
+    state = emptyState();
+    statesByDb.set(db, state);
+  }
+  return state;
+}
+
+export function seedResearchPosts(db: MockDb, state: MockResearchPosts): MockResearchPosts {
+  statesByDb.set(db, state);
+  return state;
+}
+
+/** The posts of `researchSeed`, each with the facts of its state (5e). */
+export function researchPostsFromSeed(seed: MockResearch): MockResearchPosts {
+  const { posts, tasks } = seed;
+  const listed = (task: ResearchTask | null = null): MockPostFacts => ({
+    intel: null,
+    shots: [],
+    frames: [],
+    sprite: null,
+    snapshots: seed.postDetailListedOnly.snapshots,
+    task,
+  });
+  const { post: _done, page: _page, ...done } = seed.postDetail;
+  const { post: _warned, page: _page2, ...warned } = seed.postDetailWithoutSprite;
+  const withPost = (task: ResearchTask, postId: string): ResearchTask => ({ ...task, postId });
+  return {
+    pages: Object.values(seed.pages),
+    posts: Object.values(posts),
+    facts: {
+      [posts.listedOnly.id]: listed(),
+      [posts.queued.id]: listed(tasks.waiting.busy),
+      [posts.extracting.id]: listed(tasks.extractRunning),
+      [posts.done.id]: done,
+      [posts.doneWithWarnings.id]: warned,
+      [posts.failedLogin.id]: listed(tasks.failed.login_required),
+      [posts.failedNetwork.id]: listed(withPost(tasks.failed.network, posts.failedNetwork.id)),
+      [posts.unavailable.id]: { ...done, task: null },
+      [posts.image.id]: listed(),
+      [posts.carouselNoCover.id]: listed(),
+    },
+    tasks: [],
+    references: {},
+    projectResearch: {},
+    projectRequests: {},
+  };
+}
+
+/** Mock mode: the fixture posts in the first workspace. */
+export function seedResearchPostsDemo(db: MockDb, now = Date.now()) {
+  const workspace = db.workspaces[0];
+  if (workspace) seedResearchPosts(db, researchPostsFromSeed(researchSeed(workspace.id, now)));
+}
+
+function workspaceOf(state: MockResearchPosts, post: ResearchPost): string | null {
+  return state.pages.find((page) => page.id === post.accountId)?.workspaceId ?? null;
+}
+
+function matches(text: string | null, words: string): boolean {
+  return (text ?? "").toLowerCase().includes(words.toLowerCase());
+}
+
+const SORTS = {
+  recent: (a: ResearchPost, b: ResearchPost) =>
+    (b.postedAt ?? b.firstSeenAt).localeCompare(a.postedAt ?? a.firstSeenAt),
+  outlier: (a: ResearchPost, b: ResearchPost) => (b.outlierScore ?? -1) - (a.outlierScore ?? -1),
+  views: (a: ResearchPost, b: ResearchPost) => (b.views ?? -1) - (a.views ?? -1),
+};
+
+export function createResearchPostHandlers(db: MockDb) {
+  const state = () => mockResearchPostsOf(db);
+
+  return [
+    http.get(path("research.posts.list"), ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const url = new URL(request.url);
+      const parsed = ResearchPostsQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) return invalid(parsed.error);
+      const query = parsed.data;
+      const rows = state();
+      const offset = query.cursor ? Number.parseInt(query.cursor, 10) || 0 : 0;
+      const limit = query.limit ?? 50;
+      const words = query.q;
+      const matching = rows.posts
+        .filter((post) => workspaceOf(rows, post) === params.workspaceId)
+        .filter((post) => !query.pageId || post.accountId === query.pageId)
+        .filter((post) => !query.platform || post.platform === query.platform)
+        .filter((post) => !query.kind || post.kind === query.kind)
+        .filter(
+          (post) =>
+            query.minOutlier === undefined ||
+            (post.outlierScore !== null && post.outlierScore >= query.minOutlier),
+        )
+        .filter((post) => !query.since || (post.postedAt !== null && post.postedAt >= query.since))
+        .filter((post) => query.extracted === undefined || post.hasIntel === query.extracted)
+        .filter(
+          (post) =>
+            !words ||
+            matches(post.caption, words) ||
+            matches(post.hook, words) ||
+            matches(rows.facts[post.id]?.intel?.transcript ?? null, words),
+        )
+        .sort(SORTS[query.sort ?? "recent"]);
+      const items = matching.slice(offset, offset + limit);
+      const next = offset + limit < matching.length ? String(offset + limit) : null;
+      return HttpResponse.json({ items, nextCursor: next });
+    }),
+  ];
+}

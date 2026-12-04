@@ -41,6 +41,7 @@ import { createOAuthHandlers } from "./oauth";
 import { createPortfolioHandlers } from "./portfolio";
 import { createProgressHandlers } from "./progress";
 import { createResearchHandlers } from "./research-handlers";
+import { createResearchPostHandlers } from "./research-post-handlers";
 import { createReviewQueueHandlers } from "./review-queue";
 import { createSchedulerHandlers } from "./scheduler";
 import { createSeriesHandlers } from "./series";
@@ -323,6 +324,7 @@ export function createHandlers(db: MockDb) {
     ...createSkillDraftHandlers(db),
     ...createStudioRunHandlers(db),
     ...createResearchHandlers(db),
+    ...createResearchPostHandlers(db),
     // Last, so handlers added for the same routes elsewhere take precedence.
     ...createContentItemHandlers(db),
   ];
