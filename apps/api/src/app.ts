@@ -53,6 +53,7 @@ import { register as registerPortfolio } from "./modules/portfolio";
 import { register as registerProduction } from "./modules/production";
 import { register as registerProgress } from "./modules/progress";
 import { register as registerPublisher } from "./modules/publisher";
+import { register as registerResearch } from "./modules/research";
 import { register as registerReviews } from "./modules/reviews";
 import { createScheduler, register as registerScheduler } from "./modules/scheduler";
 import { register as registerSeries } from "./modules/series";
@@ -329,6 +330,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   registerConversations(app, moduleDeps);
   registerKb(app, moduleDeps);
   registerCompetitors(app, moduleDeps);
+  registerResearch(app, moduleDeps);
   registerAssets(app, moduleDeps);
   registerFormats(app, moduleDeps);
   registerSeries(app, moduleDeps);

@@ -1,6 +1,13 @@
+import type { Hono } from "hono";
 import type { ModuleDeps } from "../../deps";
+import type { AppEnv } from "../../types";
+import { serviceFor } from "../content/support";
+import { createResearchCore, type ResearchCore } from "./core";
+import { registerResearchRoutes } from "./routes";
 import { createResearchService, type ResearchService } from "./service";
 
+export type { ResearchCoreDeps } from "./context";
+export { createResearchCore, type ResearchCore } from "./core";
 export {
   type Leaderboard,
   type LeaderboardVideo,
@@ -9,6 +16,7 @@ export {
   outlierScore,
   topicLeaderboard,
 } from "./math";
+export { emptyNiche, loadNiche, type NicheService } from "./niche";
 export {
   type AddVideosResult,
   createResearchService,
@@ -27,8 +35,8 @@ export {
 } from "./store";
 
 /**
- * The research service of the app, built from its module deps. Research has no REST routes yet:
- * the MCP tools read and write it, and competitor scans feed it.
+ * The phase 1 research service: accounts, videos and the topic leaderboard of the legacy MCP
+ * tools (`research.track_account`, `add_videos`, …).
  */
 export function researchServiceFor(deps: ModuleDeps): ResearchService {
   return createResearchService({
@@ -38,4 +46,29 @@ export function researchServiceFor(deps: ModuleDeps): ResearchService {
     platforms: deps.config.platforms,
     logger: deps.logger.child({ module: "research" }),
   });
+}
+
+/** The app's research core (one per deps object), for the REST routes, MCP tools and job hooks. */
+export function researchCoreFor(deps: ModuleDeps): ResearchCore {
+  return serviceFor(deps, "researchCore", () =>
+    createResearchCore({
+      db: deps.db,
+      bus: deps.bus,
+      clock: deps.clock,
+      logger: deps.logger.child({ module: "research" }),
+      assets: deps.assets,
+      jobs: deps.jobs,
+      kb: deps.kb,
+      scheduler: deps.scheduler,
+      presence: deps.presence,
+      capacity: deps.capacity,
+      vault: deps.vault,
+      platforms: deps.config.platforms,
+    }),
+  );
+}
+
+/** Research pages, posts, tasks, scans and the niche (spec 9a). */
+export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
+  return registerResearchRoutes(app, deps, researchCoreFor(deps));
 }
