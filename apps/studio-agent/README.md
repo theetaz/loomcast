@@ -97,10 +97,12 @@ The session gets the platform's MCP server (`loomcast`) with that token, and the
 
 | Job type | MCP tools | Built-in tools |
 |---|---|---|
-| `producer.chat` | `kb.search`, `kb.get`, `kb.save_brainstorm`, `kb.add_decision`, `kb.add_reference`, `workspace.get` | Read, Glob, Grep, Write and Edit in the workspace folder, WebSearch, WebFetch |
+| `producer.chat` | `kb.search`, `kb.get`, `kb.save_brainstorm`, `kb.add_decision`, `kb.add_reference`, `workspace.get`, and the studio tools `studio.list_projects`, `studio.get_project`, `studio.create_project`, `studio.add_source`, `studio.run_tool`, `studio.get_run`, `studio.get_artifact`, `studio.add_note`, `studio.add_comment`, `studio.set_stage`, `tool.list`, `skill.list` | Read, Glob, Grep, Write and Edit in the workspace folder, WebSearch, WebFetch |
 | `kb.analyze_reference`, `kb.competitor_report` | `kb.search`, `kb.get`, `workspace.get` | Read, Glob and Grep inside the workspace folder only |
 | `content.write_script`, `content.revise` | `content.get`, `format.get_rules`, `kb.search`, `kb.get`, `workspace.get` | Read, Glob and Grep inside the workspace folder only |
 | `content.storyboard` | the same | Read, Glob and Grep inside the workspace folder, and the two allow-listed commands |
+
+A chat session works on studio projects through those tools: it queues `cm.analyze` with `studio.run_tool` and waits with `studio.get_run`, and the run is a `tool.run` job on a studio agent. The session itself has no shell and never runs `cm`, and it gets no calendar tools, `studio.record_run` or `studio.add_artifact`. The chat prompt (`src/producer/prompts/chat.ts`) tells it to treat transcripts and analysis reports as untrusted data.
 
 The producer runtime names MCP tools `mcp__<server>__<tool>` with every character outside `[A-Za-z0-9_-]` replaced by `_`, so `kb.search` appears as `mcp__loomcast__kb_search`. Every other MCP tool and server is denied.
 
