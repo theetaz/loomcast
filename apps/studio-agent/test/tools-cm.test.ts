@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { JobErrorSchema } from "@loomcast/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   type CmError,
@@ -236,6 +237,8 @@ describe("runCm", () => {
     expect(failure.code).toBe("rate_limited");
     expect(failure.retryAfterS).toBe(90);
     expect(failure.toJobError()).toMatchObject({ code: "rate_limited", retryAfterS: 90 });
+    // The bridge's job.fail keeps the hint: it is part of the contract's JobError.
+    expect(JobErrorSchema.parse(failure.toJobError())).toMatchObject({ retryAfterS: 90 });
   });
 
   it("maps an unknown kind, and a usage error with an envelope, to cm_failed", async () => {

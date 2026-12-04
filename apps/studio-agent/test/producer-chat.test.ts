@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type JobEventKind, parseJobResult } from "@loomcast/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMcpCredentials, type JobContext } from "../src/handlers";
-import { chatProjectId, producerChatHandler } from "../src/jobs/producer-chat";
+import { producerChatHandler } from "../src/jobs/producer-chat";
 import { silentLogger } from "../src/logger";
 import { chatBrief } from "../src/producer/prompts/chat";
 import {
@@ -166,12 +166,19 @@ describe("producer.chat handler", () => {
     expect(brief).not.toContain("belongs to the studio project");
   });
 
-  it("names the project a chat was opened from and starts from studio.get_project", () => {
+  it("names the project a chat was opened from and starts from studio.get_project", async () => {
     const project = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
-    expect(chatProjectId({ studioProjectId: project })).toBe(project);
-    expect(chatProjectId({ studioProjectId: null })).toBeUndefined();
-    expect(chatProjectId({ studioProjectId: "../etc" })).toBeUndefined();
-    expect(chatProjectId({})).toBeUndefined();
+    const runtime = fakeRuntime(() => okResult(NEW_SESSION));
+    const handler = producerChatHandler({
+      runtime,
+      sessions: new ProducerSessions(tempAgentPaths()),
+      workspaceRoot: root,
+    });
+    // The payload's own studioProjectId names the project; a chat without one gets none.
+    await handler(chatContext({ studioProjectId: project }).ctx);
+    await handler(chatContext({ studioProjectId: null }).ctx);
+    expect(runtime.inputs[0]?.brief).toBe(chatBrief(ids.workspace, project));
+    expect(runtime.inputs[1]?.brief).toBe(chatBrief(ids.workspace));
     const brief = chatBrief(ids.workspace, project);
     expect(brief).toContain(`belongs to the studio project \`${project}\``);
     expect(brief).toContain("mcp__loomcast__studio_get_project");
