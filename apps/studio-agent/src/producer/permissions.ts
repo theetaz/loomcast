@@ -46,6 +46,7 @@ export const BUILTIN_TOOLS = {
   "studio.review": ["Read", "Glob"],
   // Reads its context folder of materialised artifacts; writes go through the MCP tools.
   "studio.run_skill": ["Read", "Glob", "Grep"],
+  "studio.skill_draft": ["Read", "Glob", "Grep"],
 } as const satisfies Record<ProducerJobType, readonly ProducerTool[]>;
 
 const SESSION_LABELS: Record<ProducerJobType, string> = {
@@ -57,6 +58,7 @@ const SESSION_LABELS: Record<ProducerJobType, string> = {
   "content.revise": "revision session, which is read-only",
   "studio.review": "eye review session, which is read-only",
   "studio.run_skill": "skill run session, which writes only through its own run",
+  "studio.skill_draft": "skill author session, which writes only its own draft",
 };
 
 /** Sessions whose reads and searches may not leave the workspace folder. */
@@ -68,6 +70,7 @@ const CONFINED_READ_JOBS: ReadonlySet<ProducerJobType> = new Set<ProducerJobType
   "content.revise",
   "studio.review",
   "studio.run_skill",
+  "studio.skill_draft",
 ]);
 
 /** The longest a guarded command may run, in milliseconds. */
@@ -226,6 +229,9 @@ function checkMcp(
   return deny(`The ${toolName} MCP tool is not available in a ${label}.`);
 }
 
+/** Platform tools whose input names a skill draft. */
+const DRAFT_TOOLS: ReadonlySet<string> = new Set(["skill.get_draft", "skill.save_draft"]);
+
 /** Platform tools whose input names the project they act on. */
 const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "studio.get_project",
@@ -245,8 +251,11 @@ function checkMcpInput(
   scope: McpScope | undefined,
 ): PermissionResult {
   const tool = platformToolOf(toolName);
-  if (jobType !== "studio.run_skill" || tool === undefined) {
+  if ((jobType !== "studio.run_skill" && jobType !== "studio.skill_draft") || tool === undefined) {
     return allow(input);
+  }
+  if (DRAFT_TOOLS.has(tool) && (scope?.draftId === undefined || input.draftId !== scope.draftId)) {
+    return deny(`${tool} may touch only this run's draft, ${scope?.draftId ?? "none"}.`);
   }
   if (PROJECT_TOOLS.has(tool) && input.studioProjectId !== scope?.studioProjectId) {
     return deny(`${tool} may act only on this run's project, ${scope?.studioProjectId ?? "none"}.`);

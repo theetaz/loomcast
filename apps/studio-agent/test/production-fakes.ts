@@ -499,7 +499,12 @@ export class FakePlatform implements PlatformClient {
     if (draft === undefined) {
       throw new PlatformError("skill.get_draft", "not_found", "No draft has that id.");
     }
-    return { draft: structuredClone(draft) as never, checks: [] } as never;
+    return {
+      draft: structuredClone(draft) as never,
+      untrusted: true,
+      checks: [],
+      canPublish: true,
+    };
   }
 
   /** Adds a text artifact to a project, as a run or a person made it. */

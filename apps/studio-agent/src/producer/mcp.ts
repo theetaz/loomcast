@@ -19,6 +19,9 @@ export const PRODUCER_JOB_TYPES = [
   "content.revise",
   "studio.review",
   "studio.run_skill",
+  // Not a job type of its own: `studio.run_skill` with `purpose: "skill_draft"`, whose session
+  // gets the draft tools instead of the project writes.
+  "studio.skill_draft",
 ] as const;
 export type ProducerJobType = (typeof PRODUCER_JOB_TYPES)[number];
 
@@ -76,6 +79,22 @@ export const SKILL_RUN_TOOLS: readonly McpToolName[] = [
 ];
 
 /**
+ * What a skill-author session may do: read the project, its artifacts, the knowledge base, the
+ * research and the tools catalogue, and read and save its own draft (the permission guard checks
+ * the draft id). It never publishes: `skill.publish_draft` needs the owner's admin token.
+ */
+export const SKILL_DRAFT_TOOLS: readonly McpToolName[] = [
+  "studio.get_project",
+  "studio.get_artifact",
+  "kb.search",
+  "kb.get",
+  "tool.list",
+  "skill.get_draft",
+  "skill.save_draft",
+  ...RESEARCH_READS,
+];
+
+/**
  * The platform MCP tools each job type may call. Every other MCP tool, and every other MCP
  * server, is denied. A reference analysis only reads: its transcript is untrusted, so the session
  * must not be able to write to the knowledge base, and neither may a competitor report, which
@@ -102,6 +121,7 @@ export const MCP_TOOL_ALLOW_LIST = {
   // writes the answers and uploads the rebuilt reports with the job token itself.
   "studio.review": [],
   "studio.run_skill": SKILL_RUN_TOOLS,
+  "studio.skill_draft": SKILL_DRAFT_TOOLS,
 } as const satisfies Record<ProducerJobType, readonly McpToolName[]>;
 
 /** The platform tool a qualified name stands for, or undefined for any other name. */

@@ -254,3 +254,103 @@ describe("studio.run_skill (stage)", () => {
     expect(runtime.inputs[0]?.prompt).not.toContain("owner_instruction");
   });
 });
+
+describe("studio.run_skill (skill draft)", () => {
+  const DRAFT = "0d1e2f3a-4b5c-4d6e-8f7a-9b0c1d2e3f4a";
+  const DRAFT_FILES = [
+    { path: "SKILL.md", content: "---\nname: unfolded-hole-ladder-style\n---\n# Style\n" },
+    { path: "skill.json", content: "{}" },
+  ];
+
+  function draftSetup(files: { path: string; content: string }[] = []) {
+    const s = setup();
+    s.fake.skills = [pulledSkill("skill-author", 1, SKILL_FILES)];
+    s.fake.drafts.set(DRAFT, {
+      id: DRAFT,
+      workspaceId: ids.workspace,
+      studioProjectId: PROJECT,
+      name: "unfolded-hole-ladder-style",
+      files,
+      updatedAt: "2026-12-04T09:00:00.000Z",
+    } as never);
+    return s;
+  }
+
+  function draftPayload(s: Setup, overrides: Partial<StudioRunSkillPayload> = {}) {
+    const { stage: _stage, ...rest } = payload(s, {
+      purpose: "skill_draft",
+      skill: { name: "skill-author", version: 1 },
+      draftId: DRAFT,
+      instruction: "Keep it to the hook pattern.",
+      contextArtifactIds: [s.workflow],
+      ...overrides,
+    });
+    return rest;
+  }
+
+  /** A session that saves the draft's files, as skill.save_draft would. */
+  function authoring(s: Setup, save = true) {
+    return fakeRuntime(() => {
+      if (save) {
+        const draft = s.fake.drafts.get(DRAFT) as unknown as Record<string, unknown>;
+        draft.files = DRAFT_FILES;
+        draft.updatedAt = "2026-12-04T10:00:00.000Z";
+      }
+      return "Saved the draft.";
+    });
+  }
+
+  it("runs the author skill on its own draft and reports the saved files", async () => {
+    const s = draftSetup();
+    const runtime = authoring(s);
+    const result = await handlerFor(
+      s,
+      runtime,
+    )(jobContext("studio.run_skill", draftPayload(s)).ctx);
+    const input = runtime.inputs[0];
+    expect(input?.jobType).toBe("studio.skill_draft");
+    expect(input?.mcpScope).toEqual({ studioProjectId: PROJECT, runId: RUN, draftId: DRAFT });
+    expect(input?.skills?.map((skill) => skill.name)).toEqual(["skill-author"]);
+    expect(input?.brief).toContain(`draftId: "${DRAFT}"`);
+    expect(input?.brief).toContain("unfolded-hole-ladder-style");
+    expect(input?.prompt).toContain("Write the first version");
+    expect(input?.prompt).toContain("Notes for the author");
+    expect(result.artifactIds).toEqual([]);
+    expect(result.summary).toBe(
+      "Drafted the skill unfolded-hole-ladder-style: 2 files, 0 warnings, 0 errors.",
+    );
+    expect(result.data).toMatchObject({ purpose: "skill_draft", draftId: DRAFT, files: 2 });
+    // The draft run never adds artifacts to the project.
+    expect(s.fake.toolCalls("studio.add_artifact")).toEqual([]);
+  });
+
+  it("asks for a revision when the draft already has files", async () => {
+    const s = draftSetup(DRAFT_FILES);
+    const runtime = authoring(s);
+    const result = await handlerFor(
+      s,
+      runtime,
+    )(jobContext("studio.run_skill", draftPayload(s, { instruction: "Shorter hook." })).ctx);
+    expect(runtime.inputs[0]?.prompt).toContain("Revise the draft");
+    expect(runtime.inputs[0]?.prompt).toContain("What should change");
+    expect(result.summary).toMatch(/^Revised the skill/);
+  });
+
+  it("fails as output_missing when the author did not save the draft", async () => {
+    const s = draftSetup();
+    await expect(
+      handlerFor(s, authoring(s, false))(jobContext("studio.run_skill", draftPayload(s)).ctx),
+    ).rejects.toMatchObject({ code: "output_missing" });
+  });
+
+  it("refuses a draft of another project before the session starts", async () => {
+    const s = draftSetup();
+    (s.fake.drafts.get(DRAFT) as unknown as Record<string, unknown>).studioProjectId =
+      OTHER_PROJECT;
+    const runtime = authoring(s);
+    await expect(
+      handlerFor(s, runtime)(jobContext("studio.run_skill", draftPayload(s)).ctx),
+    ).rejects.toMatchObject({ code: "invalid_payload" });
+    expect(runtime.inputs).toHaveLength(0);
+  });
+});
