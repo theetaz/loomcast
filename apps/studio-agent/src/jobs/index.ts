@@ -70,6 +70,11 @@ const optionalHandlers: readonly OptionalHandler[] = [
     "skills.sync",
     async () => (await import("./skills-sync")).createSkillsSyncHandler,
   ),
+  // Advertised only when `cm doctor` finds a usable Content Machine workspace.
+  {
+    type: "tool.run",
+    install: async (registry, deps) => (await import("./tool-run")).installToolRun(registry, deps),
+  },
 ];
 
 /** Builds the fixed allow-list of job handlers. Nothing else can run on this agent. */

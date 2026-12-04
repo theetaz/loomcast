@@ -165,6 +165,34 @@ export async function uploadFile(options: UploadFileOptions): Promise<UploadResu
   }
 }
 
+export interface PutFileOptions {
+  readonly upload: UploadInstructions;
+  readonly path: string;
+  readonly bytes: number;
+  readonly signal: AbortSignal;
+  /** PUT attempts, including the first. Defaults to 3. */
+  readonly attempts?: number;
+  readonly fetch?: FetchLike;
+  readonly sleep?: Sleep;
+}
+
+/**
+ * PUTs one file to signed upload instructions with exactly the signed headers, streaming it from
+ * disk and retrying network errors and 408/429/5xx answers.
+ */
+export async function putFile(options: PutFileOptions): Promise<void> {
+  await putWithRetry(
+    options.fetch ?? fetch,
+    options.sleep ?? defaultSleep,
+    options.upload,
+    options.path,
+    options.bytes,
+    options.signal,
+    0,
+    Math.max(1, options.attempts ?? UPLOAD_ATTEMPTS),
+  );
+}
+
 /** PUTs the file until it is stored; returns the number of attempts used so far. */
 async function putWithRetry(
   fetchImpl: FetchLike,

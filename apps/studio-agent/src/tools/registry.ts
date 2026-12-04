@@ -93,3 +93,148 @@ export function cmArgv<T extends RunnableTool>(tool: T, args: unknown, target: C
       return options;
   }
 }
+
+// What each tool's run uploads (spec decision 12: a bounded set). Text is sent inline up to the
+// artifact text cap; images and videos are uploaded as `studio` assets. Not uploaded: the full
+// `breakdown.json`, the stems, `sfx/`, `report.html` and every other file; the run's
+// `data.cmItem` says where they are on the Mac.
+
+/** Where a rule's files are: the item folder, or its `analysis/` folder. */
+export type OutputBase = "item" | "analysis";
+
+export type OutputRule =
+  /** One text file sent inline. `transcript` renders `transcript.json` as timed plain text. */
+  | {
+      readonly type: "text";
+      readonly role: string;
+      readonly kind: "document" | "data";
+      readonly base: OutputBase;
+      readonly file: string;
+      readonly required: boolean;
+      readonly render?: "transcript";
+      /** The artifact's title; defaults to the file name. */
+      readonly title?: string;
+    }
+  /** One image file. */
+  | {
+      readonly type: "image";
+      readonly role: string;
+      readonly base: OutputBase;
+      readonly file: string;
+    }
+  /** Images in a folder whose names match, sorted by name, at most `max`, evenly spread. */
+  | {
+      readonly type: "images";
+      readonly role: string;
+      readonly base: OutputBase;
+      readonly folder: string;
+      readonly pattern: RegExp;
+      readonly max: number;
+    }
+  /** The media files `meta.json` names, only for a link target, each at most `maxBytes`. */
+  | { readonly type: "media"; readonly role: string; readonly maxBytes: number };
+
+const MiB = 1024 * 1024;
+
+/** The most frames a decode uploads. */
+export const DECODE_FRAMES_MAX = 24;
+/** The most shot contact sheets an analysis uploads. */
+export const ANALYSIS_SHOTS_MAX = 40;
+/** The largest downloaded video uploaded. */
+export const DOWNLOAD_MEDIA_MAX_BYTES = 300 * MiB;
+/** The largest image uploaded. */
+export const IMAGE_MAX_BYTES = 20 * MiB;
+
+export const TOOL_OUTPUTS: { readonly [T in RunnableTool]: readonly OutputRule[] } = {
+  "cm.download": [
+    {
+      type: "text",
+      role: "download.meta",
+      kind: "data",
+      base: "item",
+      file: "meta.json",
+      required: true,
+    },
+    { type: "media", role: "download.media", maxBytes: DOWNLOAD_MEDIA_MAX_BYTES },
+  ],
+  "cm.decode": [
+    {
+      type: "text",
+      role: "decode.transcript",
+      kind: "document",
+      base: "item",
+      file: "transcript.json",
+      required: false,
+      render: "transcript",
+      title: "transcript.txt",
+    },
+    {
+      type: "text",
+      role: "decode.timeline",
+      kind: "data",
+      base: "item",
+      file: "timeline.json",
+      required: true,
+    },
+    {
+      type: "images",
+      role: "decode.frames",
+      base: "item",
+      folder: "frames",
+      pattern: /^t\d+\.\d+\.(jpe?g|png|webp)$/i,
+      max: DECODE_FRAMES_MAX,
+    },
+  ],
+  "cm.analyze": [
+    {
+      type: "text",
+      role: "analysis.workflow",
+      kind: "document",
+      base: "analysis",
+      file: "workflow.md",
+      required: true,
+    },
+    {
+      type: "text",
+      role: "analysis.video",
+      kind: "document",
+      base: "analysis",
+      file: "VIDEO.md",
+      required: false,
+    },
+    {
+      type: "text",
+      role: "analysis.report",
+      kind: "document",
+      base: "analysis",
+      file: "report.md",
+      required: false,
+    },
+    {
+      type: "text",
+      role: "analysis.script",
+      kind: "document",
+      base: "analysis",
+      file: "voiceover.txt",
+      required: false,
+    },
+    { type: "image", role: "analysis.storyboard", base: "analysis", file: "storyboard.jpg" },
+    {
+      type: "images",
+      role: "analysis.shots",
+      base: "analysis",
+      folder: "shots",
+      // The contact sheet of each shot; its first, last and element frames stay on the Mac.
+      pattern: /^shot_\d+\.(jpe?g|png|webp)$/i,
+      max: ANALYSIS_SHOTS_MAX,
+    },
+    {
+      type: "text",
+      role: "analysis.workflow-data",
+      kind: "data",
+      base: "analysis",
+      file: "workflow.json",
+      required: false,
+    },
+  ],
+};
