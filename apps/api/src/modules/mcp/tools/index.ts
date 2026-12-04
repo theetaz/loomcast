@@ -10,12 +10,14 @@ import { progressServiceFor } from "../../progress";
 import { researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
-import { skillsServiceFor } from "../../skills";
+import { skillCatalogServiceFor, skillsServiceFor } from "../../skills";
+import { toolCatalogServiceFor } from "../../tools";
 import { createWorkspacesService } from "../../workspaces/service";
 import { createAdminTools } from "./admin";
 import { createAnalyticsTools } from "./analytics";
 import { createAssetTools } from "./assets";
 import { createCalendarTools } from "./calendar";
+import { createCatalogTools } from "./catalog";
 import { createKbTools } from "./kb";
 import { createOwnerTools } from "./owner";
 import { createPipelineTools } from "./pipeline";
@@ -30,6 +32,7 @@ export { type AdminToolsDeps, createAdminTools } from "./admin";
 export { type AnalyticsToolsDeps, createAnalyticsTools } from "./analytics";
 export { type AssetToolsDeps, createAssetTools } from "./assets";
 export { type CalendarToolsDeps, createCalendarTools } from "./calendar";
+export { type CatalogToolsDeps, createCatalogTools } from "./catalog";
 export { createKbTools, type KbToolsDeps, kbEntryUrl, workspaceIdFromCwd } from "./kb";
 export { createOwnerTools, type OwnerToolsDeps } from "./owner";
 export { createPipelineTools, type PipelineToolsDeps, tokenActor } from "./pipeline";
@@ -89,5 +92,10 @@ export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
     ...createProgressTools({ progress: progressServiceFor(deps), workspaces }),
     ...createResearchTools({ research: researchServiceFor(deps), workspaces }),
     ...createAnalyticsTools({ analytics: createAnalyticsService(db), workspaces }),
+    ...createCatalogTools({
+      tools: toolCatalogServiceFor(deps),
+      skillCatalog: skillCatalogServiceFor(deps),
+      workspaces,
+    }),
   ];
 }
