@@ -117,6 +117,13 @@ export function registerResearchRoutes(
     return c.json(await research.posts.extract(input, actor, { interactive: true }), 200);
   });
 
+  router.get(routes["research.posts.get"].path, async (c) => {
+    userStudioActor(c);
+    const detail = await research.posts.get(idParam(c));
+    if (detail === null) throw notFound("No research post has that id.");
+    return c.json(detail, 200);
+  });
+
   router.get(routes["research.tasks.list"].path, async (c) => {
     userStudioActor(c);
     const query = readQuery(c, ResearchTasksQuerySchema);

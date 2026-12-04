@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
 import { transaction } from "../../lib/db";
 import { createResearchContext, type ResearchCoreDeps } from "./context";
+import { createIngestService, type IngestService } from "./ingest";
 import { type ListingOrigin, parseListing, type StoredListing, storeListing } from "./listing";
 import { createNicheService, type NicheService } from "./niche";
 import { listInstagramOfficially, type OfficialListing } from "./official";
@@ -20,6 +21,8 @@ export interface ResearchCore {
   pages: PagesService;
   posts: PostsService & { extract: TasksService["extract"] };
   tasks: TasksService;
+  /** What research jobs send back, for the job token of the task's own job. */
+  ingest: IngestService;
   listings: {
     /**
      * Validates and stores one listing of a page (400 for an invalid listing), in `executor` or
@@ -57,6 +60,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     tasks.queueFirstListings(tx, rows, actor.kind === "system" ? null : actor.userId);
   pageHooks.onRemoving = (page) => tasks.cancelForPage(page.id);
   const posts = { ...createPostsService(ctx), extract: tasks.extract };
+  const ingest = createIngestService(ctx, pages, posts);
   const listings: ResearchCore["listings"] = {
     async store(pageId, value, origin, executor) {
       const listing = parseListing(value);
@@ -98,5 +102,5 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
       return count;
     });
   }
-  return { niche, pages, posts, tasks, listings, recompute, idle: () => ctx.idle() };
+  return { niche, pages, posts, tasks, ingest, listings, recompute, idle: () => ctx.idle() };
 }

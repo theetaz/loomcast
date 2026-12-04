@@ -1,15 +1,36 @@
-import type { CursorPage, ResearchPost, ResearchPostsQuery } from "@loomcast/contracts";
+import type {
+  CursorPage,
+  ResearchPost,
+  ResearchPostDetail,
+  ResearchPostsQuery,
+} from "@loomcast/contracts";
 import {
   type ResearchVideoRow,
   researchAccounts,
   researchPostIntel,
+  researchTasks,
+  researchVideoSnapshots,
   researchVideos,
 } from "@loomcast/db";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Executor } from "../../lib/db";
 import { validationFailed } from "../../lib/errors";
 import { isId, type ResearchContext } from "./context";
-import { iso, postedOrSeen } from "./mappers";
+import { loadIntel } from "./intel";
+import { iso, postedOrSeen, toPageRef, toResearchPages, toResearchTasks } from "./mappers";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -141,6 +162,11 @@ function decode(cursor: string): { value: number; id: string } {
 }
 
 export interface PostsService {
+  /**
+   * The "what we know" page of a post: its numbers over time, intel, shots, frames, the signed
+   * sprite and its newest extraction task.
+   */
+  get(id: string): Promise<ResearchPostDetail | null>;
   /** `research.posts.list`: filters, full-text search and sorts, newest-first ties by id. */
   list(workspaceId: string, query: ResearchPostsQuery): Promise<CursorPage<ResearchPost> | null>;
   workspaceOf(id: string): Promise<string | null>;
@@ -164,6 +190,52 @@ export function createPostsService(ctx: ResearchContext): PostsService {
 
     async workspaceOf(id) {
       return (await row(id))?.workspaceId ?? null;
+    },
+
+    async get(id) {
+      const post = await row(id);
+      if (post === null) return null;
+      const [account] = await db
+        .select()
+        .from(researchAccounts)
+        .where(eq(researchAccounts.id, post.accountId));
+      if (account === undefined) return null;
+      const [[page], [mapped], stored, snapshots, [task]] = await Promise.all([
+        toResearchPages(db, [account], ctx.live),
+        toResearchPosts(ctx, db, [post]),
+        loadIntel(db, post, account.handle),
+        db
+          .select()
+          .from(researchVideoSnapshots)
+          .where(eq(researchVideoSnapshots.videoId, post.id))
+          .orderBy(asc(researchVideoSnapshots.capturedAt)),
+        db
+          .select()
+          .from(researchTasks)
+          .where(and(eq(researchTasks.videoId, post.id), eq(researchTasks.kind, "extract")))
+          .orderBy(desc(researchTasks.createdAt))
+          .limit(1),
+      ]);
+      if (page === undefined || mapped === undefined) return null;
+      const layout = stored.row?.spriteLayout ?? null;
+      const spriteUrl = await frameUrl(ctx, stored.row?.spriteAssetId ?? null);
+      return {
+        post: mapped,
+        page: toPageRef(page),
+        intel: stored.intel,
+        shots: stored.shots,
+        frames: stored.frames,
+        sprite: spriteUrl === null || layout === null ? null : { url: spriteUrl, ...layout },
+        snapshots: snapshots.map((snapshot) => ({
+          capturedAt: snapshot.capturedAt.toISOString(),
+          views: snapshot.views,
+          likes: snapshot.likes,
+          comments: snapshot.comments,
+          shares: snapshot.shares,
+        })),
+        task:
+          task === undefined ? null : ((await toResearchTasks(db, [task], ctx.live))[0] ?? null),
+      };
     },
 
     async list(workspaceId, query) {

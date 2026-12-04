@@ -1,4 +1,4 @@
-import type { ProfileListing } from "@loomcast/contracts";
+import type { PostIntelInput, ProfileListing } from "@loomcast/contracts";
 import type { Database } from "@loomcast/db";
 import { createEventBus, type EventBus } from "../src/lib/bus";
 import { createLogger } from "../src/lib/logger";
@@ -137,4 +137,86 @@ export function tiktokListing(
       };
     }),
   };
+}
+
+/** A full-depth intel of `post` with three shots and three kept frames. */
+export function intelFor(
+  post: { platform: string; externalId: string; url: string | null },
+  overrides: Partial<PostIntelInput> = {},
+): PostIntelInput {
+  const hash = "8f3a1c0e5b7d2946";
+  return {
+    intelVersion: 1,
+    depth: "full",
+    reviewed: false,
+    source: {
+      platform: post.platform as "tiktok",
+      url: post.url ?? "",
+      externalId: post.externalId,
+      handle: null,
+    },
+    durationS: 71,
+    aspect: "9:16",
+    language: "en",
+    transcript: "If you dig a hole sideways, you have a cave.",
+    lines: [{ startS: 0, endS: 2.4, text: "If you dig a hole sideways, you have a cave." }],
+    hook: {
+      words: "If you dig a hole sideways",
+      endS: 2.4,
+      visual: "A shovel",
+      onScreenText: null,
+      type: "if-you",
+      patternKey: null,
+    },
+    beats: [{ label: "Setup", role: "hook", startS: 0, endS: 2.4, summary: "A hole." }],
+    pacing: { shots: 3, avgShotS: 23.7, cutsPerMinute: 2.5, wordsPerMinute: 160, speechShare: 0.9 },
+    textStyle: null,
+    captions: null,
+    voice: { present: true, source: "human", gender: null, language: "en" },
+    music: null,
+    sfx: [],
+    madeWith: { "3d_render": 1 },
+    palette: [{ hex: "#1a1c20", share: 1 }],
+    cta: null,
+    summary: "A build ladder.",
+    takeaways: ["One problem per beat."],
+    engagement: null,
+    hookPhash: hash,
+    styleVec: Array.from({ length: 48 }, (_, i) => (i % 10) / 10),
+    spriteLayout: { cols: 6, rows: 2, cellW: 320, cellH: 568 },
+    cmVersion: "0.21.0",
+    shots: [0, 1, 2].map((idx) => ({
+      idx,
+      startS: idx * 20,
+      endS: idx * 20 + 20,
+      madeWith: "3d_render",
+      route: "blender",
+      role: idx === 0 ? ("hook" as const) : ("info" as const),
+      shows: "A machine",
+      camera: null,
+      transition: null,
+      onScreenText: null,
+      confidence: 0.8,
+    })),
+    frames: [
+      { idx: 0, shotIdx: 0, tS: 0.5, role: "hook" as const },
+      { idx: 1, shotIdx: 1, tS: 30, role: "shot" as const },
+      { idx: 2, shotIdx: null, tS: 70, role: "end" as const },
+    ].map((frame) => ({
+      ...frame,
+      phash: "ff00000000000001",
+      dhash: "0f0e0d0c0b0a0908",
+      palette: [{ hex: "#1a1c20", share: 0.7 }],
+      textDensity: 0.1,
+      layout: [0, 0, 0, 0, 0.2, 0, 0, 0.4, 1],
+      textSource: "ocr" as const,
+    })),
+    warnings: [],
+    ...overrides,
+  };
+}
+
+/** The job token of a task's current job, as a studio agent calls with it. */
+export function jobToken(userId: string, jobId: string | null): StudioActor {
+  return { kind: "token", tokenId: "00000000-0000-4000-8000-0000000000aa", userId, jobId };
 }
