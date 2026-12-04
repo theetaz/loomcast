@@ -6,13 +6,14 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
   listSchema,
+  SkillCatalogEntrySchema,
   type SkillFile,
   SkillSummarySchema,
   SkillVersionDetailSchema,
   SkillVersionSummarySchema,
   skillChecksumInput,
 } from "@loomcast/contracts";
-import { auditLog, jobs, skills, skillVersions } from "@loomcast/db";
+import { auditLog, jobs, skills, skillVersions, workspaces } from "@loomcast/db";
 import { and, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readSkillSources, runSkills } from "../src/cli/skills";
@@ -271,6 +272,137 @@ describe("skills service", () => {
     expect(result.created).toBe(true);
     expect(result.syncJobId).toBeNull();
     expect(result.version.publishedByUser).toBeNull();
+  });
+});
+
+/** Files whose skill.json declares what the skill produces, with a sample file. */
+function declaredFiles(
+  name: string,
+  body: string,
+  extra: Record<string, unknown> = {},
+): SkillFile[] {
+  return [
+    { path: "SKILL.md", content: body },
+    {
+      path: "skill.json",
+      content: JSON.stringify({
+        name,
+        kind: "skill",
+        description: `About ${name}.`,
+        produces: { type: "reel", label: "Explainer reel" },
+        stages: ["render", "script", "research"],
+        tools: ["cm.say", "blender"],
+        inputs: ["A machine"],
+        origin: "ours",
+        samples: [{ title: "Script", path: "samples/script.txt" }],
+        ...extra,
+      }),
+    },
+    { path: "samples/script.txt", content: "If you drill a hole…" },
+  ];
+}
+
+async function storedMeta(name: string) {
+  const [row] = await h.db.select({ meta: skills.meta }).from(skills).where(eq(skills.name, name));
+  return row?.meta;
+}
+
+describe("skill manifests", () => {
+  it("stores what skill.json declares as the skill's meta, stages in step order", async () => {
+    const name = uniqueName("meta");
+    await service.publish({ name, kind: "skill", files: declaredFiles(name, "a") }, actor);
+    expect(await storedMeta(name)).toEqual({
+      produces: { type: "reel", label: "Explainer reel" },
+      stages: ["research", "script", "render"],
+      tools: ["cm.say", "blender"],
+      inputs: ["A machine"],
+      origin: "ours",
+      samples: [{ title: "Script", path: "samples/script.txt" }],
+    });
+
+    // A version whose skill.json drops the fields clears them; one without skill.json too.
+    await service.publish({ name, kind: "skill", files: filesOf(name, "b") }, actor);
+    expect(await storedMeta(name)).toMatchObject({ produces: null, stages: [], samples: [] });
+
+    // Publishing the first files again restores that version and its meta.
+    const restored = await service.publish(
+      { name, kind: "skill", files: declaredFiles(name, "a") },
+      actor,
+    );
+    expect(restored.restored).toBe(true);
+    expect(await storedMeta(name)).toMatchObject({ produces: { type: "reel" } });
+  });
+
+  it("fills in the meta of a skill stored before it, without a new version", async () => {
+    const name = uniqueName("backfill");
+    const files = declaredFiles(name, "a");
+    await service.publish({ name, kind: "skill", files }, actor);
+    await h.db.update(skills).set({ meta: {} }).where(eq(skills.name, name));
+    const again = await service.publish({ name, kind: "skill", files }, actor);
+    expect(again.created).toBe(false);
+    expect(again.version.version).toBe(1);
+    expect(await storedMeta(name)).toMatchObject({ produces: { type: "reel" } });
+  });
+
+  it("refuses a sample path that is not a file of the skill, and unknown output types", async () => {
+    const name = uniqueName("samples");
+    const missing = await rejection(
+      service.publish(
+        {
+          name,
+          kind: "skill",
+          files: declaredFiles(name, "a", {
+            samples: [{ title: "Gone", path: "samples/gone.txt" }],
+          }),
+        },
+        actor,
+      ),
+    );
+    expect(missing.status).toBe(400);
+    expect(JSON.stringify(missing.details)).toContain("samples/gone.txt");
+
+    const unknown = await rejection(
+      service.publish(
+        {
+          name,
+          kind: "skill",
+          files: declaredFiles(name, "a", { produces: { type: "podcast", label: "x" } }),
+        },
+        actor,
+      ),
+    );
+    expect(unknown.status).toBe(400);
+  });
+
+  it("lists each skill with its output, stages, tools and derived scope", async () => {
+    const [workspace] = await h.db
+      .select({ slug: workspaces.slug })
+      .from(workspaces)
+      .where(eq(workspaces.status, "active"))
+      .limit(1);
+    if (workspace === undefined) throw new Error("no workspace");
+    const own = `${workspace.slug}-reel`;
+    const vendor = uniqueName("vendor");
+    await service.publish({ name: own, kind: "skill", files: declaredFiles(own, "a") }, actor);
+    await service.publish(
+      { name: vendor, kind: "skill", files: declaredFiles(vendor, "a", { origin: "upstream" }) },
+      actor,
+    );
+
+    const list = await call(h, "GET", "/api/skills");
+    expect(list.status).toBe(200);
+    const items = listSchema(SkillCatalogEntrySchema).parse(await list.json()).items;
+    expect(items.find((skill) => skill.name === own)).toMatchObject({
+      produces: { type: "reel", label: "Explainer reel" },
+      stages: ["research", "script", "render"],
+      tools: ["cm.say", "blender"],
+      inputs: ["A machine"],
+      origin: "ours",
+      scope: "workspace",
+      workspaceSlug: workspace.slug,
+      usage: null,
+    });
+    expect(items.find((skill) => skill.name === vendor)).toMatchObject({ scope: "vendor" });
   });
 });
 

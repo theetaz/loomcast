@@ -1,18 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   type ActorKind,
+  missingSamplePaths,
   SKILL_CHANGELOG_MAX_LENGTH,
   SKILL_MANIFEST_PATH,
+  type SkillCatalogEntry,
   type SkillFile,
   SkillFilesSchema,
   type SkillKind,
   SkillKindSchema,
   SkillManifestSchema,
+  type SkillMeta,
   SkillNameSchema,
-  type SkillSummary,
   type SkillVersionDetail,
   type SkillVersionSummary,
   skillChecksumInput,
+  skillMetaFromManifest,
 } from "@loomcast/contracts";
 import {
   type Database,
@@ -32,7 +35,13 @@ import { conflict, validationFailed } from "../../lib/errors";
 import { issueDetails } from "../../lib/http";
 import type { Logger } from "../../lib/logger";
 import type { JobsService } from "../jobs/service";
-import { toSkillSummary, toSkillVersionDetail, toSkillVersionSummary } from "./mappers";
+import {
+  sameSkillMeta,
+  skillMetaOf,
+  toSkillCatalogEntry,
+  toSkillVersionDetail,
+  toSkillVersionSummary,
+} from "./mappers";
 
 /**
  * Who publishes a skill: a user's MCP token (`token`, `id` is the token), a signed-in user, or the
@@ -74,13 +83,19 @@ export interface SkillsService {
    * `skill.published` and queues one `skills.sync` job (idempotency key `skills:<checksum>`) so
    * studio agents pull it.
    *
+   * The current version's `skill.json` is stored as the skill's `meta` (what it produces, its
+   * stages, tools, inputs, origin and samples); a version without one stores the empty meta.
+   *
    * 400 `validation_failed` for an invalid name, kind, file set or `skill.json` (which, when
-   * present, must name the same skill and kind). 409 `conflict` when the skill exists with another
-   * kind.
+   * present, must name the same skill and kind, and whose sample paths must be files of the
+   * skill). 409 `conflict` when the skill exists with another kind.
    */
   publish(input: PublishSkillInput, actor: SkillActor): Promise<PublishSkillResult>;
-  /** Every skill with its current version, by name. */
-  list(): Promise<SkillSummary[]>;
+  /**
+   * Every skill with its current version and what its manifest declares, by name. The scope is
+   * derived from the name and the workspace slugs; usage and the sample strip are left null.
+   */
+  list(): Promise<SkillCatalogEntry[]>;
   /** One version with its files: the current one, or `version`. Null when there is none. */
   get(name: string, version?: number): Promise<SkillVersionDetail | null>;
   /** Every version of a skill, newest first. Null for an unknown skill. */
@@ -108,8 +123,13 @@ const PublishSkillInputSchema = z.object({
   changelog: z.string().trim().max(SKILL_CHANGELOG_MAX_LENGTH).optional(),
 });
 
-/** The input checked again (the CLI and other callers skip the MCP schema), with the manifest. */
-function parsePublishInput(input: PublishSkillInput): z.output<typeof PublishSkillInputSchema> {
+type ParsedPublishInput = z.output<typeof PublishSkillInputSchema> & { meta: SkillMeta };
+
+/**
+ * The input checked again (the CLI and other callers skip the MCP schema), with the meta of its
+ * manifest.
+ */
+function parsePublishInput(input: PublishSkillInput): ParsedPublishInput {
   const parsed = PublishSkillInputSchema.safeParse(input);
   if (!parsed.success) {
     throw validationFailed(issueDetails(parsed.error), "The skill is not valid.");
@@ -139,8 +159,19 @@ function parsePublishInput(input: PublishSkillInput): z.output<typeof PublishSki
         { path, message: "skill.json must name the same skill and kind as the publish" },
       ]);
     }
+    const meta = skillMetaFromManifest(manifest.data);
+    const missing = missingSamplePaths(meta, files);
+    if (missing.length > 0) {
+      throw validationFailed(
+        missing.map((sample) => ({
+          path,
+          message: `skill.json: the sample ${sample} is not a file of the skill`,
+        })),
+      );
+    }
+    return { ...parsed.data, meta };
   }
-  return parsed.data;
+  return { ...parsed.data, meta: skillMetaFromManifest(null) };
 }
 
 async function skillByName(executor: Executor, name: string): Promise<SkillRow | null> {
@@ -210,7 +241,7 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
   /** Inserts the skill and its version 1 (the current-version key is deferred). */
   async function createSkill(
     tx: Transaction,
-    input: z.output<typeof PublishSkillInputSchema>,
+    input: ParsedPublishInput,
     checksum: string,
     actor: SkillActor,
   ): Promise<{ skill: SkillRow; version: SkillVersionRow } | null> {
@@ -218,7 +249,13 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
     const versionId = randomUUID();
     const [skill] = await tx
       .insert(skills)
-      .values({ id: skillId, name: input.name, kind: input.kind, currentVersionId: versionId })
+      .values({
+        id: skillId,
+        name: input.name,
+        kind: input.kind,
+        currentVersionId: versionId,
+        meta: input.meta,
+      })
       .onConflictDoNothing({ target: skills.name })
       .returning();
     if (skill === undefined) {
@@ -306,6 +343,10 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
           .limit(1);
         if (same !== undefined) {
           if (same.id === skill.currentVersionId) {
+            // A skill stored before its meta was kept gets it now, without a new version.
+            if (!sameSkillMeta(skill.meta, parsed.meta)) {
+              await tx.update(skills).set({ meta: parsed.meta }).where(eq(skills.id, skill.id));
+            }
             return {
               version: toSkillVersionSummary(skill, same),
               created: false,
@@ -316,7 +357,7 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
           // The files of an earlier version: make it current again.
           const [restored] = await tx
             .update(skills)
-            .set({ currentVersionId: same.id })
+            .set({ currentVersionId: same.id, meta: skillMetaOf(same.files) })
             .where(eq(skills.id, skill.id))
             .returning();
           return finish(tx, restored ?? skill, same, "skill.restored", false);
@@ -343,7 +384,7 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
         }
         const [updated] = await tx
           .update(skills)
-          .set({ currentVersionId: version.id })
+          .set({ currentVersionId: version.id, meta: parsed.meta })
           .where(eq(skills.id, skill.id))
           .returning();
         return finish(tx, updated ?? skill, version, "skill.published", true);
@@ -356,7 +397,10 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
         .from(skills)
         .innerJoin(skillVersions, eq(skillVersions.id, skills.currentVersionId))
         .orderBy(asc(skills.name));
-      return rows.map(({ skill, current }) => toSkillSummary(skill, current));
+      const slugs = (await db.select({ slug: workspaces.slug }).from(workspaces)).map(
+        (row) => row.slug,
+      );
+      return rows.map(({ skill, current }) => toSkillCatalogEntry(skill, current, slugs));
     },
 
     async get(name, version) {

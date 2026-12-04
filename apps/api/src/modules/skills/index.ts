@@ -9,7 +9,15 @@ import { serviceFor, workspaceExists } from "../content/support";
 import { createSkillsService, type SkillsService, type SkillsServiceDeps } from "./service";
 import { createSkillUsageService, type SkillUsageService } from "./usage";
 
-export { skillBytes, skillDescription, toSkillSummary, toSkillVersionSummary } from "./mappers";
+export {
+  readSkillMeta,
+  skillBytes,
+  skillDescription,
+  skillMetaOf,
+  toSkillCatalogEntry,
+  toSkillSummary,
+  toSkillVersionSummary,
+} from "./mappers";
 export {
   createSkillsService,
   type PublishSkillInput,
