@@ -11,6 +11,7 @@ import {
   DialogTrigger,
 } from "@loomcast/ui/components/dialog";
 import { Label } from "@loomcast/ui/components/label";
+import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import {
   Select,
   SelectContent,
@@ -163,44 +164,48 @@ function AddPagesForm({ workspaceId, onAdded }: { workspaceId: string; onAdded: 
       </div>
 
       {shown.length > 0 ? (
-        <ul aria-label="Pages to add" className="grid max-h-40 gap-1 overflow-y-auto text-sm">
-          {shown.map((entry) => {
-            const bad = entry.problem ?? (refused?.line === entry.line ? "Refused" : null);
-            return (
-              <li
-                key={entry.line}
-                data-invalid={bad ? "" : undefined}
-                className="flex min-w-0 items-center gap-2"
-              >
-                <span className="w-6 shrink-0 text-right text-muted-foreground text-xs tabular-nums">
-                  {entry.line}
-                </span>
-                {entry.profile ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "size-2 shrink-0 rounded-full",
-                        RESEARCH_PLATFORM_BG[entry.profile.platform],
-                      )}
-                    />
-                    <span className="truncate text-foreground">{pageName(entry.profile)}</span>
-                    <span className="shrink-0 text-muted-foreground text-xs">
-                      {RESEARCH_PLATFORM_LABELS[entry.profile.platform]}
-                    </span>
-                  </>
-                ) : (
-                  <span className="truncate font-mono text-muted-foreground text-xs">
-                    {entry.input}
+        <ScrollArea viewportClassName="max-h-40">
+          <ul aria-label="Pages to add" className="grid gap-1 text-sm">
+            {shown.map((entry) => {
+              const bad = entry.problem ?? (refused?.line === entry.line ? "Refused" : null);
+              return (
+                <li
+                  key={entry.line}
+                  data-invalid={bad ? "" : undefined}
+                  className="flex min-w-0 items-center gap-2"
+                >
+                  <span className="w-6 shrink-0 text-right text-muted-foreground text-xs tabular-nums">
+                    {entry.line}
                   </span>
-                )}
-                {entry.problem ? (
-                  <span className="ml-auto shrink-0 text-destructive text-xs">{entry.problem}</span>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+                  {entry.profile ? (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "size-2 shrink-0 rounded-full",
+                          RESEARCH_PLATFORM_BG[entry.profile.platform],
+                        )}
+                      />
+                      <span className="truncate text-foreground">{pageName(entry.profile)}</span>
+                      <span className="shrink-0 text-muted-foreground text-xs">
+                        {RESEARCH_PLATFORM_LABELS[entry.profile.platform]}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="truncate font-mono text-muted-foreground text-xs">
+                      {entry.input}
+                    </span>
+                  )}
+                  {entry.problem ? (
+                    <span className="ml-auto shrink-0 text-destructive text-xs">
+                      {entry.problem}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </ScrollArea>
       ) : null}
 
       {problem || add.error ? (
