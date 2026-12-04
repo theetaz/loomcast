@@ -27,6 +27,8 @@ export const BRIDGE_LIMITS = {
   maxStreamTextLength: 32_768,
   /** Most job types an agent may advertise in `hello`. */
   maxJobTypes: 64,
+  /** Most runnable tools an agent may advertise in `hello.capabilities`. */
+  maxTools: 64,
   /** Most jobs in `hello.resume` and in one `job.heartbeat`. */
   maxJobsPerMessage: 256,
   /** Above this many buffered bytes the agent drops `job.stream` deltas. */

@@ -4,6 +4,7 @@ import { IdSchema, JsonObjectSchema } from "../common";
 import { JobTypeSchema } from "../enums";
 import { CreditsSchema } from "../jobs/concurrency";
 import { JobEventSchema } from "../jobs/durable-events";
+import { ToolIdSchema } from "../studio/tools";
 import { BRIDGE_LIMITS, PROTOCOL_VERSION } from "./constants";
 import { bridgeMessage } from "./envelope";
 
@@ -13,6 +14,24 @@ export const ResumeEntrySchema = z.object({
   lastAckedSeq: z.number().int().min(0),
 });
 export type ResumeEntry = z.infer<typeof ResumeEntrySchema>;
+
+/**
+ * What an agent can do, sent in `hello` so the server can show each Mac's load and say why a run
+ * waits. `slots` are the agent's total slots per class (`credits` are the free ones); `cm` is the
+ * working `cm`'s version, or null when `cm doctor` fails; `tools` are the runnable tools it takes
+ * (an agent whose breakdown engine is missing leaves out `cm.analyze`). Agents built before it
+ * send none and are treated as before: their first credits read as their slots.
+ */
+export const AgentCapabilitiesSchema = z.object({
+  slots: CreditsSchema,
+  cm: z.object({ version: z.string().min(1).max(64) }).nullable(),
+  tools: z
+    .array(ToolIdSchema)
+    .max(BRIDGE_LIMITS.maxTools)
+    .refine((tools) => new Set(tools).size === tools.length, { message: "Tools must not repeat" }),
+});
+export type AgentCapabilities = z.infer<typeof AgentCapabilitiesSchema>;
+export type AgentCapabilitiesInput = z.input<typeof AgentCapabilitiesSchema>;
 
 /** First message on every connection. */
 export const HelloSchema = bridgeMessage(
@@ -24,6 +43,7 @@ export const HelloSchema = bridgeMessage(
     jobTypes: z.array(JobTypeSchema).max(BRIDGE_LIMITS.maxJobTypes),
     credits: CreditsSchema,
     resume: z.array(ResumeEntrySchema).max(BRIDGE_LIMITS.maxJobsPerMessage),
+    capabilities: AgentCapabilitiesSchema.optional(),
   }),
 );
 
