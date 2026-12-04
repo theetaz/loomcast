@@ -8,7 +8,7 @@ import {
 import { diffStats, scriptText, wordDiff } from "@/features/content-item/diff";
 import { bodyColumns, defaultTab, tabsFor } from "@/features/content-item/ItemPage";
 import { formatBitRate, formatBytes } from "@/features/content-item/media-format";
-import { queuePlace } from "@/features/content-item/ReviewNav";
+import { queuePlace } from "@/features/content-item/OriginNav";
 import {
   draftFromScript,
   insertSegment,

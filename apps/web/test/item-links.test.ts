@@ -19,7 +19,6 @@ const ALLOWED = new Set([
   // Until the review page and the video page's back link move to `ItemLink` (workstreams B, C).
   "features/approvals/cells.tsx",
   "features/approvals/MissedList.tsx",
-  "features/content-item/ReviewNav.tsx",
 ]);
 
 function sources(dir: string): string[] {

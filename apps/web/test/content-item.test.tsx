@@ -283,6 +283,59 @@ describe("item page actions", () => {
   });
 });
 
+describe("back link and review stepper", () => {
+  it("leads back to where the video was opened from", async () => {
+    const { db, items } = itemSetup();
+    const cases: [string, string, string][] = [
+      ["", "Back to Videos", "/w/rust-in-60-seconds/library"],
+      ["?from=review", "Back to Review", "/w/rust-in-60-seconds/review"],
+      ["?from=calendar", "Back to Calendar", "/w/rust-in-60-seconds/calendar"],
+      ["?from=overview", "Back to Overview", "/w/rust-in-60-seconds"],
+      ["?from=bogus", "Back to Videos", "/w/rust-in-60-seconds/library"],
+    ];
+    for (const [search, name, href] of cases) {
+      const view = renderItem(db, items.script.id, search);
+      await heading(items.script.title);
+      const nav = screen.getByRole("navigation", { name: "Back" });
+      expect(within(nav).getByRole("link", { name })).toHaveAttribute("href", href);
+      view.unmount();
+    }
+  });
+
+  it("names a series origin in words for the back link", async () => {
+    const { db, items, series } = itemSetup();
+    renderItem(db, items.script.id, `?from=series.${series.id}`);
+    await heading(items.script.title);
+    const back = screen.getByRole("link", { name: "Back to the series" });
+    expect(back).toHaveAttribute("href", `/w/rust-in-60-seconds/series/${series.id}`);
+    expect(await within(back).findByText(series.name)).toBeInTheDocument();
+  });
+
+  it("steps through the review queue keeping where it was opened from", async () => {
+    const { db, items } = itemSetup();
+    const other = mockContentItem({
+      workspaceId: items.review.workspaceId,
+      seriesId: items.review.seriesId,
+      title: "Lifetimes are not timers",
+      state: "review",
+      versionNo: 1,
+    });
+    db.contentItems.push(other.item);
+    db.contentVersions.push(...other.versions);
+    renderItem(db, items.review.id, "?from=review");
+    await heading(items.review.title);
+    const nav = await screen.findByRole("navigation", { name: "Review queue" });
+    expect(await within(nav).findByText(/of 2/)).toBeInTheDocument();
+    const neighbour = within(nav)
+      .getAllByRole("link")
+      .find((link) => /video in review/.test(link.getAttribute("aria-label") ?? ""));
+    expect(neighbour?.getAttribute("href")).toBe(
+      `/w/rust-in-60-seconds/content/${other.item.id}?from=review`,
+    );
+    expect(within(nav).getByRole("link", { name: "Back to Review" })).toBeInTheDocument();
+  });
+});
+
 describe("phone width", () => {
   withColumnWidth(600);
 

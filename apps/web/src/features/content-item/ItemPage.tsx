@@ -38,6 +38,7 @@ import {
   JobBanner,
   LastErrorBanner,
 } from "./JobBanner";
+import { OriginNav, useQueuePlace } from "./OriginNav";
 import { PostTab } from "./PostTab";
 import {
   contentItemQueryOptions,
@@ -45,7 +46,6 @@ import {
   useFormatTarget,
   versionQueryOptions,
 } from "./queries";
-import { ReviewNav, useQueuePlace } from "./ReviewNav";
 import { ScriptSkeleton, ScriptTab } from "./ScriptTab";
 import { StoryboardTab } from "./StoryboardTab";
 import type { ItemSearch, ItemTab } from "./search";
@@ -310,11 +310,7 @@ function ItemView({
         {...actionContext}
         series={format.series}
         actionBar={actionBar}
-        nav={
-          item.state === "review" ? (
-            <ReviewNav itemId={item.id} workspaceId={workspace.id} workspaceSlug={workspace.slug} />
-          ) : null
-        }
+        nav={<OriginNav origin={origin} workspaceSlug={workspace.slug} place={place} />}
       />
       {job ? (
         <JobBanner job={job} activity={activity} />
