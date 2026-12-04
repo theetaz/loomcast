@@ -304,6 +304,7 @@ export function createBridgeHub(deps: ModuleDeps, options: BridgeHubOptions = {}
   // The devices' capacity reads this hub's ready connections; `deps.capacity` keeps its object
   // and answers from the tracker from now on.
   deps.capacity.snapshot = () => capacity.snapshot();
+  deps.capacity.waitFor = (job) => capacity.waitFor(job);
   const detachCapacity = capacity.attach({
     agents: () =>
       [...current.values()].flatMap((session) => {

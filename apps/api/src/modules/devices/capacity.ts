@@ -8,15 +8,23 @@ import {
   isJobType,
   type JobType,
   STUDIO_REVIEW_LABEL,
+  type StudioRunWait,
 } from "@loomcast/contracts";
-import { type Database, devices, jobs } from "@loomcast/db";
+import { type Database, devices, type JobRow, jobs } from "@loomcast/db";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { CapacityReader } from "../../deps";
 import type { EventBus, Unsubscribe } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import type { Logger } from "../../lib/logger";
 
 /** `devices.capacity.changed` is published at most once per this interval. */
 export const CAPACITY_EVENT_INTERVAL_MS = 1_000;
+
+/**
+ * Most queued jobs kept in memory to count `ahead`. A job past it is still answered, counting
+ * every cached job of its class at its priority or better.
+ */
+export const CAPACITY_QUEUE_LIMIT = 5_000;
 
 /** One connected studio agent's capacity, as its bridge session knows it. */
 export interface AgentLoad {
@@ -39,15 +47,37 @@ export interface CapacitySource {
   agents(): readonly AgentLoad[];
 }
 
+/** The parts of a job that decide why it waits. */
+export type WaitingJob = Pick<
+  JobRow,
+  "id" | "type" | "status" | "payload" | "deviceAffinity" | "priority" | "notBefore"
+> &
+  Partial<Pick<JobRow, "cancelRequestedAt">>;
+
 /**
  * The live capacity reader the bridge hub installs into `deps.capacity` (replacing the stub's
- * `snapshot` in place). Its answers are synchronous, read from a cache of the devices, the running
- * jobs and the queue counts that `refresh` reloads; the cache follows the bus (`job.enqueued`,
+ * methods in place). Its answers are synchronous, read from a cache of the devices, the running
+ * jobs and the queue that `refresh` reloads; the cache follows the bus (`job.enqueued`,
  * `job.updated`, `device.status`, `device.revoked`) and `changed`.
+ *
+ * `waitFor(job)` answers why a queued job waits, in this order:
+ * - `backoff` (`retryAt`): an automatic retry held by `not_before`.
+ * - `device_offline` (`deviceId`, `deviceName`): it must run on a Mac (affinity) that is not
+ *   connected. Affinity to a revoked device is ignored, as the dispatcher ignores it.
+ * - `no_capable_agent` (with that Mac): the affinity Mac is online but cannot run it.
+ * - `device_busy` (`deviceId`, `deviceName`, `ahead`): the affinity Mac is online and able.
+ * - `no_agent`: no studio Mac is connected.
+ * - `no_capable_agent` (`deviceId`, `deviceName` of an online Mac): none of the connected Macs
+ *   runs the job type, has a slot of its class, or lists its tool.
+ * - `busy` (`ahead`): capable Macs are connected and busy.
+ *
+ * `ahead` counts queued jobs of the same class that come first in claim order (priority, then
+ * age) and are not held by `not_before`; for `device_busy`, only those that Mac may take. Null
+ * for a job that is not queued, or whose cancel was asked for.
  */
-export interface CapacityTracker {
-  /** Every paired device that is not revoked with its load, and the queue per class. */
+export interface CapacityTracker extends CapacityReader {
   snapshot(): DevicesCapacity;
+  waitFor(job: WaitingJob): StudioRunWait | null;
   /** Reloads the cache from the database. Calls while one runs are folded into one more. */
   refresh(): Promise<void>;
   /**
@@ -101,6 +131,19 @@ export function classOf(type: string): ConcurrencyClass | null {
   return isJobType(type) ? getJobDefinition(type).concurrencyClass : null;
 }
 
+/** True when `agent` may run `job`: it advertises the type, has slots of its class and the tool. */
+export function canRun(agent: AgentLoad, job: Pick<WaitingJob, "type" | "payload">): boolean {
+  const cls = classOf(job.type);
+  if (cls === null || !agent.jobTypes.includes(job.type) || agent.slots[cls] <= 0) {
+    return false;
+  }
+  if (job.type === "tool.run" && agent.tools !== null) {
+    const tool = job.payload.tool;
+    return typeof tool === "string" && agent.tools.includes(tool);
+  }
+  return true;
+}
+
 function perClass<T>(make: (cls: ConcurrencyClass) => T): Record<ConcurrencyClass, T> {
   return Object.fromEntries(CONCURRENCY_CLASSES.map((cls) => [cls, make(cls)])) as Record<
     ConcurrencyClass,
@@ -124,17 +167,27 @@ interface CachedRunning {
   startedAt: string;
 }
 
+interface CachedQueued {
+  id: string;
+  cls: ConcurrencyClass | null;
+  priority: number;
+  notBefore: number | null;
+  deviceAffinity: string | null;
+}
+
 interface Cache {
-  /** Every paired device, newest first, revoked ones included. */
+  /** Every paired device, newest first, revoked ones included (to ignore their affinity). */
   devices: CachedDevice[];
   running: CachedRunning[];
+  /** Queued jobs in claim order, without cancel-requested ones. */
+  queue: CachedQueued[];
   queued: Record<ConcurrencyClass, number>;
 }
 
-const EMPTY_CACHE: Cache = { devices: [], running: [], queued: perClass(() => 0) };
+const EMPTY_CACHE: Cache = { devices: [], running: [], queue: [], queued: perClass(() => 0) };
 
 export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
-  const { db, bus, logger } = deps;
+  const { db, bus, clock, logger } = deps;
   const minIntervalMs = deps.minIntervalMs ?? CAPACITY_EVENT_INTERVAL_MS;
   let source: CapacitySource = NO_AGENTS;
   let attached = false;
@@ -146,7 +199,7 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
   let subscriptions: Unsubscribe[] = [];
 
   async function load(): Promise<Cache> {
-    const [deviceRows, active, queuedRows] = await Promise.all([
+    const [deviceRows, active, queueRows, queuedRows] = await Promise.all([
       db
         .select({
           id: devices.id,
@@ -173,6 +226,18 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
           and(inArray(jobs.status, ["dispatched", "running"]), isNotNull(jobs.claimedByDevice)),
         )
         .orderBy(asc(jobs.dispatchedAt), asc(jobs.id)),
+      db
+        .select({
+          id: jobs.id,
+          type: sql<string>`${jobs.type}::text`,
+          priority: jobs.priority,
+          notBefore: jobs.notBefore,
+          deviceAffinity: jobs.deviceAffinity,
+        })
+        .from(jobs)
+        .where(and(eq(jobs.status, "queued"), isNull(jobs.cancelRequestedAt)))
+        .orderBy(asc(jobs.priority), asc(jobs.createdAt), asc(jobs.id))
+        .limit(CAPACITY_QUEUE_LIMIT),
       db
         .select({ type: sql<string>`${jobs.type}::text`, count: count() })
         .from(jobs)
@@ -207,6 +272,13 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
               },
             ],
       ),
+      queue: queueRows.map((row) => ({
+        id: row.id,
+        cls: classOf(row.type),
+        priority: row.priority,
+        notBefore: row.notBefore?.getTime() ?? null,
+        deviceAffinity: row.deviceAffinity,
+      })),
       queued,
     };
   }
@@ -268,6 +340,64 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
     return { devices: result, queued: { ...cache.queued } };
   }
 
+  /** Cached queued jobs of `job`'s class ahead of it, optionally only those `deviceId` may take. */
+  function aheadOf(job: WaitingJob, deviceId?: string): number {
+    const cls = classOf(job.type);
+    const now = clock.now().getTime();
+    const index = cache.queue.findIndex((entry) => entry.id === job.id);
+    // A job the cache does not know yet is behind every cached job at its priority or better.
+    const before =
+      index === -1
+        ? cache.queue.filter((entry) => entry.priority <= job.priority)
+        : cache.queue.slice(0, index);
+    return before.filter(
+      (entry) =>
+        entry.cls === cls &&
+        (entry.notBefore === null || entry.notBefore <= now) &&
+        (deviceId === undefined ||
+          entry.deviceAffinity === null ||
+          entry.deviceAffinity === deviceId),
+    ).length;
+  }
+
+  function waitFor(job: WaitingJob): StudioRunWait | null {
+    if (job.status !== "queued" || (job.cancelRequestedAt ?? null) !== null) {
+      return null;
+    }
+    if (job.notBefore !== null && job.notBefore.getTime() > clock.now().getTime()) {
+      return { reason: "backoff", retryAt: job.notBefore.toISOString() };
+    }
+    const agents = source.agents();
+    const named = (id: string) => cache.devices.find((device) => device.id === id);
+    if (job.deviceAffinity !== null) {
+      const device = named(job.deviceAffinity);
+      if (device !== undefined && !device.revoked) {
+        const which = { deviceId: device.id, deviceName: device.name };
+        const agent = agents.find((candidate) => candidate.deviceId === device.id);
+        if (agent === undefined) {
+          return { reason: "device_offline", ...which };
+        }
+        if (!canRun(agent, job)) {
+          return { reason: "no_capable_agent", ...which };
+        }
+        return { reason: "device_busy", ...which, ahead: aheadOf(job, device.id) };
+      }
+    }
+    const [first] = agents;
+    if (first === undefined) {
+      return { reason: "no_agent" };
+    }
+    if (!agents.some((agent) => canRun(agent, job))) {
+      const name = named(first.deviceId)?.name;
+      return {
+        reason: "no_capable_agent",
+        deviceId: first.deviceId,
+        ...(name === undefined ? {} : { deviceName: name }),
+      };
+    }
+    return { reason: "busy", ahead: aheadOf(job) };
+  }
+
   function publish(): void {
     if (attached) {
       bus.publish({ type: "devices.capacity.changed", payload: { capacity: snapshot() } });
@@ -310,6 +440,7 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
 
   return {
     snapshot,
+    waitFor,
     refresh,
     changed,
     attach(next) {

@@ -16,10 +16,13 @@ import { createDevicesService } from "./service";
 export {
   type AgentLoad,
   CAPACITY_EVENT_INTERVAL_MS,
+  CAPACITY_QUEUE_LIMIT,
   type CapacitySource,
   type CapacityTracker,
+  canRun,
   createCapacityTracker,
   jobLabel,
+  type WaitingJob,
 } from "./capacity";
 export { generatePairingCode, hashPairingCode } from "./codes";
 export {

@@ -263,6 +263,7 @@ describe("GET /api/devices/capacity", () => {
     // Stands in for the bridge hub, which replaces the default reader's methods the same way.
     const bridge: RegisterModule = (app, deps) => {
       deps.capacity.snapshot = () => tracker.snapshot();
+      deps.capacity.waitFor = (job) => tracker.waitFor(job);
       return app;
     };
     const test = createTestApp(testDb.db, { modules: [bridge] });
