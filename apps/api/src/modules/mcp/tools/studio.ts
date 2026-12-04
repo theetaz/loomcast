@@ -19,19 +19,18 @@ import {
   studioRuns,
 } from "@loomcast/db";
 import { eq } from "drizzle-orm";
+import type { CapacityReader } from "../../../deps";
 import type { EventBus } from "../../../lib/bus";
 import { HttpError } from "../../../lib/errors";
 import type { AssetsService } from "../../assets/service";
 import type { StudioActor } from "../../studio/actor";
+import type { LibraryService } from "../../studio/library";
+import type { RunsService } from "../../studio/runs";
+import type { ScriptsService } from "../../studio/scripts";
 import type { StudioService } from "../../studio/service";
 import type { WorkspacesService } from "../../workspaces/service";
 import type { McpCaller } from "../caller";
 import { defineTool, McpToolError, type ToolContext, type ToolDefinition } from "./registry";
-import type {
-  DeviceCapacityReader,
-  RunRequestOrigin,
-  StudioFlowService,
-} from "./studio-flow-seams";
 
 export interface StudioToolsDeps {
   db: Database;
@@ -41,10 +40,21 @@ export interface StudioToolsDeps {
   workspaces: Pick<WorkspacesService, "get">;
   /** `studio.get_run` waits for the run's `studio.run.updated` events. */
   bus: Pick<EventBus, "subscribe">;
-  /** Phase 2 runs (reviews, skill runs), script versions and the Library hand-off. */
-  flow: StudioFlowService;
-  /** The caller's studio Macs, for `device.capacity`. */
-  capacity: DeviceCapacityReader;
+  /** Starting runs, reviews and skill runs (`studio.runs` unless a test replaces them). */
+  runs: Pick<RunsService, "start" | "review" | "runSkill">;
+  /** Script versions and notes a Chat session writes (`studio.scripts`). */
+  scripts: Pick<ScriptsService, "createText">;
+  /** The Library hand-off (`studio.library`). */
+  library: Pick<LibraryService, "toLibrary">;
+  /** The studio Macs' load, for `device.capacity` (`deps.capacity`, which the bridge hub fills). */
+  capacity: Pick<CapacityReader, "snapshot">;
+}
+
+/** How a run started over MCP was asked for: in Chat (a `producer.chat` job token) or not. */
+export interface RunRequestOrigin {
+  requestedVia: "mcp" | "chat";
+  /** The Chat conversation, so it hears when the run ends. */
+  conversationId?: string;
 }
 
 /** Tag that wraps third-party text in `studio.get_artifact`'s text answer. */
@@ -220,7 +230,7 @@ function withoutText(detail: StudioArtifactDetail): StudioArtifact {
 
 /** The `studio.*` MCP tools: everything the web app does with a project. */
 export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
-  const { db, studio, assets, workspaces, bus, flow, capacity } = deps;
+  const { db, studio, assets, workspaces, bus, runs, scripts, library, capacity } = deps;
 
   async function workspaceOf(ref: string): Promise<string | null> {
     return (await workspaces.get(ref))?.id ?? null;
@@ -451,7 +461,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
         await sessionRunOrigin(db, ctx.caller);
       }
       return mapErrors(() =>
-        flow.createRun(
+        runs.start(
           {
             studioProjectId: input.studioProjectId,
             tool: input.tool,
@@ -597,7 +607,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
         }
         const text = input.text;
         const artifact = await mapErrors(() =>
-          flow.createText(
+          scripts.createText(
             input.studioProjectId,
             { role: input.role, title: input.title, text },
             actor,
@@ -748,7 +758,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
       bound(ctx, "studio run");
       const origin = await sessionRunOrigin(db, ctx.caller);
       const { run } = await mapErrors(() =>
-        flow.reviewRun(input.runId, studioActor(ctx.caller), origin),
+        runs.review(input.runId, studioActor(ctx.caller), origin),
       );
       return { run };
     },
@@ -767,9 +777,9 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
       bound(ctx, "studio project");
       const origin = await sessionRunOrigin(db, ctx.caller);
       const run = await mapErrors(() =>
-        flow.createSkillRun(
-          input.studioProjectId,
+        runs.runSkill(
           {
+            studioProjectId: input.studioProjectId,
             purpose: "stage",
             stage: input.stage,
             skill: input.skill,
@@ -777,9 +787,9 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
             ...(input.contextArtifactIds === undefined
               ? {}
               : { contextArtifactIds: input.contextArtifactIds }),
+            ...origin,
           },
           studioActor(ctx.caller),
-          origin,
         ),
       );
       return { run };
@@ -794,7 +804,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     async handler(input, ctx) {
       bound(ctx, "studio artifact");
       const item = await mapErrors(() =>
-        flow.sendToLibrary(
+        library.toLibrary(
           input.artifactId,
           { format: input.format, title: input.title },
           studioActor(ctx.caller),
@@ -808,8 +818,10 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
   });
 
   const deviceCapacity = defineTool(studioTools["device.capacity"], {
-    async handler(_input, ctx) {
-      return capacity.forUser(ctx.caller.token.user.id);
+    // Devices are the owner's account's, so every caller sees every paired Mac, as
+    // `GET /api/devices/capacity` answers.
+    async handler() {
+      return capacity.snapshot();
     },
     summary: describeDevices,
   });

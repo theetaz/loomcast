@@ -23,8 +23,8 @@ import { generatePrefixedToken } from "../src/lib/crypto";
 import { registerMcpRoutes } from "../src/modules/mcp";
 import {
   createMcpTools,
+  type McpToolOverrides,
   type RunRequestOrigin,
-  type SkillDraftsService,
 } from "../src/modules/mcp/tools";
 import { UNTRUSTED_DRAFT_TAG } from "../src/modules/mcp/tools/skill-drafts";
 import type { StudioActor } from "../src/modules/studio/actor";
@@ -102,8 +102,8 @@ async function draftRow(id: string) {
 }
 
 /** Workstream A's drafts service, faked over the `skill_drafts` table. */
-const fakeDrafts: SkillDraftsService = {
-  async list(workspaceId, query) {
+const fakeDrafts: NonNullable<McpToolOverrides["skillDrafts"]> = {
+  async list(workspaceId, query = {}) {
     calls.list.push({
       workspaceId,
       ...(query.status === undefined ? {} : { status: query.status }),
@@ -117,8 +117,8 @@ const fakeDrafts: SkillDraftsService = {
       draft === null ? [] : [{ ...draft, fileCount: draft.files.length, bytes: 10 }],
     );
   },
-  async create(workspaceId, request, actor, origin) {
-    calls.create.push({ workspaceId, actor, origin });
+  async create(workspaceId, request, actor, origin = {}) {
+    calls.create.push({ workspaceId, actor, origin: origin as RunRequestOrigin });
     const id = await insertDraft(request.name, []);
     const draft = await draftRow(id);
     if (draft === null) throw new Error("no draft");
@@ -129,7 +129,8 @@ const fakeDrafts: SkillDraftsService = {
   },
   get: draftRow,
   async checks(draftId) {
-    return (await draftRow(draftId)) === null ? null : CHECKS;
+    if ((await draftRow(draftId)) === null) throw new Error("no draft");
+    return CHECKS;
   },
   async save(draftId, input, actor) {
     calls.save.push({
@@ -501,11 +502,14 @@ describe("skill draft tools over mcp", () => {
     });
   });
 
-  it("answers not_implemented until the drafts service is wired", async () => {
+  it("serves the app's own drafts service on the default server", async () => {
     const draftId = await insertDraft(uniqueName(), FILES);
     const secret = (await issueToken(server.deps, userId, ["mcp:read"])).secret;
-    const pending = await connectClient(server.url, secret);
-    clients.push(pending);
-    failed(await call(pending, "skill.get_draft", { draftId }), "not_implemented");
+    const served = await connectClient(server.url, secret);
+    clients.push(served);
+    const read = SkillGetDraftOutputSchema.parse(
+      ok(await call(served, "skill.get_draft", { draftId })),
+    );
+    expect(read).toMatchObject({ draft: { id: draftId }, untrusted: true, canPublish: false });
   });
 });

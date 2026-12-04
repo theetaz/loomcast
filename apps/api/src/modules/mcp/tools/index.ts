@@ -10,6 +10,7 @@ import { progressServiceFor } from "../../progress";
 import { researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
+import { skillDraftsServiceFor } from "../../skill-drafts";
 import { skillCatalogServiceFor, skillsServiceFor } from "../../skills";
 import { studioServiceFor } from "../../studio";
 import { toolCatalogServiceFor } from "../../tools";
@@ -26,17 +27,9 @@ import { createPostTools } from "./posts";
 import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
-import { createSkillDraftTools } from "./skill-drafts";
+import { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 import { createSkillTools } from "./skills";
-import { createStudioTools } from "./studio";
-import {
-  type DeviceCapacityReader,
-  pendingDeviceCapacity,
-  pendingSkillDrafts,
-  pendingStudioFlowService,
-  type SkillDraftsService,
-  type StudioFlowService,
-} from "./studio-flow-seams";
+import { createStudioTools, type StudioToolsDeps } from "./studio";
 import { createWorkspaceTools } from "./workspaces";
 
 export { type AdminToolsDeps, createAdminTools } from "./admin";
@@ -63,23 +56,20 @@ export {
 export { createResearchTools, type ResearchToolsDeps } from "./research";
 export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
-export { createStudioTools, type StudioToolsDeps } from "./studio";
 export {
-  type DeviceCapacityReader,
-  pendingDeviceCapacity,
-  pendingSkillDrafts,
-  pendingStudioFlowService,
+  createStudioTools,
   type RunRequestOrigin,
-  type SkillDraftsService,
-  type StudioFlowService,
-} from "./studio-flow-seams";
+  type StudioToolsDeps,
+} from "./studio";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
 
-/** Services a test (or the phase 2 wiring) puts in place of the defaults. */
+/** Services a test puts in place of the app's own. */
 export interface McpToolOverrides {
-  flow?: StudioFlowService;
-  capacity?: DeviceCapacityReader;
-  skillDrafts?: SkillDraftsService;
+  runs?: StudioToolsDeps["runs"];
+  scripts?: StudioToolsDeps["scripts"];
+  library?: StudioToolsDeps["library"];
+  capacity?: StudioToolsDeps["capacity"];
+  skillDrafts?: SkillDraftToolsDeps["drafts"];
 }
 
 /**
@@ -136,15 +126,15 @@ export function createMcpTools(
       assets: deps.assets,
       workspaces,
       bus,
-      // TODO(A), TODO(B): the phase 2 services, once they exist.
-      flow: overrides.flow ?? pendingStudioFlowService(studio),
-      capacity: overrides.capacity ?? pendingDeviceCapacity,
+      runs: overrides.runs ?? studio.runs,
+      scripts: overrides.scripts ?? studio.scripts,
+      library: overrides.library ?? studio.library,
+      capacity: overrides.capacity ?? deps.capacity,
     }),
-    // TODO(A): workstream A's skill drafts service, once it exists.
     ...createSkillDraftTools({
       db,
       workspaces,
-      drafts: overrides.skillDrafts ?? pendingSkillDrafts,
+      drafts: overrides.skillDrafts ?? skillDraftsServiceFor(deps),
     }),
   ];
 }

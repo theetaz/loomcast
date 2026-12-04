@@ -27,10 +27,8 @@ import { generatePrefixedToken } from "../src/lib/crypto";
 import { registerMcpRoutes } from "../src/modules/mcp";
 import {
   createMcpTools,
-  type DeviceCapacityReader,
-  pendingStudioFlowService,
+  type McpToolOverrides,
   type RunRequestOrigin,
-  type StudioFlowService,
 } from "../src/modules/mcp/tools";
 import { describeRun, describeWait } from "../src/modules/mcp/tools/studio";
 import { studioServiceFor } from "../src/modules/studio";
@@ -103,14 +101,12 @@ const CAPACITY: DevicesCapacity = {
   queued: { producer: 0, render: 0, tool: 3 },
 };
 
-/** Fakes for workstream A's and B's services, built on the phase 1 run service. */
-function fakeServices(deps: ModuleDeps): {
-  flow: StudioFlowService;
-  capacity: DeviceCapacityReader;
-} {
+/**
+ * Recording stand-ins for the studio services the tools call, so each test sees what was asked.
+ * Starting a run and writing text pass through to the real services.
+ */
+function fakeServices(deps: ModuleDeps): McpToolOverrides {
   const studio = studioServiceFor(deps);
-  const pending = pendingStudioFlowService(studio);
-  const byRequest = new Map<string, StudioRun>();
 
   async function derived(runId: string, patch: Partial<StudioRun>): Promise<StudioRun> {
     const detail = await studio.runs.get(runId);
@@ -119,8 +115,8 @@ function fakeServices(deps: ModuleDeps): {
   }
 
   return {
-    flow: {
-      async createRun(input, actor) {
+    runs: {
+      async start(input, actor) {
         calls.createRun.push({
           ...(input.clientRequestId === undefined
             ? {}
@@ -128,15 +124,12 @@ function fakeServices(deps: ModuleDeps): {
           ...(input.followUps === undefined ? {} : { followUps: input.followUps }),
           ...(input.requestedVia === undefined ? {} : { requestedVia: input.requestedVia }),
         });
-        const known =
-          input.clientRequestId === undefined ? undefined : byRequest.get(input.clientRequestId);
-        if (known !== undefined) return { run: known, reused: true };
-        const { run } = await pending.createRun(input, actor);
-        if (input.clientRequestId !== undefined) byRequest.set(input.clientRequestId, run);
-        return { run, reused: false };
+        // The real run service, without its follow-up review: a review needs a studio Mac.
+        const { followUps: _followUps, ...plain } = input;
+        return studio.runs.start(plain, actor);
       },
-      async reviewRun(runId, actor, origin) {
-        calls.review.push({ runId, actor, origin });
+      async review(runId, actor, origin = {}) {
+        calls.review.push({ runId, actor, origin: origin as RunRequestOrigin });
         const run = await derived(runId, {
           id: randomUUID(),
           kind: "review",
@@ -145,40 +138,52 @@ function fakeServices(deps: ModuleDeps): {
           status: "queued",
           parentRunId: runId,
           wait: { reason: "device_offline", deviceId: randomUUID(), deviceName: "Mac mini" },
-          requestedVia: origin.requestedVia,
+          requestedVia: origin.requestedVia ?? "mcp",
           conversationId: origin.conversationId ?? null,
         });
         return { run, reused: false };
       },
-      async createSkillRun(projectId, request, _actor, origin) {
-        calls.skill.push({ projectId, request, origin });
-        const detail = await studio.projects.detail(projectId);
+      async runSkill(input) {
+        const { studioProjectId, requestedVia, conversationId, ...request } = input;
+        calls.skill.push({
+          projectId: studioProjectId,
+          request: request as CreateStudioSkillRunRequest,
+          origin: {
+            requestedVia: requestedVia as RunRequestOrigin["requestedVia"],
+            ...(conversationId == null ? {} : { conversationId }),
+          },
+        });
+        const detail = await studio.projects.detail(studioProjectId);
         const first = detail?.runs[0];
         if (first === undefined) throw new Error("the project has no run to copy");
         return derived(first.id, {
           id: randomUUID(),
           kind: "skill",
           tool: "studio.run_skill",
-          toolLabel: request.skill.name,
-          skill: { name: request.skill.name, version: request.skill.version ?? null },
+          toolLabel: input.skill.name,
+          skill: { name: input.skill.name, version: input.skill.version ?? null },
           status: "queued",
-          requestedVia: origin.requestedVia,
-          conversationId: origin.conversationId ?? null,
+          requestedVia: requestedVia ?? "mcp",
+          conversationId: conversationId ?? null,
         });
       },
-      async createText(projectId, request, actor) {
+    },
+    scripts: {
+      async createText(projectId, request, actor, options) {
         calls.text.push({ projectId, role: request.role, actor });
-        return pending.createText(projectId, request, actor);
+        return studio.scripts.createText(projectId, request, actor, options);
       },
-      async sendToLibrary(artifactId, request) {
+    },
+    library: {
+      async toLibrary(artifactId, request) {
         calls.library.push({ artifactId, request });
         if (libraryItem === null) throw new Error("set libraryItem first");
         return libraryItem;
       },
     },
     capacity: {
-      async forUser(userId) {
-        calls.capacity.push(userId);
+      snapshot() {
+        calls.capacity.push("snapshot");
         return CAPACITY;
       },
     },
@@ -334,9 +339,11 @@ describe("phase 2 studio tools over mcp", () => {
   it("passes clientRequestId and followUps on and answers reused", async () => {
     const { project, source } = await projectWithRun();
     const clientRequestId = randomUUID();
+    // Other args than the project's first run, which would otherwise be answered as reused.
     const args = {
       studioProjectId: project.id,
       tool: "cm.analyze",
+      args: { noOcr: true },
       sourceId: source.id,
       clientRequestId,
       followUps: ["review"],
@@ -482,7 +489,7 @@ describe("phase 2 studio tools over mcp", () => {
   it("answers the caller's device capacity to read tokens and job tokens", async () => {
     const result = await call(reader, "device.capacity", {});
     expect(DevicesCapacitySchema.parse(ok(result))).toEqual(CAPACITY);
-    expect(calls.capacity.at(-1)).toBe(userId);
+    expect(calls.capacity.at(-1)).toBe("snapshot");
     expect(textOf(result)).toContain("2 studio Macs:");
     expect(textOf(result)).toContain("Mac mini");
     expect(textOf(result)).toContain('running "cm analyze"');
@@ -549,7 +556,13 @@ describe("phase 2 studio tools over mcp", () => {
     const detail = StudioGetRunOutputSchema.parse(
       ok(await call(reader, "studio.get_run", { runId: run.id })),
     );
-    expect(detail.run).toMatchObject({ device: null, wait: null, attempt: 1, warnings: [] });
+    // No studio Mac is connected to the test server, so the queued run waits for one.
+    expect(detail.run).toMatchObject({
+      device: null,
+      wait: { reason: "no_agent" },
+      attempt: 1,
+      warnings: [],
+    });
 
     const line = describeRun({
       ...run,
@@ -572,9 +585,14 @@ describe("phase 2 studio tools over mcp", () => {
     expect(describeWait({ reason: "no_agent" })).toBe("no studio Mac is online");
   });
 
-  it("answers not_implemented until the phase 2 services are wired", async () => {
+  it("serves the app's own services on the default server", async () => {
     const { run } = await projectWithRun();
-    failed(await call(pendingWriter, "studio.review_run", { runId: run.id }), "not_implemented");
-    failed(await call(pendingWriter, "device.capacity", {}), "not_implemented");
+    // A queued analysis cannot be checked by eye yet.
+    failed(await call(pendingWriter, "studio.review_run", { runId: run.id }), "validation_failed");
+    // No studio Mac is connected to the test server.
+    const capacity = DevicesCapacitySchema.parse(
+      ok(await call(pendingWriter, "device.capacity", {})),
+    );
+    expect(capacity.devices).toEqual([]);
   });
 });

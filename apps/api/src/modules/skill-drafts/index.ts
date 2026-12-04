@@ -21,6 +21,7 @@ export { checkDraft, sourceMatches } from "./checks";
 export {
   type CreatedDraft,
   createSkillDraftsService,
+  type DraftRunOrigin,
   draftNotFound,
   type SaveDraftInput,
   SKILL_AUTHOR,

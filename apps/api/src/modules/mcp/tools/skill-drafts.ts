@@ -6,15 +6,16 @@ import {
 } from "@loomcast/contracts";
 import { type Database, skillDrafts, studioProjects, studioRuns } from "@loomcast/db";
 import { eq } from "drizzle-orm";
+import type { SkillDraftsService } from "../../skill-drafts/service";
 import type { WorkspacesService } from "../../workspaces/service";
 import type { McpCaller } from "../caller";
 import { defineTool, McpToolError, type ToolContext, type ToolDefinition } from "./registry";
 import { sessionRunOrigin, studioActor } from "./studio";
-import type { SkillDraftsService } from "./studio-flow-seams";
 
 export interface SkillDraftToolsDeps {
   db: Database;
-  drafts: SkillDraftsService;
+  /** `skillDraftsServiceFor(deps)` unless a test replaces it. */
+  drafts: Pick<SkillDraftsService, "list" | "create" | "get" | "checks" | "save" | "publish">;
   workspaces: Pick<WorkspacesService, "get">;
 }
 
@@ -153,7 +154,7 @@ export function createSkillDraftTools(deps: SkillDraftToolsDeps): ToolDefinition
     async handler(input, ctx) {
       bound(ctx, "skill draft");
       const draft = await draftOrThrow(input.draftId);
-      const checks = (await drafts.checks(input.draftId)) ?? { checks: [], canPublish: false };
+      const checks = await drafts.checks(input.draftId);
       return { draft, untrusted: draft.status !== "published", ...checks };
     },
     summary: ({ draft, untrusted, checks, canPublish }) =>
@@ -206,7 +207,7 @@ export function createSkillDraftTools(deps: SkillDraftToolsDeps): ToolDefinition
         },
         studioActor(ctx.caller),
       );
-      const checks = (await drafts.checks(draft.id)) ?? { checks: [], canPublish: false };
+      const checks = await drafts.checks(draft.id);
       return { draft, ...checks };
     },
     summary: ({ draft, checks, canPublish }) =>

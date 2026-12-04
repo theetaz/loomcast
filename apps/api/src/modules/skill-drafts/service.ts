@@ -11,6 +11,7 @@ import {
   type SkillFile,
   SkillFilesSchema,
   STUDIO_LIMITS,
+  type StudioRequestedVia,
   type StudioRun,
   utf8ByteLength,
 } from "@loomcast/contracts";
@@ -66,6 +67,15 @@ export interface UpdateDraftInput {
   files?: SkillFile[];
 }
 
+/**
+ * Where an author run was asked for: a Chat conversation hears when it ends (its run is
+ * `requestedVia: "chat"` with the conversation), as any run asked for in Chat.
+ */
+export interface DraftRunOrigin {
+  requestedVia?: StudioRequestedVia;
+  conversationId?: string | null;
+}
+
 export interface CreatedDraft {
   draft: SkillDraft;
   /** The author run that writes the files; null for a fork. */
@@ -88,6 +98,7 @@ export interface SkillDraftsService {
     workspaceId: string,
     input: CreateSkillDraftRequest,
     actor: StudioActor,
+    origin?: DraftRunOrigin,
   ): Promise<CreatedDraft>;
   /**
    * A person's edit of a `ready` or `failed` draft: its files and/or name. A stale
@@ -352,6 +363,7 @@ export function createSkillDraftsService(deps: SkillDraftsServiceDeps): SkillDra
     draft: SkillDraftRow,
     instruction: string,
     actor: StudioActor,
+    origin: DraftRunOrigin = {},
   ): Promise<{ draft: SkillDraftRow; run: StudioRun }> {
     if (draft.studioProjectId === null) {
       throw conflict("The draft's project was deleted; edit the draft by hand.", {
@@ -366,6 +378,8 @@ export function createSkillDraftsService(deps: SkillDraftsServiceDeps): SkillDra
         draftId: draft.id,
         instruction,
         contextArtifactIds: draft.sourceArtifactIds,
+        ...(origin.requestedVia === undefined ? {} : { requestedVia: origin.requestedVia }),
+        ...(origin.conversationId == null ? {} : { conversationId: origin.conversationId }),
       },
       actor,
       tx,
@@ -442,7 +456,7 @@ export function createSkillDraftsService(deps: SkillDraftsServiceDeps): SkillDra
       return (await row(db, draftId))?.workspaceId ?? null;
     },
 
-    async create(workspaceId, input, actor) {
+    async create(workspaceId, input, actor, origin = {}) {
       return transaction(db, async (tx) => {
         await requireActiveWorkspace(tx, workspaceId);
         await requireNameFree(tx, workspaceId, input.name);
@@ -523,6 +537,7 @@ export function createSkillDraftsService(deps: SkillDraftsServiceDeps): SkillDra
           inserted,
           authorInstruction(input.makes ?? "script", input.name, input.instruction),
           actor,
+          origin,
         );
         return { draft: await changed(tx, started.draft), run: started.run };
       });
