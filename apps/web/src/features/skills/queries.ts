@@ -23,6 +23,8 @@ export const skillKeys = {
   detail: (name: string, version: number | undefined) =>
     ["skills", "detail", name, version ?? "latest"] as const,
   versions: (name: string) => ["skills", "versions", name] as const,
+  samples: (name: string, workspaceId: string | null) =>
+    ["skills", "samples", name, workspaceId ?? "all"] as const,
   workspace: (workspaceId: string) => ["skills", "workspace", workspaceId] as const,
 };
 
@@ -74,6 +76,19 @@ export function skillVersionsQueryOptions(name: string) {
         throw error;
       }
     },
+  });
+}
+
+/** The items a skill produced (of one workspace, or every one) and the samples it declares. */
+export function skillSamplesQueryOptions(name: string, workspaceId: string | null) {
+  return queryOptions({
+    queryKey: skillKeys.samples(name, workspaceId),
+    queryFn: ({ signal }) =>
+      api.request("skills.samples", {
+        params: { name },
+        query: workspaceId ? { workspaceId } : {},
+        signal,
+      }),
   });
 }
 

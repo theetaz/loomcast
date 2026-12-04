@@ -21,6 +21,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { useMe } from "@/features/auth/queries";
 import { ItemLink } from "@/features/content-item/ItemLink";
 import { Markdown } from "@/features/conversation/Markdown";
+import { useOptionalCurrentWorkspace } from "@/features/workspace/current";
 import { useTitle } from "@/lib/use-title";
 import {
   isMarkdownPath,
@@ -30,6 +31,7 @@ import {
   sortSkillFiles,
   useSkillsLive,
 } from "./queries";
+import { manifestMeta, SkillFacts, SkillSamplesSection } from "./SkillSamples";
 import { itemCount } from "./SkillsCatalogue";
 
 export interface SkillDetailProps {
@@ -62,6 +64,7 @@ export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps)
   const latest = useQuery(skillDetailQueryOptions(name));
   const versions = useQuery(skillVersionsQueryOptions(name));
   const usage = useQuery(skillUsageQueryOptions(name));
+  const workspace = useOptionalCurrentWorkspace();
 
   if (detail.isError) {
     return (
@@ -104,22 +107,37 @@ export function SkillDetail({ name, version, file, onSelect }: SkillDetailProps)
       {detail.isPending ? (
         <Skeleton aria-busy="true" className="h-80 rounded-xl" />
       ) : !shown ? null : (
-        <div className="grid items-start gap-(--grid-gap) xl:grid-cols-[minmax(0,1fr)_var(--rail-w)]">
-          <FileViewer
-            detail={shown}
-            file={file}
-            isLatest={latest.data?.version === shown.version}
-            onFile={(path) => onSelect({ version, file: path })}
-          />
-          <VersionHistory
-            versions={versions.data}
-            loading={versions.isPending}
-            selected={shown.version}
-            latest={latest.data?.version}
-            onVersion={(next) =>
-              onSelect({ version: next === latest.data?.version ? undefined : next })
-            }
-          />
+        // One stretching card each side, so the two columns always end level.
+        <div
+          data-skill-layout=""
+          className="grid items-stretch gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_var(--rail-w)]"
+        >
+          <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card">
+            <SkillSamplesSection name={name} workspaceId={workspace?.id ?? null} />
+            <FileViewer
+              detail={shown}
+              file={file}
+              isLatest={latest.data?.version === shown.version}
+              onFile={(path) => onSelect({ version, file: path })}
+            />
+          </div>
+          <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card">
+            <SkillFacts
+              name={name}
+              meta={manifestMeta(latest.data ?? shown)}
+              workspaceSlug={workspace?.slug ?? null}
+              canUse={workspace?.status === "active"}
+            />
+            <VersionHistory
+              versions={versions.data}
+              loading={versions.isPending}
+              selected={shown.version}
+              latest={latest.data?.version}
+              onVersion={(next) =>
+                onSelect({ version: next === latest.data?.version ? undefined : next })
+              }
+            />
+          </div>
         </div>
       )}
       <UsedIn
@@ -163,10 +181,7 @@ function FileViewer({
   const current: SkillFile | undefined = files.find((entry) => entry.path === file) ?? files[0];
 
   return (
-    <section
-      aria-labelledby="skill-files-title"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-card shadow-card"
-    >
+    <section aria-labelledby="skill-files-title" className="flex min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-divider border-b px-(--card-pad) py-3.5">
         <h2 id="skill-files-title" className="text-heading text-foreground">
           Files
@@ -229,11 +244,15 @@ function VersionHistory({
 }) {
   const me = useMe();
   return (
-    <SectionCard
-      title="Versions"
-      note={versions ? <span className="tabular-nums">{versions.length}</span> : undefined}
-      flush
-    >
+    <section aria-labelledby="skill-versions-title" className="flex min-w-0 flex-1 flex-col">
+      <div className="flex items-baseline gap-2.5 px-(--card-pad) pt-(--card-pad) pb-3">
+        <h2 id="skill-versions-title" className="text-heading text-foreground">
+          Versions
+        </h2>
+        {versions ? (
+          <span className="text-muted-foreground text-sm tabular-nums">{versions.length}</span>
+        ) : null}
+      </div>
       {loading ? (
         <Skeleton className="mx-(--card-pad) mb-(--card-pad) h-32" />
       ) : (
@@ -273,7 +292,7 @@ function VersionHistory({
           ))}
         </ol>
       )}
-    </SectionCard>
+    </section>
   );
 }
 
