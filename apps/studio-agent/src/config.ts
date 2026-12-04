@@ -19,7 +19,7 @@ import {
 import { normalizeServerUrl } from "./server-url";
 
 /** Jobs run at the same time per concurrency class, unless the config says otherwise. */
-export const DEFAULT_CONCURRENCY: Credits = { producer: 1, render: 1 };
+export const DEFAULT_CONCURRENCY: Credits = { producer: 1, render: 1, tool: 1 };
 
 /** `~/Loomcast`: producer sessions work in `<workspaceRoot>/projects/<workspaceId>`. */
 export function defaultWorkspaceRoot(): string {
@@ -38,12 +38,28 @@ export const AgentConfigSchema = z.object({
   deviceId: IdSchema,
   token: DeviceTokenSecretSchema,
   workspaceRoot: z.string().min(1),
-  concurrency: CreditsSchema,
+  /**
+   * Slots per class. A config written before the `tool` class has no `tool` entry and gets the
+   * default slot, so a paired Mac runs studio tools unless `tool` is set to 0.
+   */
+  concurrency: CreditsSchema.extend({
+    tool: CreditsSchema.shape.tool.unwrap().default(DEFAULT_CONCURRENCY.tool),
+  }),
   /**
    * The `yt-dlp` binary that downloads public competitor videos: an absolute path, or a name
    * looked up on `PATH`. Defaults to `yt-dlp`.
    */
   ytDlpPath: z.string().min(1).max(1_000).optional(),
+  /**
+   * The Content Machine `cm` binary that runs studio tools (`tool.run`): an absolute path, or a
+   * name looked up on `PATH`. Defaults to `cm`.
+   */
+  cmPath: z.string().min(1).max(1_000).optional(),
+  /**
+   * The Content Machine workspace `cm` works in, passed to it as `CM_ROOT`. Without it, `cm` finds
+   * its own workspace and the agent reads it from `cm doctor`.
+   */
+  cmRoot: z.string().min(1).max(1_000).optional(),
 });
 export type AgentConfig = z.output<typeof AgentConfigSchema>;
 

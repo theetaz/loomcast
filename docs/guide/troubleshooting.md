@@ -72,7 +72,7 @@ You can raise `concurrency` in the agent's configuration (see [Configuration](st
    grep -E 'job handler failed|job finished|rejecting job' ~/Library/Logs/Loomcast/studio-agent.log | tail -n 20
    ```
 
-4. Fix the cause, then run the step again from the item. See [Videos and review](videos-and-review.md).
+4. Fix the cause, then run the step again from the item. See [The Library and review](videos-and-review.md).
 
 A job that was running when the agent stopped or the Mac went to sleep is reported as `interrupted`, and the server tries it again where it can.
 

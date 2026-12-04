@@ -1,0 +1,338 @@
+import {
+  type JobError,
+  type JsonObject,
+  PROGRESS_STEPS,
+  type SkillRef,
+  type StudioRunProgress,
+  type StudioSourceFacts,
+  type StudioStage,
+} from "@loomcast/contracts";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { assets } from "./assets";
+import { apiTokens } from "./auth";
+import { createdAt, timestamptz, uuidPrimaryKey } from "./columns";
+import { contentItems } from "./content";
+import { conversations } from "./conversations";
+import { devices } from "./devices";
+import {
+  referencePlatform,
+  studioArtifactKind,
+  studioArtifactOrigin,
+  studioCommentTarget,
+  studioCreatedVia,
+  studioProjectStatus,
+  studioRequestedVia,
+  studioRunExecutor,
+  studioRunStatus,
+  studioSourceKind,
+} from "./enums";
+import { series } from "./formats";
+import { jobs } from "./jobs";
+import { kbEntries } from "./kb";
+import { users } from "./users";
+import { workspaces } from "./workspaces";
+
+// Studio projects: one production each, from a base idea to a scheduled post. In code a project is
+// always a `studioProject`, because "project" is the old name of a workspace. Every row below the
+// project carries the project's id and is deleted with it; rows that a person or an agent wrote
+// keep who did it as a user and, for an agent, the token it used (never a token value).
+
+function inList(values: readonly string[]) {
+  return sql.raw(values.map((value) => `'${value}'`).join(", "));
+}
+
+/**
+ * A project of a workspace. `pipeline` holds the ten stages (`StudioStage[]`, in `PROGRESS_STEPS`
+ * order) as set by hand; statuses reported for the primary item are merged in when read.
+ * `local_path` is where the work lives on the producer's machine and is unique per workspace, so
+ * an agent can create a project for a content folder idempotently.
+ */
+export const studioProjects = pgTable(
+  "studio_projects",
+  {
+    id: uuidPrimaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    brief: text("brief"),
+    status: studioProjectStatus("status").notNull().default("active"),
+    pipeline: jsonb("pipeline").$type<StudioStage[]>().notNull(),
+    recipe: jsonb("recipe").$type<SkillRef>(),
+    seriesId: uuid("series_id").references(() => series.id, { onDelete: "set null" }),
+    localPath: text("local_path"),
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    createdVia: studioCreatedVia("created_via").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamptz("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    archivedAt: timestamptz("archived_at"),
+  },
+  (t) => [
+    // Drizzle emits `DESC NULLS LAST`; list queries must order the same way to use the index.
+    index("studio_projects_workspace_id_status_updated_at_idx").on(
+      t.workspaceId,
+      t.status,
+      t.updatedAt.desc(),
+    ),
+    uniqueIndex("studio_projects_workspace_id_local_path_uq")
+      .on(t.workspaceId, t.localPath)
+      .where(sql`${t.localPath} is not null`),
+    check("studio_projects_title_ck", sql`length(${t.title}) between 1 and 200`),
+    check(
+      "studio_projects_archived_ck",
+      sql`(${t.status} = 'archived') = (${t.archivedAt} is not null)`,
+    ),
+    check("studio_projects_pipeline_ck", sql`jsonb_typeof(${t.pipeline}) = 'array'`),
+  ],
+);
+
+/**
+ * The Library items a project ended in; the lowest `position` is the primary one. An item belongs
+ * to one project at most.
+ */
+export const studioProjectItems = pgTable(
+  "studio_project_items",
+  {
+    studioProjectId: uuid("studio_project_id")
+      .notNull()
+      .references(() => studioProjects.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "studio_project_items_pk", columns: [t.studioProjectId, t.itemId] }),
+    uniqueIndex("studio_project_items_item_id_uq").on(t.itemId),
+    check("studio_project_items_position_ck", sql`${t.position} >= 0`),
+  ],
+);
+
+/**
+ * What a project starts from: a public post link, an uploaded `reference_media` asset, a Library
+ * item or a Knowledge reference. Exactly the column of its kind is set. `facts` holds what the
+ * tools measured (`StudioSourceFacts`), merged from each succeeded run.
+ */
+export const studioSources = pgTable(
+  "studio_sources",
+  {
+    id: uuidPrimaryKey(),
+    studioProjectId: uuid("studio_project_id")
+      .notNull()
+      .references(() => studioProjects.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    kind: studioSourceKind("kind").notNull(),
+    url: text("url"),
+    platform: referencePlatform("platform"),
+    assetId: uuid("asset_id").references(() => assets.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id").references(() => contentItems.id, { onDelete: "cascade" }),
+    kbEntryId: uuid("kb_entry_id").references(() => kbEntries.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    note: text("note"),
+    facts: jsonb("facts").$type<StudioSourceFacts>().notNull().default({}),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("studio_sources_studio_project_id_created_at_idx").on(t.studioProjectId, t.createdAt),
+    uniqueIndex("studio_sources_studio_project_id_url_uq").on(t.studioProjectId, t.url),
+    index("studio_sources_asset_id_idx").on(t.assetId),
+    index("studio_sources_item_id_idx").on(t.itemId),
+    index("studio_sources_kb_entry_id_idx").on(t.kbEntryId),
+    check(
+      "studio_sources_kind_ck",
+      sql`case ${t.kind}
+        when 'link' then ${t.url} is not null and num_nonnulls(${t.assetId}, ${t.itemId}, ${t.kbEntryId}) = 0
+        when 'upload' then ${t.assetId} is not null and num_nonnulls(${t.url}, ${t.itemId}, ${t.kbEntryId}) = 0
+        when 'library_item' then ${t.itemId} is not null and num_nonnulls(${t.url}, ${t.assetId}, ${t.kbEntryId}) = 0
+        when 'reference' then ${t.kbEntryId} is not null and num_nonnulls(${t.url}, ${t.assetId}, ${t.itemId}) = 0
+      end`,
+    ),
+  ],
+);
+
+/**
+ * One execution of a tool on a project or one of its sources. An `agent` run is a `tool.run` job
+ * (`job_id`, unique); an `external` run was recorded by an agent that ran the tool itself.
+ * Deleting a source keeps its runs, without the source.
+ */
+export const studioRuns = pgTable(
+  "studio_runs",
+  {
+    id: uuidPrimaryKey(),
+    studioProjectId: uuid("studio_project_id")
+      .notNull()
+      .references(() => studioProjects.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").references(() => studioSources.id, { onDelete: "set null" }),
+    /** A `PROGRESS_STEPS` key. */
+    stage: text("stage"),
+    /** A tool id, such as `cm.analyze`. */
+    tool: text("tool").notNull(),
+    args: jsonb("args").$type<JsonObject>().notNull().default({}),
+    executor: studioRunExecutor("executor").notNull(),
+    status: studioRunStatus("status").notNull().default("queued"),
+    progress: jsonb("progress").$type<StudioRunProgress>(),
+    summary: text("summary"),
+    data: jsonb("data").$type<JsonObject>().notNull().default({}),
+    error: jsonb("error").$type<JobError>(),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
+    deviceId: uuid("device_id").references(() => devices.id, { onDelete: "set null" }),
+    requestedVia: studioRequestedVia("requested_via").notNull(),
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    requestedByUser: uuid("requested_by_user").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    requestedByToken: uuid("requested_by_token").references(() => apiTokens.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    startedAt: timestamptz("started_at"),
+    finishedAt: timestamptz("finished_at"),
+  },
+  (t) => [
+    index("studio_runs_studio_project_id_created_at_idx").on(t.studioProjectId, t.createdAt.desc()),
+    uniqueIndex("studio_runs_job_id_uq").on(t.jobId).where(sql`${t.jobId} is not null`),
+    index("studio_runs_source_id_idx").on(t.sourceId),
+    check(
+      "studio_runs_stage_ck",
+      sql`${t.stage} is null or ${t.stage} in (${inList(PROGRESS_STEPS)})`,
+    ),
+    check("studio_runs_tool_ck", sql`length(${t.tool}) between 1 and 80`),
+  ],
+);
+
+/**
+ * What a run produced, a file someone uploaded, or an output an agent added. A text artifact keeps
+ * its text inline; any other holds a `studio` asset, never both. Within a run each role's
+ * artifacts are numbered by `position`, so a requeued run adds nothing twice.
+ */
+export const studioArtifacts = pgTable(
+  "studio_artifacts",
+  {
+    id: uuidPrimaryKey(),
+    studioProjectId: uuid("studio_project_id")
+      .notNull()
+      .references(() => studioProjects.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").references(() => studioRuns.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").references(() => studioSources.id, { onDelete: "set null" }),
+    kind: studioArtifactKind("kind").notNull(),
+    role: text("role").notNull(),
+    title: text("title").notNull(),
+    text: text("text"),
+    assetId: uuid("asset_id").references(() => assets.id, { onDelete: "cascade" }),
+    origin: studioArtifactOrigin("origin").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    createdByUser: uuid("created_by_user").references(() => users.id, { onDelete: "set null" }),
+    createdByToken: uuid("created_by_token").references(() => apiTokens.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("studio_artifacts_studio_project_id_created_at_idx").on(t.studioProjectId, t.createdAt),
+    uniqueIndex("studio_artifacts_run_id_role_position_uq").on(t.runId, t.role, t.position),
+    index("studio_artifacts_asset_id_idx").on(t.assetId),
+    index("studio_artifacts_source_id_idx").on(t.sourceId),
+    check("studio_artifacts_content_ck", sql`(${t.text} is null) <> (${t.assetId} is null)`),
+    check("studio_artifacts_role_ck", sql`length(${t.role}) between 1 and 80`),
+    check("studio_artifacts_position_ck", sql`${t.position} >= 0`),
+  ],
+);
+
+/** A markdown note of a project, by a person or by an agent through its token. */
+export const studioNotes = pgTable(
+  "studio_notes",
+  {
+    id: uuidPrimaryKey(),
+    studioProjectId: uuid("studio_project_id")
+      .notNull()
+      .references(() => studioProjects.id, { onDelete: "cascade" }),
+    title: text("title"),
+    bodyMd: text("body_md").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    authorUser: uuid("author_user").references(() => users.id, { onDelete: "set null" }),
+    authorToken: uuid("author_token").references(() => apiTokens.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamptz("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("studio_notes_studio_project_id_created_at_idx").on(t.studioProjectId, t.createdAt),
+  ],
+);
+
+/**
+ * A flat comment on a project or one thing in it. `target_id` is null for the project, a stage key
+ * for a stage, and the row's id otherwise; the API checks that the row belongs to the project.
+ */
+export const studioComments = pgTable(
+  "studio_comments",
+  {
+    id: uuidPrimaryKey(),
+    studioProjectId: uuid("studio_project_id")
+      .notNull()
+      .references(() => studioProjects.id, { onDelete: "cascade" }),
+    targetType: studioCommentTarget("target_type").notNull(),
+    targetId: text("target_id"),
+    body: text("body").notNull(),
+    authorUser: uuid("author_user").references(() => users.id, { onDelete: "set null" }),
+    authorToken: uuid("author_token").references(() => apiTokens.id, { onDelete: "set null" }),
+    resolvedAt: timestamptz("resolved_at"),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("studio_comments_studio_project_id_created_at_idx").on(t.studioProjectId, t.createdAt),
+    check(
+      "studio_comments_target_ck",
+      sql`(${t.targetType} = 'project') = (${t.targetId} is null)`,
+    ),
+    check("studio_comments_body_ck", sql`length(${t.body}) between 1 and 4000`),
+  ],
+);
+
+export type StudioProjectRow = typeof studioProjects.$inferSelect;
+export type NewStudioProjectRow = typeof studioProjects.$inferInsert;
+export type StudioProjectItemRow = typeof studioProjectItems.$inferSelect;
+export type StudioSourceRow = typeof studioSources.$inferSelect;
+export type NewStudioSourceRow = typeof studioSources.$inferInsert;
+export type StudioRunRow = typeof studioRuns.$inferSelect;
+export type NewStudioRunRow = typeof studioRuns.$inferInsert;
+export type StudioArtifactRow = typeof studioArtifacts.$inferSelect;
+export type NewStudioArtifactRow = typeof studioArtifacts.$inferInsert;
+export type StudioNoteRow = typeof studioNotes.$inferSelect;
+export type NewStudioNoteRow = typeof studioNotes.$inferInsert;
+export type StudioCommentRow = typeof studioComments.$inferSelect;
+export type NewStudioCommentRow = typeof studioComments.$inferInsert;

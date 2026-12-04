@@ -23,6 +23,7 @@ describe("job handlers", () => {
   const deps = { config: testConfig(), paths: tempAgentPaths(), log: silentLogger };
 
   it("registers system.ping and the producer jobs by default", async () => {
+    // tool.run is left out: the test config names a cm binary that does not exist.
     const registry = await createHandlers(deps);
     expect(registry.types().sort()).toEqual([
       "content.render",

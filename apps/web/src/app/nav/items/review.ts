@@ -9,7 +9,7 @@ export const item: NavItem = {
   icon: ClipboardCheckIcon,
   to: "/w/$workspace/review",
   order: 10,
-  section: "make",
+  section: "publish",
   keywords: ["approvals", "approve", "queue", "inbox", "decide"],
   views: [
     {

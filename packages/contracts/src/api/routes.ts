@@ -4,6 +4,12 @@ import { type OAuthProvider, OAuthProviderSchema } from "../enums";
 import { PostFormatsOutputSchema } from "../mcp/post-tools";
 import { ContentProgressSchema } from "../pipeline/progress";
 import { SkillNameSchema } from "../pipeline/skills";
+import { StudioArtifactDetailSchema, StudioArtifactSchema } from "../studio/artifact";
+import { StudioCommentSchema } from "../studio/comment";
+import { StudioNoteSchema } from "../studio/note";
+import { StudioProjectSchema } from "../studio/project";
+import { StudioRunSchema } from "../studio/run";
+import { StudioSourceSchema } from "../studio/source";
 import {
   AnalyticsOverviewQuerySchema,
   AnalyticsOverviewSchema,
@@ -146,15 +152,35 @@ import {
 } from "./series";
 import {
   GetSkillQuerySchema,
-  SkillSummarySchema,
+  ListSkillsQuerySchema,
+  SkillCatalogEntrySchema,
+  SkillSamplesQuerySchema,
+  SkillSamplesSchema,
   SkillUsageItemSchema,
   SkillUsageSchema,
   SkillVersionDetailSchema,
   SkillVersionSummarySchema,
   WorkspaceSkillsSchema,
 } from "./skills";
+import {
+  CreateStudioArtifactUploadRequestSchema,
+  CreateStudioCommentRequestSchema,
+  CreateStudioNoteRequestSchema,
+  CreateStudioProjectRequestSchema,
+  CreateStudioRunRequestSchema,
+  CreateStudioSourceRequestSchema,
+  PageStudioProjectsQuerySchema,
+  SetStudioPipelineRequestSchema,
+  StudioArtifactUploadSchema,
+  StudioProjectDetailSchema,
+  StudioRunDetailSchema,
+  UpdateStudioArtifactRequestSchema,
+  UpdateStudioNoteRequestSchema,
+  UpdateStudioProjectRequestSchema,
+} from "./studio";
 import { SystemFeaturesSchema } from "./system";
 import { AccessTokenSchema, CreateTokenRequestSchema, CreateTokenResponseSchema } from "./tokens";
+import { ToolCatalogQuerySchema, ToolCatalogResponseSchema } from "./tools";
 import {
   InspectPasswordTokenRequestSchema,
   InviteUserRequestSchema,
@@ -216,6 +242,7 @@ const WorkspaceIdParamsSchema = z.object({ workspaceId: IdSchema });
 const IdOrSlugParamsSchema = z.object({ idOrSlug: z.string().min(1).max(64) });
 const VersionParamsSchema = z.object({ id: IdSchema, versionId: IdSchema });
 const SkillNameParamsSchema = z.object({ name: SkillNameSchema });
+const StudioProjectItemParamsSchema = z.object({ id: IdSchema, itemId: IdSchema });
 const OAuthProviderParamsSchema = z.object({ provider: OAuthProviderSchema });
 const ConnectionAccountParamsSchema = z.object({
   id: IdSchema,
@@ -983,11 +1010,13 @@ export const routes = {
     status: 200,
   }),
 
+  /** The catalogue: what each skill produces, its stages, tools and scope. */
   "skills.list": route({
     method: "GET",
     path: "/api/skills",
     auth: "session",
-    response: listSchema(SkillSummarySchema),
+    query: ListSkillsQuerySchema,
+    response: listSchema(SkillCatalogEntrySchema),
     status: 200,
   }),
   "skills.get": route({
@@ -1017,6 +1046,16 @@ export const routes = {
     response: listSchema(SkillUsageItemSchema),
     status: 200,
   }),
+  /** The items a skill produced and the samples its manifest declares. */
+  "skills.samples": route({
+    method: "GET",
+    path: "/api/skills/:name/samples",
+    auth: "session",
+    params: SkillNameParamsSchema,
+    query: SkillSamplesQuerySchema,
+    response: SkillSamplesSchema,
+    status: 200,
+  }),
   /** Every skill name used in reported progress, in every workspace, most recently used first. */
   "skills.usageAll": route({
     method: "GET",
@@ -1032,6 +1071,240 @@ export const routes = {
     auth: "session",
     params: WorkspaceIdParamsSchema,
     response: WorkspaceSkillsSchema,
+    status: 200,
+  }),
+
+  /** The tools catalogue published from Content Machine; `catalog` is null before the first. */
+  "tools.catalog": route({
+    method: "GET",
+    path: "/api/tools",
+    auth: "session",
+    query: ToolCatalogQuerySchema,
+    response: ToolCatalogResponseSchema,
+    status: 200,
+  }),
+
+  // Studio projects. Every route answers 404 for a project of a workspace the user cannot see and
+  // 409 conflict for a write to an archived project.
+  "studio.projects.page": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/studio/projects",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: PageStudioProjectsQuerySchema,
+    response: offsetPageSchema(StudioProjectSchema),
+    status: 200,
+  }),
+  "studio.projects.create": route({
+    method: "POST",
+    path: "/api/workspaces/:workspaceId/studio/projects",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    body: CreateStudioProjectRequestSchema,
+    response: StudioProjectSchema,
+    status: 201,
+  }),
+  "studio.projects.get": route({
+    method: "GET",
+    path: "/api/studio/projects/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioProjectDetailSchema,
+    status: 200,
+  }),
+  "studio.projects.update": route({
+    method: "PATCH",
+    path: "/api/studio/projects/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    body: UpdateStudioProjectRequestSchema,
+    response: StudioProjectSchema,
+    status: 200,
+  }),
+  /** A reported stage's status is refused with 409 conflict. */
+  "studio.projects.setPipeline": route({
+    method: "PUT",
+    path: "/api/studio/projects/:id/pipeline",
+    auth: "session",
+    params: IdParamsSchema,
+    body: SetStudioPipelineRequestSchema,
+    response: StudioProjectSchema,
+    status: 200,
+  }),
+  "studio.projects.archive": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/archive",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioProjectSchema,
+    status: 200,
+  }),
+  "studio.projects.restore": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/restore",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioProjectSchema,
+    status: 200,
+  }),
+  /** Links a Library item as an output. An item belongs to at most one project (409 conflict). */
+  "studio.projects.linkItem": route({
+    method: "PUT",
+    path: "/api/studio/projects/:id/items/:itemId",
+    auth: "session",
+    params: StudioProjectItemParamsSchema,
+    response: StudioProjectSchema,
+    status: 200,
+  }),
+  "studio.projects.unlinkItem": route({
+    method: "DELETE",
+    path: "/api/studio/projects/:id/items/:itemId",
+    auth: "session",
+    params: StudioProjectItemParamsSchema,
+    response: StudioProjectSchema,
+    status: 200,
+  }),
+  /** A link that is not a public post link answers 422 validation_failed. */
+  "studio.sources.create": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/sources",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioSourceRequestSchema,
+    response: StudioSourceSchema,
+    status: 201,
+  }),
+  /** Its runs stay, without a source. */
+  "studio.sources.delete": route({
+    method: "DELETE",
+    path: "/api/studio/sources/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: null,
+    status: 204,
+  }),
+  /**
+   * Queues a tool run. Bad args or an unknown tool answer 422 validation_failed; a source a tool
+   * cannot run on yet answers 422 unsupported_source.
+   */
+  "studio.runs.create": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/runs",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioRunRequestSchema,
+    response: StudioRunSchema,
+    status: 201,
+  }),
+  "studio.runs.get": route({
+    method: "GET",
+    path: "/api/studio/runs/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioRunDetailSchema,
+    status: 200,
+  }),
+  "studio.runs.cancel": route({
+    method: "POST",
+    path: "/api/studio/runs/:id/cancel",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioRunSchema,
+    status: 200,
+  }),
+  "studio.artifacts.get": route({
+    method: "GET",
+    path: "/api/studio/artifacts/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioArtifactDetailSchema,
+    status: 200,
+  }),
+  /** Starts uploading a file to the project; finalize it once the bytes are PUT. */
+  "studio.artifacts.createUpload": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/artifacts",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioArtifactUploadRequestSchema,
+    response: StudioArtifactUploadSchema,
+    status: 201,
+  }),
+  "studio.artifacts.finalize": route({
+    method: "POST",
+    path: "/api/studio/artifacts/:id/finalize",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioArtifactSchema,
+    status: 200,
+  }),
+  "studio.artifacts.update": route({
+    method: "PATCH",
+    path: "/api/studio/artifacts/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    body: UpdateStudioArtifactRequestSchema,
+    response: StudioArtifactSchema,
+    status: 200,
+  }),
+  "studio.artifacts.delete": route({
+    method: "DELETE",
+    path: "/api/studio/artifacts/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: null,
+    status: 204,
+  }),
+  "studio.notes.create": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/notes",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioNoteRequestSchema,
+    response: StudioNoteSchema,
+    status: 201,
+  }),
+  "studio.notes.update": route({
+    method: "PATCH",
+    path: "/api/studio/notes/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    body: UpdateStudioNoteRequestSchema,
+    response: StudioNoteSchema,
+    status: 200,
+  }),
+  "studio.notes.delete": route({
+    method: "DELETE",
+    path: "/api/studio/notes/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: null,
+    status: 204,
+  }),
+  /** A target that is not part of the project answers 422 validation_failed. */
+  "studio.comments.create": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/comments",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioCommentRequestSchema,
+    response: StudioCommentSchema,
+    status: 201,
+  }),
+  "studio.comments.resolve": route({
+    method: "POST",
+    path: "/api/studio/comments/:id/resolve",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioCommentSchema,
+    status: 200,
+  }),
+  "studio.comments.reopen": route({
+    method: "POST",
+    path: "/api/studio/comments/:id/reopen",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioCommentSchema,
     status: 200,
   }),
 

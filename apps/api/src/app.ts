@@ -58,7 +58,9 @@ import { createScheduler, register as registerScheduler } from "./modules/schedu
 import { register as registerSeries } from "./modules/series";
 import { register as registerSkills } from "./modules/skills";
 import { register as registerStream } from "./modules/stream";
+import { register as registerStudio } from "./modules/studio";
 import { createTokensService, register as registerTokens } from "./modules/tokens";
+import { register as registerTools } from "./modules/tools";
 import { register as registerWorkspaces } from "./modules/workspaces";
 import type { AppEnv } from "./types";
 
@@ -186,15 +188,15 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   const tokens = createTokensService(deps);
   const jobs = createJobsService(deps);
   const kb = createKbService({ ...deps, jobs });
-  const hooks = createJobHooks(deps);
-  deps.lifecycle.onClose(subscribeJobStatusHooks(deps.bus, hooks));
-  const auth = createAuthGuards({ config, clock: deps.clock, sessions, tokens });
-  const alert = alertSink(deps);
-  const presence: Presence = { connectedDevices: () => NO_DEVICES };
   const storage: Storage =
     deps.storage ??
     (config.storage === null ? createUnconfiguredStorage() : ownStorage(deps, config.storage));
   const assets = createAssetsService({ ...deps, storage });
+  const hooks = createJobHooks({ ...deps, assets });
+  deps.lifecycle.onClose(subscribeJobStatusHooks(deps.bus, hooks));
+  const auth = createAuthGuards({ config, clock: deps.clock, sessions, tokens });
+  const alert = alertSink(deps);
+  const presence: Presence = { connectedDevices: () => NO_DEVICES };
   const scheduler = createScheduler({
     db: deps.db,
     bus: deps.bus,
@@ -329,6 +331,8 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   registerProduction(app, moduleDeps);
   registerProgress(app, moduleDeps);
   registerSkills(app, moduleDeps);
+  registerStudio(app, moduleDeps);
+  registerTools(app, moduleDeps);
   registerChannels(app, moduleDeps);
   registerOAuth(app, moduleDeps);
   registerCalendar(app, moduleDeps);

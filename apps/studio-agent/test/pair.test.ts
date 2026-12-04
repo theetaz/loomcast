@@ -50,7 +50,10 @@ describe("pairDevice", () => {
     const paths = tempAgentPaths();
     saveConfig(
       paths,
-      testConfig({ workspaceRoot: "/tmp/custom", concurrency: { producer: 2, render: 0 } }),
+      testConfig({
+        workspaceRoot: "/tmp/custom",
+        concurrency: { producer: 2, render: 0, tool: 0 },
+      }),
     );
     const config = await pairDevice(
       {
@@ -62,7 +65,7 @@ describe("pairDevice", () => {
       paths,
     );
     expect(config.workspaceRoot).toBe("/tmp/custom");
-    expect(config.concurrency).toEqual({ producer: 2, render: 0 });
+    expect(config.concurrency).toEqual({ producer: 2, render: 0, tool: 0 });
   });
 
   it("rejects a malformed code before calling the server", async () => {

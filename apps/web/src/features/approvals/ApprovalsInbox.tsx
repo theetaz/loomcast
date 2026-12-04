@@ -238,7 +238,7 @@ function WaitingList({
                   params={{ workspace: workspaceParam }}
                   data-empty-action=""
                 >
-                  All videos
+                  Library
                 </Link>
               </Button>
             }

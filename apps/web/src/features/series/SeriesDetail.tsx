@@ -183,7 +183,7 @@ function UpcomingVideos({
             params={{ workspace: workspaceParam }}
             search={{ series: series.id }}
           >
-            Open in Videos
+            Open in Library
           </Link>
         </Button>
       }

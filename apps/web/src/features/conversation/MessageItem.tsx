@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { Markdown } from "./Markdown";
 import type { PendingMessage, SendVia, TimelineItem } from "./messages";
+import { RunCard, runRefs } from "./RunCard";
 
 /**
  * Sent with the pointer, a new message rises in over 160ms; sent from the
@@ -91,12 +92,20 @@ function AssistantHeader({
   );
 }
 
-/** A reply from the studio agent: full width, rendered as markdown. */
+/** A reply from the studio agent: full width, rendered as markdown, then the tool runs it started. */
 export const AssistantMessage = memo(function AssistantMessage({ message }: { message: Message }) {
+  const runs = runRefs(message);
   return (
     <div className="flex flex-col">
       <AssistantHeader createdAt={message.createdAt} />
       <Markdown text={message.content.text} />
+      {runs.length > 0 ? (
+        <div className="mt-2 flex flex-col gap-2">
+          {runs.map((ref) => (
+            <RunCard key={ref.runId} runId={ref.runId} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 });

@@ -32,7 +32,7 @@ const agentDrafts: { [T in AgentToServerType]: Extract<AgentToServerDraft, { typ
       agentVersion: "0.1.0",
       platform: "darwin-arm64",
       jobTypes: ["system.ping", "producer.chat"],
-      credits: { producer: 1, render: 1 },
+      credits: { producer: 1, render: 1, tool: 1 },
       resume: [{ jobId: ids.job, lastAckedSeq: 4 }],
     },
   },
@@ -66,7 +66,7 @@ const agentDrafts: { [T in AgentToServerType]: Extract<AgentToServerDraft, { typ
       error: { code: "cancelled", message: "Cancelled", retryable: false },
     },
   },
-  credits: { type: "credits", payload: { producer: 0, render: 1 } },
+  credits: { type: "credits", payload: { producer: 0, render: 1, tool: 0 } },
 };
 
 const serverDrafts: { [T in ServerToAgentType]: Extract<ServerToAgentDraft, { type: T }> } = {

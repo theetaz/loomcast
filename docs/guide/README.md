@@ -4,7 +4,8 @@ The guide explains how to use Loomcast, keep the studio agent running and fix th
 break. The web app shows the same pages under **Guide** in the sidebar, after you sign in.
 
 Loomcast is organised by workspace: one workspace per brand, each with its own channels, calendar,
-videos, review, analytics, ideas chat, knowledge base, series and research. Start with
+Library, review, analytics, Studio (projects, chat, skills and tools), knowledge base, series and
+research. Start with
 [Getting started](getting-started.md), then [Workspaces and the producer chat](workspaces.md).
 
 ## Using Loomcast
@@ -12,7 +13,8 @@ videos, review, analytics, ideas chat, knowledge base, series and research. Star
 - [Getting started](getting-started.md)
 - [Workspaces and the producer chat](workspaces.md)
 - [Series and formats](series-and-formats.md)
-- [Videos and review](videos-and-review.md)
+- [The Library and review](videos-and-review.md)
+- [Studio: projects, skills and tools](studio.md)
 - [Knowledge base](knowledge-base.md)
 - [Competitor research](competitor-research.md)
 - [Channels, calendar and publishing](publishing.md)

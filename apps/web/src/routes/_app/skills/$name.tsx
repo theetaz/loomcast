@@ -1,15 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
 import { SkillDetail } from "@/features/skills/SkillDetail";
+import { redirectCatalogueIntoWorkspace } from "@/features/skills/scope";
+import { SkillSearchSchema } from "@/features/skills/search";
 
-/** `?version=2` shows an earlier version, `?file=templates/hook.md` another file. */
-const SkillSearchSchema = z.object({
-  version: z.coerce.number().int().min(1).optional().catch(undefined),
-  file: z.string().min(1).max(200).optional().catch(undefined),
-});
-
+/** One skill across every workspace; inside a workspace's scope it opens there, keeping `?version=`. */
 export const Route = createFileRoute("/_app/skills/$name")({
   validateSearch: SkillSearchSchema,
+  beforeLoad: ({ context, location, params }) =>
+    redirectCatalogueIntoWorkspace(
+      context.queryClient,
+      location,
+      `/studio/skills/${encodeURIComponent(params.name)}`,
+    ),
   staticData: { breadcrumb: (params) => params.name ?? "Skill" },
   component: SkillPage,
 });

@@ -103,7 +103,7 @@ Rules that apply to every step:
   `invalid_transition`.
 
 In the web app, **Produce** on the item page and **Produce through review** in the quick actions
-of **Videos** run `produce`. The voice tab's **Regenerate** runs `voice` again.
+of the **Library** run `produce`. The voice tab's **Regenerate** runs `voice` again.
 
 ## Autopilot
 
@@ -170,7 +170,7 @@ page's versions picker. There are no single-key shortcuts for decisions; ⌘Ente
 for changes.
 
 Every link to an item page says where it was opened from (`?from=review`, `?from=series.<id>`
-and so on; none from Videos), and the exact address the user left travels in the history state.
+and so on; none from the Library), and the exact address the user left travels in the history state.
 The breadcrumbs and the back link above the title lead there, with the list's filters and page
 kept, also after a reload; a new tab or a shared link falls back to that list's plain address.
 
@@ -218,9 +218,10 @@ the `vertical-explainer` recipe in `studio/skills/`.
   `manifest.json`. Producer steps load synced skills whose files still match, and fall back to
   the bundled `studio/skills/` otherwise.
 - `GET /api/skills`, `GET /api/skills/:name` and `GET /api/skills/:name/versions` list them.
-- **Browse** them on the **Agent skills** page (`/skills`, below the line at the foot of the
-  sidebar): every skill and recipe with its kind, latest version, last update and how many items
-  used it. A skill's page (`/skills/<name>`) shows its files at any version (`SKILL.md` as
+- **Browse** them in **Studio > Skills** (`/w/<slug>/studio/skills`; `/skills` on All workspaces):
+  a card per skill with what it produces (from `skill.json`), a sample strip, its stages, tools,
+  scope and this workspace's usage. A skill's page (`/w/<slug>/studio/skills/<name>`) shows what
+  it makes, its samples (produced items and declared ones), its files at any version (`SKILL.md` as
   markdown), every version with its changelog, publisher and date, and the items whose production
   used it.
 
@@ -232,8 +233,8 @@ documented in [mcp.md](mcp.md).
 Content made outside Loomcast, such as Content Machine's reels, is produced on the owner's Mac
 rather than by the studio agent. The producer reports each item's progress with the MCP tool
 `progress.report` ([MCP server](mcp.md#progress-tools)): ten steps from idea to published, the
-skill and tool behind each step, check results and a preview. The **Production** tab of the
-workspace's **Videos** (`/w/<slug>/production`) shows every reported item as a card in the column
+skill and tool behind each step, check results and a preview. The Production **Board** of
+the workspace's Studio > Projects (`/w/<slug>/production`) shows every reported item as a card in the column
 of its stage, and the item page shows the steps.
 
 - Progress never changes an item's state or versions; review, approval and scheduling work as
@@ -264,9 +265,10 @@ is stored for it: the counts come from `content_progress` when they are asked fo
 - `GET /api/skill-usage` counts skill names across every workspace, and
   `GET /api/skills/:name/usage` lists the items (with their workspace, title and current step) whose
   steps used a skill.
-- The **Skills & tools** tab of the workspace's **Videos** (`/w/<slug>/skills`) shows both lists. On the Production
-  board and the item's Production card, a step's skill links to its catalogue page and its tool to
-  its row on that page. Only names that can be registry names (`SKILL_NAME_RE`) get a link.
+- Studio > Skills shows the skill counts (its **Used here** filter) and Studio > Tools the tool
+  counts (its **Used** column); the old `/w/<slug>/skills` address redirects there. On the
+  Production board and the item's Production card, a step's skill links to its page and its tool
+  to its row in Tools (`#tool-cm.say`). Only names that can be registry names (`SKILL_NAME_RE`) get a link.
 - Steps without a skill or tool are not counted. Names are counted as the producer reported them, so
   a skill that was never published still shows, marked as not in the registry.
 

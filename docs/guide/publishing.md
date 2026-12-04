@@ -86,7 +86,7 @@ How a post is approved depends on the series' format and the channel:
 | **Publish automatically** | On | A person's approval. |
 | **Wait for approval** | Either | A person's approval. |
 
-A video waiting for a person appears in **Review** ([Videos and review](videos-and-review.md#review)). Once approved, its planned posts are queued with the approved version and the video moves to **Scheduled**. If the video is edited after approval (a new script, storyboard or voice), its posts go back to planned until it is approved again, so an unapproved version is never published.
+A video waiting for a person appears in **Review** ([The Library and review](videos-and-review.md#review)). Once approved, its planned posts are queued with the approved version and the video moves to **Scheduled**. If the video is edited after approval (a new script, storyboard or voice), its posts go back to planned until it is approved again, so an unapproved version is never published.
 
 ## The calendar
 

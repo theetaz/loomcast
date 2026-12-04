@@ -155,6 +155,27 @@
       "when": 1796344816286,
       "tag": "0021_add_user_clock_time_zones",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796394423901,
+      "tag": "0022_add_studio_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796394539689,
+      "tag": "0023_add_tool_run_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796394588161,
+      "tag": "0024_add_tool_catalog_and_skill_meta",
+      "breakpoints": true
     }
   ]
 }

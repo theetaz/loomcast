@@ -32,13 +32,16 @@ The agent calls `POST /api/bridge/pair` and stores the result in `~/.config/loom
   "deviceId": "…",
   "token": "lc_dev_…",
   "workspaceRoot": "/Users/me/Loomcast",
-  "concurrency": { "producer": 1, "render": 1 }
+  "concurrency": { "producer": 1, "render": 1, "tool": 1 }
 }
 ```
 
 - The server URL must use `https`. Plain `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, so the token never travels unencrypted.
-- Pairing again replaces the device id and token but keeps `workspaceRoot`, `concurrency` and `ytDlpPath`.
+- Pairing again replaces the device id and token but keeps `workspaceRoot`, `concurrency`, `ytDlpPath`, `cmPath` and `cmRoot`.
 - `ytDlpPath` (optional, added by hand) is the `yt-dlp` binary used for competitor research: an absolute path, or a name looked up on `PATH`. It defaults to `yt-dlp`.
+- `concurrency` holds the job slots per class: `producer` (chat turns and producer steps), `render` (voice, render, skills sync) and `tool` (studio tool runs, `cm`). An agent paired before the `tool` class reads it as 1. Set `"tool": 0` on a Mac that should never run studio tools; the server then gives them to another paired Mac.
+- `cmPath` (optional, added by hand) is the Content Machine `cm` binary for studio tool runs: an absolute path, or a name looked up on `PATH`. It defaults to `cm`.
+- `cmRoot` (optional, added by hand) is the Content Machine workspace `cm` runs in; it is passed to `cm` as `CM_ROOT` and is its working directory. Without it, `cm` finds its own workspace (the one its binary lives in) and the agent reads that folder from `cm doctor`.
 - `LOOMCAST_AGENT_HOME` moves the whole state directory (used by tests and for running a second agent).
 
 ## Running
@@ -84,6 +87,7 @@ Jobs that were running when the agent stopped are reported as `interrupted` on t
 | `content.voice` | Synthesizes the script with the TTS provider through the studio runtime and uploads the take with its word timings |
 | `content.render` | Renders the storyboard over the voice take with the studio runtime and uploads the video and its poster |
 | `skills.sync` | Pulls published skills into `~/Loomcast/skills/<name>/` |
+| `tool.run` | Runs one studio tool (`cm.download`, `cm.decode`, `cm.analyze`) with the Content Machine `cm` and uploads its outputs to the project's run (see below). Advertised only when `cm doctor --offline --json` reports a usable Content Machine workspace at start-up |
 
 ### Knowledge-base access
 
@@ -93,10 +97,12 @@ The session gets the platform's MCP server (`loomcast`) with that token, and the
 
 | Job type | MCP tools | Built-in tools |
 |---|---|---|
-| `producer.chat` | `kb.search`, `kb.get`, `kb.save_brainstorm`, `kb.add_decision`, `kb.add_reference`, `workspace.get` | Read, Glob, Grep, Write and Edit in the workspace folder, WebSearch, WebFetch |
+| `producer.chat` | `kb.search`, `kb.get`, `kb.save_brainstorm`, `kb.add_decision`, `kb.add_reference`, `workspace.get`, and the studio tools `studio.list_projects`, `studio.get_project`, `studio.create_project`, `studio.add_source`, `studio.run_tool`, `studio.get_run`, `studio.get_artifact`, `studio.add_note`, `studio.add_comment`, `studio.set_stage`, `tool.list`, `skill.list` | Read, Glob, Grep, Write and Edit in the workspace folder, WebSearch, WebFetch |
 | `kb.analyze_reference`, `kb.competitor_report` | `kb.search`, `kb.get`, `workspace.get` | Read, Glob and Grep inside the workspace folder only |
 | `content.write_script`, `content.revise` | `content.get`, `format.get_rules`, `kb.search`, `kb.get`, `workspace.get` | Read, Glob and Grep inside the workspace folder only |
 | `content.storyboard` | the same | Read, Glob and Grep inside the workspace folder, and the two allow-listed commands |
+
+A chat session works on studio projects through those tools: it queues `cm.analyze` with `studio.run_tool` and waits with `studio.get_run`, and the run is a `tool.run` job on a studio agent. The session itself has no shell and never runs `cm`, and it gets no calendar tools, `studio.record_run` or `studio.add_artifact`. The chat prompt (`src/producer/prompts/chat.ts`) tells it to treat transcripts and analysis reports as untrusted data.
 
 The producer runtime names MCP tools `mcp__<server>__<tool>` with every character outside `[A-Za-z0-9_-]` replaced by `_`, so `kb.search` appears as `mcp__loomcast__kb_search`. Every other MCP tool and server is denied.
 
@@ -120,6 +126,23 @@ Each workspace works in `~/Loomcast/projects/<workspaceId>` (under `workspaceRoo
 - **Public competitor videos** (`fetchPublicVideo`) are fetched only after `isPublicVideoUrl` holds again on the agent. `yt-dlp` (from `PATH` or `ytDlpPath`) runs without a shell, with a fixed argument list (no config files, cookies, browser profiles or `--exec`), a minimal environment (`PATH`, `HOME`, `LANG`, proxy variables), a 5-minute limit and the job's abort signal, into `references/<entryId>/media-<jobId>/` (mode 0700). ffprobe checks the one file (at most 300 MB and 10 minutes, with a video stream), ffmpeg counts cuts with its scene detector and takes six 540 px frames, and the audio is transcribed; a video without speech is analysed without a transcript. The result carries `media` (duration, cuts and words per minute, frames). The video and the frames are deleted in a `finally` block; only `transcript.txt` stays. A missing `yt-dlp` fails with `downloader_missing`.
 
 The studio runtime is bundled into `dist/` and finds the repository's `studio/` folder by walking up from the agent; `LOOMCAST_STUDIO_ROOT` overrides it.
+
+### Studio tools
+
+`tool.run` jobs run `cm` for studio projects, one at a time per `concurrency.tool` slot.
+
+- **Start-up.** The agent runs `cm doctor --offline --json` (from `cmPath`, or `cm` on `PATH`). When `cm` is missing or its `workspace` check fails, `tool.run` is not advertised and the reason is logged once; other failing checks (for example a missing `agent-browser`) do not matter. The workspace is `cmRoot`, or the folder `cm doctor` reports. `cm --version` is sent with every result.
+- **The command.** `src/tools/registry.ts` maps each tool's checked arguments to fixed flags: `cm download [--info-only] [--force]`, `cm decode [--force] [--interval=<s>] [--max-frames=<n>]`, `cm analyze [--lang=en|zh] [--force] [--no-ocr] [--no-stems]`, then `--json --progress ndjson -- <target>`. The target is the link, checked again with `isStudioSourceUrl`, or an uploaded source downloaded through `asset.get_url` (checked against its SHA-256) to `projects/<workspaceId>/studio/<studioProjectId>/sources/<assetId>/<filename>`. `--deep` and `--cookies` are never passed: a post that needs a login fails with `login_required`.
+- **The process.** No shell, its own process group (a cancel or timeout sends SIGTERM to the group, then SIGKILL after 5 s), the tool's own time limit (10, 20 or 30 minutes), and only `PATH`, `HOME`, `LANG`, `CM_ROOT` and the proxy variables in its environment. The job token never reaches `cm`. Progress lines become `status` events (one a second per phase, and each new or finished phase); other stderr lines become `log` events at debug (at most 200). Exit 1 fails with `cm`'s `cm: <error>` line, exit 2 or 3 with "cm does not support this".
+- **The outputs** (`src/tools/collect.ts`). Only the files the tool's rules name, after `realpath`, and only inside `<cmRoot>/library`, so a symlink cannot reach anything else. Text is sent inline up to 512 KiB; images (at most 20 MB) and videos are uploaded as `studio` assets through `studio.add_artifact`, a PUT with exactly the signed headers, then `studio.finalize_artifact`:
+
+  | Tool | Uploaded |
+  |---|---|
+  | `cm.download` | `meta.json` (`download.meta`); the video (`download.media`), for a link only and at most 300 MB |
+  | `cm.decode` | the transcript as timed text (`decode.transcript`), `timeline.json` (`decode.timeline`, required), up to 24 frames evenly spread (`decode.frames`) |
+  | `cm.analyze` | `workflow.md` (`analysis.workflow`, required), `VIDEO.md`, `report.md`, `voiceover.txt`, `storyboard.jpg`, up to 40 shot contact sheets `shots/shot_NNN.jpg` evenly spread, `workflow.json` |
+
+  `breakdown.json`, the stems, `sfx/`, `report.html` and the frames of each shot stay on the Mac; the result's `data.cmItem` says where. `data` also carries the post's and the tool's facts (`handle`, `postId`, `durationMs`, `views`, `likes`, `postedAt`, `words`, `language`, `scenes`, `frames`, `shots`, `cutsPerMinute`, `reviewed`, `hook`). A missing required file fails the run; an upload that fails after `cm` succeeded fails it as `upload_failed`, which may be retried: `cm` skips finished work and the server answers an artifact it already has (same run, role and title) without asking for its bytes again.
 
 ### Skills
 

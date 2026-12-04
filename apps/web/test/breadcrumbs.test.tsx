@@ -49,23 +49,23 @@ describe("video page breadcrumbs", () => {
     );
   });
 
-  it("keeps the Library's filters on the Videos crumb", async () => {
+  it("keeps the Library's filters on the Library crumb", async () => {
     const { slug, title } = open("", "/w/rust-in-60-seconds/library?states=script&sort=-updated");
     const trail = await trailOf(title);
-    expect(labels(trail)).toEqual(["RRust in 60 seconds", "Videos", title]);
-    const videos = within(trail).getByRole("link", { name: "Videos" });
+    expect(labels(trail)).toEqual(["RRust in 60 seconds", "Library", title]);
+    const videos = within(trail).getByRole("link", { name: "Library" });
     const href = new URL(videos.getAttribute("href") ?? "", "http://x");
     expect(href.pathname).toBe(`/w/${slug}/library`);
     expect(href.searchParams.get("states")).toBe("script");
     expect(href.searchParams.get("sort")).toBe("-updated");
   });
 
-  it("falls back to Videos without a `from` or with an unknown one", async () => {
+  it("falls back to the Library without a `from` or with an unknown one", async () => {
     for (const search of ["", "?from=bogus", "?from=series.not-an-id"]) {
       const { slug, title, unmount } = open(search);
       const trail = await trailOf(title);
-      expect(labels(trail), search).toEqual(["RRust in 60 seconds", "Videos", title]);
-      expect(within(trail).getByRole("link", { name: "Videos" })).toHaveAttribute(
+      expect(labels(trail), search).toEqual(["RRust in 60 seconds", "Library", title]);
+      expect(within(trail).getByRole("link", { name: "Library" })).toHaveAttribute(
         "href",
         `/w/${slug}/library`,
       );

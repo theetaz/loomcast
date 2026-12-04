@@ -3,6 +3,7 @@ import { STATUS_STYLES, statusStyle } from "@loomcast/ui/components/StatusPill";
 import { describe, expect, it } from "vitest";
 import { formatDuration } from "@/features/library/format";
 import { BOARD_STATES, groupByState, nextSort, sortItems } from "@/features/library/items";
+import { mediaFit, textTile } from "@/features/library/LibraryGrid";
 import {
   type ContentPages,
   contentKeys,
@@ -15,6 +16,7 @@ import {
   filterFromSearch,
   type LibraryFilter,
   LibrarySearchSchema,
+  parseFormats,
   parseStates,
   searchFromFilter,
   startOfDay,
@@ -25,6 +27,7 @@ import { librarySetup } from "./support/library";
 const NO_FILTER: LibraryFilter = {
   workspaceId: null,
   states: [],
+  formats: [],
   seriesId: null,
   from: null,
   to: null,
@@ -336,5 +339,50 @@ describe("live patching", () => {
     upsertContentItem(queryClient, items.borrow);
     expect(read()).toEqual([]);
     expect(queryClient.getQueryState(contentKeys.list(searched))?.isInvalidated).toBe(true);
+  });
+});
+
+describe("library type filter", () => {
+  it("reads types from the address in format order and drops unknown ones", () => {
+    expect(parseFormats("text,bogus,reel,reel")).toEqual(["reel", "text"]);
+    expect(parseFormats("")).toEqual([]);
+    expect(LibrarySearchSchema.parse({ types: "image,nope" })).toMatchObject({ types: "image" });
+    expect(LibrarySearchSchema.parse({ types: "nope" }).types).toBeUndefined();
+  });
+
+  it("writes types to the address and formats to the query", () => {
+    const filter: LibraryFilter = {
+      ...NO_FILTER,
+      workspaceId: "w1",
+      formats: ["carousel", "text"],
+    };
+    expect(searchFromFilter(filter, "-updated")).toEqual({ types: "carousel,text" });
+    expect(contentListQuery(filter)).toEqual({ workspaceId: "w1", formats: "carousel,text" });
+    expect(filterFromSearch({ types: "story" }, "w1").formats).toEqual(["story"]);
+  });
+
+  it("keeps a live item in a typed list only when its format is chosen", () => {
+    const { items } = librarySetup();
+    const reel = { ...items.moves, format: "reel" as const };
+    expect(matchesFilter(reel, { ...NO_FILTER, formats: ["reel"] })).toBe(true);
+    expect(matchesFilter(reel, { ...NO_FILTER, formats: ["carousel"] })).toBe(false);
+    expect(matchesFilter(reel, { ...NO_FILTER, formats: [] })).toBe(true);
+  });
+});
+
+describe("library grid shapes", () => {
+  it("contains horizontal video and covers everything else", () => {
+    expect(mediaFit("video")).toBe("contain");
+    for (const format of ["reel", "image", "carousel", "story", "text"] as const) {
+      expect(mediaFit(format)).toBe("cover");
+    }
+  });
+
+  it("draws a text post's first 140 characters, falling back to its title", () => {
+    expect(textTile({ title: "Title", pitch: "  Short  words " })).toBe("Short words");
+    expect(textTile({ title: "Only a title", pitch: null })).toBe("Only a title");
+    const long = textTile({ title: "t", pitch: "a".repeat(300) });
+    expect(long).toHaveLength(140);
+    expect(long.endsWith("…")).toBe(true);
   });
 });

@@ -1,13 +1,18 @@
 import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
-import { PipelineStateSchema, SkillKindSchema } from "../enums";
+import { PipelineStateSchema, PostFormatSchema, SkillKindSchema } from "../enums";
 import { ProgressHealthSchema, ProgressStepKeySchema } from "../pipeline/progress";
 import {
   SkillChecksumSchema,
   SkillFileSchema,
   SkillNameSchema,
+  SkillOriginSchema,
+  SkillProducesSchema,
+  SkillScopeSchema,
   SkillVersionNumberSchema,
 } from "../pipeline/skills";
+import { ToolIdSchema } from "../studio/tools";
+import { ItemPreviewSchema } from "./content";
 
 /** A skill with its latest version. `description` comes from its `skill.json`. */
 export const SkillSummarySchema = z.object({
@@ -123,3 +128,97 @@ export const SkillUsageItemSchema = z.object({
   lastUsedAt: TimestampSchema,
 });
 export type SkillUsageItem = z.infer<typeof SkillUsageItemSchema>;
+
+/** `GET /api/skills`: with `workspaceId`, each skill also says how that workspace used it. */
+export const ListSkillsQuerySchema = z.object({
+  workspaceId: IdSchema.optional(),
+});
+export type ListSkillsQuery = z.infer<typeof ListSkillsQuerySchema>;
+
+/** How a workspace used a skill: the items whose reported progress named it. */
+export const SkillCatalogUsageSchema = z.object({
+  items: z.number().int().min(0),
+  lastUsedAt: TimestampSchema.nullable(),
+});
+export type SkillCatalogUsage = z.infer<typeof SkillCatalogUsageSchema>;
+
+/** One Library item a skill produced, as a thumbnail of its card. */
+export const SkillSampleThumbSchema = z.object({
+  itemId: IdSchema,
+  title: z.string(),
+  format: PostFormatSchema,
+  preview: ItemPreviewSchema.nullable(),
+});
+export type SkillSampleThumb = z.infer<typeof SkillSampleThumbSchema>;
+
+/**
+ * The fixed-height strip on a skill's card: up to four produced items for a post type, else a
+ * short text excerpt of a declared sample; empty when the skill has no samples yet.
+ */
+export const SkillSampleStripSchema = z.object({
+  thumbnails: z.array(SkillSampleThumbSchema).max(4),
+  excerpt: z.string().max(400).nullable(),
+  /** Items the skill produced in all, for "+14 made". */
+  producedCount: z.number().int().min(0),
+});
+export type SkillSampleStrip = z.infer<typeof SkillSampleStripSchema>;
+
+/**
+ * A skill as the Skills catalogue lists it: the summary plus what its manifest declares, its
+ * derived scope and, for a named workspace, its usage and sample strip. The added fields default
+ * when left out, so an answer from a server that does not send them yet still reads.
+ */
+export const SkillCatalogEntrySchema = SkillSummarySchema.extend({
+  produces: SkillProducesSchema.nullable().default(null),
+  stages: z.array(ProgressStepKeySchema).default([]),
+  tools: z.array(ToolIdSchema).default([]),
+  inputs: z.array(z.string()).default([]),
+  origin: SkillOriginSchema.nullable().default(null),
+  scope: SkillScopeSchema.default("shared"),
+  /** The workspace a `workspace` skill belongs to, by slug. */
+  workspaceSlug: z.string().nullable().default(null),
+  usage: SkillCatalogUsageSchema.nullable().default(null),
+  sampleStrip: SkillSampleStripSchema.nullable().default(null),
+});
+export type SkillCatalogEntry = z.infer<typeof SkillCatalogEntrySchema>;
+
+/** `GET /api/skills/:name/samples`: produced items of every workspace, or of one. */
+export const SkillSamplesQuerySchema = z.object({
+  workspaceId: IdSchema.optional(),
+});
+export type SkillSamplesQuery = z.infer<typeof SkillSamplesQuerySchema>;
+
+/** A Library item whose reported progress named the skill in a step. */
+export const SkillSampleItemSchema = z.object({
+  itemId: IdSchema,
+  workspaceId: IdSchema,
+  workspaceSlug: z.string(),
+  title: z.string(),
+  format: PostFormatSchema,
+  itemState: PipelineStateSchema,
+  preview: ItemPreviewSchema.nullable(),
+  /** The newest live post's link, once published. */
+  permalink: z.url().nullable(),
+  views: z.number().int().min(0).nullable(),
+  publishedAt: TimestampSchema.nullable(),
+  /** The steps of this item that used the skill, in step order. */
+  steps: z.array(ProgressStepKeySchema),
+  lastUsedAt: TimestampSchema,
+});
+export type SkillSampleItem = z.infer<typeof SkillSampleItemSchema>;
+
+/** A sample `skill.json` declares, with the text of its file when it names one. */
+export const SkillDeclaredSampleItemSchema = z.object({
+  title: z.string(),
+  path: z.string().nullable(),
+  url: z.url().nullable(),
+  text: z.string().nullable(),
+});
+export type SkillDeclaredSampleItem = z.infer<typeof SkillDeclaredSampleItemSchema>;
+
+/** Produced items newest first (capped), then the declared samples in manifest order. */
+export const SkillSamplesSchema = z.object({
+  produced: z.array(SkillSampleItemSchema),
+  declared: z.array(SkillDeclaredSampleItemSchema),
+});
+export type SkillSamples = z.infer<typeof SkillSamplesSchema>;

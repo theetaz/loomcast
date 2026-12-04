@@ -78,7 +78,7 @@ function setup(
     outbox,
     journal,
     transport,
-    concurrency: { producer: 1, render: 1 },
+    concurrency: { producer: 1, render: 1, tool: 0 },
     log: silentLogger,
     streamBatchMs: 5,
     ...overrides,
@@ -137,7 +137,10 @@ describe("job runner", () => {
       ref: message.id,
       payload: { jobId: ids.job },
     });
-    expect(transport.sent[1]).toEqual({ type: "credits", payload: { producer: 0, render: 1 } });
+    expect(transport.sent[1]).toEqual({
+      type: "credits",
+      payload: { producer: 0, render: 1, tool: 0 },
+    });
     await settled(transport);
     expect(transport.types()).toEqual([
       "job.accept",
@@ -152,7 +155,7 @@ describe("job runner", () => {
       kind: "status",
       data: { state: "running" },
     });
-    expect(runner.credits()).toEqual({ producer: 1, render: 1 });
+    expect(runner.credits()).toEqual({ producer: 1, render: 1, tool: 0 });
   });
 
   it("rejects job types without a handler", () => {

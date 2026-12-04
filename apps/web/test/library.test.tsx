@@ -320,7 +320,9 @@ describe("grid", () => {
       expect.stringContaining("/content/"),
     );
     expect(window.localStorage.getItem(LIBRARY_VIEW_KEY)).toBe("grid");
-    expect(requests.at(-1)?.path).toBe("/api/content/pages");
+    expect(requests.filter((request) => request.path !== "/api/content/counts").at(-1)?.path).toBe(
+      "/api/content/pages",
+    );
 
     const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
     await user.click(within(nav).getByRole("link", { name: "Next page" }));
@@ -519,5 +521,126 @@ describe("palette", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/w/${rust.slug}/content/${items.borrow.id}`),
     );
+  });
+});
+
+describe("library types", () => {
+  /** Makes two of the Rust items a carousel and a text post. */
+  function typedSetup() {
+    const setup = librarySetup();
+    updateContentItem(setup.db, setup.items.question.id, (item) => {
+      item.format = "carousel";
+    });
+    updateContentItem(setup.db, setup.items.borrow.id, (item) => {
+      item.format = "text";
+    });
+    return setup;
+  }
+
+  it("filters by type from the chips, writing types and sending formats", async () => {
+    const { db, items } = typedSetup();
+    const requests = recordRequests();
+    const { user, router } = renderLibrary(db);
+    await table();
+    const chips = screen.getByRole("toolbar", { name: "Type" });
+    expect(within(chips).getByRole("button", { name: /^All/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(within(chips).getByRole("button", { name: /^Carousels/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ types: "carousel" }));
+    await waitFor(() =>
+      expect(rowTitles(screen.getByRole("table"))).toEqual([items.question.title]),
+    );
+    const page = requests.findLast((request) => request.path === "/api/content/pages");
+    expect(page?.query.get("formats")).toBe("carousel");
+    // The chips count every type, whatever types are chosen.
+    const counts = requests.filter((request) => request.path === "/api/content/counts");
+    expect(counts.length).toBeGreaterThan(0);
+    expect(counts.every((request) => request.query.get("formats") === null)).toBe(true);
+    expect(within(chips).getByRole("button", { name: /^All/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    await user.click(within(chips).getByRole("button", { name: /^Text/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ types: "carousel,text" }));
+
+    await user.click(within(chips).getByRole("button", { name: /^All/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    await waitFor(() => expect(rowTitles(screen.getByRole("table"))).toHaveLength(4));
+  });
+
+  it("drops an unknown type from the address and keeps the known ones in order", async () => {
+    const { db, items } = typedSetup();
+    const { router } = renderLibrary(db, `${LIBRARY}?types=text,bogus,carousel`);
+    const grid = await table();
+    await waitFor(() =>
+      expect(rowTitles(grid)).toEqual([items.borrow.title, items.question.title]),
+    );
+    expect(router.state.location.search).toEqual({ types: "carousel,text" });
+    const chips = screen.getByRole("toolbar", { name: "Type" });
+    expect(
+      within(chips)
+        .getAllByRole("button", { pressed: true })
+        .map((chip) => chip.getAttribute("data-type-chip")),
+    ).toEqual(["carousel", "text"]);
+  });
+
+  it("names each item's type in a Type column", async () => {
+    const { db, items } = typedSetup();
+    renderLibrary(db);
+    await table();
+    expect(screen.getByRole("columnheader", { name: "Type" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(rowOf(items.question.title)).getByText("Carousel")).toBeInTheDocument(),
+    );
+  });
+
+  it("clears the types with the other filters", async () => {
+    const { db } = typedSetup();
+    const { user, router } = renderLibrary(db, `${LIBRARY}?types=story`);
+    expect(await screen.findByText("No videos match these filters")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0] as HTMLElement);
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+  });
+});
+
+describe("library grid shapes", () => {
+  it("draws every type in a card of the same size, text posts as their words", async () => {
+    window.localStorage.setItem(LIBRARY_VIEW_KEY, "grid");
+    const { db, items } = librarySetup();
+    const shapes = [
+      [items.borrow.id, "text"],
+      [items.question.id, "video"],
+      [items.lifetimes.id, "story"],
+    ] as const;
+    for (const [id, format] of shapes) {
+      updateContentItem(db, id, (item) => {
+        item.format = format;
+      });
+    }
+    renderLibrary(db);
+    const grid = await screen.findByRole("list", { name: /^Videos, sorted by/ });
+    await waitFor(() => expect(within(grid).getAllByRole("listitem")).toHaveLength(4));
+    expect(grid.className).toContain("grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]");
+
+    const media = (id: string) =>
+      grid.querySelector(`[data-item-id="${id}"] [data-card-media]`) as HTMLElement;
+    for (const card of within(grid).getAllByRole("listitem")) {
+      expect(card.querySelector("[data-card-media]")).toHaveClass("aspect-[4/5]");
+    }
+    // A text post draws its words instead of a picture.
+    const text = media(items.borrow.id);
+    expect(text.querySelector("[data-text-tile]")).toHaveTextContent("Show the error first.");
+    expect(text.querySelector("[data-slot=poster]")).toBeNull();
+    // A horizontal video sits whole in the box; vertical and square pictures cover it.
+    expect(media(items.question.id)).toHaveAttribute("data-fit", "contain");
+    expect(media(items.moves.id)).toHaveAttribute("data-fit", "cover");
+    expect(media(items.lifetimes.id).querySelector("[data-story-ring]")).not.toBeNull();
+    // The type is named on every card.
+    expect(within(media(items.question.id)).getByText("Video")).toBeInTheDocument();
+    expect(within(media(items.moves.id)).getByText("Reel")).toBeInTheDocument();
   });
 });

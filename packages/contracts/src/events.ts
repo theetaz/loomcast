@@ -14,6 +14,8 @@ import { WorkspaceSchema } from "./api/workspaces";
 import { IdSchema, TimestampSchema } from "./common";
 import { PlatformSchema } from "./enums";
 import { ContentProgressSchema } from "./pipeline/progress";
+import { StudioProjectSchema } from "./studio/project";
+import { StudioRunSchema } from "./studio/run";
 
 /** Server-sent events endpoint. Each event's `data` is one JSON-encoded `LiveEvent`. */
 export const LIVE_STREAM_PATH = "/api/stream";
@@ -94,6 +96,28 @@ export const LiveEventSchema = z.discriminatedUnion("type", [
   ),
   /** A channel was added, renamed, switched, connected or changed status. Never has secrets. */
   liveEvent("channel.updated", z.object({ channel: ChannelSchema })),
+  /**
+   * Studio projects. `studio.project.updated` carries the project as listed; the `changed` events
+   * carry ids only and the web app refetches the project. `studio.run.updated` carries the run,
+   * because its progress ticks often.
+   */
+  liveEvent("studio.project.updated", z.object({ project: StudioProjectSchema })),
+  liveEvent(
+    "studio.source.changed",
+    z.object({ workspaceId: IdSchema, studioProjectId: IdSchema }),
+  ),
+  liveEvent("studio.run.updated", z.object({ run: StudioRunSchema })),
+  liveEvent(
+    "studio.artifact.changed",
+    z.object({ workspaceId: IdSchema, studioProjectId: IdSchema, artifactId: IdSchema }),
+  ),
+  liveEvent("studio.note.changed", z.object({ workspaceId: IdSchema, studioProjectId: IdSchema })),
+  liveEvent(
+    "studio.comment.changed",
+    z.object({ workspaceId: IdSchema, studioProjectId: IdSchema }),
+  ),
+  /** A new tools catalogue was published; catalogues are global, not tied to a workspace. */
+  liveEvent("tools.catalog.published", z.object({ version: z.string() })),
   /** A scheduled task used up its attempts and moved to the dead-letter list. */
   liveEvent("task.dead", z.object({ task: ScheduledTaskSchema })),
   /** The client missed events it cannot replay and should refetch its data. */

@@ -6,6 +6,8 @@ import {
   type ProgressStepKey,
   progressStage,
   routes,
+  type SkillCatalogEntry,
+  SkillCatalogEntrySchema,
   type SkillRegistryRef,
   type SkillSummary,
   type SkillUsageItem,
@@ -29,7 +31,18 @@ const inStepOrder = (keys: Iterable<ProgressStepKey>) =>
   [...keys].sort((a, b) => PROGRESS_STEPS.indexOf(a) - PROGRESS_STEPS.indexOf(b));
 
 /** The mock registry's versions of a skill, newest first: one per version up to the latest. */
-export function mockSkillVersions(skill: SkillSummary): SkillVersionDetail[] {
+export function mockSkillVersions(skill: SkillSummary | SkillCatalogEntry): SkillVersionDetail[] {
+  // A catalogue entry's manifest fields go into its skill.json, as `cm skills sync` writes them.
+  const declared =
+    "produces" in skill
+      ? {
+          ...(skill.produces ? { produces: skill.produces } : {}),
+          ...(skill.stages.length > 0 ? { stages: skill.stages } : {}),
+          ...(skill.tools.length > 0 ? { tools: skill.tools } : {}),
+          ...(skill.inputs.length > 0 ? { inputs: skill.inputs } : {}),
+          ...(skill.origin ? { origin: skill.origin } : {}),
+        }
+      : {};
   return Array.from({ length: skill.latestVersion }, (_, index) => {
     const version = skill.latestVersion - index;
     const files = [
@@ -40,7 +53,7 @@ export function mockSkillVersions(skill: SkillSummary): SkillVersionDetail[] {
       {
         path: "skill.json",
         content: JSON.stringify(
-          { name: skill.name, kind: skill.kind, description: skill.description },
+          { name: skill.name, kind: skill.kind, description: skill.description, ...declared },
           null,
           2,
         ),
@@ -95,10 +108,39 @@ function aggregate(uses: readonly MockSkillUse[], field: "skill" | "tool"): Prog
     .sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt) || a.name.localeCompare(b.name));
 }
 
+/** A catalogue entry for tests: a registry summary with the manifest fields it declares. */
+export function mockSkillCatalogEntry(
+  entry: Partial<SkillCatalogEntry> & Pick<SkillCatalogEntry, "name">,
+): SkillCatalogEntry {
+  return SkillCatalogEntrySchema.parse({
+    id: crypto.randomUUID(),
+    kind: "skill",
+    description: `What ${entry.name} does.`,
+    latestVersion: 1,
+    checksum: "d".repeat(64),
+    updatedAt: "2026-11-20T09:00:00.000Z",
+    ...entry,
+  });
+}
+
+/**
+ * What `skills.list` answers: the catalogue, with each skill's usage and sample strip only when a
+ * workspace is named (as the API sends them).
+ */
+export function skillCatalogItems(db: MockDb, workspaceId: string | null): SkillCatalogEntry[] {
+  const catalog =
+    db.skillCatalog ?? MOCK_SKILLS.map((skill) => SkillCatalogEntrySchema.parse(skill));
+  return workspaceId === null
+    ? catalog.map((entry) => ({ ...entry, usage: null, sampleStrip: null }))
+    : catalog;
+}
+
 /** The skill registry's versions and the usage routes, following `@loomcast/contracts`. */
 export function createSkillHandlers(db: MockDb) {
   const uses = () => db.skillUses ?? [];
-  const findSkill = (name: unknown) => MOCK_SKILLS.find((skill) => skill.name === String(name));
+  const findSkill = (name: unknown) =>
+    db.skillCatalog?.find((skill) => skill.name === String(name)) ??
+    MOCK_SKILLS.find((skill) => skill.name === String(name));
 
   return [
     http.get(path("skills.usageAll"), () => {
@@ -161,6 +203,19 @@ export function createSkillHandlers(db: MockDb) {
         ];
       });
       return HttpResponse.json({ items });
+    }),
+
+    // Before `skills.get`: the produced items of one workspace or every one, then the declared.
+    http.get(path("skills.samples"), ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const workspaceId = new URL(request.url).searchParams.get("workspaceId");
+      const samples = db.skillSamples?.[String(params.name)] ?? { produced: [], declared: [] };
+      return HttpResponse.json({
+        produced: samples.produced.filter(
+          (item) => workspaceId === null || item.workspaceId === workspaceId,
+        ),
+        declared: samples.declared,
+      });
     }),
 
     http.get(path("skills.versions"), ({ params }) => {

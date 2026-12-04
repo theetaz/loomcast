@@ -45,7 +45,9 @@ export function testConfig(overrides: Partial<AgentConfig> = {}): AgentConfig {
     deviceId: ids.device,
     token: TEST_TOKEN,
     workspaceRoot: "/tmp/loomcast-workspace",
-    concurrency: { producer: 1, render: 1 },
+    concurrency: { producer: 1, render: 1, tool: 0 },
+    // Never the real Content Machine CLI: tests that need `cm` write a fake one.
+    cmPath: "/nonexistent/loomcast-test/cm",
     ...overrides,
   };
 }

@@ -30,6 +30,27 @@ const PRODUCTION_READS = [
 ] as const satisfies readonly McpToolName[];
 
 /**
+ * What a chat session may do with studio projects: find or create a project, add a source, queue
+ * a runnable tool and wait for it, read its outputs, and write notes, comments and stage statuses.
+ * The session never runs `cm` itself (it has no shell): the run is a `tool.run` job on a studio
+ * agent. Nothing here schedules, reschedules or cancels a post.
+ */
+export const CHAT_STUDIO_TOOLS = [
+  "studio.list_projects",
+  "studio.get_project",
+  "studio.create_project",
+  "studio.add_source",
+  "studio.run_tool",
+  "studio.get_run",
+  "studio.get_artifact",
+  "studio.add_note",
+  "studio.add_comment",
+  "studio.set_stage",
+  "tool.list",
+  "skill.list",
+] as const satisfies readonly McpToolName[];
+
+/**
  * The platform MCP tools each job type may call. Every other MCP tool, and every other MCP
  * server, is denied. A reference analysis only reads: its transcript is untrusted, so the session
  * must not be able to write to the knowledge base, and neither may a competitor report, which
@@ -45,6 +66,7 @@ export const MCP_TOOL_ALLOW_LIST = {
     "kb.add_decision",
     "kb.add_reference",
     "workspace.get",
+    ...CHAT_STUDIO_TOOLS,
   ],
   "kb.analyze_reference": ["kb.search", "kb.get", "workspace.get"],
   "kb.competitor_report": ["kb.search", "kb.get", "workspace.get"],

@@ -210,6 +210,20 @@ describe("platform MCP tool names", () => {
 });
 
 describe("permission matrix per job type", () => {
+  const studioMcp = [
+    "studio.list_projects",
+    "studio.get_project",
+    "studio.create_project",
+    "studio.add_source",
+    "studio.run_tool",
+    "studio.get_run",
+    "studio.get_artifact",
+    "studio.add_note",
+    "studio.add_comment",
+    "studio.set_stage",
+    "tool.list",
+    "skill.list",
+  ];
   const chatMcp = [
     "kb.search",
     "kb.get",
@@ -217,6 +231,7 @@ describe("permission matrix per job type", () => {
     "kb.add_decision",
     "kb.add_reference",
     "workspace.get",
+    ...studioMcp,
   ];
   const analysisMcp = ["kb.search", "kb.get", "workspace.get"];
   const productionMcp = ["content.get", "format.get_rules", "kb.search", "kb.get", "workspace.get"];
@@ -244,6 +259,32 @@ describe("permission matrix per job type", () => {
       expect(allowedMcpTools(jobType)).toEqual(allowed.map(qualifiedToolName));
       expect(deniedMcpTools(jobType)).toHaveLength(Object.keys(mcpTools).length - allowed.length);
     }
+  });
+
+  it("gives the studio tools to chat sessions only, never Bash or a scheduling tool", async () => {
+    for (const jobType of PRODUCER_JOB_TYPES) {
+      for (const tool of studioMcp) {
+        expect(await decide(jobType, qualifiedToolName(tool), {}, PLATFORM), tool).toBe(
+          jobType === "producer.chat" ? "allow" : "deny",
+        );
+      }
+    }
+    const chatDenied = [
+      "studio.record_run",
+      "studio.add_artifact",
+      "studio.finalize_artifact",
+      "studio.cancel_run",
+      "studio.update_project",
+      "studio.link_item",
+      "tool.publish_catalog",
+      ...Object.keys(mcpTools).filter((tool) => tool.startsWith("calendar.")),
+    ];
+    for (const tool of chatDenied) {
+      expect(await decide("producer.chat", qualifiedToolName(tool), {}, PLATFORM), tool).toBe(
+        "deny",
+      );
+    }
+    expect(await decide("producer.chat", "Bash", { command: "cm analyze x" })).toBe("deny");
   });
 
   it("denies other MCP servers and unknown MCP tools", async () => {

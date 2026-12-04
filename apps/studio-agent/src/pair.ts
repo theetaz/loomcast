@@ -37,8 +37,8 @@ export class PairingError extends Error {
 
 /**
  * Exchanges a pairing code for a device token (`POST /api/bridge/pair`) and stores the result in
- * the config file. The workspace root, concurrency and `yt-dlp` path of an earlier pairing are
- * kept.
+ * the config file. The workspace root, concurrency, `yt-dlp` and `cm` settings of an earlier
+ * pairing are kept.
  */
 export async function pairDevice(options: PairOptions, paths: AgentPaths): Promise<AgentConfig> {
   const serverUrl = normalizeServerUrl(options.server);
@@ -87,6 +87,8 @@ export async function pairDevice(options: PairOptions, paths: AgentPaths): Promi
     workspaceRoot: previous?.workspaceRoot ?? defaultWorkspaceRoot(),
     concurrency: previous?.concurrency ?? DEFAULT_CONCURRENCY,
     ...(previous?.ytDlpPath === undefined ? {} : { ytDlpPath: previous.ytDlpPath }),
+    ...(previous?.cmPath === undefined ? {} : { cmPath: previous.cmPath }),
+    ...(previous?.cmRoot === undefined ? {} : { cmRoot: previous.cmRoot }),
   };
   saveConfig(paths, config);
   return config;

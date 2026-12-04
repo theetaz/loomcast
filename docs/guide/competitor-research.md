@@ -129,7 +129,7 @@ Loomcast tags the entries so you can find them in the [knowledge base](knowledge
 
 The producer session searches the workspace's knowledge base like any other entry, so reports and video analyses are available to it without extra steps. To make sure it uses them:
 
-1. Open the workspace's **Ideas chat**.
+1. Open the workspace's **Chat**.
 2. Name the competitor or the tag in your brief, for example: "Read the latest competitor report for @fastrust and suggest three hooks for our next video that borrow what works there."
 3. Ask it to say which entries it used, so you can check.
 

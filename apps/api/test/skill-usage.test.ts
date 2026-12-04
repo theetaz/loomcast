@@ -5,10 +5,13 @@ import {
   type ProgressReportInput,
   ProgressReportSchema,
   type ProgressStep,
+  SkillCatalogEntrySchema,
+  SkillSamplesSchema,
   SkillUsageItemSchema,
   SkillUsageSchema,
   WorkspaceSkillsSchema,
 } from "@loomcast/contracts";
+import { channels, postMetrics, scheduledPosts } from "@loomcast/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { formatsServiceFor } from "../src/modules/formats";
 import { progressServiceFor } from "../src/modules/progress";
@@ -266,5 +269,193 @@ describe("skill usage routes", () => {
     ]) {
       expect((await h.t.app.request(path)).status).toBe(401);
     }
+  });
+});
+
+describe("skill samples and catalogue usage", () => {
+  async function publishDeclared(name: string) {
+    await skillsServiceFor(h.deps).publish(
+      {
+        name,
+        kind: "skill",
+        files: [
+          { path: "SKILL.md", content: `# ${name}` },
+          { path: "samples/script.txt", content: "If you drill a hole, you have a tunnel." },
+          {
+            path: "skill.json",
+            content: JSON.stringify({
+              name,
+              kind: "skill",
+              description: `About ${name}.`,
+              produces: { type: "reel", label: "Explainer reel" },
+              samples: [
+                { title: "Script", path: "samples/script.txt" },
+                { title: "On Instagram", url: "https://www.instagram.com/reel/abc/" },
+              ],
+            }),
+          },
+        ],
+      },
+      userOf(h),
+    );
+  }
+
+  /** A published post of the item with a permalink and two metric captures. */
+  async function publishPost(itemId: string, versionId: string) {
+    const [channel] = await h.db
+      .insert(channels)
+      .values({
+        workspaceId,
+        platform: "instagram",
+        displayName: `Channel ${randomUUID().slice(0, 6)}`,
+        status: "disconnected",
+      })
+      .returning({ id: channels.id });
+    if (channel === undefined) throw new Error("channel was not inserted");
+    const publishedAt = new Date("2026-11-26T09:00:00.000Z");
+    const [post] = await h.db
+      .insert(scheduledPosts)
+      .values({
+        itemId,
+        versionId,
+        channelId: channel.id,
+        scheduledAt: publishedAt,
+        status: "published",
+        publishedAt,
+        permalink: "https://www.instagram.com/reel/made/",
+      })
+      .returning({ id: scheduledPosts.id });
+    if (post === undefined) throw new Error("post was not inserted");
+    await h.db.insert(postMetrics).values([
+      { postId: post.id, views: 120, capturedAt: new Date("2026-11-27T09:00:00.000Z") },
+      { postId: post.id, views: 900, capturedAt: new Date("2026-11-28T09:00:00.000Z") },
+    ]);
+  }
+
+  it("answers the items a skill produced, newest first, and its declared samples with their text", async () => {
+    const name = uniqueName("reel");
+    await publishDeclared(name);
+    const rendered = await insertItem(h, { workspaceId, title: "Rendered", level: "render" });
+    const { itemId: older } = await insertItem(h, { workspaceId, title: "Older" });
+    const { itemId: foreign } = await insertItem(h, { workspaceId: otherWorkspaceId });
+    await publishPost(rendered.itemId, rendered.versionId);
+    const progress = progressServiceFor(h.deps);
+    await progress.report(workspaceId, [
+      report(rendered.itemId, [
+        { key: "script", status: "done", skill: name, finishedAt: "2026-11-25T10:00:00.000Z" },
+        { key: "render", status: "done", skill: name, finishedAt: "2026-11-26T10:00:00.000Z" },
+      ]),
+      report(older, [{ key: "script", status: "done", skill: name }]),
+    ]);
+    await progress.report(otherWorkspaceId, [
+      report(foreign, [{ key: "script", status: "done", skill: name }]),
+    ]);
+
+    const response = await call(h, "GET", `/api/skills/${name}/samples`);
+    expect(response.status).toBe(200);
+    const body = SkillSamplesSchema.parse(await response.json());
+    expect(body.produced.map((item) => item.itemId)).toEqual([
+      rendered.itemId,
+      ...[older, foreign].sort(),
+    ]);
+    expect(body.produced[0]).toMatchObject({
+      title: "Rendered",
+      format: "reel",
+      workspaceId,
+      preview: { assetId: rendered.posterAssetId, type: "image" },
+      permalink: "https://www.instagram.com/reel/made/",
+      views: 900,
+      publishedAt: "2026-11-26T09:00:00.000Z",
+      steps: ["script", "render"],
+      lastUsedAt: "2026-11-26T10:00:00.000Z",
+    });
+    expect(body.produced[1]).toMatchObject({ permalink: null, views: null, preview: null });
+    expect(body.declared).toEqual([
+      {
+        title: "Script",
+        path: "samples/script.txt",
+        url: null,
+        text: "If you drill a hole, you have a tunnel.",
+      },
+      { title: "On Instagram", path: null, url: "https://www.instagram.com/reel/abc/", text: null },
+    ]);
+
+    const mine = SkillSamplesSchema.parse(
+      await (await call(h, "GET", `/api/skills/${name}/samples?workspaceId=${workspaceId}`)).json(),
+    );
+    expect(mine.produced.map((item) => item.itemId).sort()).toEqual(
+      [rendered.itemId, older].sort(),
+    );
+
+    const unused = SkillSamplesSchema.parse(
+      await (await call(h, "GET", `/api/skills/${uniqueName("none")}/samples`)).json(),
+    );
+    expect(unused).toEqual({ produced: [], declared: [] });
+    expect((await call(h, "GET", "/api/skills/Not%20A%20Skill/samples")).status).toBe(404);
+    expect(
+      (await call(h, "GET", `/api/skills/${name}/samples?workspaceId=${randomUUID()}`)).status,
+    ).toBe(404);
+  });
+
+  it("adds a workspace's usage and sample strip to the catalogue", async () => {
+    const reel = uniqueName("strip-reel");
+    const script = uniqueName("strip-script");
+    await publishDeclared(reel);
+    await skillsServiceFor(h.deps).publish(
+      {
+        name: script,
+        kind: "skill",
+        files: [
+          { path: "SKILL.md", content: "# Script" },
+          { path: "sample.txt", content: "If you… But… So… Congratulations!" },
+          {
+            path: "skill.json",
+            content: JSON.stringify({
+              name: script,
+              kind: "skill",
+              description: "Scripts.",
+              produces: { type: "script", label: "Build Ladder" },
+              samples: [{ title: "A ladder", path: "sample.txt" }],
+            }),
+          },
+        ],
+      },
+      userOf(h),
+    );
+    const rendered = await insertItem(h, { workspaceId, title: "Strip", level: "render" });
+    const { itemId: bare } = await insertItem(h, { workspaceId, title: "Bare" });
+    await progressServiceFor(h.deps).report(workspaceId, [
+      report(rendered.itemId, [{ key: "render", status: "done", skill: reel }]),
+      report(bare, [{ key: "script", status: "done", skill: reel }]),
+    ]);
+
+    const plain = listSchema(SkillCatalogEntrySchema).parse(
+      await (await call(h, "GET", "/api/skills")).json(),
+    );
+    expect(plain.items.find((entry) => entry.name === reel)).toMatchObject({
+      usage: null,
+      sampleStrip: null,
+    });
+
+    const response = await call(h, "GET", `/api/skills?workspaceId=${workspaceId}`);
+    expect(response.status).toBe(200);
+    const items = listSchema(SkillCatalogEntrySchema).parse(await response.json()).items;
+    expect(items.find((entry) => entry.name === reel)).toMatchObject({
+      usage: { items: 2, lastUsedAt: at },
+      sampleStrip: {
+        thumbnails: [{ itemId: rendered.itemId, title: "Strip", format: "reel" }],
+        excerpt: null,
+        producedCount: 2,
+      },
+    });
+    expect(items.find((entry) => entry.name === script)).toMatchObject({
+      usage: { items: 0, lastUsedAt: null },
+      sampleStrip: {
+        thumbnails: [],
+        excerpt: "If you… But… So… Congratulations!",
+        producedCount: 0,
+      },
+    });
+    expect((await call(h, "GET", `/api/skills?workspaceId=${randomUUID()}`)).status).toBe(404);
   });
 });

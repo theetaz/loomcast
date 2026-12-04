@@ -119,8 +119,9 @@ deltas. Jobs wait in the queue while the agent is offline. The protocol, the job
 the reliability rules are in [bridge-protocol.md](bridge-protocol.md).
 
 In the web app every page of a workspace lives under `/w/<slug>/`: the overview at `/w/<slug>`,
-then its videos (`library`, `production`, `skills`), review, calendar, analytics, ideas chat,
-knowledge base, series, competitors and settings. **Ideas chat** (`/w/<slug>/chat`;
+then the Library (`library`), review, calendar and analytics; Studio (`studio/projects` with the
+Production board at `production`, `chat`, `studio/skills`, `studio/tools`); the knowledge base,
+series, competitors and settings. **Chat** (`/w/<slug>/chat`;
 `?conversation=<id>` opens one) holds the conversations with the studio agent. Sending a chat
 message queues a `producer.chat` job, which runs one conversation turn in a producer session
 inside the workspace's folder (`~/Loomcast/projects/<workspaceId>`). The session id is stored on

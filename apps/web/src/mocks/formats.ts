@@ -14,6 +14,7 @@ import {
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
 import { type MockDb, mockId } from "./db";
+import { skillCatalogItems } from "./skills";
 
 const path = (name: keyof typeof routes) => `*${routes[name].path}`;
 
@@ -305,9 +306,10 @@ export function createFormatHandlers(db: MockDb) {
       return HttpResponse.json(format);
     }),
 
-    http.get(path("skills.list"), () => {
+    http.get(path("skills.list"), ({ request }) => {
       if (!db.signedIn) return unauthorized();
-      return HttpResponse.json({ items: MOCK_SKILLS });
+      const workspaceId = new URL(request.url).searchParams.get("workspaceId");
+      return HttpResponse.json({ items: skillCatalogItems(db, workspaceId) });
     }),
   ];
 }

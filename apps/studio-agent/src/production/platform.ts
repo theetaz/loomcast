@@ -14,6 +14,10 @@ import {
   type SkillPullInput,
   type SkillPullOutput,
   SkillPullOutputSchema,
+  type StudioAddArtifactInputSchema,
+  StudioAddArtifactOutputSchema,
+  type StudioArtifactIdInputSchema,
+  StudioArtifactOutputSchema,
 } from "@loomcast/contracts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -22,6 +26,11 @@ import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 import { AGENT_VERSION } from "../agent-info";
 import type { McpCredentials } from "../handlers";
+
+export type StudioAddArtifactInput = z.input<typeof StudioAddArtifactInputSchema>;
+export type StudioAddArtifactOutput = z.output<typeof StudioAddArtifactOutputSchema>;
+export type StudioArtifactIdInput = z.input<typeof StudioArtifactIdInputSchema>;
+export type StudioArtifactOutput = z.output<typeof StudioArtifactOutputSchema>;
 
 /**
  * What production jobs read from and write to the platform. Every call goes through the
@@ -34,6 +43,10 @@ export interface PlatformClient {
   finalizeAsset(input: ContentFinalizeAssetInput): Promise<ContentFinalizeAssetOutput>;
   getAssetUrl(input: AssetGetUrlInput): Promise<AssetGetUrlOutput>;
   pullSkills(input: SkillPullInput): Promise<SkillPullOutput>;
+  /** Adds an output to a studio project's run (`studio.add_artifact`); a job token, its own run. */
+  addStudioArtifact(input: StudioAddArtifactInput): Promise<StudioAddArtifactOutput>;
+  /** Finishes an artifact's upload once its bytes are stored (`studio.finalize_artifact`). */
+  finalizeStudioArtifact(input: StudioArtifactIdInput): Promise<StudioArtifactOutput>;
   close(): Promise<void>;
 }
 
@@ -143,6 +156,10 @@ export function createPlatformClient(
       invoke("content.finalize_asset", input, ContentFinalizeAssetOutputSchema),
     getAssetUrl: (input) => invoke("asset.get_url", input, AssetGetUrlOutputSchema),
     pullSkills: (input) => invoke("skill.pull", input, SkillPullOutputSchema),
+    addStudioArtifact: (input) =>
+      invoke("studio.add_artifact", input, StudioAddArtifactOutputSchema),
+    finalizeStudioArtifact: (input) =>
+      invoke("studio.finalize_artifact", input, StudioArtifactOutputSchema),
     close,
   };
 }

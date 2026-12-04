@@ -4,9 +4,9 @@ import { type AssetKind, AssetKindSchema, AssetStatusSchema } from "../enums";
 import { VoiceAlignmentSchema } from "../pipeline/artifacts";
 import { isPlainText } from "./kb";
 
-// Stored files: voice takes, renders, posters, frames, reference media and post media. Bytes never pass
-// through the API: a client asks for an upload, PUTs the file to the presigned URL, then
-// finalizes the asset, which verifies its size and SHA-256.
+// Stored files: voice takes, renders, posters, frames, reference media, post media and studio
+// files. Bytes never pass through the API: a client asks for an upload, PUTs the file to the
+// presigned URL, then finalizes the asset, which verifies its size and SHA-256.
 
 const MiB = 1024 * 1024;
 const GiB = 1024 * MiB;
@@ -28,6 +28,19 @@ export const ASSET_KIND_MIME_TYPES = {
   ],
   other: ["text/plain", "image/jpeg", "image/png", "image/webp"],
   media: ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime"],
+  studio: [
+    "text/plain",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "video/mp4",
+    "video/quicktime",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mp4",
+    "audio/x-m4a",
+  ],
 } as const satisfies Record<AssetKind, readonly string[]>;
 
 /** Every MIME type an asset may have. */
@@ -56,6 +69,7 @@ export const ASSET_KIND_MAX_BYTES = {
   reference_media: GiB,
   other: 20 * MiB,
   media: GiB,
+  studio: 500 * MiB,
 } as const satisfies Record<AssetKind, number>;
 
 export const ASSET_FILENAME_MAX_LENGTH = 255;

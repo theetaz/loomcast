@@ -21,6 +21,15 @@ import {
   REVIEW_DECISIONS,
   SERIES_STATUSES,
   SKILL_KINDS,
+  STUDIO_ARTIFACT_KINDS,
+  STUDIO_ARTIFACT_ORIGINS,
+  STUDIO_COMMENT_TARGETS,
+  STUDIO_CREATED_VIA,
+  STUDIO_PROJECT_STATUSES,
+  STUDIO_REQUESTED_VIA,
+  STUDIO_RUN_EXECUTORS,
+  STUDIO_RUN_STATUSES,
+  STUDIO_SOURCE_KINDS,
   TASK_STATUSES,
   TOKEN_KINDS,
   TOKEN_SCOPES,
@@ -64,3 +73,12 @@ export const postFormat = pgEnum("post_format", POST_FORMATS);
 export const taskStatus = pgEnum("task_status", TASK_STATUSES);
 export const oauthProvider = pgEnum("oauth_provider", OAUTH_PROVIDERS);
 export const apiChannelAccess = pgEnum("api_channel_access", API_CHANNEL_ACCESS);
+export const studioProjectStatus = pgEnum("studio_project_status", STUDIO_PROJECT_STATUSES);
+export const studioCreatedVia = pgEnum("studio_created_via", STUDIO_CREATED_VIA);
+export const studioSourceKind = pgEnum("studio_source_kind", STUDIO_SOURCE_KINDS);
+export const studioRunExecutor = pgEnum("studio_run_executor", STUDIO_RUN_EXECUTORS);
+export const studioRunStatus = pgEnum("studio_run_status", STUDIO_RUN_STATUSES);
+export const studioRequestedVia = pgEnum("studio_requested_via", STUDIO_REQUESTED_VIA);
+export const studioArtifactKind = pgEnum("studio_artifact_kind", STUDIO_ARTIFACT_KINDS);
+export const studioArtifactOrigin = pgEnum("studio_artifact_origin", STUDIO_ARTIFACT_ORIGINS);
+export const studioCommentTarget = pgEnum("studio_comment_target", STUDIO_COMMENT_TARGETS);

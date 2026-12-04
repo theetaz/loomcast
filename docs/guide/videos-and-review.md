@@ -1,10 +1,10 @@
-# Videos and review
+# The Library and review
 
 Every short video in Loomcast is a content item. It starts as an idea, the studio agent produces it step by step, and a person decides whether it is good enough to publish. This page explains the states a video passes through, where to find your videos, how to watch and check a video on its page, and how to approve, send back or reject it.
 
 ## The pipeline
 
-A video moves through these states in order. The state is shown as a coloured label everywhere a video appears: in Videos, on the board, on the Review page and on the video's own page.
+A video moves through these states in order. The state is shown as a coloured label everywhere a video appears: in the Library, on the board, on the Review page and on the video's own page.
 
 | Label | What it means | What moves it here |
 |---|---|---|
@@ -17,13 +17,13 @@ A video moves through these states in order. The state is shown as a coloured la
 | **Approved** | A person approved the current version. | **Approve**. |
 | **Scheduled** | Approved, with its posts queued for their slots. | Approval, once the video has at least one post planned on a channel. |
 | **Published** | Its first post went out (live, or recorded as a dry run). | The publisher, at the post's time. |
-| **Archived** | Out of the pipeline and hidden from Videos. | **Archive** or **Reject**. |
+| **Archived** | Out of the pipeline and hidden from the Library. | **Archive** or **Reject**. |
 
 The production work (script, storyboard, voice and render) runs as jobs on the studio agent on the Mac. If the studio agent is offline, the jobs wait in the queue and start when it comes back. See [The studio agent](studio-agent.md).
 
 ### Producing a video
 
-You rarely need to run each step by hand. **Produce** (on a video's page) or **Produce through review** (in a video's **⋯** menu in **Videos**) starts autopilot: the studio agent runs the first missing step, and each step that succeeds starts the next one, until the video is rendered and lands in review.
+You rarely need to run each step by hand. **Produce** (on a video's page) or **Produce through review** (in a video's **⋯** menu in the **Library**) starts autopilot: the studio agent runs the first missing step, and each step that succeeds starts the next one, until the video is rendered and lands in review.
 
 Autopilot stops and the video page shows the reason as its last error when:
 
@@ -41,36 +41,37 @@ The producer session can also hand in a finished render itself. Through the MCP 
 
 The one exception is a series whose format is set to **Publish automatically** and whose channels do not require approval: there the system approves a video when it enters review. See [Approval rules](publishing.md#approval-rules).
 
-## Finding your videos
+## The Library
 
-### Videos
+**Library** in the sidebar, under **Publish**, holds everything the open workspace posts: reels, videos, carousels, photos, stories and text posts, from first idea to published. To see another brand's Library, switch workspace with the switcher at the top of the sidebar. **New post** and **New idea** sit at the top right.
 
-**Videos** in the sidebar, under **Make**, lists the open workspace's videos and posts, from first idea to published. To see another brand's videos, switch workspace with the switcher at the top of the sidebar.
+![The Library: the workspace's posts with type chips, filters and the New idea button](images/library.png)
 
-It has three tabs, each with its own address, so a link to one still opens it:
+### Types
 
-- **All videos**: every video and post, with search and filters. This is where **Videos** opens.
-- **Production**: a board of the videos that a producer outside Loomcast (such as Content Machine) reports on, one column per production step, with the skill and tool behind each step and any failure. A video you sent back for changes shows under **Script** with an amber **Changes requested** line and your note until its producer reports again. See the [pipeline guide](../pipeline.md#production-progress).
-- **Skills & tools**: which skills and tools made the workspace's videos, counted from those reports, and the recipes its formats name.
+The chips above the filters pick the post types to show: **All**, **Reels**, **Videos**, **Carousels**, **Photos**, **Stories** and **Text**. Press one or more; **All** shows every type again. Each chip counts what choosing it would list with your other filters, and a type with nothing in it stays in the row, dimmed. The chosen types are part of the address (`?types=reel,carousel`), so a link keeps them. **Reel** means a vertical short video and **Video** a horizontal or long-form one.
 
-**New post** and **New idea** stay at the top right on every tab.
+### Filters and views
 
-![Videos: the workspace's videos with filters and the New idea button](images/library.png)
-
-**All videos** works like this:
-
-- **Table**, **Board** and **Grid** switch between a sortable list, a board with a column per state and a grid of posters.
+- **Table**, **Board** and **Grid** switch between a sortable list, a board with a column per state and a grid of cards.
 - **Search titles and pitches** filters as you type.
 - **Any state** limits the list to one or more states.
 - **All series** limits it to one series.
 - **Target** takes a date range for the target date.
-- Click a title to open the video. The **⋯** menu on a row offers **Produce through review**, **Open** and **Archive**.
+- **Clear filters** clears the types too.
+- Click a title to open it. The **⋯** menu on a row offers **Produce through review**, **Open** and **Archive**.
 
-The columns show the series, the state, the current version (**v5** is the fifth version), the target date (red when it has passed), the video length once rendered, and when it was last updated.
+The table's columns show the type, the series, the state, the current version (**v5** is the fifth version), the target date (red when it has passed), the video length once rendered, and when it was last updated.
+
+In the grid every card is the same size, whatever its type: a horizontal video sits whole inside the box with bars above and below, a text post shows its first words, a story has a ring, and every card names its type at the top left.
+
+### Where Production and Skills & tools went
+
+The Library used to be called **Videos**, with **Production** and **Skills & tools** tabs. They moved to **Studio**: the Production board is the **Board** of **Projects**, at the same address, and the skills and tools are the [Skills and Tools catalogues](studio.md), each with a **Used here** filter for what this workspace's videos were made with. Old links still open the right page.
 
 ### Adding an idea
 
-1. Press **New idea** (top right of **Videos**, or on a series page).
+1. Press **New idea** (top right of the **Library**, or on a series page).
 2. Enter a **Title**. Add a **Pitch** if you want: the angle, the hook, or what the viewer should take away.
 3. Optionally choose a **Series** of the workspace. The video then follows that series' format.
 4. Press **Add idea**. A message confirms it with an **Open** link.
@@ -79,7 +80,7 @@ The new video belongs to the open workspace and is in the **Idea** state. Press 
 
 ## The video page
 
-Click any video to open its page. Above the title, a back link returns to where you opened it from (**Review**, **Videos**, **Calendar**, a series), with that list's filters and page as you left them; the breadcrumbs at the top lead to the same place. A video opened from the review queue also shows its place in the queue ("1 of 3") with arrows to the previous and next video.
+Click any video to open its page. Above the title, a back link returns to where you opened it from (**Review**, **Library**, **Calendar**, a series), with that list's filters and page as you left them; the breadcrumbs at the top lead to the same place. A video opened from the review queue also shows its place in the queue ("1 of 3") with arrows to the previous and next video.
 
 The header shows the series and format, the title (the pencil renames it), the state, the version, the length, the due date and when it last changed, and the pitch (**More** shows all of it). On the right are at most two buttons and a **⋯** menu, depending on the state:
 
@@ -171,7 +172,7 @@ Press **Approve**. Approving needs a rendered video. The video moves to **Approv
 3. Tick **Also ask the studio agent to rewrite the script now** if you want the studio agent to do the work. It writes a new version from your note, storyboards, voices and renders it again, and brings it back to review. The box starts ticked for a video made in Loomcast. It starts unticked for one that a producer outside Loomcast (such as Content Machine) reports on, because that producer revises the video from its own files; the note then names the producer.
 4. Press **Request changes** (or ⌘Enter, Ctrl+Enter on Windows and Linux).
 
-The video leaves the review queue and a message says it is back in Script, with **Show on board**: that opens **Videos** filtered to Script, or the **Production** board for a reported video, with the video highlighted. On the Production board the card stays under **Script** with your note until its producer reports again.
+The video leaves the review queue and a message says it is back in Script, with **Show on board**: that opens the **Library** filtered to Script, or the Production **Board** for a reported video, with the video highlighted. On the Production board the card stays under **Script** with your note until its producer reports again.
 
 ### Reject
 
@@ -179,13 +180,13 @@ Choose **Reject…** and confirm. The video is archived and leaves the pipeline.
 
 ### Archive and restore
 
-**Archive…** takes a video out of the pipeline at any stage and hides it from **Videos**; any open posts are cancelled. **Restore** on an archived video brings it back as an idea.
+**Archive…** takes a video out of the pipeline at any stage and hides it from the **Library**; any open posts are cancelled. **Restore** on an archived video brings it back as an idea.
 
 Every decision is kept with the version it was about and shown in the versions list.
 
 ## Review
 
-**Review** in the sidebar, under **Make**, is where the open workspace's videos wait for your decision before their posts are due to go out. It has two tabs, each with its count: **To review** and **Missed posts**. The tab you are on is part of the address, so Back returns to the other one. The number next to **Review** in the sidebar is the **To review** count.
+**Review** in the sidebar, under **Publish**, is where the open workspace's videos wait for your decision before their posts are due to go out. It has two tabs, each with its count: **To review** and **Missed posts**. The tab you are on is part of the address, so Back returns to the other one. The number next to **Review** in the sidebar is the **To review** count.
 
 ![The Review page: the videos waiting, as a table](images/review.png)
 

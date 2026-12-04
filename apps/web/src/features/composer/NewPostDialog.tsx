@@ -547,7 +547,7 @@ function Composer({
                 </p>
               ) : (
                 <p id={`${id}-title-hint`} className="text-small text-muted-foreground">
-                  For Videos and the calendar; it isn't published.
+                  For the Library and the calendar; it isn't published.
                 </p>
               )}
             </div>

@@ -2,6 +2,7 @@ import { IdSchema, SKILL_NAME_RE } from "@loomcast/contracts";
 import { createElement, type ReactNode } from "react";
 import { z } from "zod";
 import { SeriesCrumb } from "@/features/series/SeriesCrumb";
+import { ProjectCrumb } from "@/features/studio-projects/ProjectCrumb";
 
 /**
  * Where a detail page was opened from. The `from` search param names the origin, so the trail and
@@ -20,15 +21,17 @@ export const ORIGIN_KEYS = [
   "analytics-series",
   "skill",
   "portfolio",
+  "project",
 ] as const;
 export type OriginKey = (typeof ORIGIN_KEYS)[number];
 
-/** The origins that name one thing: a series or a skill. */
-type NamedOriginKey = "series" | "analytics-series" | "skill";
+/** The origins that name one thing: a series, a skill or a studio project. */
+type NamedOriginKey = "series" | "analytics-series" | "skill" | "project";
 const NAMED_KEYS: ReadonlySet<string> = new Set<NamedOriginKey>([
   "series",
   "analytics-series",
   "skill",
+  "project",
 ]);
 
 export type Origin =
@@ -55,7 +58,7 @@ export function parseOrigin(value: string | undefined | null): Origin | null {
   return dot === -1 ? { key: key as Exclude<OriginKey, NamedOriginKey> } : null;
 }
 
-/** The `from` value for an origin; undefined for the fallback (Videos), so its links stay plain. */
+/** The `from` value for an origin; undefined for the fallback (the Library), so its links stay plain. */
 export function originParam(origin: Origin): string | undefined {
   if (origin.key === "videos") return undefined;
   return "id" in origin ? `${origin.key}.${origin.id}` : origin.key;
@@ -77,10 +80,10 @@ export interface OriginCrumb {
 }
 
 const PLAIN_LABELS = {
-  videos: "Videos",
+  videos: "Library",
   review: "Review",
   missed: "Review",
-  production: "Production",
+  production: "Board",
   calendar: "Calendar",
   analytics: "Analytics",
 } as const;
@@ -118,8 +121,13 @@ function plainCrumbs(origin: Origin, workspaceSlug: string): OriginCrumb[] {
       ];
     case "skill":
       return [
-        crumb("Agent skills", "/skills"),
-        crumb(origin.id, `/skills/${encodeURIComponent(origin.id)}`),
+        crumb("Skills", `${w}/studio/skills`),
+        crumb(origin.id, `${w}/studio/skills/${encodeURIComponent(origin.id)}`),
+      ];
+    case "project":
+      return [
+        crumb("Projects", `${w}/studio/projects`),
+        crumb(createElement(ProjectCrumb, { id: origin.id }), `${w}/studio/projects/${origin.id}`),
       ];
     case "overview":
     case "portfolio":
@@ -166,7 +174,7 @@ export function originCrumbs(
 
 /** Where the back link of a detail page leads: the origin's last crumb, or the workspace or portfolio. */
 export interface OriginBack {
-  /** "Review", "Videos", the series' name, "Overview", "All workspaces". */
+  /** "Review", "Library", the series' name, "Overview", "All workspaces". */
   label: ReactNode;
   href: string;
 }

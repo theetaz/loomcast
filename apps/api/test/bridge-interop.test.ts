@@ -65,6 +65,7 @@ function runAgent(
   device: TestDevice,
   handlers: HandlerRegistry,
   paths: AgentPaths = agentPaths(),
+  concurrency = { producer: 2, render: 1, tool: 0 },
 ): RunningAgent {
   const agent = startAgent({
     config: {
@@ -72,7 +73,7 @@ function runAgent(
       deviceId: device.deviceId,
       token: device.secret,
       workspaceRoot: join(paths.home, "workspace"),
-      concurrency: { producer: 2, render: 1 },
+      concurrency,
     },
     paths,
     handlers,
@@ -166,6 +167,47 @@ describe("the studio agent against the bridge hub", () => {
 
     // Every durable event was acked and every outcome delivered: the outbox is empty.
     await vi.waitFor(() => expect(readdirSync(paths.outboxDir)).toEqual([]));
+  });
+
+  it("runs a tool.run job in its own class with job credentials", async () => {
+    const server = await startBridgeServer(testDb.db);
+    servers.push(server);
+    const device = await pairDevice(testDb.db, fixtures.userId);
+    const seen: { token: boolean; endpoint: string }[] = [];
+    const handlers = new HandlerRegistry().register("tool.run", async (ctx) => {
+      const mcp = ctx.credentials.mcp;
+      seen.push({
+        token: mcp?.token.startsWith("lc_job_") ?? false,
+        endpoint: mcp?.url.pathname ?? "",
+      });
+      ctx.emit("status", { state: "analyze", progress: 0.5, message: "Shot 7 of 14" });
+      return {
+        summary: "cm analyze finished: 14 shots, 71 s.",
+        data: { shots: 14, durationMs: 71_000 },
+        artifactIds: [],
+        cmVersion: "0.9.0",
+      };
+    });
+    const job = await enqueue(testDb.db, server.bus, {
+      type: "tool.run",
+      payload: {
+        workspaceId: fixtures.workspaceId,
+        studioProjectId: randomUUID(),
+        runId: randomUUID(),
+        tool: "cm.analyze",
+        args: { noStems: true },
+        target: { kind: "url", url: "https://www.instagram.com/reel/DAbc123/" },
+      },
+      workspaceId: fixtures.workspaceId,
+      createdBy: fixtures.userId,
+    });
+    runAgent(server, device, handlers, agentPaths(), { producer: 0, render: 0, tool: 1 });
+
+    const row = await waitForStatus(job.id, "succeeded");
+    expect(row?.result).toMatchObject({ data: { shots: 14 }, cmVersion: "0.9.0" });
+    expect(seen).toEqual([{ token: true, endpoint: "/mcp" }]);
+    const events = await testDb.db.select().from(jobEvents).where(eq(jobEvents.jobId, job.id));
+    expect(events.map((event) => event.kind)).toEqual(["status"]);
   });
 
   it("cancels a running job on the agent", async () => {

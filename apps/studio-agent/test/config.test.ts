@@ -37,6 +37,22 @@ describe("config store", () => {
     expect(() => loadConfig(paths)).toThrow(/deviceId/);
   });
 
+  it("gives a config from before the tool class one tool slot and keeps the cm settings", () => {
+    const paths = tempAgentPaths();
+    saveConfig(paths, testConfig({ cmPath: "/opt/cm/bin/cm", cmRoot: "/Users/me/content" }));
+    const stored = JSON.parse(readFileSync(paths.configFile, "utf8")) as {
+      concurrency: Record<string, number>;
+    };
+    writeFileSync(
+      paths.configFile,
+      JSON.stringify({ ...stored, concurrency: { producer: 2, render: 1 } }),
+    );
+    const loaded = loadConfig(paths);
+    expect(loaded?.concurrency).toEqual({ producer: 2, render: 1, tool: 1 });
+    expect(loaded?.cmPath).toBe("/opt/cm/bin/cm");
+    expect(loaded?.cmRoot).toBe("/Users/me/content");
+  });
+
   it("refuses to store a plain-http server URL for a remote host", () => {
     expect(() =>
       saveConfig(tempAgentPaths(), testConfig({ serverUrl: "http://example.com" })),

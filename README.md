@@ -75,6 +75,7 @@ Open `design/brand/loomcast-brand.html` in a browser to see the theme and compon
 | [Studio runtime](docs/studio-runtime.md) | Rendering on the Mac: requirements, telemetry, the TTS provider key, how a version is rendered, smoke checks and troubleshooting |
 | [Knowledge base](docs/knowledge-base.md) | Entry kinds, the Knowledge page, reference analysis, search and the ⌘K palette |
 | [Session-end hook](docs/session-hook.md) | The optional hook that files session summaries in the knowledge base: what it sends, redaction, setup |
+| [Studio tools](docs/studio.md) | How studio tool runs work: the tool registry, the `tool.run` job and its concurrency class, what the agent collects and uploads, waiting with `studio.get_run`, failures and trust |
 | [Bridge protocol](docs/bridge-protocol.md) | Pairing, the `/bridge/v1` WebSocket protocol, the job lifecycle and its reliability rules |
 | [MCP server](docs/mcp.md) | Endpoint, authentication, client configuration and the tool reference |
 | [M3 acceptance runbook](docs/runbooks/m3-acceptance.md) | Mac setup for the first real render (checkpoint C6) and the sign-off of milestone 3 |

@@ -449,12 +449,17 @@ export function createContentHandlers(db: MockDb) {
   const findWorkspace = (id: string): Workspace | undefined =>
     db.workspaces.find((workspace) => workspace.id === id);
 
-  /** Items matching a content list's filters, in no particular order. */
-  function filtered(query: ContentFilterQuery): ContentItem[] {
+  /**
+   * Items matching a content list's filters, in no particular order. `formats` (csv of post
+   * formats, the Library's type filter) is read from the address itself.
+   */
+  function filtered(query: ContentFilterQuery, url: URL): ContentItem[] {
     const q = query.q?.toLowerCase();
+    const formats = url.searchParams.get("formats")?.split(",").filter(Boolean) ?? [];
     return db.contentItems.filter(
       (item) =>
         (!query.workspaceId || item.workspaceId === query.workspaceId) &&
+        (formats.length === 0 || formats.includes(item.format)) &&
         (query.states ? query.states.includes(item.state) : item.state !== "archived") &&
         (!query.seriesId || item.seriesId === query.seriesId) &&
         (!q ||
@@ -500,7 +505,7 @@ export function createContentHandlers(db: MockDb) {
       const parsed = ListContentQuerySchema.safeParse(Object.fromEntries(url.searchParams));
       if (!parsed.success) return invalid(parsed.error);
       const query = parsed.data;
-      const all = filtered(query).sort(
+      const all = filtered(query, url).sort(
         (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
       );
       const offset = Number(query.cursor ?? 0) || 0;
@@ -518,7 +523,7 @@ export function createContentHandlers(db: MockDb) {
       if (!parsed.success) return invalid(parsed.error);
       const query = parsed.data;
       const seriesName = (id: string) => db.series.find((entry) => entry.id === id)?.name;
-      const all = sortItems(filtered(query), query.sort ?? "-updated", seriesName);
+      const all = sortItems(filtered(query, url), query.sort ?? "-updated", seriesName);
       const pageSize = query.pageSize ?? DEFAULT_PAGE_LIMIT;
       const pageCount = Math.max(1, Math.ceil(all.length / pageSize));
       const page = Math.min(query.page ?? 1, pageCount);
@@ -531,10 +536,14 @@ export function createContentHandlers(db: MockDb) {
       const url = new URL(request.url);
       const parsed = ContentFilterQuerySchema.safeParse(Object.fromEntries(url.searchParams));
       if (!parsed.success) return invalid(parsed.error);
-      const all = filtered(parsed.data);
+      const all = filtered(parsed.data, url);
       const byState: Partial<Record<string, number>> = {};
-      for (const item of all) byState[item.state] = (byState[item.state] ?? 0) + 1;
-      return HttpResponse.json({ total: all.length, byState });
+      const byFormat: Partial<Record<string, number>> = {};
+      for (const item of all) {
+        byState[item.state] = (byState[item.state] ?? 0) + 1;
+        byFormat[item.format] = (byFormat[item.format] ?? 0) + 1;
+      }
+      return HttpResponse.json({ total: all.length, byState, byFormat });
     }),
 
     http.post(path("content.create"), async ({ params, request }) => {

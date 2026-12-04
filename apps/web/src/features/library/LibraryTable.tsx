@@ -7,7 +7,7 @@ import { ArrowDownIcon, ArrowUpIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ItemLink, useItemLinkOptions } from "@/features/content-item/ItemLink";
-import { FormatIcon } from "@/features/post-formats/FormatBadge";
+import { FormatBadge, FormatIcon } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
@@ -84,6 +84,31 @@ export function LibraryTable({
     void navigate(itemLink(item.id, { key: "videos" }, undefined, { workspace: workspaceParam }));
   };
 
+  const sortHeader = (column: (typeof COLUMNS)[number]) => {
+    const active = column.key === sortKey;
+    const Arrow = descending ? ArrowDownIcon : ArrowUpIcon;
+    return (
+      <th
+        key={column.key}
+        scope="col"
+        aria-sort={active ? (descending ? "descending" : "ascending") : undefined}
+        className={cn("px-2 font-medium first:pl-5", column.className)}
+      >
+        <button
+          type="button"
+          onClick={() => onSortChange(column.key)}
+          className={cn(
+            "-mx-1 inline-flex h-6 max-w-full items-center gap-1 rounded-sm px-1 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            active && "text-foreground",
+          )}
+        >
+          <span className="truncate">{column.label}</span>
+          {active ? <Arrow aria-hidden="true" className="size-3 shrink-0" /> : null}
+        </button>
+      </th>
+    );
+  };
+
   return (
     <table className="w-full table-fixed border-collapse text-left">
       <caption className="sr-only">
@@ -91,30 +116,11 @@ export function LibraryTable({
       </caption>
       <thead>
         <tr className="h-11 border-b text-muted-foreground text-xs">
-          {COLUMNS.map((column) => {
-            const active = column.key === sortKey;
-            const Arrow = descending ? ArrowDownIcon : ArrowUpIcon;
-            return (
-              <th
-                key={column.key}
-                scope="col"
-                aria-sort={active ? (descending ? "descending" : "ascending") : undefined}
-                className={cn("px-2 font-medium first:pl-5", column.className)}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSortChange(column.key)}
-                  className={cn(
-                    "-mx-1 inline-flex h-6 max-w-full items-center gap-1 rounded-sm px-1 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                    active && "text-foreground",
-                  )}
-                >
-                  <span className="truncate">{column.label}</span>
-                  {active ? <Arrow aria-hidden="true" className="size-3 shrink-0" /> : null}
-                </button>
-              </th>
-            );
-          })}
+          {COLUMNS.slice(0, 1).map(sortHeader)}
+          <th scope="col" className="hidden w-28 px-2 font-medium md:table-cell">
+            Type
+          </th>
+          {COLUMNS.slice(1).map(sortHeader)}
           <th scope="col" className="w-10 pr-3">
             <span className="sr-only">Actions</span>
           </th>
@@ -145,7 +151,8 @@ export function LibraryTable({
                     format={item.format}
                     className="hidden w-6 sm:flex"
                   />
-                  <FormatIcon format={item.format} label className="sr-only" />
+                  {/* The Type column names the format from md up. */}
+                  <FormatIcon format={item.format} label className="sr-only md:hidden" />
                   <ItemLink
                     itemId={item.id}
                     from={{ key: "videos" }}
@@ -167,6 +174,9 @@ export function LibraryTable({
                     </span>
                   ) : null}
                 </div>
+              </td>
+              <td className="hidden px-2 md:table-cell">
+                <FormatBadge format={item.format} />
               </td>
               <td className="hidden truncate px-2 text-text-2 lg:table-cell">
                 {series ?? <span className="text-muted-foreground">—</span>}
@@ -227,6 +237,7 @@ export function LibraryTableSkeleton({ rows = 6 }: { rows?: number }) {
             <div className="flex-1">
               <Skeleton className={cn("h-3", SKELETON_WIDTHS[index % SKELETON_WIDTHS.length])} />
             </div>
+            <Skeleton className="hidden h-4 w-14 rounded-full md:block" />
             <Skeleton className="hidden h-2.5 w-24 lg:block" />
             <Skeleton className="h-4 w-16 rounded-full" />
             <Skeleton className="hidden h-2.5 w-12 sm:block" />

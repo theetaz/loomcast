@@ -144,7 +144,8 @@ describe("workspace migrations on a database of the previous release", () => {
           union all select typname from pg_type
             where typnamespace = 'public'::regnamespace and typname like '%project%'`,
     );
-    expect(leftovers.rows).toEqual([]);
+    // `studio_project…` names a studio project (one production), which is not the old workspace.
+    expect(leftovers.rows.filter((row) => !row.name.includes("studio_project"))).toEqual([]);
 
     // Every channel is in one workspace: by its posts, its series, its API client or its Page.
     const placed = await db

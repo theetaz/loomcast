@@ -10,12 +10,15 @@ import { progressServiceFor } from "../../progress";
 import { researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
-import { skillsServiceFor } from "../../skills";
+import { skillCatalogServiceFor, skillsServiceFor } from "../../skills";
+import { studioServiceFor } from "../../studio";
+import { toolCatalogServiceFor } from "../../tools";
 import { createWorkspacesService } from "../../workspaces/service";
 import { createAdminTools } from "./admin";
 import { createAnalyticsTools } from "./analytics";
 import { createAssetTools } from "./assets";
 import { createCalendarTools } from "./calendar";
+import { createCatalogTools } from "./catalog";
 import { createKbTools } from "./kb";
 import { createOwnerTools } from "./owner";
 import { createPipelineTools } from "./pipeline";
@@ -24,12 +27,14 @@ import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
 import { createSkillTools } from "./skills";
+import { createStudioTools } from "./studio";
 import { createWorkspaceTools } from "./workspaces";
 
 export { type AdminToolsDeps, createAdminTools } from "./admin";
 export { type AnalyticsToolsDeps, createAnalyticsTools } from "./analytics";
 export { type AssetToolsDeps, createAssetTools } from "./assets";
 export { type CalendarToolsDeps, createCalendarTools } from "./calendar";
+export { type CatalogToolsDeps, createCatalogTools } from "./catalog";
 export { createKbTools, type KbToolsDeps, kbEntryUrl, workspaceIdFromCwd } from "./kb";
 export { createOwnerTools, type OwnerToolsDeps } from "./owner";
 export { createPipelineTools, type PipelineToolsDeps, tokenActor } from "./pipeline";
@@ -48,6 +53,7 @@ export {
 } from "./registry";
 export { createResearchTools, type ResearchToolsDeps } from "./research";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
+export { createStudioTools, type StudioToolsDeps } from "./studio";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
 
 /**
@@ -89,5 +95,17 @@ export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
     ...createProgressTools({ progress: progressServiceFor(deps), workspaces }),
     ...createResearchTools({ research: researchServiceFor(deps), workspaces }),
     ...createAnalyticsTools({ analytics: createAnalyticsService(db), workspaces }),
+    ...createCatalogTools({
+      tools: toolCatalogServiceFor(deps),
+      skillCatalog: skillCatalogServiceFor(deps),
+      workspaces,
+    }),
+    ...createStudioTools({
+      db,
+      studio: studioServiceFor(deps),
+      assets: deps.assets,
+      workspaces,
+      bus,
+    }),
   ];
 }

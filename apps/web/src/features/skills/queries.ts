@@ -1,9 +1,8 @@
 import {
   type List,
   SKILL_NAME_RE,
+  type SkillCatalogEntry,
   type SkillFile,
-  type SkillSummary,
-  type SkillUsage,
   type SkillUsageItem,
   type SkillVersionSummary,
 } from "@loomcast/contracts";
@@ -18,11 +17,14 @@ import { useLiveEvent } from "@/lib/live";
 export const skillKeys = {
   all: ["skills"] as const,
   list: ["skills", "list"] as const,
+  catalogue: (workspaceId: string | null) => ["skills", "list", workspaceId ?? "all"] as const,
   usageAll: ["skills", "usage"] as const,
   usage: (name: string) => ["skills", "usage", name] as const,
   detail: (name: string, version: number | undefined) =>
     ["skills", "detail", name, version ?? "latest"] as const,
   versions: (name: string) => ["skills", "versions", name] as const,
+  samples: (name: string, workspaceId: string | null) =>
+    ["skills", "samples", name, workspaceId ?? "all"] as const,
   workspace: (workspaceId: string) => ["skills", "workspace", workspaceId] as const,
 };
 
@@ -31,19 +33,16 @@ export function isSkillName(name: string): boolean {
   return SKILL_NAME_RE.test(name);
 }
 
-export function skillsListQueryOptions() {
+/**
+ * The Skills catalogue: every skill with what its manifest declares and its derived scope; with a
+ * workspace, also that workspace's usage and sample strips.
+ */
+export function skillCatalogQueryOptions(workspaceId: string | null) {
   return queryOptions({
-    queryKey: skillKeys.list,
-    queryFn: ({ signal }) => api.request("skills.list", { signal }),
-    select: (list: List<SkillSummary>) => list.items,
-  });
-}
-
-export function skillUsageAllQueryOptions() {
-  return queryOptions({
-    queryKey: skillKeys.usageAll,
-    queryFn: ({ signal }) => api.request("skills.usageAll", { signal }),
-    select: (list: List<SkillUsage>) => list.items,
+    queryKey: skillKeys.catalogue(workspaceId),
+    queryFn: ({ signal }) =>
+      api.request("skills.list", { query: workspaceId ? { workspaceId } : {}, signal }),
+    select: (list: List<SkillCatalogEntry>) => list.items,
   });
 }
 
@@ -80,43 +79,25 @@ export function skillVersionsQueryOptions(name: string) {
   });
 }
 
+/** The items a skill produced (of one workspace, or every one) and the samples it declares. */
+export function skillSamplesQueryOptions(name: string, workspaceId: string | null) {
+  return queryOptions({
+    queryKey: skillKeys.samples(name, workspaceId),
+    queryFn: ({ signal }) =>
+      api.request("skills.samples", {
+        params: { name },
+        query: workspaceId ? { workspaceId } : {},
+        signal,
+      }),
+  });
+}
+
 export function skillUsageQueryOptions(name: string) {
   return queryOptions({
     queryKey: skillKeys.usage(name),
     queryFn: ({ signal }) => api.request("skills.usage", { params: { name }, signal }),
     select: (list: List<SkillUsageItem>) => list.items,
   });
-}
-
-export function workspaceSkillsQueryOptions(workspaceId: string) {
-  return queryOptions({
-    queryKey: skillKeys.workspace(workspaceId),
-    queryFn: ({ signal }) => api.request("skills.workspace", { params: { workspaceId }, signal }),
-  });
-}
-
-/** A catalogue row: a registry skill with how many items used it. */
-export interface CatalogueRow {
-  skill: SkillSummary;
-  items: number;
-  lastUsedAt: string | null;
-}
-
-/** Every registry skill with its usage, by name; and the used names the registry does not have. */
-export function catalogueRows(
-  skills: readonly SkillSummary[],
-  usage: readonly SkillUsage[],
-): { rows: CatalogueRow[]; unregistered: SkillUsage[] } {
-  const byName = new Map(usage.map((entry) => [entry.name, entry]));
-  const rows = [...skills]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((skill) => {
-      const used = byName.get(skill.name);
-      return { skill, items: used?.items ?? 0, lastUsedAt: used?.lastUsedAt ?? null };
-    });
-  const registered = new Set(skills.map((skill) => skill.name));
-  const unregistered = usage.filter((entry) => !registered.has(entry.name));
-  return { rows, unregistered };
 }
 
 /** `SKILL.md` first, then `skill.json`, then the rest by path. */

@@ -247,9 +247,13 @@ async function requireSeries(
   }
 }
 
-/** The conditions of a content list's filters, shared by its cursor and numbered pages. */
+/**
+ * The conditions of a content list's filters, shared by its cursor and numbered pages and its
+ * counts. `formats` reads the current version, so the query must join it (`selectItems` does).
+ */
 function contentConditions(query: ContentFilterQuery): (SQL | undefined)[] {
   const conditions: (SQL | undefined)[] = [
+    query.formats === undefined ? undefined : inArray(contentVersions.format, query.formats),
     query.workspaceId === undefined ? undefined : eq(contentItems.workspaceId, query.workspaceId),
     query.states === undefined
       ? ne(contentItems.state, "archived")
@@ -457,6 +461,7 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
       const rows = await db
         .select({ state: contentItems.state, total: count() })
         .from(contentItems)
+        .innerJoin(contentVersions, eq(contentVersions.id, contentItems.currentVersionId))
         .where(and(...contentConditions(query)))
         .groupBy(contentItems.state);
       const byState: ContentCounts["byState"] = {};
@@ -465,7 +470,19 @@ export function createContentService(deps: ContentServiceDeps): ContentService {
         byState[row.state] = row.total;
         total += row.total;
       }
-      return { total, byState };
+      // Each type chip counts what choosing it would list: every filter but the formats.
+      const { formats: _formats, ...others } = query;
+      const formatRows = await db
+        .select({ format: contentVersions.format, total: count() })
+        .from(contentItems)
+        .innerJoin(contentVersions, eq(contentVersions.id, contentItems.currentVersionId))
+        .where(and(...contentConditions(others)))
+        .groupBy(contentVersions.format);
+      const byFormat: ContentCounts["byFormat"] = {};
+      for (const row of formatRows) {
+        byFormat[row.format] = row.total;
+      }
+      return { total, byState, byFormat };
     },
 
     async update(id, input, actor, options = {}) {

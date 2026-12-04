@@ -18,6 +18,7 @@ import {
   type PulledSkill,
   type Script,
   type Storyboard,
+  type StudioArtifact,
   type VoiceAlignment,
 } from "@loomcast/contracts";
 import {
@@ -42,7 +43,11 @@ import {
 import { silentLogger } from "../src/logger";
 import type { ProducerRunInput, ProducerRunResult, ProducerRuntime } from "../src/producer/runtime";
 import type { ProducerStepDeps } from "../src/production/context";
-import { type PlatformClient, PlatformError } from "../src/production/platform";
+import {
+  type PlatformClient,
+  PlatformError,
+  type StudioAddArtifactInput,
+} from "../src/production/platform";
 import { skillChecksum } from "../src/production/skills";
 import type { StudioRuntime } from "../src/production/studio";
 import type { FetchLike } from "../src/production/upload";
@@ -367,6 +372,94 @@ export class FakePlatform implements PlatformClient {
     };
   }
 
+  /**
+   * Studio artifacts by id, with their text. Like the server, an artifact with the same run, role
+   * and title is answered again instead of added twice, without upload instructions once its
+   * bytes are stored.
+   */
+  readonly artifacts = new Map<string, { artifact: StudioArtifact; text: string | null }>();
+
+  async addStudioArtifact(input: StudioAddArtifactInput) {
+    this.calls.push({ tool: "studio.add_artifact", input });
+    const existing = [...this.artifacts.values()].find(
+      (stored) =>
+        stored.artifact.runId === (input.runId ?? null) &&
+        stored.artifact.role === input.role &&
+        stored.artifact.title === input.title,
+    );
+    if (existing !== undefined) {
+      const assetId = existing.artifact.asset?.id;
+      const stored = assetId === undefined ? undefined : this.assets.get(assetId);
+      if (stored === undefined || stored.asset.status === "ready") {
+        return { artifact: structuredClone(existing.artifact), upload: null };
+      }
+      return { artifact: structuredClone(existing.artifact), upload: uploadOf(stored.asset) };
+    }
+    const position = [...this.artifacts.values()].filter(
+      (stored) =>
+        stored.artifact.runId === (input.runId ?? null) && stored.artifact.role === input.role,
+    ).length;
+    const id = randomUUID();
+    let asset: Asset | null = null;
+    if (input.upload !== undefined) {
+      const detail: AssetDetail = {
+        id: randomUUID(),
+        workspaceId: ids.workspace,
+        itemId: null,
+        kind: "studio",
+        status: "pending",
+        filename: input.upload.filename,
+        mime: input.upload.mime,
+        bytes: input.upload.bytes,
+        sha256: input.upload.sha256,
+        width: null,
+        height: null,
+        durationMs: null,
+        probe: null,
+        createdAt: "2026-10-13T08:00:00.000Z",
+        finalizedAt: null,
+        alignment: null,
+      };
+      this.assets.set(detail.id, { asset: detail });
+      asset = summary(detail);
+    }
+    const artifact: StudioArtifact = {
+      id,
+      studioProjectId: input.studioProjectId,
+      runId: input.runId ?? null,
+      sourceId: null,
+      kind: input.kind,
+      role: input.role,
+      title: input.title,
+      hasText: input.text !== undefined,
+      textBytes: input.text === undefined ? null : Buffer.byteLength(input.text),
+      asset,
+      origin: "run",
+      pinned: false,
+      position,
+      createdBy: { kind: "agent", userId: null, label: "studio agent" },
+      createdAt: "2026-10-13T08:00:00.000Z",
+    };
+    this.artifacts.set(id, { artifact, text: input.text ?? null });
+    return {
+      artifact: structuredClone(artifact),
+      upload: asset === null ? null : uploadOf(asset),
+    };
+  }
+
+  async finalizeStudioArtifact(input: { artifactId: string }) {
+    this.calls.push({ tool: "studio.finalize_artifact", input });
+    const stored = this.artifacts.get(input.artifactId);
+    const assetId = stored?.artifact.asset?.id;
+    if (stored === undefined || assetId === undefined) {
+      throw new PlatformError("studio.finalize_artifact", "not_found", "No artifact has that id.");
+    }
+    const { asset } = await this.finalizeAsset({ assetId });
+    this.calls.pop();
+    stored.artifact = { ...stored.artifact, asset };
+    return { artifact: structuredClone(stored.artifact) };
+  }
+
   async close(): Promise<void> {
     this.closed += 1;
   }
@@ -407,8 +500,21 @@ export class FakePlatform implements PlatformClient {
   }
 }
 
-function summary(asset: AssetDetail): Asset {
-  const { alignment: _alignment, ...rest } = asset;
+function uploadOf(asset: Asset) {
+  return {
+    url: `${STORE_URL}/${asset.id}`,
+    method: "PUT" as const,
+    headers: {
+      "Content-Type": asset.mime,
+      "Content-Length": String(asset.bytes),
+      "x-amz-checksum-sha256": Buffer.from(asset.sha256, "hex").toString("base64"),
+    },
+    expiresAt: "2026-10-13T09:00:00.000Z",
+  };
+}
+
+function summary(asset: AssetDetail | Asset): Asset {
+  const { alignment: _alignment, ...rest } = asset as AssetDetail;
   return structuredClone(rest);
 }
 

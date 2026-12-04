@@ -20,6 +20,8 @@ import {
   post,
   review,
   skillVersion,
+  studioProject,
+  studioRun,
   versionSummary,
   workspace,
 } from "./fixtures";
@@ -132,6 +134,35 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
     },
   },
   "channel.updated": { type: "channel.updated", payload: { channel } },
+  "studio.project.updated": {
+    type: "studio.project.updated",
+    payload: { project: studioProject },
+  },
+  "studio.source.changed": {
+    type: "studio.source.changed",
+    payload: { workspaceId: ids.workspace, studioProjectId: ids.studioProject },
+  },
+  "studio.run.updated": { type: "studio.run.updated", payload: { run: studioRun } },
+  "studio.artifact.changed": {
+    type: "studio.artifact.changed",
+    payload: {
+      workspaceId: ids.workspace,
+      studioProjectId: ids.studioProject,
+      artifactId: ids.studioArtifact,
+    },
+  },
+  "studio.note.changed": {
+    type: "studio.note.changed",
+    payload: { workspaceId: ids.workspace, studioProjectId: ids.studioProject },
+  },
+  "studio.comment.changed": {
+    type: "studio.comment.changed",
+    payload: { workspaceId: ids.workspace, studioProjectId: ids.studioProject },
+  },
+  "tools.catalog.published": {
+    type: "tools.catalog.published",
+    payload: { version: "0.19.0" },
+  },
   "task.dead": { type: "task.dead", payload: { task: deadTask } },
   resync: { type: "resync", payload: {} },
 };

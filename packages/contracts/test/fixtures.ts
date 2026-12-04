@@ -15,9 +15,13 @@ import type {
   Script,
   SkillVersionSummary,
   Storyboard,
+  StudioArtifact,
+  StudioProject,
+  StudioRun,
   VoiceAlignment,
   Workspace,
 } from "../src";
+import { emptyStudioPipeline, studioPipelineStage } from "../src";
 
 export const ids = {
   user: "4f6d1c2a-8b3e-4a5f-9c7d-1e2f3a4b5c6d",
@@ -43,6 +47,10 @@ export const ids = {
   post: "e2f3a4b5-c6d7-4e8f-a091-c2d3e4f5a6b7",
   task: "f3a4b5c6-d7e8-4f90-81a2-d3e4f5a6b7c8",
   attempt: "a4b5c6d7-e8f9-4a01-92b3-e4f5a6b7c8d9",
+  studioProject: "b5c6d7e8-f9a0-4b12-83c4-f5a6b7c8d9e0",
+  studioSource: "c6d7e8f9-a0b1-4c23-94d5-a6b7c8d9e0f1",
+  studioRun: "d7e8f9a0-b1c2-4d34-a5e6-b7c8d9e0f1a2",
+  studioArtifact: "e8f9a0b1-c2d3-4e45-b6f7-c8d9e0f1a2b3",
 } as const;
 
 export const at = "2026-10-12T09:30:00.000Z";
@@ -348,3 +356,86 @@ export const deadTask: ScheduledTask = {
 
 /** A fresh value per run, so the suite holds no credential-like literals. */
 export const fakeSecret = (label: string): string => `${label}-${crypto.randomUUID()}`;
+
+export const studioRun: StudioRun = {
+  id: ids.studioRun,
+  studioProjectId: ids.studioProject,
+  workspaceId: ids.workspace,
+  sourceId: ids.studioSource,
+  stage: "research",
+  tool: "cm.analyze",
+  toolLabel: "Analyse",
+  args: {},
+  executor: "agent",
+  status: "running",
+  progress: { phase: "breakdown", done: 5, total: 8, fraction: 0.62 },
+  summary: null,
+  data: {},
+  error: null,
+  jobId: ids.job,
+  deviceId: ids.device,
+  requestedVia: "ui",
+  requestedBy: { kind: "user", userId: ids.user, label: "Test User" },
+  conversationId: null,
+  artifactCount: 0,
+  createdAt: at,
+  startedAt: at,
+  finishedAt: null,
+};
+
+const pipeline = emptyStudioPipeline();
+
+export const studioProject: StudioProject = {
+  id: ids.studioProject,
+  workspaceId: ids.workspace,
+  title: "How a hole becomes a tunnel",
+  brief: "A Build Ladder reel on tunnel boring machines.",
+  status: "active",
+  pipeline,
+  ...studioPipelineStage(pipeline),
+  recipe: null,
+  seriesId: null,
+  itemIds: [],
+  format: null,
+  cover: null,
+  localPath: null,
+  conversationId: null,
+  counts: { sources: 1, runs: 1, activeRuns: 1, artifacts: 0, notes: 0, openComments: 0 },
+  activeRun: {
+    id: studioRun.id,
+    studioProjectId: studioRun.studioProjectId,
+    sourceId: studioRun.sourceId,
+    stage: studioRun.stage,
+    tool: studioRun.tool,
+    toolLabel: studioRun.toolLabel,
+    executor: studioRun.executor,
+    status: studioRun.status,
+    progress: studioRun.progress,
+    createdAt: studioRun.createdAt,
+    startedAt: studioRun.startedAt,
+    finishedAt: studioRun.finishedAt,
+  },
+  createdVia: "ui",
+  createdBy: ids.user,
+  createdAt: at,
+  updatedAt: at,
+  archivedAt: null,
+};
+
+export const studioArtifact: StudioArtifact = {
+  id: ids.studioArtifact,
+  studioProjectId: ids.studioProject,
+  runId: ids.studioRun,
+  sourceId: ids.studioSource,
+  kind: "document",
+  role: "analysis.workflow",
+  title: "Remake workflow",
+  hasText: true,
+  textBytes: 1_024,
+  asset: null,
+  origin: "run",
+  pinned: false,
+  position: 0,
+  createdBy: { kind: "system", userId: null, label: "Studio agent" },
+  createdAt: at,
+};

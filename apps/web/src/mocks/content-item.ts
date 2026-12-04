@@ -66,6 +66,7 @@ const EXTENSIONS: Record<AssetKind, string> = {
   reference_media: "mp4",
   other: "txt",
   media: "jpg",
+  studio: "jpg",
 };
 
 const MIME_TYPES: Record<AssetKind, string> = {
@@ -76,6 +77,7 @@ const MIME_TYPES: Record<AssetKind, string> = {
   reference_media: "video/mp4",
   other: "text/plain",
   media: "image/jpeg",
+  studio: "image/jpeg",
 };
 
 /** A ready asset of an item, with plausible media facts for its kind. */

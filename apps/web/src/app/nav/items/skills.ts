@@ -1,14 +1,18 @@
 import { PuzzleIcon } from "lucide-react";
 import type { NavItem } from "../registry";
 
-/** The skill registry, the same in every workspace. */
+/**
+ * The skills catalogue across every workspace, below the line on "All workspaces". Inside a
+ * workspace its own copy is Studio > Skills.
+ */
 export const item: NavItem = {
   id: "skills",
-  label: "Agent skills",
-  description: "The instructions agents follow to make videos, with their versions.",
+  label: "Skills",
+  description: "What each skill produces, with samples, across every workspace.",
   icon: PuzzleIcon,
   to: "/skills",
+  outsideWorkspaceOnly: true,
   order: 10,
   section: "app",
-  keywords: ["skills", "registry", "recipes", "catalogue"],
+  keywords: ["agent skills", "registry", "recipes", "catalogue", "samples", "custom"],
 };

@@ -10,6 +10,7 @@ import type {
 import { assets, contentItems, contentVersions, type Database, workspaces } from "@loomcast/db";
 import { createTestDb, type TestDb } from "@loomcast/db/testing";
 import type { ModuleDeps } from "../src/deps";
+import type { Config } from "../src/env";
 import type { BusEventOf, InternalEvent } from "../src/lib/bus";
 import type { PipelineActor } from "../src/modules/content";
 import { createTestApp, insertUser, login, send, type TestApp } from "./support";
@@ -29,10 +30,13 @@ export interface PipelineHarness {
   close(): Promise<void>;
 }
 
-export async function createPipelineHarness(): Promise<PipelineHarness> {
+export async function createPipelineHarness(
+  options: { config?: Partial<Config> } = {},
+): Promise<PipelineHarness> {
   const testDb = await createTestDb();
   let deps: ModuleDeps | undefined;
   const t = createTestApp(testDb.db, {
+    config: options.config,
     modules: [
       (app, moduleDeps) => {
         deps = moduleDeps;

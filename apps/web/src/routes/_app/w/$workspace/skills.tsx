@@ -1,22 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { VideosHeader } from "@/features/library/VideosHeader";
-import { WorkspaceSkills } from "@/features/skills/WorkspaceSkills";
-import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { oldSkillsTarget } from "@/features/skills/scope";
 
+/**
+ * The old Skills & tools tab, split into Studio's two catalogues: a `#tool-…` link opens Tools
+ * with its hash, anything else Skills.
+ */
 export const Route = createFileRoute("/_app/w/$workspace/skills")({
-  staticData: { breadcrumb: "Skills & tools" },
-  component: WorkspaceSkillsPage,
+  beforeLoad: ({ params, location }) => {
+    throw redirect({ href: oldSkillsTarget(params.workspace, location.hash), replace: true });
+  },
 });
-
-/** Videos' Skills & tools tab. */
-function WorkspaceSkillsPage() {
-  return (
-    <WorkspacePage title="Skills & tools">
-      {(workspace) => (
-        <VideosHeader workspace={workspace} tab="skills">
-          <WorkspaceSkills key={workspace.id} workspaceId={workspace.id} />
-        </VideosHeader>
-      )}
-    </WorkspacePage>
-  );
-}

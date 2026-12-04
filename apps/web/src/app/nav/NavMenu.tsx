@@ -36,7 +36,7 @@ function NavLinkItem({
       ? matchRoute({ to, params: { workspace: workspace.slug }, fuzzy })
       : matchRoute({ to: to as Exclude<NavPath, WorkspaceNavPath>, fuzzy }),
   );
-  // Another tab of the same page, such as Production under Videos.
+  // Another page of the same item, such as another tab of its page.
   const isOnTab =
     !isOpen &&
     workspace !== null &&
@@ -111,7 +111,9 @@ export function NavMenu({
   label?: string;
 }) {
   const shown = navSection(items, section).filter(
-    (item) => !item.to || !isWorkspacePath(item.to) || workspace !== null,
+    (item) =>
+      (!item.to || !isWorkspacePath(item.to) || workspace !== null) &&
+      !(item.outsideWorkspaceOnly && workspace !== null),
   );
   if (shown.length === 0) return null;
   return (

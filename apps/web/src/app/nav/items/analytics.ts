@@ -7,7 +7,7 @@ export const item: NavItem = {
   description: "How published posts performed.",
   icon: ChartColumnBigIcon,
   to: "/w/$workspace/analytics",
-  order: 10,
+  order: 30,
   section: "publish",
   keywords: ["stats", "performance", "views", "insights", "results"],
 };
