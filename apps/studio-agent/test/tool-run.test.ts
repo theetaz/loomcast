@@ -49,7 +49,8 @@ case "$1" in
     for a in "$@"; do printf '%s\\n' "$a"; done > "$CM_ROOT/../argv-$1.txt"
     echo '{"phase":"shots","done":1,"total":4,"message":"shots (1/4)"}' >&2
     echo 'engine: loading models' >&2
-    cat "$CM_ROOT/../result-$1.json" ;;
+    cat "$CM_ROOT/../result-$1.json"
+    if [ -f "$CM_ROOT/../exit-$1" ]; then exit "$(cat "$CM_ROOT/../exit-$1")"; fi ;;
 esac
 `;
 
@@ -259,6 +260,64 @@ describe("tool.run", () => {
     )) as JobFailure;
     expect(failure.code).toBe("upload_failed");
     expect(failure.retryable).toBe(true);
+  });
+
+  it("fails with cm's error kind and stops offering cm.analyze when its engine is missing", async () => {
+    const s = setup();
+    writeFileSync(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({
+        ok: false,
+        error: { kind: "engine_missing", message: "run cm analyze setup" },
+      }),
+    );
+    writeFileSync(join(s.base, "exit-analyze"), "1");
+    const fake = platform();
+    const { fetch } = fakeStore(fake);
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(fake, fetch)],
+    );
+    const handler = registry.get("tool.run");
+    if (handler === undefined) throw new Error("tool.run was not registered");
+    await expect(handler(jobContext("tool.run", payload()).ctx)).rejects.toMatchObject({
+      code: "engine_missing",
+      message: "run cm analyze setup",
+      retryable: false,
+    });
+    expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode"]);
+    // The next analysis fails at once, without running cm.
+    await expect(handler(jobContext("tool.run", payload()).ctx)).rejects.toMatchObject({
+      code: "engine_missing",
+    });
+    expect(fake.toolCalls("studio.add_artifact")).toEqual([]);
+  });
+
+  it("maps item_busy from cm without retrying the job itself", async () => {
+    const s = setup();
+    writeFileSync(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({
+        ok: false,
+        error: { kind: "item_busy", message: "another run holds the item", retryAfterS: 120 },
+      }),
+    );
+    writeFileSync(join(s.base, "exit-analyze"), "1");
+    const { handler } = await handlerFor(s, platform());
+    const failure = await handler(jobContext("tool.run", payload()).ctx).catch(
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(JobFailure);
+    expect((failure as JobFailure).toJobError()).toEqual({
+      code: "item_busy",
+      message: "another run holds the item",
+      retryable: false,
+      retryAfterS: 120,
+    });
   });
 
   it("refuses a payload whose arguments do not fit the tool", async () => {

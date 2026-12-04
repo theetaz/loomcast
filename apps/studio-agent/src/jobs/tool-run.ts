@@ -21,7 +21,7 @@ import {
   type Sleep,
   sha256OfFile,
 } from "../production/upload";
-import type { CmProbe } from "../tools/availability";
+import type { CmAvailability, CmProbe } from "../tools/availability";
 import { CmError, type CmProgress, cmEnvironment, cmJobFailure, runCm } from "../tools/cm";
 import { CollectError, type CollectedOutput, collectOutputs } from "../tools/collect";
 import { type CmTarget, cmArgv } from "../tools/registry";
@@ -50,6 +50,11 @@ export interface ToolRunOptions {
   readonly sleep?: Sleep;
   /** Overrides the registry timeout of a tool, for tests. */
   readonly timeoutMs?: number;
+  /**
+   * The tools this agent offers. A run of a tool it no longer offers fails as `engine_missing`, and
+   * a run that fails so withdraws `cm.analyze` from the next `hello`.
+   */
+  readonly availability?: CmAvailability;
 }
 
 /**
@@ -71,6 +76,12 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
   return async (ctx): Promise<ToolRunResult> => {
     const payload = parsePayload(ctx);
     const tool = getRunnableTool(payload.tool);
+    if (options.availability !== undefined && !options.availability.has(payload.tool)) {
+      throw new JobFailure(
+        "engine_missing",
+        `This Mac does not offer ${payload.tool}: the breakdown engine is not set up (cm analyze setup)`,
+      );
+    }
     ctx.emit("status", { state: "starting" });
 
     const target = await resolveTarget(ctx, options, payload);
@@ -100,7 +111,12 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
       });
       output = result.output;
     } catch (error) {
-      throw error instanceof CmError ? cmJobFailure(error) : error;
+      if (!(error instanceof CmError)) throw error;
+      const failure = cmJobFailure(error);
+      if (failure.code === "engine_missing" && options.availability?.withdraw("cm.analyze")) {
+        ctx.log.warn("the breakdown engine is missing; cm.analyze is no longer offered");
+      }
+      throw failure;
     }
 
     ctx.emit("status", { state: "collecting" });
@@ -114,7 +130,7 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
       });
     } catch (error) {
       if (error instanceof CollectError) {
-        throw new JobFailure(error.code, error.message, false);
+        throw collectFailure(error);
       }
       throw error;
     }
@@ -131,6 +147,15 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
       cmVersion: options.cmVersion.slice(0, 64),
     };
   };
+}
+
+/** A collection failure as a studio error kind: a missing output, or else `cm_failed`. */
+export function collectFailure(error: CollectError): JobFailure {
+  return new JobFailure(
+    error.code === "output_missing" ? "output_missing" : "cm_failed",
+    error.message,
+    false,
+  );
 }
 
 /** A progress line as a `status` event. */
@@ -430,18 +455,19 @@ export async function installToolRun(
   });
   const connect = extra.connect ?? (await import("../production/platform")).mcpPlatformConnector();
   const { analyzeReady: _analyzeReady, ...install } = probe;
+  registry.cm.set(probe);
   registry.register(
     "tool.run",
     toolRunHandler({
       ...install,
       workspaceRoot: deps.config.workspaceRoot,
       connect,
+      availability: registry.cm,
       ...(extra.env === undefined ? {} : { env: extra.env }),
       ...(extra.fetch === undefined ? {} : { fetch: extra.fetch }),
       ...(extra.sleep === undefined ? {} : { sleep: extra.sleep }),
     }),
   );
-  registry.cm.set(probe);
   (extra.log ?? deps.log).info("studio tools available", {
     cmVersion: probe.cmVersion,
     cmRoot: probe.cmRoot,

@@ -1,4 +1,9 @@
 import { spawn } from "node:child_process";
+import {
+  CmErrorEnvelopeSchema,
+  isStudioErrorKind,
+  type StudioErrorKind,
+} from "@loomcast/contracts";
 import { JobFailure } from "../handlers";
 
 // Runs the Content Machine CLI (`cm`) for a studio tool: a fixed binary and argument vector, no
@@ -367,12 +372,17 @@ function parseOutput(text: string): unknown {
   }
 }
 
-/** Whether a failure says the post needs a logged-in session. */
-function needsLogin(error: CmError): boolean {
-  if (/login[ _-]?required|log in to (see|view)|requires? (a )?log ?in/i.test(error.message)) {
-    return true;
-  }
-  const results = Array.isArray(error.output) ? error.output : [error.output];
+/** `cm`'s error envelope (`{"ok": false, "error": {kind, message, retryAfterS?}}`), if it printed one. */
+export function cmErrorEnvelope(
+  output: unknown,
+): { kind: string; message: string; retryAfterS?: number } | null {
+  const parsed = CmErrorEnvelopeSchema.safeParse(output);
+  return parsed.success ? parsed.data.error : null;
+}
+
+/** Whether an older `cm` (without the envelope) named a login wall as a pick's `error_kind`. */
+function pickNeedsLogin(output: unknown): boolean {
+  const results = Array.isArray(output) ? output : [output];
   return results.some(
     (result) =>
       typeof result === "object" &&
@@ -381,29 +391,28 @@ function needsLogin(error: CmError): boolean {
   );
 }
 
-/** A `cm` failure as the job's error. */
+/**
+ * A `cm` failure as the job's error. The code is the envelope's `kind` when it is a studio error
+ * kind (`STUDIO_ERROR_KINDS`), else `cm_failed`; the message never decides it. A timeout is
+ * `timeout`. `retryAfterS` is passed on with the error.
+ *
+ * None of these errors is retryable at the job level: the server retries a run by its error kind
+ * (`STUDIO_ERROR_RETRIES`: `rate_limited`, `network`, `item_busy`) as a new attempt with
+ * `not_before`, and a retryable job error would requeue it at once instead.
+ */
 export function cmJobFailure(error: CmError): JobFailure {
-  if (needsLogin(error)) {
-    return new JobFailure(
-      "login_required",
-      clip(
-        `The post needs a logged-in session, which studio runs never use. Analyse it on the Mac and record the run. (${error.message})`,
-      ),
-      false,
-    );
+  const envelope = cmErrorEnvelope(error.output);
+  if (envelope !== null) {
+    const kind: StudioErrorKind = isStudioErrorKind(envelope.kind) ? envelope.kind : "cm_failed";
+    const message = envelope.message.trim().length > 0 ? envelope.message : error.message;
+    return new JobFailure(kind, clip(message), false, {
+      ...(envelope.retryAfterS === undefined ? {} : { retryAfterS: envelope.retryAfterS }),
+    });
   }
-  switch (error.kind) {
-    case "missing":
-      return new JobFailure("cm_missing", error.message, false);
-    case "unsupported":
-      return new JobFailure("cm_unsupported", error.message, false);
-    case "timeout":
-      return new JobFailure("timeout", error.message, false);
-    case "output":
-      return new JobFailure("cm_output_invalid", error.message, false);
-    case "failed":
-      return new JobFailure("tool_failed", error.message, false);
+  if (pickNeedsLogin(error.output)) {
+    return new JobFailure("login_required", error.message, false);
   }
+  return new JobFailure(error.kind === "timeout" ? "timeout" : "cm_failed", error.message, false);
 }
 
 function clip(text: string): string {

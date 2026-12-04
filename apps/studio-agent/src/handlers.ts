@@ -67,20 +67,43 @@ export interface JobContext<T extends JobType> {
 /** Runs one job type. The result is validated against the registry before it is sent. */
 export type Handler<T extends JobType> = (ctx: JobContext<T>) => Promise<JobResult<T>>;
 
+/**
+ * A job error with `cm`'s retry hint. The hint rides along with the error so the server's retry
+ * policy (`studioRetryDelayMs`) can prefer it over its own delays.
+ *
+ * TODO(A): `JobErrorSchema` has no `retryAfterS` yet, so the bridge codec drops it on the way to
+ * the server; add `retryAfterS: z.number().min(0).max(86_400).optional()` there (or to `job.fail`)
+ * and read it in the run retry hook.
+ */
+export type JobErrorWithHint = JobError & { readonly retryAfterS?: number };
+
 /** Thrown by a handler to fail its job with a specific error code. */
 export class JobFailure extends Error {
   override readonly name = "JobFailure";
   readonly code: string;
   readonly retryable: boolean;
+  /** `cm`'s hint of how long to wait before trying again, in seconds. */
+  readonly retryAfterS: number | undefined;
 
-  constructor(code: string, message: string, retryable = false) {
+  constructor(
+    code: string,
+    message: string,
+    retryable = false,
+    options: { readonly retryAfterS?: number } = {},
+  ) {
     super(message);
     this.code = code;
     this.retryable = retryable;
+    this.retryAfterS = options.retryAfterS;
   }
 
-  toJobError(): JobError {
-    return { code: this.code, message: this.message, retryable: this.retryable };
+  toJobError(): JobErrorWithHint {
+    return {
+      code: this.code,
+      message: this.message,
+      retryable: this.retryable,
+      ...(this.retryAfterS === undefined ? {} : { retryAfterS: this.retryAfterS }),
+    };
   }
 }
 
