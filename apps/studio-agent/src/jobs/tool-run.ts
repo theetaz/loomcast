@@ -23,7 +23,7 @@ import {
 } from "../production/upload";
 import type { CmAvailability, CmProbe } from "../tools/availability";
 import { CmError, type CmProgress, cmEnvironment, cmJobFailure, runCm } from "../tools/cm";
-import { CollectError, type CollectedOutput, collectOutputs } from "../tools/collect";
+import { CollectError, type CollectedOutput, collectOutputs, runWarnings } from "../tools/collect";
 import { type CmTarget, cmArgv } from "../tools/registry";
 import type { HandlerDeps } from "./index";
 
@@ -140,13 +140,33 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
 
     ctx.emit("status", { state: "uploading", progress: 0 });
     const artifactIds = await uploadOutputs(ctx, options, payload, collection.outputs);
+    if (collection.missing.length > 0) {
+      throw missingOutputs(collection.missing, artifactIds.length);
+    }
+    const warnings = runWarnings(output, collection.skipped);
     return {
       summary: collection.summary,
-      data: boundedData(collection.data),
+      data: boundedData(warnings.length === 0 ? collection.data : { ...collection.data, warnings }),
       artifactIds,
       cmVersion: options.cmVersion.slice(0, 64),
     };
   };
+}
+
+/**
+ * A run whose required outputs are missing. What was collected is already uploaded and stays on
+ * the run; the message says how much.
+ */
+export function missingOutputs(missing: readonly string[], saved: number): JobFailure {
+  const kept =
+    saved === 0
+      ? "No outputs were saved."
+      : `${saved} output${saved === 1 ? " was" : "s were"} saved before it failed.`;
+  return new JobFailure(
+    "output_missing",
+    clip(`cm did not write ${missing.join(", ")}. ${kept}`),
+    false,
+  );
 }
 
 /** A collection failure as a studio error kind: a missing output, or else `cm_failed`. */
@@ -328,14 +348,19 @@ async function uploadOne(
   return finalized.artifact.id;
 }
 
-/** `data` within the result's cap: long text facts go first, then everything but the counts. */
-function boundedData(data: JsonObject): JsonObject {
+/**
+ * `data` within the result's cap: long text facts go first, then everything but the counts and
+ * the warnings.
+ */
+export function boundedData(data: JsonObject): JsonObject {
   const size = (value: JsonObject) => Buffer.byteLength(JSON.stringify(value), "utf8");
   if (size(data) <= TOOL_RUN_DATA_MAX_BYTES) return data;
   const { hook: _hook, ...rest } = data;
   if (size(rest) <= TOOL_RUN_DATA_MAX_BYTES) return rest;
   return Object.fromEntries(
-    Object.entries(rest).filter(([, value]) => typeof value !== "string" || value.length <= 300),
+    Object.entries(rest).filter(
+      ([key, value]) => key === "warnings" || typeof value !== "string" || value.length <= 300,
+    ),
   ) as JsonObject;
 }
 

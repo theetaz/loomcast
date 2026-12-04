@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -180,6 +181,60 @@ describe("tool.run", () => {
     expect(added.every((call) => call.runId === RUN)).toBe(true);
     expect(added[0]?.text).toBe("# Workflow\n");
     expect(fake.toolCalls("studio.finalize_artifact")).toHaveLength(3);
+  });
+
+  it("succeeds with cm's warnings in the run's data", async () => {
+    const s = setup();
+    write(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({
+        item: { dir: ITEM },
+        shots: 2,
+        duration_s: 21,
+        reviewed: false,
+        warnings: [
+          { code: "stems_failed", message: "Voice, music and effects were not separated" },
+          { code: "no_speech", message: "No reliable speech" },
+        ],
+      }),
+    );
+    const { handler } = await handlerFor(s, platform());
+    const result = await handler(jobContext("tool.run", payload()).ctx);
+    expect(result.data.warnings).toEqual([
+      { code: "stems_failed", message: "Voice, music and effects were not separated" },
+      { code: "no_speech", message: "No reliable speech" },
+    ]);
+  });
+
+  it("has no warnings in the data when cm reports none", async () => {
+    const s = setup();
+    write(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({ item: { dir: ITEM }, shots: 2, duration_s: 21, warnings: [] }),
+    );
+    const { handler } = await handlerFor(s, platform());
+    const result = await handler(jobContext("tool.run", payload()).ctx);
+    expect(result.data).not.toHaveProperty("warnings");
+  });
+
+  it("uploads what it has, then fails as output_missing without a required output", async () => {
+    const s = setup();
+    rmSync(join(s.cmRoot, ITEM, "analysis", "workflow.md"));
+    const fake = platform();
+    const { handler } = await handlerFor(s, fake);
+    await expect(handler(jobContext("tool.run", payload()).ctx)).rejects.toMatchObject({
+      code: "output_missing",
+      message: "cm did not write workflow.md. 4 outputs were saved before it failed.",
+      retryable: false,
+    });
+    const added = fake.toolCalls("studio.add_artifact") as { role: string; runId: string }[];
+    expect(added.map((call) => call.role)).toEqual([
+      "analysis.video",
+      "analysis.storyboard",
+      "analysis.shots",
+      "analysis.shots",
+    ]);
+    expect(added.every((call) => call.runId === RUN)).toBe(true);
   });
 
   it("uploads nothing twice on a second attempt", async () => {
