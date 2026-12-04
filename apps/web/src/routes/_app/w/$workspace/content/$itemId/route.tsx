@@ -9,7 +9,11 @@ export const Route = createFileRoute("/_app/w/$workspace/content/$itemId")({
     if (!IdSchema.safeParse(params.itemId).success) throw notFound();
   },
   validateSearch: ItemSearchSchema,
-  staticData: { breadcrumb: (params) => <ContentCrumb itemId={params.itemId ?? ""} /> },
+  staticData: {
+    breadcrumb: (params) => <ContentCrumb itemId={params.itemId ?? ""} />,
+    // The trail runs through where the video was opened from (`from`, `originHref`).
+    originCrumbs: true,
+  },
   component: ContentItemRoute,
 });
 
@@ -22,7 +26,8 @@ function ContentItemRoute() {
       key={itemId}
       itemId={itemId}
       search={search}
-      onSearchChange={(update) => void navigate({ search: update, replace: true })}
+      // `state: true` keeps `originHref`, so a tab or version change keeps the trail.
+      onSearchChange={(update) => void navigate({ search: update, replace: true, state: true })}
     />
   );
 }
