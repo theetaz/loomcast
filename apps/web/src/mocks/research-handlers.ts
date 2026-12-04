@@ -216,7 +216,11 @@ function lastBreakout(store: MockResearchStore, pageId: string): ResearchPost | 
         (post) =>
           post.accountId === pageId && (post.outlierScore ?? 0) >= RESEARCH_BREAKOUT_OUTLIER,
       )
-      .sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? ""))[0] ?? null
+      .sort(
+        (a, b) =>
+          (b.postedAt ?? "").localeCompare(a.postedAt ?? "") ||
+          (b.outlierScore ?? 0) - (a.outlierScore ?? 0),
+      )[0] ?? null
   );
 }
 

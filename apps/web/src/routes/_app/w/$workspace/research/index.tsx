@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { LandscapeTab } from "@/features/research/landscape/LandscapeTab";
 import { ResearchShell } from "@/features/research/shell/ResearchShell";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
@@ -12,7 +13,7 @@ function LandscapeRoute() {
     <WorkspacePage title="Research">
       {(workspace) => (
         <ResearchShell workspace={workspace} tab="landscape">
-          {null}
+          <LandscapeTab workspace={workspace} />
         </ResearchShell>
       )}
     </WorkspacePage>

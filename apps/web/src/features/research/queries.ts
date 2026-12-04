@@ -99,3 +99,12 @@ export function useSaveNiche(workspaceId: string) {
     },
   });
 }
+
+/** The map, "Study first" and "This week". */
+export function researchLandscapeQueryOptions(workspaceId: string) {
+  return queryOptions({
+    queryKey: researchKeys.landscape(workspaceId),
+    queryFn: ({ signal }) =>
+      api.request("research.landscape", { params: { workspaceId }, query: {}, signal }),
+  });
+}
