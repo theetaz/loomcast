@@ -92,6 +92,15 @@ export interface SkillsService {
    */
   publish(input: PublishSkillInput, actor: SkillActor): Promise<PublishSkillResult>;
   /**
+   * Publishes a set of files as the skill their `skill.json` names, with its kind, for a person
+   * (`tokenId` null: the web app) or a person's MCP token: what publishing a skill draft calls.
+   * The same rules and answers as `publish`; 400 when `skill.json` is missing or invalid.
+   */
+  publishFiles(
+    input: { files: SkillFile[]; changelog?: string },
+    actor: { userId: string; tokenId: string | null; ip?: string | null },
+  ): Promise<PublishSkillResult>;
+  /**
    * Every skill with its current version and what its manifest declares, by name. The scope is
    * derived from the name and the workspace slugs; usage and the sample strip are left null.
    */
@@ -281,7 +290,7 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
     return { skill, version };
   }
 
-  return {
+  const service: SkillsService = {
     async publish(input, actor) {
       const parsed = parsePublishInput(input);
       const checksum = skillChecksum(parsed.files);
@@ -391,6 +400,33 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
       });
     },
 
+    async publishFiles(input, actor) {
+      const manifestFile = input.files.find((file) => file.path === SKILL_MANIFEST_PATH);
+      let manifest: unknown = null;
+      try {
+        manifest = manifestFile === undefined ? null : JSON.parse(manifestFile.content);
+      } catch {
+        manifest = null;
+      }
+      const parsed = SkillManifestSchema.safeParse(manifest);
+      if (!parsed.success) {
+        throw validationFailed([
+          { path: "files", message: "skill.json must name the skill and its kind" },
+        ]);
+      }
+      return service.publish(
+        {
+          name: parsed.data.name,
+          kind: parsed.data.kind,
+          files: input.files,
+          ...(input.changelog === undefined ? {} : { changelog: input.changelog }),
+        },
+        actor.tokenId === null
+          ? { kind: "user", id: actor.userId, userId: actor.userId, ip: actor.ip ?? null }
+          : { kind: "token", id: actor.tokenId, userId: actor.userId, ip: actor.ip ?? null },
+      );
+    },
+
     async list() {
       const rows = await db
         .select({ skill: skills, current: skillVersions })
@@ -441,4 +477,5 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
       return rows.map(({ skill, current }) => toSkillVersionDetail(skill, current));
     },
   };
+  return service;
 }

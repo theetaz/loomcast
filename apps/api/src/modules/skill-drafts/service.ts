@@ -2,6 +2,7 @@ import {
   type CreateSkillDraftRequest,
   IdSchema,
   type ListSkillDraftsQuery,
+  type PublishSkillDraftResponse,
   type SkillDraft,
   type SkillDraftChecks,
   type SkillDraftMakes,
@@ -33,6 +34,7 @@ import { afterCommit, type Executor, type Transaction, transaction } from "../..
 import { conflict, forbidden, HttpError, notFound, validationFailed } from "../../lib/errors";
 import { issueDetails } from "../../lib/http";
 import { requireActiveWorkspace } from "../kb/service";
+import type { SkillsService } from "../skills/service";
 import {
   type ActorNames,
   actorColumns,
@@ -104,6 +106,18 @@ export interface SkillDraftsService {
   /** Discards a live draft and cancels its active author run. */
   discard(draftId: string, actor: StudioActor): Promise<void>;
   /**
+   * Publishes a `ready` draft to the registry as the person (spec 3g): a new skill, or a new
+   * version when the name is already this workspace's skill; identical files answer the existing
+   * version. `skills.sync` is queued by the skills service. The draft becomes `published`. A job
+   * token is refused (403); a draft that is not ready is 409; one with an error check is 422
+   * `checks_failed` with the failing checks.
+   */
+  publish(
+    draftId: string,
+    input: { changelog?: string },
+    actor: StudioActor,
+  ): Promise<PublishSkillDraftResponse>;
+  /**
    * After an author run ended, in its job's transaction: `ready` when it succeeded, `failed`
    * when it failed or was cancelled, while the draft still waits for that run.
    */
@@ -115,6 +129,8 @@ export interface SkillDraftsServiceDeps {
   bus: EventBus;
   clock: Clock;
   runs: Pick<RunsService, "runSkill" | "cancel">;
+  /** Publishes drafts to the registry; without it publishing answers 503. */
+  skills?: Pick<SkillsService, "publishFiles">;
 }
 
 /** The SkillRef of a published version by its id. */
@@ -608,6 +624,58 @@ export function createSkillDraftsService(deps: SkillDraftsServiceDeps): SkillDra
         return draft.status === "drafting" ? draft.runId : null;
       });
       if (runId !== null) await deps.runs.cancel(runId, actor);
+    },
+
+    async publish(draftId, input, actor) {
+      if (actor.kind === "system" || (actor.kind === "token" && (actor.jobId ?? null) !== null)) {
+        throw forbidden("Only a person publishes a skill.");
+      }
+      const skillsService = deps.skills;
+      if (skillsService === undefined) {
+        throw new HttpError(503, "unavailable", "Publishing is not available here.");
+      }
+      const draft = await row(db, draftId);
+      if (draft === null) throw draftNotFound();
+      if (draft.status !== "ready") {
+        throw conflict("Only a ready draft can be published.", { reason: draft.status });
+      }
+      const { checks } = await checksOf(db, draft);
+      const failing = checks.filter((check) => check.level === "error");
+      if (failing.length > 0) {
+        throw new HttpError(422, "checks_failed", "Fix the draft's errors before publishing.", {
+          checks: failing,
+        });
+      }
+      const result = await skillsService.publishFiles(
+        {
+          files: draft.files,
+          ...(input.changelog === undefined ? {} : { changelog: input.changelog }),
+        },
+        { userId: actor.userId, tokenId: actor.kind === "token" ? actor.tokenId : null },
+      );
+      return transaction(db, async (tx) => {
+        const [version] = await tx
+          .select({ id: skillVersions.id })
+          .from(skillVersions)
+          .where(
+            and(
+              eq(skillVersions.skillId, result.version.skillId),
+              eq(skillVersions.version, result.version.version),
+            ),
+          );
+        const current = await row(tx, draft.id, true);
+        if (current === null) throw draftNotFound();
+        const [updated] = await tx
+          .update(skillDrafts)
+          .set({
+            status: "published",
+            publishedVersionId: version?.id ?? null,
+            updatedAt: touched(current),
+          })
+          .where(eq(skillDrafts.id, current.id))
+          .returning();
+        return { draft: await changed(tx, updated ?? current), version: result.version };
+      });
     },
 
     async runEnded(tx, run) {

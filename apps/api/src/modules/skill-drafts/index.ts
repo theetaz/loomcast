@@ -1,6 +1,7 @@
 import {
   CreateSkillDraftRequestSchema,
   ListSkillDraftsQuerySchema,
+  PublishSkillDraftRequestSchema,
   ReviseSkillDraftRequestSchema,
   routes,
   UpdateSkillDraftRequestSchema,
@@ -11,6 +12,7 @@ import { validationFailed } from "../../lib/errors";
 import { idParam, issueDetails, readJson } from "../../lib/http";
 import type { AppEnv } from "../../types";
 import { serviceFor } from "../content/support";
+import { skillsServiceFor } from "../skills";
 import { studioServiceFor } from "../studio";
 import { userStudioActor } from "../studio/actor";
 import { createSkillDraftsService, draftNotFound, type SkillDraftsService } from "./service";
@@ -32,7 +34,11 @@ export {
 /** The app's skill drafts service (one per deps object), for the REST routes and MCP tools. */
 export function skillDraftsServiceFor(deps: ModuleDeps): SkillDraftsService {
   return serviceFor(deps, "skill-drafts", () =>
-    createSkillDraftsService({ ...deps, runs: studioServiceFor(deps).runs }),
+    createSkillDraftsService({
+      ...deps,
+      runs: studioServiceFor(deps).runs,
+      skills: skillsServiceFor(deps),
+    }),
   );
 }
 
@@ -69,6 +75,12 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const { instruction } = await readJson(c, ReviseSkillDraftRequestSchema);
     const { draft } = await drafts.revise(idParam(c), instruction, actor);
     return c.json(draft, 200);
+  });
+
+  router.post(routes["skillDrafts.publish"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, PublishSkillDraftRequestSchema);
+    return c.json(await drafts.publish(idParam(c), input, actor), 200);
   });
 
   router.get(routes["skillDrafts.get"].path, async (c) => {
