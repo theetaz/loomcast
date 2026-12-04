@@ -3,6 +3,7 @@ import { STATUS_STYLES, statusStyle } from "@loomcast/ui/components/StatusPill";
 import { describe, expect, it } from "vitest";
 import { formatDuration } from "@/features/library/format";
 import { BOARD_STATES, groupByState, nextSort, sortItems } from "@/features/library/items";
+import { mediaFit, textTile } from "@/features/library/LibraryGrid";
 import {
   type ContentPages,
   contentKeys,
@@ -366,5 +367,22 @@ describe("library type filter", () => {
     expect(matchesFilter(reel, { ...NO_FILTER, formats: ["reel"] })).toBe(true);
     expect(matchesFilter(reel, { ...NO_FILTER, formats: ["carousel"] })).toBe(false);
     expect(matchesFilter(reel, { ...NO_FILTER, formats: [] })).toBe(true);
+  });
+});
+
+describe("library grid shapes", () => {
+  it("contains horizontal video and covers everything else", () => {
+    expect(mediaFit("video")).toBe("contain");
+    for (const format of ["reel", "image", "carousel", "story", "text"] as const) {
+      expect(mediaFit(format)).toBe("cover");
+    }
+  });
+
+  it("draws a text post's first 140 characters, falling back to its title", () => {
+    expect(textTile({ title: "Title", pitch: "  Short  words " })).toBe("Short words");
+    expect(textTile({ title: "Only a title", pitch: null })).toBe("Only a title");
+    const long = textTile({ title: "t", pitch: "a".repeat(300) });
+    expect(long).toHaveLength(140);
+    expect(long.endsWith("…")).toBe(true);
   });
 });

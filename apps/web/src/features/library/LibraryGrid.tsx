@@ -6,7 +6,7 @@ import { CalendarIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ItemLink } from "@/features/content-item/ItemLink";
-import { FormatIcon } from "@/features/post-formats/FormatBadge";
+import { FORMAT_ICONS, formatLabel } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
 import { useWorkspaceParam } from "@/features/workspace/current";
 import { formatDateTime } from "@/lib/format";
@@ -17,15 +17,30 @@ import { type LibrarySort, parseSort, SORT_LABELS } from "./search";
 /** States after which a passed target date is no longer a problem. */
 const DONE_STATES = new Set(["published", "archived"]);
 
-/** Formats whose picture is shown whole rather than cropped to the 9:16 box. */
-const CONTAINED_FORMATS = new Set<PostFormat>(["image", "carousel", "video"]);
+/**
+ * How a card's picture fills the 4:5 box: a horizontal or long-form video sits whole inside it,
+ * letterboxed; vertical and square pictures cover it. Every card keeps the same size either way.
+ */
+export function mediaFit(format: PostFormat): "contain" | "cover" {
+  return format === "video" ? "contain" : "cover";
+}
+
+/** The words a text post's tile draws: its first 140 characters. */
+export const TEXT_TILE_LENGTH = 140;
+
+/** The start of a text post, for its tile: the pitch, else the title, cut at 140 characters. */
+export function textTile(item: Pick<ContentItem, "pitch" | "title">): string {
+  const text = (item.pitch?.trim() || item.title).replace(/\s+/g, " ");
+  return text.length > TEXT_TILE_LENGTH
+    ? `${text.slice(0, TEXT_TILE_LENGTH - 1).trimEnd()}…`
+    : text;
+}
 
 /**
- * Two columns on phones, three from 30rem and five from 55rem of the grid's own width. Every page
- * size is a multiple of 5 and the default 15 a multiple of 3, so full pages end on a full row.
+ * As many 11rem columns as fit, every card the same size, so rows always end level and the last
+ * row is the only place a gap can appear.
  */
-const GRID_CLASS =
-  "grid grid-cols-2 gap-3 @min-[30rem]/grid:grid-cols-3 @min-[30rem]/grid:gap-4 @min-[55rem]/grid:grid-cols-5";
+export const GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3 sm:gap-4";
 
 const CARD_LINK = "a[data-card-link]";
 
@@ -127,21 +142,7 @@ function GridCard({
         "data-[focused=true]:ring-2 data-[focused=true]:ring-primary",
       )}
     >
-      <div className="relative">
-        <Poster
-          preview={item.preview}
-          format={item.format}
-          fit={CONTAINED_FORMATS.has(item.format) ? "contain" : "cover"}
-          className="w-full rounded-none rounded-t-lg border-b ring-0"
-          iconClassName="size-6"
-        />
-        {item.durationMs !== null ? (
-          <span className="absolute right-1.5 bottom-1.5 rounded-sm bg-background/80 px-1 text-foreground text-xs tabular-nums">
-            <span className="sr-only">Length </span>
-            {formatDuration(item.durationMs)}
-          </span>
-        ) : null}
-      </div>
+      <CardMedia item={item} />
       {/* The card (`li`) positions the title's stretched link, so the poster opens it too. */}
       <div className="flex flex-1 flex-col p-3">
         <div className="flex items-start gap-1">
@@ -171,7 +172,6 @@ function GridCard({
           </span>
         </div>
         <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
-          <FormatIcon format={item.format} label />
           <span className="min-w-0 truncate">{series ?? "No series"}</span>
         </div>
         <div className="mt-auto flex items-center gap-2 pt-2.5 text-muted-foreground text-xs tabular-nums">
@@ -197,6 +197,57 @@ function GridCard({
   );
 }
 
+/**
+ * The card's 4:5 box: the picture on the media ground, or, for a text post, its words. The type
+ * is named top-left on every card, a video's length top-right, and a story wears a ring for the
+ * 24 hours it lasts.
+ */
+function CardMedia({ item }: { item: ContentItem }) {
+  const Icon = FORMAT_ICONS[item.format];
+  const isText = item.format === "text";
+  return (
+    <div
+      data-card-media={item.format}
+      data-fit={isText ? undefined : mediaFit(item.format)}
+      className="relative aspect-[4/5] w-full overflow-hidden rounded-t-lg border-b"
+    >
+      {isText ? (
+        <p
+          data-text-tile=""
+          className="flex size-full items-center bg-muted px-3 pt-8 pb-3 text-foreground text-lg leading-snug [overflow-wrap:anywhere]"
+        >
+          <span className="line-clamp-6">{textTile(item)}</span>
+        </p>
+      ) : (
+        <Poster
+          preview={item.preview}
+          format={item.format}
+          fit={mediaFit(item.format)}
+          className="aspect-auto size-full rounded-none bg-media ring-0"
+          iconClassName="size-6 text-white/50"
+        />
+      )}
+      {item.format === "story" ? (
+        <span
+          data-story-ring=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-1.5 rounded-md ring-2 ring-primary/80"
+        />
+      ) : null}
+      <span className="absolute top-2 left-2 inline-flex h-5 items-center gap-1 rounded-full bg-background/85 px-1.5 font-medium text-foreground text-xs">
+        <Icon aria-hidden="true" className="size-3 text-muted-foreground" />
+        {formatLabel(item.format)}
+      </span>
+      {item.durationMs !== null && !isText ? (
+        <span className="absolute top-2 right-2 rounded-sm bg-background/85 px-1 text-foreground text-xs tabular-nums">
+          <span className="sr-only">Length </span>
+          {formatDuration(item.durationMs)}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /** Placeholder cards in the grid's layout while the first page loads. */
 export function LibraryGridSkeleton({ cards = 15 }: { cards?: number }) {
   return (
@@ -205,7 +256,7 @@ export function LibraryGridSkeleton({ cards = 15 }: { cards?: number }) {
         {Array.from({ length: Math.min(cards, 15) }, (_, index) => (
           <div key={index} className="flex flex-col rounded-lg border bg-card shadow-card">
             <div className="border-b">
-              <Skeleton className="aspect-reel w-full rounded-none rounded-t-lg" />
+              <Skeleton className="aspect-[4/5] w-full rounded-none rounded-t-lg" />
             </div>
             {/* The card body's lines at their own heights: the two-line title, the status
                 row, the format and series row, and the dates at the foot. */}

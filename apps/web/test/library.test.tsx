@@ -606,3 +606,41 @@ describe("library types", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({}));
   });
 });
+
+describe("library grid shapes", () => {
+  it("draws every type in a card of the same size, text posts as their words", async () => {
+    window.localStorage.setItem(LIBRARY_VIEW_KEY, "grid");
+    const { db, items } = librarySetup();
+    const shapes = [
+      [items.borrow.id, "text"],
+      [items.question.id, "video"],
+      [items.lifetimes.id, "story"],
+    ] as const;
+    for (const [id, format] of shapes) {
+      updateContentItem(db, id, (item) => {
+        item.format = format;
+      });
+    }
+    renderLibrary(db);
+    const grid = await screen.findByRole("list", { name: /^Videos, sorted by/ });
+    await waitFor(() => expect(within(grid).getAllByRole("listitem")).toHaveLength(4));
+    expect(grid.className).toContain("grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]");
+
+    const media = (id: string) =>
+      grid.querySelector(`[data-item-id="${id}"] [data-card-media]`) as HTMLElement;
+    for (const card of within(grid).getAllByRole("listitem")) {
+      expect(card.querySelector("[data-card-media]")).toHaveClass("aspect-[4/5]");
+    }
+    // A text post draws its words instead of a picture.
+    const text = media(items.borrow.id);
+    expect(text.querySelector("[data-text-tile]")).toHaveTextContent("Show the error first.");
+    expect(text.querySelector("[data-slot=poster]")).toBeNull();
+    // A horizontal video sits whole in the box; vertical and square pictures cover it.
+    expect(media(items.question.id)).toHaveAttribute("data-fit", "contain");
+    expect(media(items.moves.id)).toHaveAttribute("data-fit", "cover");
+    expect(media(items.lifetimes.id).querySelector("[data-story-ring]")).not.toBeNull();
+    // The type is named on every card.
+    expect(within(media(items.question.id)).getByText("Video")).toBeInTheDocument();
+    expect(within(media(items.moves.id)).getByText("Reel")).toBeInTheDocument();
+  });
+});
