@@ -26,6 +26,7 @@ export function useStudioLive() {
     void queryClient.invalidateQueries({ queryKey: studioKeys.detail(payload.studioProjectId) });
   useLiveEvent("studio.source.changed", refetch);
   useLiveEvent("studio.note.changed", refetch);
+  useLiveEvent("studio.comment.changed", refetch);
   useLiveEvent("studio.artifact.changed", (event) => {
     refetch(event);
     void queryClient.invalidateQueries({ queryKey: studioKeys.artifact(event.payload.artifactId) });

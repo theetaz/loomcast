@@ -4,8 +4,8 @@ import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArchiveIcon, FolderXIcon } from "lucide-react";
-import { type ReactNode, useRef, useSyncExternalStore } from "react";
+import { ArchiveIcon, FolderXIcon, MessageSquareIcon } from "lucide-react";
+import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -15,6 +15,7 @@ import { devicesQueryOptions, summarizeStudio } from "@/features/devices/queries
 import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
 import { BriefCard } from "./BriefCard";
+import { Discussion } from "./Discussion";
 import { NotesCard } from "./NotesCard";
 import { OutputsCard, RunChips } from "./OutputsCard";
 import { ProjectHeader } from "./ProjectHeader";
@@ -106,7 +107,18 @@ function ProjectView({
   const tab: ProjectTab = search.tab ?? "workspace";
   // At `lg` Discussion is a column, not a tab.
   const shown: ProjectTab = wide && tab === "discussion" ? "workspace" : tab;
-  const tabs: SectionTab[] = [{ value: "workspace", label: "Workspace" }];
+  const tabs: SectionTab[] = [
+    { value: "workspace", label: "Workspace" },
+    ...(wide
+      ? []
+      : [{ value: "discussion", label: "Discussion", count: project.counts.openComments }]),
+  ];
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const focusComposer = () => {
+    if (!wide && tab !== "discussion") onSearchChange({ ...search, tab: "discussion" });
+    setFocusRequest((count) => count + 1);
+  };
   const devices = useQuery(devicesQueryOptions());
   // Until the devices load, a queued run reads as waiting rather than as having no agent.
   const agentOnline = devices.data ? summarizeStudio(devices.data).state === "online" : true;
@@ -118,6 +130,7 @@ function ProjectView({
     "[": () => selection.stepArtifact(-1),
     "]": () => selection.stepArtifact(1),
     n: () => addNoteRef.current?.(),
+    c: focusComposer,
   });
 
   return (
@@ -175,10 +188,40 @@ function ProjectView({
                     </ProjectRunRow>
                   )}
                 />
-                <OutputsCard sources={detail.sources} readOnly={readOnly} />
+                <OutputsCard
+                  sources={detail.sources}
+                  readOnly={readOnly}
+                  actions={
+                    readOnly
+                      ? undefined
+                      : (artifact) => (
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            onClick={() => {
+                              selection.selectArtifact(artifact);
+                              focusComposer();
+                            }}
+                          >
+                            <MessageSquareIcon aria-hidden="true" />
+                            Comment
+                          </Button>
+                        )
+                  }
+                />
                 <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
               </>
             }
+            discussion={
+              <Discussion
+                detail={detail}
+                readOnly={readOnly}
+                composerRef={composerRef}
+                focusRequest={focusRequest}
+                visible={wide || shown === "discussion"}
+              />
+            }
+            showDiscussion={shown === "discussion"}
           />
         </SectionTabs>
       </div>

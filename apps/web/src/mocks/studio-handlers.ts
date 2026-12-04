@@ -2,6 +2,7 @@ import {
   type ApiError,
   type AssetDetail,
   CreateStudioArtifactUploadRequestSchema,
+  CreateStudioCommentRequestSchema,
   CreateStudioNoteRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
@@ -16,6 +17,7 @@ import {
   SetStudioPipelineRequestSchema,
   type StudioArtifactDetail,
   type StudioArtifactKind,
+  type StudioComment,
   type StudioNote,
   type StudioProject,
   type StudioProjectSort,
@@ -771,6 +773,68 @@ export function createStudioHandlers(db: MockDb) {
       changed("studio.note.changed", project);
       return new HttpResponse(null, { status: 204 });
     }),
+
+    http.post(path("studio.comments.create"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = CreateStudioCommentRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const { target, body } = parsed.data;
+      const id = target.id ?? null;
+      const rows = studio();
+      const mine = <T extends { id: string; studioProjectId: string }>(list: T[]) =>
+        list.some((entry) => entry.id === id && entry.studioProjectId === project.id);
+      const belongs =
+        target.type === "project" ||
+        target.type === "stage" ||
+        (target.type === "source" && mine(rows.sources)) ||
+        (target.type === "run" && mine(rows.runs)) ||
+        (target.type === "artifact" && mine(rows.artifacts)) ||
+        (target.type === "note" && mine(rows.notes));
+      if (!belongs) {
+        return apiError(422, "validation_failed", "That is not part of this project.");
+      }
+      const comment: StudioComment = {
+        id: mockId(),
+        studioProjectId: project.id,
+        target: { type: target.type, id },
+        body,
+        author: me(),
+        resolvedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      rows.comments.push(comment);
+      touchStudioProject(db, project.id);
+      changed("studio.comment.changed", project);
+      return HttpResponse.json(comment, { status: 201 });
+    }),
+
+    ...(["resolve", "reopen"] as const).map((action) =>
+      http.post(
+        path(action === "resolve" ? "studio.comments.resolve" : "studio.comments.reopen"),
+        ({ params }) => {
+          if (!db.signedIn) return unauthorized();
+          const rows = studio();
+          const index = rows.comments.findIndex((entry) => entry.id === params.id);
+          const current = rows.comments[index];
+          const project = current && findProject(current.studioProjectId);
+          if (!current || !project) return apiError(404, "not_found", "No comment has that id.");
+          if (project.status === "archived") return archivedProject();
+          const comment: StudioComment = {
+            ...current,
+            resolvedAt: action === "resolve" ? new Date().toISOString() : null,
+          };
+          rows.comments[index] = comment;
+          touchStudioProject(db, project.id);
+          changed("studio.comment.changed", project);
+          return HttpResponse.json(comment);
+        },
+      ),
+    ),
 
     http.post(path("studio.projects.archive"), ({ params }) => {
       if (!db.signedIn) return unauthorized();

@@ -1,4 +1,5 @@
 import {
+  type CreateStudioCommentRequest,
   type CreateStudioNoteRequest,
   type CreateStudioProjectInput,
   type CreateStudioRunRequest,
@@ -8,6 +9,7 @@ import {
   type PageStudioProjectsQuery,
   type SetStudioPipelineRequest,
   type StudioArtifact,
+  type StudioComment,
   type StudioNote,
   type StudioProject,
   type StudioProjectDetail,
@@ -319,5 +321,35 @@ export function useDeleteNote(projectId: string) {
         ...detail,
         notes: detail.notes.filter((note) => note.id !== noteId),
       })),
+  });
+}
+
+function storeComment(queryClient: QueryClient, comment: StudioComment) {
+  patchDetail(queryClient, comment.studioProjectId, (detail) => ({
+    ...detail,
+    comments: detail.comments.some((entry) => entry.id === comment.id)
+      ? detail.comments.map((entry) => (entry.id === comment.id ? comment : entry))
+      : [...detail.comments, comment],
+  }));
+}
+
+export function useCreateComment(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioCommentRequest) =>
+      api.request("studio.comments.create", { params: { id: projectId }, body }),
+    onSuccess: (comment) => storeComment(queryClient, comment),
+  });
+}
+
+/** Resolves or reopens a comment. */
+export function useResolveComment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: "resolve" | "reopen" }) =>
+      api.request(action === "resolve" ? "studio.comments.resolve" : "studio.comments.reopen", {
+        params: { id },
+      }),
+    onSuccess: (comment) => storeComment(queryClient, comment),
   });
 }

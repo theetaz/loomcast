@@ -94,6 +94,7 @@ export function SourceRow({
   return (
     <li
       aria-label={source.title}
+      data-source-id={source.id}
       className="flex flex-col gap-2 border-divider border-b px-(--card-pad) py-3 last:border-b-0"
     >
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
