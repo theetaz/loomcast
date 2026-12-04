@@ -4,6 +4,7 @@ import {
   adminTools,
   analyticsTools,
   calendarTools,
+  catalogTools,
   DEFAULT_FORMAT_RULES,
   kbTools,
   MCP_JOB_TOKEN_POLICIES,
@@ -52,6 +53,7 @@ describe("mcp tool contracts", () => {
       researchTools,
       analyticsTools,
       studioTools,
+      catalogTools,
     ].flatMap((group) => Object.keys(group));
 
     expect(new Set(names).size).toBe(names.length);
@@ -99,6 +101,7 @@ describe("mcp tool contracts", () => {
       "research.list_accounts",
       "research.list_videos",
       "research.top_topics",
+      "skill.list",
       "skill.pull",
       "studio.add_artifact",
       "studio.add_comment",
@@ -115,6 +118,7 @@ describe("mcp tool contracts", () => {
       "studio.run_tool",
       "studio.set_stage",
       "studio.update_project",
+      "tool.list",
       "workspace.get",
       "workspace.list",
     ]);

@@ -13,6 +13,7 @@ export * from "./kb/competitor";
 export * from "./mcp/admin-tools";
 export * from "./mcp/analytics-tools";
 export * from "./mcp/calendar-tools";
+export * from "./mcp/catalog-tools";
 export * from "./mcp/contract";
 export * from "./mcp/kb-tools";
 export * from "./mcp/owner-tools";

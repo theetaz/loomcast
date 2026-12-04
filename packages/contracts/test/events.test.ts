@@ -159,6 +159,10 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
     type: "studio.comment.changed",
     payload: { workspaceId: ids.workspace, studioProjectId: ids.studioProject },
   },
+  "tools.catalog.published": {
+    type: "tools.catalog.published",
+    payload: { version: "0.19.0" },
+  },
   "task.dead": { type: "task.dead", payload: { task: deadTask } },
   resync: { type: "resync", payload: {} },
 };

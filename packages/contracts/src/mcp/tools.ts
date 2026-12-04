@@ -1,6 +1,7 @@
 import { adminTools } from "./admin-tools";
 import { analyticsTools } from "./analytics-tools";
 import { calendarTools } from "./calendar-tools";
+import { catalogTools } from "./catalog-tools";
 import type { McpToolContract } from "./contract";
 import { kbTools } from "./kb-tools";
 import { ownerTools } from "./owner-tools";
@@ -24,6 +25,7 @@ export const mcpTools = {
   ...researchTools,
   ...analyticsTools,
   ...studioTools,
+  ...catalogTools,
 } as const satisfies Record<string, McpToolContract>;
 
 export type McpTools = typeof mcpTools;

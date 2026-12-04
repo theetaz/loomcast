@@ -24,5 +24,6 @@ export * from "./skills";
 export * from "./studio";
 export * from "./system";
 export * from "./tokens";
+export * from "./tools";
 export * from "./users";
 export * from "./workspaces";

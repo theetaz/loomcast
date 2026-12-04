@@ -180,6 +180,7 @@ import {
 } from "./studio";
 import { SystemFeaturesSchema } from "./system";
 import { AccessTokenSchema, CreateTokenRequestSchema, CreateTokenResponseSchema } from "./tokens";
+import { ToolCatalogQuerySchema, ToolCatalogResponseSchema } from "./tools";
 import {
   InspectPasswordTokenRequestSchema,
   InviteUserRequestSchema,
@@ -1070,6 +1071,16 @@ export const routes = {
     auth: "session",
     params: WorkspaceIdParamsSchema,
     response: WorkspaceSkillsSchema,
+    status: 200,
+  }),
+
+  /** The tools catalogue published from Content Machine; `catalog` is null before the first. */
+  "tools.catalog": route({
+    method: "GET",
+    path: "/api/tools",
+    auth: "session",
+    query: ToolCatalogQuerySchema,
+    response: ToolCatalogResponseSchema,
     status: 200,
   }),
 

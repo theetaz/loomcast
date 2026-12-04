@@ -116,6 +116,8 @@ export const LiveEventSchema = z.discriminatedUnion("type", [
     "studio.comment.changed",
     z.object({ workspaceId: IdSchema, studioProjectId: IdSchema }),
   ),
+  /** A new tools catalogue was published; catalogues are global, not tied to a workspace. */
+  liveEvent("tools.catalog.published", z.object({ version: z.string() })),
   /** A scheduled task used up its attempts and moved to the dead-letter list. */
   liveEvent("task.dead", z.object({ task: ScheduledTaskSchema })),
   /** The client missed events it cannot replay and should refetch its data. */
