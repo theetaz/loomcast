@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
 import { transaction } from "../../lib/db";
 import { createResearchContext, type ResearchCoreDeps } from "./context";
+import { createFramesService, type FramesService, type UsageService } from "./frames";
 import { createIngestService, type IngestService } from "./ingest";
 import { type ListingOrigin, parseListing, type StoredListing, storeListing } from "./listing";
 import { createNicheService, type NicheService } from "./niche";
@@ -22,7 +23,9 @@ export interface ResearchCore {
   posts: PostsService & { extract: TasksService["extract"] };
   tasks: TasksService;
   /** What research jobs send back, for the job token of the task's own job. */
-  ingest: IngestService;
+  ingest: IngestService & FramesService;
+  /** Budgets, settings and the frames store. */
+  usage: UsageService;
   listings: {
     /**
      * Validates and stores one listing of a page (400 for an invalid listing), in `executor` or
@@ -60,7 +63,9 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     tasks.queueFirstListings(tx, rows, actor.kind === "system" ? null : actor.userId);
   pageHooks.onRemoving = (page) => tasks.cancelForPage(page.id);
   const posts = { ...createPostsService(ctx), extract: tasks.extract };
-  const ingest = createIngestService(ctx, pages, posts);
+  const ingestService = createIngestService(ctx, pages, posts);
+  const { usage, ...frames } = createFramesService(ctx, ingestService, tasks, posts);
+  const ingest = Object.assign(ingestService, frames);
   const listings: ResearchCore["listings"] = {
     async store(pageId, value, origin, executor) {
       const listing = parseListing(value);
@@ -102,5 +107,5 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
       return count;
     });
   }
-  return { niche, pages, posts, tasks, ingest, listings, recompute, idle: () => ctx.idle() };
+  return { niche, pages, posts, tasks, ingest, usage, listings, recompute, idle: () => ctx.idle() };
 }

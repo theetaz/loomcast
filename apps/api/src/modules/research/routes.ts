@@ -1,5 +1,6 @@
 import {
   CreateResearchPagesRequestSchema,
+  DropResearchFramesRequestSchema,
   ExtractResearchPostsRequestSchema,
   PutWorkspaceNicheRequestSchema,
   ResearchPagesQuerySchema,
@@ -7,6 +8,7 @@ import {
   ResearchTasksQuerySchema,
   routes,
   UpdateResearchPageRequestSchema,
+  UpdateResearchSettingsRequestSchema,
 } from "@loomcast/contracts";
 import { type Context, Hono } from "hono";
 import type { z } from "zod";
@@ -151,6 +153,29 @@ export function registerResearchRoutes(
     const task = await research.tasks.retryNow(idParam(c), actor);
     if (task === null) throw taskNotFound();
     return c.json(task, 200);
+  });
+
+  router.get(routes["research.usage"].path, async (c) => {
+    userStudioActor(c);
+    const usage = await research.usage.get(idParam(c, "workspaceId"));
+    if (usage === null) throw workspaceNotFound();
+    return c.json(usage, 200);
+  });
+
+  router.patch(routes["research.settings"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, UpdateResearchSettingsRequestSchema);
+    const usage = await research.usage.update(idParam(c, "workspaceId"), input, actor);
+    if (usage === null) throw workspaceNotFound();
+    return c.json(usage, 200);
+  });
+
+  router.post(routes["research.frames.drop"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, DropResearchFramesRequestSchema);
+    const dropped = await research.usage.dropFrames(idParam(c, "workspaceId"), input, actor);
+    if (dropped === null) throw workspaceNotFound();
+    return c.json(dropped, 200);
   });
 
   app.route("/", router);
