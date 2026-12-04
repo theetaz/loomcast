@@ -7,7 +7,7 @@ import { useCurrentWorkspace } from "@/features/workspace/current";
 
 /** Below the stage frame on one column, the player is at most this tall. */
 const ONE_COLUMN_PLAYER: CSSProperties & Record<"--player-max-h", string> = {
-  "--player-max-h": "70dvh",
+  "--player-max-h": "70svh",
 };
 
 /**

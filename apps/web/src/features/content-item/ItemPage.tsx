@@ -143,7 +143,7 @@ function useBodyWidth(ref: RefObject<HTMLElement | null>): number {
  * page is scrolled to the bottom, leaving a gap beside the tabs.
  */
 const BODY_STYLE: CSSProperties & Record<"--stage-h", string> = {
-  "--stage-h": "max(26rem, calc(100dvh - var(--topbar-h) - 2 * var(--grid-gap)))",
+  "--stage-h": "max(26rem, calc(100svh - var(--topbar-h) - 2 * var(--grid-gap)))",
 };
 
 const STICKY_COLUMN = "sticky top-[calc(var(--topbar-h)+var(--grid-gap))] h-(--stage-h)";
@@ -416,7 +416,7 @@ function ItemView({
               <ItemTabs
                 tab={tab}
                 item={item}
-                chatClassName={beside ? "min-h-96 flex-1" : "h-[clamp(24rem,70dvh,40rem)]"}
+                chatClassName={beside ? "min-h-96 flex-1" : "h-[clamp(24rem,70svh,40rem)]"}
                 props={{
                   detail,
                   version,

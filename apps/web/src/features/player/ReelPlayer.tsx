@@ -266,7 +266,7 @@ export function ReelPlayer({
   const frameSize =
     fit === "fill"
       ? { height: "min(100cqh, calc(100cqw * 16 / 9))" }
-      : { width: "min(100%, calc(var(--player-max-h, 100dvh) * 9 / 16))" };
+      : { width: "min(100%, calc(var(--player-max-h, 100svh) * 9 / 16))" };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys come from the focused controls and video inside.
