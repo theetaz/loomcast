@@ -438,7 +438,7 @@ describe("app sidebar", () => {
       "page",
     );
     await router.navigate({ to: "/w/$workspace/production", params: { workspace: RUST } });
-    await screen.findByRole("heading", { name: "Production", level: 1 });
+    await screen.findByRole("heading", { name: "Projects", level: 1 });
     const projects = within(nav).getByRole("link", { name: "Projects" });
     await waitFor(() => expect(projects).toHaveAttribute("aria-current", "true"));
     expect(projects).toHaveAttribute("data-active", "true");

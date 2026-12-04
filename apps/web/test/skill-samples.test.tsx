@@ -115,10 +115,10 @@ describe("skill page", () => {
       db,
     );
     await user.click(await screen.findByRole("button", { name: "Use in a new project" }));
-    await waitFor(() =>
-      expect(currentPath(router)).toBe(
-        "/w/unfolded/studio/projects?new=1&skill=unfolded-explainer-reel",
-      ),
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    await waitFor(() => expect(currentPath(router)).toBe("/w/unfolded/studio/projects"));
+    expect(within(dialog).getByRole("combobox", { name: "Skill" })).toHaveTextContent(
+      "unfolded-explainer-reel",
     );
     unmount();
 

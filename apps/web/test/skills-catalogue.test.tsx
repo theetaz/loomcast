@@ -202,8 +202,10 @@ describe("skills catalogue", () => {
       within(list).queryByRole("button", { name: "Use content-machine" }),
     ).not.toBeInTheDocument();
     await user.click(within(list).getByRole("button", { name: "Use build-ladder" }));
-    await waitFor(() =>
-      expect(currentPath(router)).toBe("/w/unfolded/studio/projects?new=1&skill=build-ladder"),
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    await waitFor(() => expect(currentPath(router)).toBe("/w/unfolded/studio/projects"));
+    expect(within(dialog).getByRole("combobox", { name: "Skill" })).toHaveTextContent(
+      "build-ladder",
     );
   });
 
