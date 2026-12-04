@@ -41,7 +41,10 @@ export class PlaybackEngine {
 
   attach(video: HTMLVideoElement): () => void {
     this.video = video;
-    const onPlay = () => this.startWatching();
+    const onPlay = () => {
+      this.startWatching();
+      this.emit();
+    };
     const onPause = () => {
       this.stopWatching();
       this.emit();

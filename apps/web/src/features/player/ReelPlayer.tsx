@@ -31,7 +31,9 @@ export interface ReelPlayerHandle {
   playRange(startMs: number, endMs: number, options?: { loop?: boolean }): void;
   clearRange(): void;
   currentMs(): number;
-  /** Subscribes to the time (once per presented frame while playing). */
+  /** Whether the video is playing now. */
+  isPlaying(): boolean;
+  /** Subscribes to the time (once per presented frame while playing, and on play and pause). */
   subscribe(listener: (ms: number) => void): () => void;
   /** Moves focus into the player, so its keys work at once. */
   focus(): void;
@@ -175,6 +177,7 @@ export function ReelPlayer({
       playRange: (startMs, endMs, options) => engine.playRange(startMs, endMs, options),
       clearRange: () => engine.clearRange(),
       currentMs: () => engine.currentMs(),
+      isPlaying: () => engine.isPlaying(),
       subscribe: (listener) => engine.subscribe(listener),
       focus: () => {
         const target =

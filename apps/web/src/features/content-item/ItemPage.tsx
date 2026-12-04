@@ -13,14 +13,21 @@ import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useRouter } from "@tanstack/react-router";
 import { FileQuestionIcon, HistoryIcon } from "lucide-react";
-import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DEFAULT_ORIGIN, parseOrigin } from "@/app/nav/origin";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
 import { ScheduleDialog } from "@/features/composer/ScheduleDialog";
 import { useContentLive } from "@/features/library/use-content-live";
-import type { ReelPlayerHandle } from "@/features/player/ReelPlayer";
+import { scenesOf } from "@/features/player/scenes";
 import { useCurrentWorkspace } from "@/features/workspace/current";
 import { isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
@@ -40,6 +47,7 @@ import {
 } from "./JobBanner";
 import { OriginNav, useQueuePlace } from "./OriginNav";
 import { PostTab } from "./PostTab";
+import { ItemPlayerProvider, useItemPlayerState } from "./player-context";
 import {
   contentItemQueryOptions,
   reviewsQueryOptions,
@@ -214,8 +222,6 @@ function ItemView({
   const { item, currentVersion } = detail;
   const workspace = useCurrentWorkspace();
   const bodyRef = useRef<HTMLDivElement>(null);
-  // The stage player; the scene controls of the tabs drive it through this handle.
-  const playerRef = useRef<ReelPlayerHandle>(null);
   const [scheduling, setScheduling] = useState(false);
   const { job, activity } = useItemJob(detail);
   const reviews = useQuery(reviewsQueryOptions(item.id));
@@ -258,6 +264,16 @@ function ItemView({
   const shown = version ?? currentVersion;
   const renderAssetId = !isComposed(shown) && version ? version.renderAssetId : null;
 
+  // The stage player and the scenes of the version on show, for the tabs' scene controls.
+  const scenes = useMemo(
+    () => scenesOf(shown, format.rules?.voiceSpeed ?? 1),
+    [shown, format.rules?.voiceSpeed],
+  );
+  const { value: itemPlayer, bind: bindPlayer } = useItemPlayerState(
+    scenes,
+    renderAssetId !== null,
+  );
+
   const width = useBodyWidth(bodyRef);
   const { columns, chatColumn } = bodyColumns(width, renderAssetId !== null);
   const tabs = tabsFor(shown, { chatColumn });
@@ -287,7 +303,7 @@ function ItemView({
   // The chip in the dialog reads the stage player's time when there is one.
   const requestChanges = () =>
     decisions.openRequestChanges(
-      playerRef.current ? () => playerRef.current?.currentMs() ?? 0 : undefined,
+      itemPlayer.available ? () => itemPlayer.handle.currentMs() : undefined,
     );
 
   const mainCards = itemCards("main");
@@ -305,7 +321,7 @@ function ItemView({
   };
 
   return (
-    <>
+    <ItemPlayerProvider value={itemPlayer}>
       <ItemHeader
         {...actionContext}
         series={format.series}
@@ -358,7 +374,8 @@ function ItemView({
               version={version}
               renderAssetId={renderAssetId}
               columns={columns}
-              playerRef={playerRef}
+              playerRef={bindPlayer}
+              markers={scenes}
             />
           ) : null}
           <Tabs
@@ -404,6 +421,7 @@ function ItemView({
                   editBlocked,
                   decisions,
                   rules: format.rules,
+                  sceneId: search.scene,
                 }}
                 compareId={search.compare}
                 onCompare={compareWith}
@@ -441,7 +459,7 @@ function ItemView({
         version={currentVersion}
         onClose={() => setScheduling(false)}
       />
-    </>
+    </ItemPlayerProvider>
   );
 }
 

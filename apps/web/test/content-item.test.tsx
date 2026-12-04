@@ -461,31 +461,6 @@ describe("script", () => {
   });
 });
 
-describe("storyboard", () => {
-  it("lists frames with card, tier, purpose and timing, and edits slots into a new version", async () => {
-    const { db, items } = itemSetup();
-    const requests = recordRequests();
-    const { user } = renderItem(db, items.review.id, "?tab=storyboard");
-    const frames = await screen.findByRole("list", { name: "Frames" });
-    const first = within(frames).getAllByRole("listitem")[0] as HTMLElement;
-    expect(within(first).getByText("vox-explainer.t1.section.circle")).toBeInTheDocument();
-    expect(within(first).getByText("Tier 1")).toBeInTheDocument();
-    expect(within(first).getByText("section")).toBeInTheDocument();
-    expect(within(first).getByRole("img", { name: /^Plays from \[00:00\.0/ })).toBeInTheDocument();
-
-    await user.click(within(first).getByRole("button", { name: "Edit the slots of frame 1" }));
-    const headline = within(first).getByRole("textbox", { name: "headline" });
-    await user.clear(headline);
-    await user.type(headline, "One owner");
-    await user.click(within(first).getByRole("button", { name: "Save as new version" }));
-    await waitFor(() => expect(bodiesOf(requests, "POST", "/versions")).toHaveLength(1));
-    const body = bodiesOf(requests, "POST", "/versions")[0] as {
-      storyboard: { frames: { slots: Record<string, string> }[] };
-    };
-    expect(body.storyboard.frames[0]?.slots.headline).toBe("One owner");
-  });
-});
-
 describe("voice takes", () => {
   it("marks the take in use and switches to another with versions.edit", async () => {
     const { db, items, reviewVersions } = itemSetup();

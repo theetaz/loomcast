@@ -21,12 +21,15 @@ export function ItemStage({
   renderAssetId,
   columns,
   playerRef,
+  markers,
 }: {
   item: ContentItem;
   version: ContentVersion;
   renderAssetId: string;
   columns: number;
   playerRef: Ref<ReelPlayerHandle>;
+  /** Scenes, as ticks on the scrubber that `[` and `]` step between. */
+  markers?: readonly { id: string; index: number; startMs: number; endMs: number }[];
 }) {
   const workspace = useCurrentWorkspace();
   const beside = columns > 1;
@@ -47,6 +50,12 @@ export function ItemStage({
         workspace={workspace}
         caption={version.caption ?? version.script?.caption ?? item.title}
         fit={beside ? "fill" : "width"}
+        markers={markers?.map((scene) => ({
+          id: scene.id,
+          startMs: scene.startMs,
+          endMs: scene.endMs,
+          label: `Scene ${scene.index + 1}`,
+        }))}
         className={cn(beside && "flex-1")}
         playerClassName={cn(beside && "flex-1")}
       />
