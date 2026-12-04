@@ -8,9 +8,11 @@ import { conversations, messages, type StudioRunRow, studioRuns } from "@loomcas
 import { eq } from "drizzle-orm";
 import { afterCommit, type Transaction, transaction } from "../../../lib/db";
 import { toMessage } from "../../conversations/service";
+import { createRunRetries, type RunRetries } from "../../studio/retries";
 import type { RunStatePatch, RunsService } from "../../studio/runs";
 import { createStudioService, type StudioServiceDeps } from "../../studio/service";
 import type { JobTypeHooks } from "../hooks";
+import { createJobsService } from "../service";
 
 /** Most characters of a phase name kept on the run. */
 const PHASE_MAX = 64;
@@ -21,6 +23,8 @@ const ended = (status: StudioRunStatus) =>
 export interface ToolRunHooksDeps extends Omit<StudioServiceDeps, "runExecutor"> {
   /** The studio runs service; by default one built from the other deps. */
   runs?: Pick<RunsService, "findByJob" | "update">;
+  /** Automatic retries of failed runs; by default ones that enqueue through the jobs service. */
+  retries?: RunRetries;
 }
 
 /**
@@ -39,6 +43,9 @@ export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
   const { db, bus } = deps;
   // Moving a run never enqueues a job, so this service needs no run executor.
   const runs = deps.runs ?? createStudioService(deps).runs;
+  const retries =
+    deps.retries ??
+    createRunRetries({ clock: deps.clock, jobs: createJobsService({ db, bus }), runs });
 
   /** Applies `patch` to the job's run while the run has not ended. */
   async function follow(
@@ -107,8 +114,11 @@ export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
             }
           : null;
       case "queued":
-        // The lease expired and the job was requeued: the run waits for an agent again.
-        return run.status === "running" ? { status: "queued", progress: null } : null;
+        // The lease expired and the job was requeued: the run waits for an agent again, on its
+        // next attempt.
+        return run.status === "running" && run.jobId === job.id
+          ? { status: "queued", progress: null, attempt: run.attempt + 1 }
+          : null;
       case "failed":
       case "cancelled":
         return {
@@ -156,6 +166,23 @@ export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
 
     async onStatusChanged(job) {
       await transaction(db, async (tx) => {
+        if (job.status === "failed") {
+          const found = await runs.findByJob(job.id, tx);
+          if (found !== null) {
+            const [run] = await tx
+              .select()
+              .from(studioRuns)
+              .where(eq(studioRuns.id, found.id))
+              .for("update");
+            if (
+              run !== undefined &&
+              !ended(run.status) &&
+              (await retries.afterFailure(tx, run, job))
+            ) {
+              return;
+            }
+          }
+        }
         await follow(tx, job.id, (run) => statusPatch(job, run));
       });
     },

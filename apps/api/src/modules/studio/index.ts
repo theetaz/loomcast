@@ -166,6 +166,10 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     return c.json(started, started.reused ? 200 : 201);
   });
 
+  router.post(routes["studio.runs.retryNow"].path, async (c) => {
+    return c.json(await studio.runs.retryNow(idParam(c), userStudioActor(c)), 200);
+  });
+
   router.get(routes["studio.runs.get"].path, async (c) => {
     userStudioActor(c);
     const detail = await studio.runs.get(idParam(c));

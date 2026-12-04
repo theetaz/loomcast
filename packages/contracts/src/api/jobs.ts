@@ -32,6 +32,11 @@ export const JobErrorSchema = z.object({
   code: z.string().min(1).max(64),
   message: z.string().max(2_000),
   retryable: z.boolean(),
+  /**
+   * A tool's own hint of when to try again, in seconds (`cm`'s `retryAfterS`). The server's
+   * automatic retries of studio runs wait this long instead of their default.
+   */
+  retryAfterS: z.number().min(0).max(86_400).optional(),
 });
 export type JobError = z.infer<typeof JobErrorSchema>;
 

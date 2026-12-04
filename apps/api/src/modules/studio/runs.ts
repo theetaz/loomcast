@@ -22,6 +22,7 @@ import {
 import {
   assets,
   jobEvents,
+  jobs,
   type StudioProjectRow,
   type StudioRunRow,
   studioArtifacts,
@@ -36,6 +37,7 @@ import { actorColumns, type StudioActor } from "./actor";
 import type { StudioContext } from "./context";
 import { loadArtifacts, toStudioRuns } from "./mappers";
 import { findProjectRow, projectNotFound, writableProject } from "./projects";
+import { clearRetryWait } from "./retries";
 import { mergeSourceFactsTx } from "./sources";
 
 /**
@@ -114,6 +116,8 @@ export interface RunStatePatch {
   error?: JobError | null;
   deviceId?: string | null;
   jobId?: string | null;
+  /** The attempt it is on: up by one with each automatic retry or lost lease. */
+  attempt?: number;
   startedAt?: Date | null;
   finishedAt?: Date | null;
 }
@@ -145,6 +149,11 @@ export interface RunsService {
    * when it has no job. A finished run is returned as it is.
    */
   cancel(runId: string, actor: StudioActor): Promise<StudioRun>;
+  /**
+   * "Try now" on a run that waits for an automatic retry: its job may start at once. 409 conflict
+   * for a run that does not wait for a retry.
+   */
+  retryNow(runId: string, actor: StudioActor): Promise<StudioRun>;
   /** The run, its artifacts and the last lines of its job's log; or null. */
   get(runId: string): Promise<StudioRunDetail | null>;
   /** The run row, or null. */
@@ -222,6 +231,7 @@ function patchValues(row: StudioRunRow, patch: RunStatePatch, now: Date) {
   if (patch.error !== undefined) values.error = patch.error;
   if (patch.deviceId !== undefined) values.deviceId = patch.deviceId;
   if (patch.jobId !== undefined) values.jobId = patch.jobId;
+  if (patch.attempt !== undefined) values.attempt = patch.attempt;
   if (patch.startedAt !== undefined) values.startedAt = patch.startedAt;
   if (patch.finishedAt !== undefined) values.finishedAt = patch.finishedAt;
   if (patch.status !== undefined && patch.status !== row.status) {
@@ -502,6 +512,23 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
       }
       const fresh = await getRow(runId);
       return mapped(db, fresh ?? row);
+    },
+
+    async retryNow(runId, _actor) {
+      return transaction(db, async (tx) => {
+        const row = await getRow(runId, tx);
+        if (row === null) throw runNotFound();
+        await writableProject(tx, row.studioProjectId);
+        const [job] =
+          row.status === "queued" && row.jobId !== null
+            ? await tx.select().from(jobs).where(eq(jobs.id, row.jobId)).for("update")
+            : [];
+        if (job === undefined || !(await clearRetryWait(tx, ctx.bus, ctx.clock, job))) {
+          throw conflict("The run does not wait for a retry.");
+        }
+        await changes.run(tx, row);
+        return mapped(tx, row);
+      });
     },
 
     async get(runId) {
