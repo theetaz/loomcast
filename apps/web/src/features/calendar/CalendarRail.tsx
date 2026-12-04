@@ -2,6 +2,7 @@ import type { CalendarResponse, PostStatus } from "@loomcast/contracts";
 import { StatusDot, statusStyle } from "@loomcast/ui/components/StatusPill";
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
+import { cn } from "@loomcast/ui/lib/cn";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { GlobeIcon } from "lucide-react";
 import { useMemo } from "react";
@@ -61,17 +62,23 @@ export function periodSummary(
 export function PeriodSummary({
   title,
   data,
+  pending = false,
   earliestMs,
   zone,
 }: {
   title: string;
   data: CalendarResponse | undefined;
+  /**
+   * `data` is the previous period's while the next one loads: its figures stay, dimmed, instead
+   * of a shorter skeleton that would move the cards under this one twice.
+   */
+  pending?: boolean;
   earliestMs: number;
   zone: string;
 }) {
   const rows = useMemo(() => periodSummary(data, earliestMs), [data, earliestMs]);
   return (
-    <SectionCard title={title}>
+    <SectionCard title={title} aria-busy={pending || undefined}>
       {data === undefined ? (
         <div aria-hidden="true" className="flex flex-col gap-2.5">
           <Skeleton className="h-4 w-full" />
@@ -80,7 +87,12 @@ export function PeriodSummary({
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">Nothing is planned yet.</p>
       ) : (
-        <dl className="flex flex-col gap-2 text-sm">
+        <dl
+          className={cn(
+            "flex flex-col gap-2 text-sm transition-opacity duration-150 motion-reduce:transition-none",
+            pending && "opacity-60",
+          )}
+        >
           {rows.map((row) => (
             <div key={row.key} className="flex items-center gap-2 text-text-2">
               {row.status ? (
