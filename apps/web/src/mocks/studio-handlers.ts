@@ -2,6 +2,8 @@ import {
   type ApiError,
   type AssetDetail,
   CreateStudioProjectRequestSchema,
+  CreateStudioRunRequestSchema,
+  CreateStudioSourceRequestSchema,
   DEFAULT_STUDIO_PROJECT_SORT,
   detectReferencePlatform,
   emptyStudioPipeline,
@@ -12,14 +14,22 @@ import {
   SetStudioPipelineRequestSchema,
   type StudioProject,
   type StudioProjectSort,
+  type StudioRun,
   type StudioSource,
   studioPipelineStage,
+  toolRegistry,
   UpdateStudioProjectRequestSchema,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
 import type { z } from "zod";
 import { type MockDb, mockId, publish } from "./db";
-import { type MockStudio, studioProjectDetail, studioSeed, toStudioRunSummary } from "./studio";
+import {
+  type MockStudio,
+  mockStudioRun,
+  studioProjectDetail,
+  studioSeed,
+  toStudioRunSummary,
+} from "./studio";
 
 // The mock API of Studio > Projects, over the fixtures in `studio.ts`. It answers like the API
 // in section 7 of the studio spec: the same statuses, the same 404 and 409 rules, and the live
@@ -160,7 +170,11 @@ const projectNotFound = () => apiError(404, "not_found", "No project has that id
 function newSource(
   db: MockDb,
   project: StudioProject,
-  input: { url: string } | { assetId: string; title: string },
+  input:
+    | { url: string }
+    | { assetId: string; title: string }
+    | { itemId: string }
+    | { kbEntryId: string },
 ): StudioSource | { error: Response } {
   const base = {
     id: mockId(),
@@ -180,6 +194,34 @@ function newSource(
       url,
       platform: detectReferencePlatform(new URL(url).hostname),
       title: url.replace(/^https:\/\/(www\.|m\.)?/, ""),
+    };
+  }
+  if ("itemId" in input) {
+    const item = db.contentItems.find((entry) => entry.id === input.itemId);
+    if (!item || item.workspaceId !== project.workspaceId) {
+      return { error: apiError(422, "validation_failed", "No Library item has that id.") };
+    }
+    return {
+      ...base,
+      kind: "library_item",
+      url: null,
+      platform: null,
+      itemId: item.id,
+      title: item.title,
+    };
+  }
+  if ("kbEntryId" in input) {
+    const entry = db.kbEntries.find((candidate) => candidate.id === input.kbEntryId);
+    if (!entry || entry.workspaceId !== project.workspaceId) {
+      return { error: apiError(422, "validation_failed", "No reference has that id.") };
+    }
+    return {
+      ...base,
+      kind: "reference",
+      url: null,
+      platform: null,
+      kbEntryId: entry.id,
+      title: entry.title,
     };
   }
   const asset = db.assets.find((entry) => entry.id === input.assetId);
@@ -361,6 +403,99 @@ export function createStudioHandlers(db: MockDb) {
           return { ...current, pipeline, ...studioPipelineStage(pipeline) };
         }),
       );
+    }),
+
+    http.post(path("studio.sources.create"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = CreateStudioSourceRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const input = parsed.data;
+      if ("url" in input) {
+        const existing = studio().sources.find(
+          (source) => source.studioProjectId === project.id && source.url === input.url.trim(),
+        );
+        if (existing) return HttpResponse.json(existing, { status: 201 });
+      }
+      const source = newSource(db, project, input);
+      if ("error" in source) return source.error;
+      studio().sources.push(source);
+      touchStudioProject(db, project.id);
+      publish(db, {
+        type: "studio.source.changed",
+        payload: { workspaceId: project.workspaceId, studioProjectId: project.id },
+      });
+      return HttpResponse.json(source, { status: 201 });
+    }),
+
+    http.delete(path("studio.sources.delete"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const source = rows.sources.find((entry) => entry.id === params.id);
+      const project = source && findProject(source.studioProjectId);
+      if (!source || !project) return apiError(404, "not_found", "No source has that id.");
+      if (project.status === "archived") return archivedProject();
+      rows.sources = rows.sources.filter((entry) => entry.id !== source.id);
+      rows.runs = rows.runs.map((run) =>
+        run.sourceId === source.id ? { ...run, sourceId: null } : run,
+      );
+      touchStudioProject(db, project.id);
+      publish(db, {
+        type: "studio.source.changed",
+        payload: { workspaceId: project.workspaceId, studioProjectId: project.id },
+      });
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    http.post(path("studio.runs.create"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = CreateStudioRunRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const input = parsed.data;
+      const definition = toolRegistry[input.tool];
+      const source = input.sourceId
+        ? studio().sources.find(
+            (entry) => entry.id === input.sourceId && entry.studioProjectId === project.id,
+          )
+        : undefined;
+      if (definition.target === "source" && !source) {
+        return apiError(422, "validation_failed", "Choose a source of this project.");
+      }
+      if (
+        source &&
+        (source.kind === "library_item" ||
+          source.kind === "reference" ||
+          (input.tool === "cm.download" && source.kind !== "link"))
+      ) {
+        return apiError(
+          422,
+          "unsupported_source",
+          `${definition.label} can't run on this source yet.`,
+        );
+      }
+      const run: StudioRun = mockStudioRun({
+        id: mockId(),
+        studioProjectId: project.id,
+        workspaceId: project.workspaceId,
+        sourceId: source?.id ?? null,
+        stage: input.stage ?? definition.stage,
+        tool: input.tool,
+        args: input.args ?? {},
+        status: "queued",
+        requestedBy: { kind: "user", userId: db.user.id, label: db.user.name },
+        createdAt: new Date().toISOString(),
+      });
+      studio().runs.unshift(run);
+      publish(db, { type: "studio.run.updated", payload: { run } });
+      touchStudioProject(db, project.id);
+      return HttpResponse.json(run, { status: 201 });
     }),
 
     http.post(path("studio.projects.archive"), ({ params }) => {

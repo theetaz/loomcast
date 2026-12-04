@@ -16,6 +16,8 @@ import { useTitle } from "@/lib/use-title";
 import { BriefCard } from "./BriefCard";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
+import { RunRow } from "./RunRow";
+import { SourcesCard } from "./SourcesCard";
 import { StageStrip } from "./StageStrip";
 import type { ProjectSearch, ProjectTab } from "./search";
 import { useStudioLive } from "./use-studio-live";
@@ -125,7 +127,18 @@ function ProjectView({
           })
         }
       >
-        <WorkspaceGrid main={<BriefCard project={project} readOnly={readOnly} />} />
+        <WorkspaceGrid
+          main={
+            <>
+              <BriefCard project={project} readOnly={readOnly} />
+              <SourcesCard
+                detail={detail}
+                readOnly={readOnly}
+                renderRun={(run) => <RunRow key={run.id} run={run} />}
+              />
+            </>
+          }
+        />
       </SectionTabs>
     </div>
   );

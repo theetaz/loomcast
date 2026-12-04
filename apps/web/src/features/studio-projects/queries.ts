@@ -1,5 +1,7 @@
 import {
   type CreateStudioProjectInput,
+  type CreateStudioRunRequest,
+  type CreateStudioSourceRequest,
   isActiveStudioRunStatus,
   type OffsetPage,
   type PageStudioProjectsQuery,
@@ -159,5 +161,58 @@ export function useSetPipeline(projectId: string) {
     mutationFn: (body: SetStudioPipelineRequest) =>
       api.request("studio.projects.setPipeline", { params: { id: projectId }, body }),
     onSuccess: (project) => storeProject(queryClient, project),
+  });
+}
+
+/** A run as it is now, in its project's run list (newest first) and its own cache. */
+export function storeRun(queryClient: QueryClient, run: StudioRun) {
+  patchDetail(queryClient, run.studioProjectId, (detail) => {
+    const others = detail.runs.filter((entry) => entry.id !== run.id);
+    const runs = [run, ...others].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { ...detail, runs };
+  });
+  queryClient.setQueryData<{ run: StudioRun }>(studioKeys.run(run.id), (detail) =>
+    detail ? { ...detail, run } : detail,
+  );
+}
+
+/** Adds a link, an uploaded file, a Library item or a Knowledge reference as a source. */
+export function useAddSource(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioSourceRequest) =>
+      api.request("studio.sources.create", { params: { id: projectId }, body }),
+    onSuccess: (source) =>
+      patchDetail(queryClient, projectId, (detail) => ({
+        ...detail,
+        sources: [...detail.sources.filter((entry) => entry.id !== source.id), source],
+      })),
+  });
+}
+
+/** Removes a source; its runs stay, without a source. */
+export function useRemoveSource(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sourceId: string) =>
+      api.request("studio.sources.delete", { params: { id: sourceId } }),
+    onSuccess: (_answer, sourceId) =>
+      patchDetail(queryClient, projectId, (detail) => ({
+        ...detail,
+        sources: detail.sources.filter((source) => source.id !== sourceId),
+        runs: detail.runs.map((run) =>
+          run.sourceId === sourceId ? { ...run, sourceId: null } : run,
+        ),
+      })),
+  });
+}
+
+/** Queues a tool run; it waits for a studio agent. */
+export function useStartRun(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioRunRequest) =>
+      api.request("studio.runs.create", { params: { id: projectId }, body }),
+    onSuccess: (run) => storeRun(queryClient, run),
   });
 }
