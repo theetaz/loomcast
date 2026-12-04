@@ -8,8 +8,8 @@ import {
   assetValues,
   insertLegacyAsset,
   insertLegacyContentItem,
+  insertLegacyUser,
   insertLegacyWorkspace,
-  insertUser,
   PG,
   pgError,
   randomHash,
@@ -45,7 +45,7 @@ describe("asset dedupe migration on a database of the previous release", () => {
   it("keeps existing assets and lets two items hold the same bytes", async () => {
     const db = testDb.db;
     // Assets as the previous release stores them, under the old names (`projects`, `project_id`).
-    const user = await insertUser(db);
+    const user = await insertLegacyUser(db);
     const project = await insertLegacyWorkspace(db, user.id);
     const { item: first } = await insertLegacyContentItem(db, { projectId: project.id });
     const { item: second } = await insertLegacyContentItem(db, { projectId: project.id });

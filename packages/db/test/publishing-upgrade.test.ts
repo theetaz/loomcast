@@ -9,10 +9,10 @@ import { createTestDb, type TestDb } from "../src/testing";
 import {
   insertActiveChannel,
   insertLegacyContentItem,
+  insertLegacyUser,
   insertLegacyWorkspace,
   insertOAuthConnection,
   insertOAuthState,
-  insertUser,
   oauthState,
   sealedPkce,
   sealedSecret,
@@ -47,7 +47,7 @@ describe("publishing migrations on a database of the previous release", () => {
     const db = testDb.db;
     // Rows as the previous release stores them, written in SQL because the current schema names
     // channel columns that do not exist yet and `workspaces` was still `projects`.
-    const user = await insertUser(db, { role: "owner" });
+    const user = await insertLegacyUser(db, { role: "owner" });
     const project = await insertLegacyWorkspace(db, user.id);
     const { item, version } = await insertLegacyContentItem(db, {
       projectId: project.id,

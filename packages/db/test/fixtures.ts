@@ -210,6 +210,25 @@ export function insertContentItem(db: Database, values: ContentItemFixture) {
 // write plain SQL with the old names (`projects`, `project_id`) and only the columns of the time.
 
 /** A row of `projects`, the table that became `workspaces`. */
+/**
+ * `insertUser` for a database of an earlier release: names only the columns every release has,
+ * so a column added since (such as `clock_time_zones`) is not required.
+ */
+export async function insertLegacyUser(
+  db: Database,
+  values: { role?: "admin" | "owner" } = {},
+): Promise<{ id: string }> {
+  const email = `user-${randomUUID()}@example.com`;
+  const result = await db.execute<{ id: string }>(
+    sql`insert into users (email, name, password_hash, role)
+        values (${email}, ${"Test User"}, ${"not-a-real-hash"}, ${values.role ?? "admin"})
+        returning id`,
+  );
+  const id = result.rows[0]?.id;
+  if (id === undefined) throw new Error("user was not inserted");
+  return { id };
+}
+
 export async function insertLegacyWorkspace(
   db: Database,
   createdBy: string,
