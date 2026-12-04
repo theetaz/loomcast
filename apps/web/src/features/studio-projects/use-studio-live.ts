@@ -25,6 +25,10 @@ export function useStudioLive() {
   const refetch = ({ payload }: { payload: { studioProjectId: string } }) =>
     void queryClient.invalidateQueries({ queryKey: studioKeys.detail(payload.studioProjectId) });
   useLiveEvent("studio.source.changed", refetch);
+  useLiveEvent("studio.artifact.changed", (event) => {
+    refetch(event);
+    void queryClient.invalidateQueries({ queryKey: studioKeys.artifact(event.payload.artifactId) });
+  });
   // Events may have been missed while the stream was down.
   useLiveReconnect(() => void queryClient.invalidateQueries({ queryKey: studioKeys.all }));
 }

@@ -18,6 +18,7 @@ import {
   type StudioSource,
   studioPipelineStage,
   toolRegistry,
+  UpdateStudioArtifactRequestSchema,
   UpdateStudioProjectRequestSchema,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
@@ -533,6 +534,38 @@ export function createStudioHandlers(db: MockDb) {
       publish(db, { type: "studio.run.updated", payload: { run } });
       touchStudioProject(db, run.studioProjectId);
       return HttpResponse.json(run);
+    }),
+
+    http.get(path("studio.artifacts.get"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const artifact = studio().artifacts.find((entry) => entry.id === params.id);
+      if (!artifact) return apiError(404, "not_found", "No output has that id.");
+      return HttpResponse.json(artifact);
+    }),
+
+    http.patch(path("studio.artifacts.update"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const index = rows.artifacts.findIndex((entry) => entry.id === params.id);
+      const current = rows.artifacts[index];
+      const project = current && findProject(current.studioProjectId);
+      if (!current || !project) return apiError(404, "not_found", "No output has that id.");
+      if (project.status === "archived") return archivedProject();
+      const parsed = UpdateStudioArtifactRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const artifact = { ...current, ...parsed.data };
+      rows.artifacts[index] = artifact;
+      publish(db, {
+        type: "studio.artifact.changed",
+        payload: {
+          workspaceId: project.workspaceId,
+          studioProjectId: project.id,
+          artifactId: artifact.id,
+        },
+      });
+      return HttpResponse.json(withoutText(artifact));
     }),
 
     http.post(path("studio.projects.archive"), ({ params }) => {

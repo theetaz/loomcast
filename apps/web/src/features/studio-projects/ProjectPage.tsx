@@ -15,12 +15,19 @@ import { devicesQueryOptions, summarizeStudio } from "@/features/devices/queries
 import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
 import { BriefCard } from "./BriefCard";
+import { OutputsCard, RunChips } from "./OutputsCard";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
 import { ProjectRunRow } from "./RunRow";
 import { SourcesCard } from "./SourcesCard";
 import { StageStrip } from "./StageStrip";
 import type { ProjectSearch, ProjectTab } from "./search";
+import {
+  focusRun,
+  ProjectSelectionContext,
+  useProjectSelectionState,
+  useProjectShortcuts,
+} from "./selection";
 import { useStudioLive } from "./use-studio-live";
 
 /** Where the Discussion column appears beside the cards (Tailwind's `lg`). */
@@ -102,56 +109,76 @@ function ProjectView({
   const devices = useQuery(devicesQueryOptions());
   // Until the devices load, a queued run reads as waiting rather than as having no agent.
   const agentOnline = devices.data ? summarizeStudio(devices.data).state === "online" : true;
+  const selection = useProjectSelectionState(detail, search.artifact);
+  useProjectShortcuts({
+    j: () => focusRun(1),
+    k: () => focusRun(-1),
+    "[": () => selection.stepArtifact(-1),
+    "]": () => selection.stepArtifact(1),
+  });
 
   return (
-    <div className="flex flex-col gap-(--grid-gap)">
-      <ProjectHeader
-        project={project}
-        readOnly={readOnly}
-        canRestore={workspace.status === "active"}
-      />
-      {archived ? (
-        <ArchivedBanner projectId={project.id} canRestore={workspace.status === "active"} />
-      ) : null}
-      <StageStrip
-        pipeline={project.pipeline}
-        current={project.stage}
-        runs={detail.runs}
-        readOnly={readOnly}
-        projectId={project.id}
-      />
-      <SectionTabs
-        label="Project sections"
-        tabs={tabs}
-        value={shown}
-        onValueChange={(value) =>
-          onSearchChange({
-            ...search,
-            tab: value === "workspace" ? undefined : (value as ProjectTab),
-          })
-        }
-      >
-        <WorkspaceGrid
-          main={
-            <>
-              <BriefCard project={project} readOnly={readOnly} />
-              <SourcesCard
-                detail={detail}
-                readOnly={readOnly}
-                renderRun={(run) => (
-                  <ProjectRunRow
-                    key={run.id}
-                    run={run}
-                    agentOnline={agentOnline}
-                    readOnly={readOnly}
-                  />
-                )}
-              />
-            </>
-          }
+    <ProjectSelectionContext.Provider value={selection}>
+      <div className="flex flex-col gap-(--grid-gap)">
+        <ProjectHeader
+          project={project}
+          readOnly={readOnly}
+          canRestore={workspace.status === "active"}
         />
-      </SectionTabs>
-    </div>
+        {archived ? (
+          <ArchivedBanner projectId={project.id} canRestore={workspace.status === "active"} />
+        ) : null}
+        <StageStrip
+          pipeline={project.pipeline}
+          current={project.stage}
+          runs={detail.runs}
+          readOnly={readOnly}
+          projectId={project.id}
+        />
+        <SectionTabs
+          label="Project sections"
+          tabs={tabs}
+          value={shown}
+          onValueChange={(value) =>
+            onSearchChange({
+              ...search,
+              tab: value === "workspace" ? undefined : (value as ProjectTab),
+            })
+          }
+        >
+          <WorkspaceGrid
+            main={
+              <>
+                <BriefCard project={project} readOnly={readOnly} />
+                <SourcesCard
+                  detail={detail}
+                  readOnly={readOnly}
+                  renderRun={(run) => (
+                    <ProjectRunRow
+                      key={run.id}
+                      run={run}
+                      agentOnline={agentOnline}
+                      readOnly={readOnly}
+                      selected={selection.run?.id === run.id}
+                      onSelect={() => selection.selectRun(run.id)}
+                    >
+                      {run.status === "succeeded" ? (
+                        <RunChips
+                          artifacts={detail.artifacts.filter(
+                            (artifact) => artifact.runId === run.id,
+                          )}
+                        />
+                      ) : null}
+                    </ProjectRunRow>
+                  )}
+                />
+                <OutputsCard sources={detail.sources} readOnly={readOnly} />
+              </>
+            }
+          />
+        </SectionTabs>
+      </div>
+    </ProjectSelectionContext.Provider>
   );
 }
 

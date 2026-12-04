@@ -6,10 +6,12 @@ import {
   type OffsetPage,
   type PageStudioProjectsQuery,
   type SetStudioPipelineRequest,
+  type StudioArtifact,
   type StudioProject,
   type StudioProjectDetail,
   type StudioRun,
   type StudioRunSummary,
+  type UpdateStudioArtifactRequest,
   type UpdateStudioProjectRequest,
 } from "@loomcast/contracts";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -231,5 +233,35 @@ export function useCancelRun() {
   return useMutation({
     mutationFn: (runId: string) => api.request("studio.runs.cancel", { params: { id: runId } }),
     onSuccess: (run) => storeRun(queryClient, run),
+  });
+}
+
+/** One artifact with its text (third-party data when a run produced it). */
+export function artifactQueryOptions(artifactId: string) {
+  return queryOptions({
+    queryKey: studioKeys.artifact(artifactId),
+    queryFn: ({ signal }) =>
+      api.request("studio.artifacts.get", { params: { id: artifactId }, signal }),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** An artifact as the server answered it, in its project's list. */
+export function storeArtifact(queryClient: QueryClient, artifact: StudioArtifact) {
+  patchDetail(queryClient, artifact.studioProjectId, (detail) => ({
+    ...detail,
+    artifacts: detail.artifacts.some((entry) => entry.id === artifact.id)
+      ? detail.artifacts.map((entry) => (entry.id === artifact.id ? artifact : entry))
+      : [...detail.artifacts, artifact],
+  }));
+}
+
+/** Pins, unpins or renames an artifact. */
+export function useUpdateArtifact() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateStudioArtifactRequest }) =>
+      api.request("studio.artifacts.update", { params: { id }, body }),
+    onSuccess: (artifact) => storeArtifact(queryClient, artifact),
   });
 }

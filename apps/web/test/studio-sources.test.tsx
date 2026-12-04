@@ -23,9 +23,9 @@ describe("studio project sources", () => {
       within(reel).getByText("instagram.com/reel/DAbcTunnel1 · 1:11 · 182 words"),
     ).toBeInTheDocument();
     expect(
-      within(within(reel).getByRole("list", { name: "Runs on @mildly.elsewhere" })).getAllByRole(
-        "listitem",
-      ),
+      within(reel)
+        .getByRole("list", { name: "Runs on @mildly.elsewhere" })
+        .querySelectorAll("[data-run-id]"),
     ).toHaveLength(3);
     // Download runs on links only.
     expect(within(reel).getByRole("button", { name: "Download @mildly.elsewhere" })).toBeVisible();
@@ -77,9 +77,9 @@ describe("studio project sources", () => {
     const reel = within(sourcesCard()).getByRole("listitem", { name: "@mildly.elsewhere" });
     await waitFor(() =>
       expect(
-        within(within(reel).getByRole("list", { name: "Runs on @mildly.elsewhere" })).getAllByRole(
-          "listitem",
-        ),
+        within(reel)
+          .getByRole("list", { name: "Runs on @mildly.elsewhere" })
+          .querySelectorAll("[data-run-id]"),
       ).toHaveLength(4),
     );
     expect(studio.runs[0]?.status).toBe("queued");

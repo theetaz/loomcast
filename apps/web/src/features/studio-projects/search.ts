@@ -1,4 +1,5 @@
 import {
+  IdSchema,
   type PageStudioProjectsQuery,
   ProgressStepKeySchema,
   STUDIO_LIMITS,
@@ -102,5 +103,7 @@ export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 export const ProjectSearchSchema = z.object({
   tab: z.enum(PROJECT_TABS).optional().catch(undefined),
+  /** An output to open, from a copied link. */
+  artifact: IdSchema.optional().catch(undefined),
 });
 export type ProjectSearch = z.infer<typeof ProjectSearchSchema>;
