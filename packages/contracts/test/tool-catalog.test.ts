@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   catalogTools,
@@ -8,7 +9,9 @@ import {
   ToolCatalogSchema,
   ToolEntrySchema,
   ToolIdSchema,
+  toolCatalogChecksumInput,
 } from "../src";
+import cmFixture from "./cm-tool-catalog.fixture.json";
 
 const entry = {
   id: "cm.analyze",
@@ -91,5 +94,42 @@ describe("tool catalogue", () => {
         .success,
     ).toBe(true);
     expect(catalogTools["skill.list"].input.safeParse({ produces: "podcast" }).success).toBe(false);
+  });
+});
+
+describe("tool catalogue checksum", () => {
+  it("matches what cm tools sync hashes, byte for byte", () => {
+    // Written by Content Machine's Go code: json.Marshal of a catalogue whose strings hold
+    // characters Go escapes (<, >, &, U+2028) and others it does not (—, “”).
+    const parsed = ToolCatalogSchema.parse(JSON.parse(cmFixture.json));
+    const input = toolCatalogChecksumInput(parsed);
+    expect(input).toBe(cmFixture.json);
+    expect(createHash("sha256").update(input, "utf8").digest("hex")).toBe(cmFixture.checksum);
+  });
+
+  it("accepts the checksum cm sends and answers what cm reads", () => {
+    const publish = catalogTools["tool.publish_catalog"];
+    expect(publish.input.parse({ catalog, checksum: "a".repeat(64) }).checksum).toBe(
+      "a".repeat(64),
+    );
+    expect(publish.input.safeParse({ catalog, checksum: "nope" }).success).toBe(false);
+    expect(
+      publish.output.parse({
+        source: "content-machine",
+        version: "0.19.0",
+        checksum: "a".repeat(64),
+        changed: true,
+        publishedAt: "2026-12-04T10:00:00.000Z",
+      }).changed,
+    ).toBe(true);
+    expect(
+      catalogTools["tool.list"].output.parse({
+        source: "content-machine",
+        version: null,
+        checksum: null,
+        publishedAt: null,
+        tools: [],
+      }).checksum,
+    ).toBeNull();
   });
 });

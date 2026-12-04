@@ -17,8 +17,11 @@ export const ToolListInputSchema = z.object({
   group: z.string().trim().min(1).max(60).optional().describe("A group id, such as download."),
 });
 export const ToolListOutputSchema = z.object({
+  source: ToolCatalogSourceSchema,
   /** Null before a catalogue is published. */
   version: z.string().nullable(),
+  /** The stored catalogue's checksum, so `cm tools sync` publishes only a change; null before. */
+  checksum: ToolCatalogChecksumSchema.nullable(),
   publishedAt: TimestampSchema.nullable(),
   tools: z.array(
     z.object({
@@ -36,13 +39,19 @@ export const ToolListOutputSchema = z.object({
 });
 export type ToolListOutput = z.infer<typeof ToolListOutputSchema>;
 
-export const ToolPublishCatalogInputSchema = z.object({ catalog: ToolCatalogSchema });
+export const ToolPublishCatalogInputSchema = z.object({
+  catalog: ToolCatalogSchema,
+  checksum: ToolCatalogChecksumSchema.optional().describe(
+    "SHA-256 of the catalogue as sent (see toolCatalogChecksumInput); checked when given.",
+  ),
+});
 export const ToolPublishCatalogOutputSchema = z.object({
   source: ToolCatalogSourceSchema,
   version: z.string(),
   checksum: ToolCatalogChecksumSchema,
   /** False when the stored catalogue already had this checksum; nothing changed. */
-  published: z.boolean(),
+  changed: z.boolean(),
+  publishedAt: TimestampSchema,
 });
 export type ToolPublishCatalogOutput = z.infer<typeof ToolPublishCatalogOutputSchema>;
 

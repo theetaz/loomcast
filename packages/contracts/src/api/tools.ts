@@ -125,6 +125,23 @@ export type ToolCatalogInput = z.input<typeof ToolCatalogSchema>;
 /** Lowercase hex SHA-256 of the catalogue as published; the same checksum again is a no-op. */
 export const ToolCatalogChecksumSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
+/** Characters Go's `encoding/json` writes as `\u` escapes (HTML-safe output). */
+const GO_ESCAPED = /[<>&\u2028\u2029]/g;
+
+/**
+ * The text a catalogue checksum is the SHA-256 of (UTF-8 bytes): the compact JSON of the parsed
+ * catalogue, keys in schema order, with `<`, `>`, `&`, U+2028 and U+2029 written as `\u` escapes.
+ * That is byte for byte what `cm tools sync` hashes and sends (Go's `json.Marshal` of the same
+ * fields in the same order), so the server can check the checksum it is given. Those characters
+ * can only occur inside JSON strings, where the escape means the same character.
+ */
+export function toolCatalogChecksumInput(catalog: ToolCatalog): string {
+  return JSON.stringify(catalog).replace(
+    GO_ESCAPED,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 /** `GET /api/tools`: with `workspaceId`, each tool also says how that workspace used it. */
 export const ToolCatalogQuerySchema = z.object({
   workspaceId: IdSchema.optional(),
