@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type JobEventKind, parseJobResult } from "@loomcast/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMcpCredentials, type JobContext } from "../src/handlers";
-import { producerChatHandler } from "../src/jobs/producer-chat";
+import { chatProjectId, producerChatHandler } from "../src/jobs/producer-chat";
 import { silentLogger } from "../src/logger";
 import { chatBrief } from "../src/producer/prompts/chat";
 import {
@@ -150,6 +150,31 @@ describe("producer.chat handler", () => {
     expect(runtime.inputs[0]?.brief).toContain(ids.workspace);
     expect(runtime.inputs[0]?.brief).toContain("mcp__loomcast__kb_save_brainstorm");
     expect(runtime.inputs[1]?.mcp).toBeUndefined();
+  });
+
+  it("tells the session how to save scripts, start skill runs and reviews", () => {
+    const brief = chatBrief(ids.workspace);
+    for (const tool of [
+      "mcp__loomcast__studio_add_artifact",
+      "mcp__loomcast__studio_run_skill",
+      "mcp__loomcast__studio_review_run",
+      "mcp__loomcast__skill_create_draft",
+    ]) {
+      expect(brief).toContain(tool);
+    }
+    expect(brief).toContain('role: "script.draft"');
+    expect(brief).not.toContain("belongs to the studio project");
+  });
+
+  it("names the project a chat was opened from and starts from studio.get_project", () => {
+    const project = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    expect(chatProjectId({ studioProjectId: project })).toBe(project);
+    expect(chatProjectId({ studioProjectId: null })).toBeUndefined();
+    expect(chatProjectId({ studioProjectId: "../etc" })).toBeUndefined();
+    expect(chatProjectId({})).toBeUndefined();
+    const brief = chatBrief(ids.workspace, project);
+    expect(brief).toContain(`belongs to the studio project \`${project}\``);
+    expect(brief).toContain("mcp__loomcast__studio_get_project");
   });
 
   it("resumes the session the server sends", async () => {

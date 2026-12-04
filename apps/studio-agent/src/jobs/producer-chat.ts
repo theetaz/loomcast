@@ -1,4 +1,4 @@
-import { type ProducerChatResult, parseJobPayload } from "@loomcast/contracts";
+import { IdSchema, type ProducerChatResult, parseJobPayload } from "@loomcast/contracts";
 import { type Handler, type JobContext, JobFailure } from "../handlers";
 import { chatBrief } from "../producer/prompts/chat";
 import {
@@ -69,7 +69,7 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
         signal: ctx.signal,
         jobType: "producer.chat",
         mcp,
-        brief: chatBrief(payload.workspaceId),
+        brief: chatBrief(payload.workspaceId, chatProjectId(payload)),
         onEvent: (event) => emitProducerEvent(ctx, event),
         onDelta: (text) => ctx.stream(text),
       });
@@ -112,6 +112,19 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
       durationMs: result.durationMs,
     };
   };
+}
+
+/**
+ * The studio project a chat belongs to, when the conversation was opened from one.
+ *
+ * TODO(B): `ProducerChatPayloadSchema` gains `studioProjectId: IdSchema.nullable().optional()`;
+ * until that contract is merged the runner's parse strips the field and this answers undefined.
+ * Then read `payload.studioProjectId ?? undefined` directly.
+ */
+export function chatProjectId(payload: object): string | undefined {
+  const value = (payload as { studioProjectId?: unknown }).studioProjectId;
+  const parsed = IdSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function emitProducerEvent(ctx: JobContext<"producer.chat">, event: ProducerEvent): void {

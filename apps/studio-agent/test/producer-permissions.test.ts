@@ -217,17 +217,23 @@ describe("platform MCP tool names", () => {
 });
 
 describe("permission matrix per job type", () => {
+  // The documented chat list: phase 1's studio tools, plus saving scripts and notes as text,
+  // the eye review, a text stage's skill and a skill draft.
   const studioMcp = [
     "studio.list_projects",
     "studio.get_project",
     "studio.create_project",
     "studio.add_source",
     "studio.run_tool",
+    "studio.review_run",
+    "studio.run_skill",
     "studio.get_run",
     "studio.get_artifact",
+    "studio.add_artifact",
     "studio.add_note",
     "studio.add_comment",
     "studio.set_stage",
+    "skill.create_draft",
     "tool.list",
     "skill.list",
   ];
@@ -315,8 +321,10 @@ describe("permission matrix per job type", () => {
     }
     const chatDenied = [
       "studio.record_run",
-      "studio.add_artifact",
       "studio.finalize_artifact",
+      "studio.send_to_library",
+      "skill.save_draft",
+      "skill.publish_draft",
       "studio.cancel_run",
       "studio.update_project",
       "studio.link_item",
@@ -472,6 +480,25 @@ describe("permission matrix per job type", () => {
     expect(await decide("studio.run_skill", "Read", { file_path: "/etc/hosts" })).toBe("deny");
     expect(
       await decide("studio.run_skill", "Write", { file_path: join(workspace, "x"), content: "" }),
+    ).toBe("deny");
+  });
+
+  it("lets chat add only text script versions and notes", async () => {
+    const chat = async (input: Record<string, unknown>) =>
+      decide("producer.chat", qualifiedToolName("studio.add_artifact"), input, PLATFORM);
+    const base = { studioProjectId: SCOPE.studioProjectId, kind: "document", title: "Script v4" };
+    expect(await chat({ ...base, role: "script.draft", text: "01 Do you know…?" })).toBe("allow");
+    expect(await chat({ ...base, role: "notes.hooks", text: "n" })).toBe("allow");
+    expect(await chat({ ...base, role: "script.final", text: "x" })).toBe("deny");
+    expect(await chat({ ...base, role: "analysis.workflow", text: "x" })).toBe("deny");
+    expect(await chat({ ...base, role: "notes.", text: "x" })).toBe("deny");
+    expect(await chat({ ...base, role: "script.draft" })).toBe("deny");
+    expect(
+      await chat({
+        ...base,
+        role: "script.draft",
+        upload: { filename: "a.mp4", mime: "video/mp4", bytes: 1, sha256: "0".repeat(64) },
+      }),
     ).toBe("deny");
   });
 

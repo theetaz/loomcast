@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
+import { isChatArtifactRole } from "@loomcast/contracts";
 import { type CommandScope, checkCommand } from "../production/command-guard";
 import {
   allowedMcpTools,
@@ -229,6 +230,17 @@ function checkMcp(
   return deny(`The ${toolName} MCP tool is not available in a ${label}.`);
 }
 
+/** A chat session adds text only: a script version (`script.draft`) or notes (`notes.*`). */
+function checkChatArtifact(input: Record<string, unknown>): PermissionResult {
+  if (input.upload !== undefined || typeof input.text !== "string") {
+    return deny("Chat adds text artifacts only; put the text in `text`.");
+  }
+  if (typeof input.role !== "string" || !isChatArtifactRole(input.role)) {
+    return deny("Chat may add a script version (role script.draft) or notes (notes.*) only.");
+  }
+  return allow(input);
+}
+
 /** Platform tools whose input names a skill draft. */
 const DRAFT_TOOLS: ReadonlySet<string> = new Set(["skill.get_draft", "skill.save_draft"]);
 
@@ -251,6 +263,9 @@ function checkMcpInput(
   scope: McpScope | undefined,
 ): PermissionResult {
   const tool = platformToolOf(toolName);
+  if (jobType === "producer.chat" && tool === "studio.add_artifact") {
+    return checkChatArtifact(input);
+  }
   if ((jobType !== "studio.run_skill" && jobType !== "studio.skill_draft") || tool === undefined) {
     return allow(input);
   }

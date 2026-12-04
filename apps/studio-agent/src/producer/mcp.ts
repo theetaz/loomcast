@@ -36,9 +36,12 @@ const PRODUCTION_READS = [
 
 /**
  * What a chat session may do with studio projects: find or create a project, add a source, queue
- * a runnable tool and wait for it, read its outputs, and write notes, comments and stage statuses.
- * The session never runs `cm` itself (it has no shell): the run is a `tool.run` job on a studio
- * agent. Nothing here schedules, reschedules or cancels a post.
+ * a runnable tool, an eye review or a text stage's skill and wait for it, read its outputs, save
+ * a script version or notes as text, start a skill draft, and write notes, comments and stage
+ * statuses. The session never runs `cm` itself (it has no shell): runs are jobs on a studio agent.
+ * `studio.add_artifact` takes text with the role `script.draft` or `notes.*` only (the permission
+ * guard and the server both check). Nothing here schedules, reschedules or cancels a post, and
+ * nothing publishes a skill.
  */
 export const CHAT_STUDIO_TOOLS = [
   "studio.list_projects",
@@ -46,11 +49,15 @@ export const CHAT_STUDIO_TOOLS = [
   "studio.create_project",
   "studio.add_source",
   "studio.run_tool",
+  "studio.review_run",
+  "studio.run_skill",
   "studio.get_run",
   "studio.get_artifact",
+  "studio.add_artifact",
   "studio.add_note",
   "studio.add_comment",
   "studio.set_stage",
+  "skill.create_draft",
   "tool.list",
   "skill.list",
 ] as const satisfies readonly McpToolName[];
