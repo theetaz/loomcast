@@ -356,21 +356,24 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     async handler(input, ctx) {
       bound(ctx, "studio project");
       const conversationId = await chatOf(ctx.caller);
-      const run = await mapErrors(() =>
-        studio.runs.create(
+      return mapErrors(() =>
+        studio.runs.start(
           {
             studioProjectId: input.studioProjectId,
             tool: input.tool,
             ...(input.args === undefined ? {} : { args: input.args }),
             ...(input.sourceId === undefined ? {} : { sourceId: input.sourceId }),
             ...(input.stage === undefined ? {} : { stage: input.stage }),
+            ...(input.clientRequestId === undefined
+              ? {}
+              : { clientRequestId: input.clientRequestId }),
+            ...(input.followUps === undefined ? {} : { followUps: input.followUps }),
             requestedVia: conversationId === null ? "mcp" : "chat",
             ...(conversationId === null ? {} : { conversationId }),
           },
           studioActor(ctx.caller),
         ),
       );
-      return { run };
     },
     summary: ({ run }) =>
       `${describeRun(run)}. It runs on a studio Mac when one is free; wait for it with studio.get_run {runId: "${run.id}", waitSeconds: 50}.`,

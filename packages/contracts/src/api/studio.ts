@@ -137,6 +137,8 @@ export const CreateStudioRunRequestSchema = z
     clientRequestId: IdSchema.optional(),
     /** Runs to queue when this one succeeds: `review` after `cm.analyze` only. */
     followUps: z.array(StudioRunFollowUpSchema).max(1).optional(),
+    /** The run this one runs again ("Run again"); a run of the same project. */
+    retryOf: IdSchema.optional(),
   })
   .superRefine((request, ctx) => {
     checkToolArgs(request.tool, request.args, ctx);

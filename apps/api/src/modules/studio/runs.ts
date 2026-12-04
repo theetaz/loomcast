@@ -1,4 +1,5 @@
 import {
+  ACTIVE_STUDIO_RUN_STATUSES,
   IdSchema,
   isStudioSourceUrl,
   type JobError,
@@ -11,6 +12,7 @@ import {
   type StudioRequestedVia,
   type StudioRun,
   type StudioRunDetail,
+  type StudioRunFollowUp,
   type StudioRunProgress,
   type StudioRunStatus,
   TERMINAL_STUDIO_RUN_STATUSES,
@@ -26,9 +28,9 @@ import {
   studioRuns,
   studioSources,
 } from "@loomcast/db";
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Executor, type Transaction, transaction } from "../../lib/db";
-import { forbidden, HttpError, notFound, validationFailed } from "../../lib/errors";
+import { conflict, forbidden, HttpError, notFound, validationFailed } from "../../lib/errors";
 import { issueDetails } from "../../lib/http";
 import { actorColumns, type StudioActor } from "./actor";
 import type { StudioContext } from "./context";
@@ -62,6 +64,22 @@ export interface CreateRunInput {
   requestedVia?: StudioRequestedVia;
   /** The Chat conversation the run was asked for in. */
   conversationId?: string;
+}
+
+/** A run a person or an agent asked for: `create` plus the request's own rules. */
+export interface StartRunInput extends CreateRunInput {
+  /** The request's id: a repeat answers the run the first one made. Unique per project. */
+  clientRequestId?: string;
+  /** Runs to queue when this one succeeds; kept in the run's `data.followUps`. */
+  followUps?: StudioRunFollowUp[];
+  /** The run this one runs again; it must be a run of the same project. */
+  retryOf?: string;
+}
+
+export interface StartedRun {
+  run: StudioRun;
+  /** True when the answer is an earlier run: the same request, or the same tool already active. */
+  reused: boolean;
 }
 
 export interface RecordRunInput {
@@ -109,6 +127,13 @@ export interface RunsService {
    */
   create(input: CreateRunInput, actor: StudioActor, tx?: Transaction): Promise<StudioRun>;
   /**
+   * What the REST route and `studio.run_tool` call (spec 4b). A `clientRequestId` the project has
+   * seen answers that run; the same tool and args on the same source while such a run is queued or
+   * running answer that run; both with `reused: true` and no new job. Otherwise `create`, after
+   * the project's cap of `STUDIO_LIMITS.activeRunsPerProject` active runs (409 conflict).
+   */
+  start(input: StartRunInput, actor: StudioActor): Promise<StartedRun>;
+  /**
    * Creates or updates (by `runId`) an `external` run: a tool an agent ran itself. Job tokens may
    * not record runs (403).
    */
@@ -134,6 +159,18 @@ const unsupportedSource = (message: string) => new HttpError(422, "unsupported_s
 
 const isTerminal = (status: StudioRunStatus) =>
   (TERMINAL_STUDIO_RUN_STATUSES as readonly string[]).includes(status);
+
+/** JSON with sorted keys, to compare two runs' args. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 
 /** What a tool runs on, from its source. */
 async function resolveTarget(
@@ -235,7 +272,93 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
     return updated;
   }
 
-  async function create(input: CreateRunInput, actor: StudioActor, tx: Transaction) {
+  /** The run an earlier request with `clientRequestId` made in the project, or null. */
+  async function byClientRequest(tx: Executor, studioProjectId: string, clientRequestId: string) {
+    const [row] = await tx
+      .select()
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.studioProjectId, studioProjectId),
+          eq(studioRuns.clientRequestId, clientRequestId),
+        ),
+      );
+    return row ?? null;
+  }
+
+  /** A queued or running tool run of `tool` with the same args on the same source, or null. */
+  async function activeDuplicate(tx: Executor, input: StartRunInput, args: JsonObject) {
+    if (input.sourceId === undefined) return null;
+    const rows = await tx
+      .select()
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.studioProjectId, input.studioProjectId),
+          eq(studioRuns.sourceId, input.sourceId),
+          eq(studioRuns.tool, input.tool),
+          eq(studioRuns.kind, "tool"),
+          eq(studioRuns.executor, "agent"),
+          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
+        ),
+      )
+      .orderBy(desc(studioRuns.createdAt));
+    const wanted = canonicalJson(args);
+    return rows.find((row) => canonicalJson(row.args) === wanted) ?? null;
+  }
+
+  async function start(input: StartRunInput, actor: StudioActor, tx: Transaction) {
+    const project = await writableProject(tx, input.studioProjectId);
+    // One request at a time per project, so two identical requests never both create a run.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio.runs:${project.id}`}))`);
+    if (input.clientRequestId !== undefined) {
+      const earlier = await byClientRequest(tx, project.id, input.clientRequestId);
+      if (earlier !== null) return { run: await mapped(tx, earlier), reused: true };
+    }
+    const args = parseToolArgs(input.tool, input.args ?? {});
+    if (args.success) {
+      const duplicate = await activeDuplicate(tx, input, args.data as JsonObject);
+      if (duplicate !== null) return { run: await mapped(tx, duplicate), reused: true };
+    }
+    const [active] = await tx
+      .select({ total: count() })
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.studioProjectId, project.id),
+          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
+        ),
+      );
+    if ((active?.total ?? 0) >= STUDIO_LIMITS.activeRunsPerProject) {
+      throw conflict(
+        `A project runs at most ${STUDIO_LIMITS.activeRunsPerProject} runs at a time. Wait for one to finish.`,
+      );
+    }
+    if (input.retryOf !== undefined) {
+      const earlier = await getRow(input.retryOf, tx);
+      if (earlier === null || earlier.studioProjectId !== project.id) {
+        throw validationFailed([
+          { path: "retryOf", message: "No run with that id in this project" },
+        ]);
+      }
+    }
+    const run = await create(input, actor, tx, {
+      clientRequestId: input.clientRequestId ?? null,
+      retryOf: input.retryOf ?? null,
+      data:
+        input.followUps === undefined || input.followUps.length === 0
+          ? {}
+          : { followUps: input.followUps },
+    });
+    return { run, reused: false };
+  }
+
+  async function create(
+    input: CreateRunInput,
+    actor: StudioActor,
+    tx: Transaction,
+    extra: Partial<Pick<StudioRunRow, "clientRequestId" | "retryOf" | "data">> = {},
+  ) {
     const project = await writableProject(tx, input.studioProjectId);
     const args = parseToolArgs(input.tool, input.args ?? {});
     if (!args.success) {
@@ -259,6 +382,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
         conversationId: input.conversationId ?? null,
         requestedByUser: author.userId,
         requestedByToken: author.tokenId,
+        ...extra,
       })
       .returning();
     if (row === undefined) throw new Error("the run was not inserted");
@@ -278,6 +402,8 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
       tx === undefined
         ? transaction(db, (own) => create(input, actor, own))
         : create(input, actor, tx),
+
+    start: (input, actor) => transaction(db, (tx) => start(input, actor, tx)),
 
     async record(input, actor) {
       if (actor.kind === "token" && (actor.jobId ?? null) !== null) {
