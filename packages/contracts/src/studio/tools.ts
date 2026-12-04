@@ -117,3 +117,15 @@ export function checkToolArgs(
     ctx.addIssue({ code: "custom", message: issue.message, path: [...path, ...issue.path] });
   }
 }
+
+/**
+ * A tool's id in the tools catalogue: the command path joined by dots, such as `cm.voice.clone`.
+ * Any catalogue tool can be recorded as run by an outside agent; only `RUNNABLE_TOOLS` run here.
+ */
+export const ToolIdSchema = z
+  .string()
+  .max(80)
+  .regex(/^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*){0,4}$/, {
+    message: "Use the command path joined by dots, such as cm.voice.clone",
+  });
+export type ToolId = z.infer<typeof ToolIdSchema>;

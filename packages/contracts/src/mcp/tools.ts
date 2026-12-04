@@ -8,6 +8,7 @@ import { pipelineTools } from "./pipeline-tools";
 import { postTools } from "./post-tools";
 import { progressTools } from "./progress-tools";
 import { researchTools } from "./research-tools";
+import { studioTools } from "./studio-tools";
 import { workspaceTools } from "./workspace-tools";
 
 /** Every MCP tool the server registers, by name. */
@@ -22,6 +23,7 @@ export const mcpTools = {
   ...progressTools,
   ...researchTools,
   ...analyticsTools,
+  ...studioTools,
 } as const satisfies Record<string, McpToolContract>;
 
 export type McpTools = typeof mcpTools;

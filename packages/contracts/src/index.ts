@@ -20,6 +20,7 @@ export * from "./mcp/pipeline-tools";
 export * from "./mcp/post-tools";
 export * from "./mcp/progress-tools";
 export * from "./mcp/research-tools";
+export * from "./mcp/studio-tools";
 export * from "./mcp/tools";
 export * from "./mcp/workspace-tools";
 export * from "./pipeline/artifacts";
