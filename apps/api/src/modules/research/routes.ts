@@ -70,6 +70,13 @@ export function registerResearchRoutes(
     return c.json(detail, 200);
   });
 
+  router.get(routes["research.pages.history"].path, async (c) => {
+    userStudioActor(c);
+    const history = await research.pages.history(idParam(c));
+    if (history === null) throw pageNotFound();
+    return c.json(history, 200);
+  });
+
   router.patch(routes["research.pages.update"].path, async (c) => {
     const actor = userStudioActor(c);
     const input = await readJson(c, UpdateResearchPageRequestSchema);

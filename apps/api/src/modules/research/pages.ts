@@ -6,6 +6,7 @@ import {
   type ResearchExtractPolicy,
   type ResearchPage,
   type ResearchPageDetail,
+  type ResearchPageHistory,
   type ResearchPagesQuery,
   type ResearchPlatform,
   type ResearchRefreshCadence,
@@ -21,6 +22,7 @@ import type { StudioActor } from "../studio/actor";
 import { archivedWorkspace, isId, type ResearchContext } from "./context";
 import { NO_RELEVANCE_PARTS, toResearchPages } from "./mappers";
 import { pageDetail } from "./profile";
+import { pageHistory } from "./snapshots";
 
 const HOUR_MS = 60 * 60_000;
 
@@ -96,6 +98,8 @@ export interface PagesService {
     actor: StudioActor,
   ): Promise<{ page: ResearchPage; created: boolean } | null>;
   get(id: string, executor?: Executor): Promise<ResearchPage | null>;
+  /** Account snapshots and posts per week since the first snapshot. */
+  history(id: string): Promise<ResearchPageHistory | null>;
   /** The page with its follower change, format and length bars and newest report. */
   detail(id: string): Promise<ResearchPageDetail | null>;
   row(id: string, executor?: Executor): Promise<ResearchAccountRow | null>;
@@ -349,6 +353,13 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       if (found === null) return null;
       const [page] = await load(executor, [found]);
       return page ?? null;
+    },
+
+    async history(id) {
+      const found = await row(id);
+      if (found === null) return null;
+      const workspace = await ctx.workspace(db, found.workspaceId);
+      return pageHistory(db, found.id, workspace?.timeZone ?? "UTC", clock.now());
     },
 
     async detail(id) {

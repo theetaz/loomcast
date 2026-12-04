@@ -3,6 +3,7 @@ import {
   RESEARCH_MEDIAN_VIDEOS,
   type ResearchAccountSource,
   type ResearchPlatform,
+  type ResearchPostKind,
   type ResearchVideoSource,
   researchExternalIdFromUrl,
 } from "@loomcast/contracts";
@@ -95,6 +96,13 @@ export interface VideoWrite {
   hook?: string | null | undefined;
   format?: string | null | undefined;
   notes?: string | null | undefined;
+  // From a profile listing (phase 3).
+  kind?: ResearchPostKind | null | undefined;
+  width?: number | null | undefined;
+  height?: number | null | undefined;
+  saves?: number | null | undefined;
+  isRepost?: boolean | undefined;
+  postedAtApprox?: boolean | undefined;
 }
 
 export interface StoredVideo {
@@ -129,6 +137,12 @@ function merged(existing: ResearchVideoRow | undefined, video: VideoWrite) {
     hook: pick(video.hook, existing?.hook ?? null),
     format: pick(video.format, existing?.format ?? null),
     notes: pick(video.notes, existing?.notes ?? null),
+    kind: pick(video.kind, existing?.kind ?? null),
+    width: pick(video.width, existing?.width ?? null),
+    height: pick(video.height, existing?.height ?? null),
+    saves: pick(video.saves, existing?.saves ?? null),
+    isRepost: pick(video.isRepost, existing?.isRepost ?? false),
+    postedAtApprox: pick(video.postedAtApprox, existing?.postedAtApprox ?? false),
   };
 }
 
