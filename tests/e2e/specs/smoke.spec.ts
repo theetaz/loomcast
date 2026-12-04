@@ -78,10 +78,10 @@ async function openDialog(trigger: Locator, name: string): Promise<Locator> {
   return dialog;
 }
 
-/** Opens the workspace's Chat page from the sidebar, where the conversation panel lives. */
+/** Opens the workspace's Ideas chat page from the sidebar, where the conversation panel lives. */
 async function openWorkspaceChat(): Promise<void> {
   await switchToWorkspace(workspaceName);
-  await sidebarLink("Chat").click();
+  await sidebarLink("Ideas chat").click();
   await expect(page).toHaveURL(/\/w\/[^/]+\/chat/);
   await expect(page.getByRole("textbox", { name: "Message the studio agent" })).toBeVisible();
 }

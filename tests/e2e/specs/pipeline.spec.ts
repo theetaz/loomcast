@@ -107,7 +107,7 @@ async function openDialog(trigger: Locator, name: string): Promise<Locator> {
  * Opens one of the workspace's pages from the sidebar, switching to the workspace first when the
  * sidebar works in another one. Navigating by clicks keeps the live stream connected.
  */
-async function openWorkspacePage(name: "Library" | "Series"): Promise<void> {
+async function openWorkspacePage(name: "Videos" | "Series"): Promise<void> {
   const current = page.getByRole("button", {
     name: `Workspace: ${workspaceName}. Switch workspace`,
   });
@@ -278,7 +278,7 @@ test("adds an idea to the series and produces it through review", async () => {
   await dialog.getByRole("button", { name: "Add idea" }).click();
   await expect(dialog).toBeHidden();
 
-  await openWorkspacePage("Library");
+  await openWorkspacePage("Videos");
   await expect(page).toHaveURL(/\/w\/[^/]+\/library/);
   const row = page.getByRole("row", { name: new RegExp(ideaTitle) });
   await expect(row).toContainText("Idea");
