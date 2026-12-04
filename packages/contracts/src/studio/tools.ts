@@ -67,6 +67,10 @@ export const toolRegistry = {
       force: z.boolean().optional().describe("Analyse again even when a report exists."),
       noOcr: z.boolean().optional().describe("Skip reading on-screen text."),
       noStems: z.boolean().optional().describe("Skip splitting voice, music and effects."),
+      noIntel: z
+        .boolean()
+        .optional()
+        .describe("Skip writing the post's research intel and keyframe sprite."),
     }),
     target: "source",
     stage: "research",

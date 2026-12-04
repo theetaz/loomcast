@@ -87,7 +87,9 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
     ctx.emit("status", { state: "starting" });
 
     const target = await resolveTarget(ctx, options, payload);
-    const argv = cmArgv(payload.tool, payload.args, target);
+    const argv = cmArgv(payload.tool, payload.args, target, {
+      intel: options.availability?.supports("cm.signature") ?? false,
+    });
 
     let logEvents = 0;
     const onLog = (line: string): void => {

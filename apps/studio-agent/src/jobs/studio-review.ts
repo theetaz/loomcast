@@ -46,6 +46,8 @@ export interface StudioReviewOptions {
   readonly cmRoot: string;
   readonly setCmRoot: boolean;
   readonly cmVersion: string;
+  /** Pass `--intel` to `cm analyze apply` (a `cm` that has it), so the intel is reviewed too. */
+  readonly intel?: boolean;
   readonly connect: PlatformConnector;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetch?: FetchLike;
@@ -93,7 +95,17 @@ export function studioReviewHandler(options: StudioReviewOptions): Handler<"stud
     const applied = await cm(
       ctx,
       options,
-      ["analyze", "apply", "--by", REVIEW_BY, ...CM_OUTPUT_FLAGS, "--", payload.cmItem],
+      [
+        "analyze",
+        "apply",
+        "--by",
+        REVIEW_BY,
+        // Rewrites the research intel from the reviewed breakdown, where `cm` has it.
+        ...(options.intel === true ? ["--intel"] : []),
+        ...CM_OUTPUT_FLAGS,
+        "--",
+        payload.cmItem,
+      ],
       { timeoutMs: APPLY_TIMEOUT_MS },
     );
 
@@ -585,6 +597,7 @@ export async function installStudioReview(
       cmRoot: probe.cmRoot,
       setCmRoot: probe.setCmRoot,
       cmVersion: probe.cmVersion,
+      intel: registry.cm.supports("cm.signature"),
       connect,
       ...(extra.env === undefined ? {} : { env: extra.env }),
       ...(extra.fetch === undefined ? {} : { fetch: extra.fetch }),

@@ -7,6 +7,7 @@ import {
   STUDIO_LIMITS,
   type StudioRunWarning,
 } from "@loomcast/contracts";
+import { IntelError, intelFromCm, intelSource } from "../research/intel-from-cm";
 import { IMAGE_MAX_BYTES, type OutputBase, type OutputRule, TOOL_OUTPUTS } from "./registry";
 
 // Picks up a finished run's outputs: only the files the tool's rules name, only below the
@@ -196,6 +197,38 @@ export function renderTranscript(json: string): string | null {
   return lines.length === 0 ? null : `${lines.join("\n")}\n`;
 }
 
+/**
+ * cm's `intel.json` as `PostIntel` v1 JSON (`intelFromCm`), for the post `meta.json` names, or
+ * the reason it cannot be: the server stores the analysis as research only when it parses.
+ */
+export function renderIntel(
+  json: string,
+  meta: Record<string, unknown> | null,
+  warnings: readonly StudioRunWarning[],
+): string | { reason: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return { reason: "not JSON" };
+  }
+  const url = typeof meta?.url === "string" ? meta.url : "";
+  if (url.length === 0) {
+    return { reason: "the post's link is unknown, so it is not research" };
+  }
+  try {
+    const intel = intelFromCm(raw, {
+      source: intelSource(url, meta),
+      warnings,
+      cmVersion: "unknown",
+    });
+    return `${JSON.stringify(intel, null, 2)}\n`;
+  } catch (error) {
+    if (error instanceof IntelError) return { reason: error.message };
+    throw error;
+  }
+}
+
 function utf8Bytes(text: string): number {
   return Buffer.byteLength(text, "utf8");
 }
@@ -284,7 +317,17 @@ async function collectRule(rule: OutputRule, ctx: RuleContext): Promise<Collecte
         return [];
       }
       const raw = await readFile(path, "utf8");
-      const text = rule.render === "transcript" ? renderTranscript(raw) : raw;
+      let text: string | null = raw;
+      if (rule.render === "transcript") {
+        text = renderTranscript(raw);
+      } else if (rule.render === "intel") {
+        const rendered = renderIntel(raw, ctx.meta, cmWarnings(ctx.input.output));
+        if (typeof rendered !== "string") {
+          skipped.push(`${rule.file}: ${rendered.reason}`);
+          return [];
+        }
+        text = rendered;
+      }
       if (text === null || text.trim().length === 0) {
         return [];
       }

@@ -181,7 +181,11 @@ function goodReply(input: ProducerRunInput): string {
   return jsonReply({ shots: shots.map(answer), ...(last ? { story: STORY } : {}) });
 }
 
-function handlerFor(s: Setup, respond: (input: ProducerRunInput, call: number) => string) {
+function handlerFor(
+  s: Setup,
+  respond: (input: ProducerRunInput, call: number) => string,
+  options: { intel?: boolean } = {},
+) {
   const fake = new FakePlatform({ item: contentItem(), version: contentVersion() } as never);
   const { fetch } = fakeStore(fake);
   const runtime = fakeRuntime(respond);
@@ -191,6 +195,7 @@ function handlerFor(s: Setup, respond: (input: ProducerRunInput, call: number) =
     cmRoot: s.cmRoot,
     setCmRoot: true,
     cmVersion: "0.20.0",
+    ...(options.intel === undefined ? {} : { intel: options.intel }),
     connect: async () => fake,
     env: BASE_ENV,
     fetch,
@@ -206,6 +211,24 @@ function argvOf(s: Setup, step: string): string[] {
 }
 
 describe("studio.review", () => {
+  it("rewrites the research intel from the review where cm has it", async () => {
+    const s = setup();
+    const { handler } = handlerFor(s, goodReply, { intel: true });
+    await handler(jobContext("studio.review", payload()).ctx);
+    expect(argvOf(s, "apply")).toEqual([
+      "analyze",
+      "apply",
+      "--by",
+      "loomcast-review",
+      "--intel",
+      "--json",
+      "--progress",
+      "ndjson",
+      "--",
+      ITEM,
+    ]);
+  });
+
   it("reviews an analysis by eye, writes the answers and applies them", async () => {
     const s = setup();
     const { handler, fake, runtime } = handlerFor(s, goodReply);
