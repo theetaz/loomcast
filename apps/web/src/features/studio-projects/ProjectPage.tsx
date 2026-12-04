@@ -219,7 +219,7 @@ function ProjectView({
           }
         >
           {shown === "pipeline" ? (
-            <PipelineTab project={project} readOnly={readOnly} />
+            <PipelineTab detail={detail} readOnly={readOnly} />
           ) : shown === "outputs" ? (
             <OutputsTab detail={detail} readOnly={readOnly} onLink={() => setLinking(true)} />
           ) : (
