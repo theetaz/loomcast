@@ -4,6 +4,7 @@ import {
   CreateStudioNoteRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
+  CreateStudioSkillRunRequestSchema,
   CreateStudioSourceRequestSchema,
   PageStudioProjectsQuerySchema,
   routes,
@@ -164,6 +165,13 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const input = await readJson(c, CreateStudioRunRequestSchema);
     const started = await studio.runs.start({ ...input, studioProjectId: idParam(c) }, actor);
     return c.json(started, started.reused ? 200 : 201);
+  });
+
+  router.post(routes["studio.skillRuns.create"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioSkillRunRequestSchema);
+    const run = await studio.runs.runSkill({ ...input, studioProjectId: idParam(c) }, actor);
+    return c.json(run, 201);
   });
 
   router.post(routes["studio.runs.review"].path, async (c) => {

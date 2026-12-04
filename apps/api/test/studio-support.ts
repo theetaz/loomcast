@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
-import type { StudioProject } from "@loomcast/contracts";
-import { apiTokens, devices } from "@loomcast/db";
+import { createHash, randomUUID } from "node:crypto";
+import { type SkillFile, type StudioProject, skillChecksumInput } from "@loomcast/contracts";
+import { apiTokens, devices, skills, skillVersions } from "@loomcast/db";
 import { type StudioActor, studioServiceFor } from "../src/modules/studio";
 import { call, type PipelineHarness } from "./pipeline-support";
 
@@ -66,4 +66,23 @@ export async function insertDevice(h: PipelineHarness, name = "Mac mini"): Promi
     .returning();
   if (device === undefined) throw new Error("device was not inserted");
   return device.id;
+}
+
+/** Publishes a skill at version 1 (or the next version) with `meta`, straight into the tables. */
+export async function publishTestSkill(
+  h: PipelineHarness,
+  name: string,
+  meta: Record<string, unknown>,
+  files: SkillFile[] = [{ path: "SKILL.md", content: `# ${name}\n` }],
+): Promise<{ skillId: string; versionId: string }> {
+  const skillId = randomUUID();
+  const versionId = randomUUID();
+  const checksum = createHash("sha256").update(skillChecksumInput(files), "utf8").digest("hex");
+  await h.db.transaction(async (tx) => {
+    await tx
+      .insert(skills)
+      .values({ id: skillId, name, kind: "skill", currentVersionId: versionId, meta });
+    await tx.insert(skillVersions).values({ id: versionId, skillId, version: 1, files, checksum });
+  });
+  return { skillId, versionId };
 }

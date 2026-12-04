@@ -1,6 +1,7 @@
 import {
   ACTIVE_STUDIO_RUN_STATUSES,
   CmItemSchema,
+  DEFAULT_SKILL_RUN_CONTEXT_ROLES,
   IdSchema,
   isStudioSourceUrl,
   JOB_PRIORITIES,
@@ -11,8 +12,11 @@ import {
   parseToolArgs,
   type RunnableTool,
   type RunnableToolDefinition,
+  SkillMetaSchema,
+  type SkillRefInput,
   STUDIO_LIMITS,
   STUDIO_REVIEW_TOOL,
+  STUDIO_SKILL_TOOL,
   type StudioRequestedVia,
   type StudioRun,
   type StudioRunDetail,
@@ -20,7 +24,10 @@ import {
   type StudioRunProgress,
   type StudioRunStatus,
   StudioRunWarningSchema,
+  type StudioSkillRunPurpose,
   TERMINAL_STUDIO_RUN_STATUSES,
+  TEXT_SKILL_OUTPUT_TYPES,
+  TEXT_STAGES,
   type ToolRunTarget,
   toolRegistry,
 } from "@loomcast/contracts";
@@ -30,11 +37,13 @@ import {
   jobs,
   type StudioProjectRow,
   type StudioRunRow,
+  skills,
+  skillVersions,
   studioArtifacts,
   studioRuns,
   studioSources,
 } from "@loomcast/db";
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Executor, type Transaction, transaction } from "../../lib/db";
 import { conflict, forbidden, HttpError, notFound, validationFailed } from "../../lib/errors";
@@ -89,6 +98,25 @@ export interface StartedRun {
   run: StudioRun;
   /** True when the answer is an earlier run: the same request, or the same tool already active. */
   reused: boolean;
+}
+
+/**
+ * A skill run on a project's artifacts (spec 3d, 3g). `stage` runs a text stage's skill and needs
+ * `stage`; `skill_draft` runs the skill author for `draftId` (the skill drafts service starts it).
+ */
+export interface SkillRunInput {
+  studioProjectId: string;
+  /** Default `stage`. */
+  purpose?: StudioSkillRunPurpose;
+  stage?: ProgressStepKey;
+  /** A published skill; a null or missing version means its current one. */
+  skill: SkillRefInput;
+  draftId?: string;
+  instruction?: string;
+  /** The project's artifacts to read; default the pinned ones and the newest analysis. */
+  contextArtifactIds?: string[];
+  requestedVia?: StudioRequestedVia;
+  conversationId?: string | null;
 }
 
 export interface ReviewOptions {
@@ -176,6 +204,14 @@ export interface RunsService {
     tx?: Transaction,
   ): Promise<StartedRun>;
   /**
+   * Queues a skill run (`studio.run_skill`) on a project's artifacts. A `stage` run needs a text
+   * stage (idea, research, script) and a skill that produces text (script, ideas, analysis,
+   * research): 422 `unsupported_skill` otherwise or for an unknown skill. Context artifacts must be
+   * the project's (400). At most `STUDIO_LIMITS.activeSkillRunsPerWorkspace` skill runs are active
+   * per workspace and five runs per project (409 conflict).
+   */
+  runSkill(input: SkillRunInput, actor: StudioActor, tx?: Transaction): Promise<StudioRun>;
+  /**
    * "Try now" on a run that waits for an automatic retry: its job may start at once. 409 conflict
    * for a run that does not wait for a retry.
    */
@@ -191,6 +227,8 @@ export interface RunsService {
 const runNotFound = () => notFound("No studio run has that id.");
 
 const unsupportedSource = (message: string) => new HttpError(422, "unsupported_source", message);
+
+const unsupportedSkill = (message: string) => new HttpError(422, "unsupported_skill", message);
 
 const isTerminal = (status: StudioRunStatus) =>
   (TERMINAL_STUDIO_RUN_STATUSES as readonly string[]).includes(status);
@@ -465,6 +503,198 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
     return mapped(db, fresh ?? row);
   }
 
+  /** 409 when the project already runs `STUDIO_LIMITS.activeRunsPerProject` runs. */
+  async function checkProjectCap(tx: Executor, studioProjectId: string) {
+    const [active] = await tx
+      .select({ total: count() })
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.studioProjectId, studioProjectId),
+          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
+        ),
+      );
+    if ((active?.total ?? 0) >= STUDIO_LIMITS.activeRunsPerProject) {
+      throw conflict(
+        `A project runs at most ${STUDIO_LIMITS.activeRunsPerProject} runs at a time. Wait for one to finish.`,
+      );
+    }
+  }
+
+  /** The published skill and version a run loads, with what its current version declares. */
+  async function resolveSkill(tx: Executor, ref: SkillRefInput) {
+    const [skill] = await tx.select().from(skills).where(eq(skills.name, ref.name));
+    if (skill === undefined) throw unsupportedSkill(`No published skill is called ${ref.name}.`);
+    const [version] = await tx
+      .select({ version: skillVersions.version })
+      .from(skillVersions)
+      .where(
+        and(
+          eq(skillVersions.skillId, skill.id),
+          ref.version == null
+            ? eq(skillVersions.id, skill.currentVersionId)
+            : eq(skillVersions.version, ref.version),
+        ),
+      );
+    if (version === undefined) {
+      throw unsupportedSkill(`${ref.name} has no version ${ref.version}.`);
+    }
+    return {
+      name: skill.name,
+      version: version.version,
+      meta: SkillMetaSchema.parse(skill.meta),
+    };
+  }
+
+  /**
+   * The artifacts a skill run reads: the named ones, which must be the project's, or by default
+   * the pinned ones and the newest of each default role.
+   */
+  async function contextArtifacts(
+    tx: Executor,
+    studioProjectId: string,
+    ids: readonly string[] | undefined,
+  ): Promise<string[]> {
+    if (ids !== undefined) {
+      if (ids.length === 0) return [];
+      const found = await tx
+        .select({ id: studioArtifacts.id })
+        .from(studioArtifacts)
+        .where(
+          and(
+            eq(studioArtifacts.studioProjectId, studioProjectId),
+            inArray(studioArtifacts.id, [...ids]),
+          ),
+        );
+      const known = new Set(found.map((row) => row.id));
+      const missing = ids.filter((id) => !known.has(id));
+      if (missing.length > 0) {
+        throw validationFailed([
+          { path: "contextArtifactIds", message: "Name artifacts of this project only" },
+        ]);
+      }
+      return [...ids];
+    }
+    const rows = await tx
+      .select({
+        id: studioArtifacts.id,
+        role: studioArtifacts.role,
+        pinned: studioArtifacts.pinned,
+      })
+      .from(studioArtifacts)
+      .where(
+        and(
+          eq(studioArtifacts.studioProjectId, studioProjectId),
+          isNotNull(studioArtifacts.text),
+          or(
+            eq(studioArtifacts.pinned, true),
+            inArray(studioArtifacts.role, [...DEFAULT_SKILL_RUN_CONTEXT_ROLES]),
+          ),
+        ),
+      )
+      .orderBy(
+        desc(studioArtifacts.createdAt),
+        desc(studioArtifacts.position),
+        asc(studioArtifacts.id),
+      );
+    const picked: string[] = [];
+    const roles = new Set<string>();
+    for (const row of rows) {
+      if (row.pinned) picked.push(row.id);
+    }
+    for (const row of rows) {
+      if (row.pinned || roles.has(row.role)) continue;
+      roles.add(row.role);
+      picked.push(row.id);
+    }
+    return picked.slice(0, STUDIO_LIMITS.contextArtifacts);
+  }
+
+  async function runSkill(input: SkillRunInput, actor: StudioActor, tx: Transaction) {
+    const project = await writableProject(tx, input.studioProjectId);
+    // Skill runs of one workspace are counted under one lock, so the cap holds.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`studio.skill-runs:${project.workspaceId}`}))`,
+    );
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio.runs:${project.id}`}))`);
+    const purpose = input.purpose ?? "stage";
+    const skill = await resolveSkill(tx, input.skill);
+    const stage: ProgressStepKey | null = input.stage ?? null;
+    if (purpose === "stage") {
+      if (stage === null || !(TEXT_STAGES as readonly string[]).includes(stage)) {
+        throw unsupportedSkill("Skills run here on the idea, research and script stages only.");
+      }
+      const produces = skill.meta.produces?.type;
+      if (
+        produces === undefined ||
+        !(TEXT_SKILL_OUTPUT_TYPES as readonly string[]).includes(produces)
+      ) {
+        throw unsupportedSkill(
+          `${skill.name} does not write text (a script, ideas, an analysis or research).`,
+        );
+      }
+    } else if (input.draftId === undefined) {
+      throw validationFailed([{ path: "draftId", message: "A draft run names its draft" }]);
+    }
+    const [running] = await tx
+      .select({ total: count() })
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.workspaceId, project.workspaceId),
+          eq(studioRuns.kind, "skill"),
+          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
+        ),
+      );
+    if ((running?.total ?? 0) >= STUDIO_LIMITS.activeSkillRunsPerWorkspace) {
+      throw conflict(
+        `A workspace runs at most ${STUDIO_LIMITS.activeSkillRunsPerWorkspace} skill runs at a time. Wait for one to finish.`,
+      );
+    }
+    await checkProjectCap(tx, project.id);
+    const contextArtifactIds = await contextArtifacts(tx, project.id, input.contextArtifactIds);
+    const author = actorColumns(actor);
+    const [row] = await tx
+      .insert(studioRuns)
+      .values({
+        studioProjectId: project.id,
+        workspaceId: project.workspaceId,
+        kind: "skill",
+        skill: { name: skill.name, version: skill.version },
+        stage,
+        tool: STUDIO_SKILL_TOOL,
+        args: {
+          purpose,
+          ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
+          contextArtifactIds,
+        },
+        executor: "agent",
+        skillDraftId: input.draftId ?? null,
+        requestedVia: input.requestedVia ?? "ui",
+        conversationId: input.conversationId ?? null,
+        requestedByUser: author.userId,
+        requestedByToken: author.tokenId,
+      })
+      .returning();
+    if (row === undefined) throw new Error("the skill run was not inserted");
+    const queued = await enqueueStudioJob(tx, row, {
+      type: "studio.run_skill",
+      payload: {
+        workspaceId: row.workspaceId,
+        studioProjectId: row.studioProjectId,
+        runId: row.id,
+        purpose,
+        ...(stage === null ? {} : { stage }),
+        skill: { name: skill.name, version: skill.version },
+        ...(input.draftId === undefined ? {} : { draftId: input.draftId }),
+        ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
+        contextArtifactIds,
+      },
+    });
+    await changes.run(tx, queued);
+    return mapped(tx, queued);
+  }
+
   /** The run an earlier request with `clientRequestId` made in the project, or null. */
   async function byClientRequest(tx: Executor, studioProjectId: string, clientRequestId: string) {
     const [row] = await tx
@@ -513,20 +743,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
       const duplicate = await activeDuplicate(tx, input, args.data as JsonObject);
       if (duplicate !== null) return { run: await mapped(tx, duplicate), reused: true };
     }
-    const [active] = await tx
-      .select({ total: count() })
-      .from(studioRuns)
-      .where(
-        and(
-          eq(studioRuns.studioProjectId, project.id),
-          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
-        ),
-      );
-    if ((active?.total ?? 0) >= STUDIO_LIMITS.activeRunsPerProject) {
-      throw conflict(
-        `A project runs at most ${STUDIO_LIMITS.activeRunsPerProject} runs at a time. Wait for one to finish.`,
-      );
-    }
+    await checkProjectCap(tx, project.id);
     if (input.retryOf !== undefined) {
       const earlier = await getRow(input.retryOf, tx);
       if (earlier === null || earlier.studioProjectId !== project.id) {
@@ -597,6 +814,11 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
         : create(input, actor, tx),
 
     start: (input, actor) => transaction(db, (tx) => start(input, actor, tx)),
+
+    runSkill: (input, actor, tx) =>
+      tx === undefined
+        ? transaction(db, (own) => runSkill(input, actor, own))
+        : runSkill(input, actor, tx),
 
     review: (analysisRunId, actor, options = {}, tx = undefined) =>
       tx === undefined

@@ -164,6 +164,11 @@ export const CreateStudioRunResponseSchema = z.object({
 });
 export type CreateStudioRunResponse = z.infer<typeof CreateStudioRunResponseSchema>;
 
+/** What a skill must produce to run on a stage in the app (phase 2 runs text stages only). */
+export const TEXT_SKILL_OUTPUT_TYPES = ["script", "ideas", "analysis", "research"] as const;
+/** The stages a skill run may write for. */
+export const TEXT_STAGES = ["idea", "research", "script"] as const;
+
 /** Text artifacts a skill run reads by default when the request names none. */
 export const DEFAULT_SKILL_RUN_CONTEXT_ROLES = [
   "analysis.workflow",
