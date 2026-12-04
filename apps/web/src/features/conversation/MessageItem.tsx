@@ -6,6 +6,7 @@ import { RotateCwIcon } from "lucide-react";
 import { memo } from "react";
 import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { ResearchCards } from "./cards/ResearchCards";
 import { Markdown } from "./Markdown";
 import type { PendingMessage, SendVia, TimelineItem } from "./messages";
 import { RunCard, runRefs } from "./RunCard";
@@ -92,7 +93,10 @@ function AssistantHeader({
   );
 }
 
-/** A reply from the studio agent: full width, rendered as markdown, then the tool runs it started. */
+/**
+ * A reply from the studio agent: full width, rendered as markdown, then the tool runs it started
+ * and the research posts and pages it names.
+ */
 export const AssistantMessage = memo(function AssistantMessage({ message }: { message: Message }) {
   const runs = runRefs(message);
   return (
@@ -106,6 +110,7 @@ export const AssistantMessage = memo(function AssistantMessage({ message }: { me
           ))}
         </div>
       ) : null}
+      <ResearchCards message={message} className="mt-2" />
     </div>
   );
 });
@@ -120,12 +125,16 @@ export function DraftMessage({ text, stopped }: { text: string; stopped: boolean
   );
 }
 
-/** System notes and job events, as a quiet centred line. */
+/**
+ * System notes and job events, as a quiet centred line. A research task's end shows the post it
+ * extracted or the page it listed under the line.
+ */
 export const EventMessage = memo(function EventMessage({ message }: { message: Message }) {
   return (
-    <p className="mx-auto max-w-prose text-center text-small text-muted-foreground">
-      {message.content.text}
-    </p>
+    <div className="mx-auto flex w-full max-w-prose flex-col gap-2">
+      <p className="text-center text-small text-muted-foreground">{message.content.text}</p>
+      <ResearchCards message={message} />
+    </div>
   );
 });
 
