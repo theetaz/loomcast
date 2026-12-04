@@ -63,21 +63,29 @@ export const SOURCE_LINK_RULE =
 export function NewProjectDialog({
   workspaceId,
   skill,
+  open: openProp,
+  onOpenChange: onOpenChangeProp,
   children,
 }: {
   workspaceId: string;
   skill?: SkillRef;
-  children: ReactNode;
+  /** Controlled from outside, such as from the address; leave out to open from `children`. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** The trigger button. */
+  children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
   const [formKey, setFormKey] = useState(0);
-  const onOpenChange = (next: boolean) => {
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
     if (next) setFormKey((key) => key + 1);
-    setOpen(next);
+    setOpenState(next);
+    onOpenChangeProp?.(next);
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+    <Dialog open={open} onOpenChange={setOpen}>
+      {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
       <DialogContent className="sm:max-w-120">
         <NewProjectForm
           key={formKey}

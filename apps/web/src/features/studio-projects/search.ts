@@ -2,6 +2,7 @@ import {
   IdSchema,
   type PageStudioProjectsQuery,
   ProgressStepKeySchema,
+  SkillNameSchema,
   STUDIO_LIMITS,
   STUDIO_PROJECT_STATUS_FILTERS,
   type StudioProjectStatusFilter,
@@ -42,6 +43,15 @@ export const ProjectsSearchSchema = z.object({
   view: z.enum(PROJECT_VIEWS).optional().catch(undefined),
   page: pageParam,
   size: sizeParam,
+  /**
+   * `new=1` opens the New project dialog, with `skill` chosen when it names one (the skills
+   * catalogue's Use). Both leave the address once the dialog is open.
+   */
+  new: z
+    .unknown()
+    .transform((value) => (value === 1 || value === true || value === "1" ? true : undefined))
+    .optional(),
+  skill: SkillNameSchema.optional().catch(undefined),
 });
 export type ProjectsSearch = z.infer<typeof ProjectsSearchSchema>;
 

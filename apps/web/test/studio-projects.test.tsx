@@ -211,6 +211,25 @@ describe("new studio project", () => {
     });
   });
 
+  it("opens from a link with a skill chosen and tidies the address", async () => {
+    const { db } = studioSetup();
+    const requests = recordRequests();
+    const { user, router } = renderApp(`${projectsPath}?new=1&skill=vertical-explainer`, db);
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    await waitFor(() => expect(currentPath(router)).toBe(projectsPath));
+    expect(within(dialog).getByRole("radio", { name: "A skill" })).toBeChecked();
+    expect(within(dialog).getByRole("combobox", { name: "Skill" })).toHaveTextContent(
+      "vertical-explainer",
+    );
+    await user.type(within(dialog).getByLabelText("Title"), "Radar explainer");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await screen.findByRole("heading", { level: 1, name: "Radar explainer" });
+    expect(requests.find((request) => request.method === "POST")?.body).toEqual({
+      title: "Radar explainer",
+      skill: { name: "vertical-explainer", version: null },
+    });
+  });
+
   it("needs a title and is not offered in an archived workspace", async () => {
     const { db, workspace } = studioSetup();
     const { user, unmount } = renderApp(projectsPath, db);

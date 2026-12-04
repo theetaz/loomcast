@@ -2,6 +2,7 @@ import type { Workspace } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { NewProjectDialog } from "@/features/studio-projects/NewProjectDialog";
 import { ProjectsHeader } from "@/features/studio-projects/ProjectsHeader";
 import { ProjectsList } from "@/features/studio-projects/ProjectsList";
@@ -29,6 +30,16 @@ function ProjectsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { workspace: workspaceParam } = Route.useParams();
+  // `new=1` (with an optional `skill`) opens New project once, then leaves the address.
+  const [opened, setOpened] = useState(() => (search.new ? { skill: search.skill ?? null } : null));
+  const linked = search.new !== undefined || search.skill !== undefined;
+  useEffect(() => {
+    if (!linked) return;
+    void navigate({
+      search: ({ new: _new, skill: _skill, ...rest }) => rest,
+      replace: true,
+    });
+  }, [linked, navigate]);
   return (
     <WorkspacePage title="Projects">
       {(workspace) => {
@@ -57,6 +68,16 @@ function ProjectsPage() {
                 </Link>
               )}
             />
+            {opened && active ? (
+              <NewProjectDialog
+                workspaceId={workspace.id}
+                open
+                onOpenChange={(open) => {
+                  if (!open) setOpened(null);
+                }}
+                {...(opened.skill ? { skill: { name: opened.skill, version: null } } : {})}
+              />
+            ) : null}
           </ProjectsHeader>
         );
       }}
