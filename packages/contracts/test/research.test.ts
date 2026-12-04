@@ -81,14 +81,27 @@ describe("researchTopicScore", () => {
   });
 });
 
+const PHASE_3_WRITES = [
+  "research.add_page",
+  "research.scan_page",
+  "research.extract_posts",
+  "research.ingest_listing",
+  "research.ingest_intel",
+  "research.put_frames",
+  "research.finalize_frames",
+];
+
 describe("research tools", () => {
   it("keep writes to the owner and open reads to every token with the workspace", () => {
     for (const tool of Object.values(researchTools)) {
       if (tool.scope === "mcp:read") {
         expect([tool.name, tool.jobTokens]).toEqual([tool.name, "allow"]);
-      } else {
-        expect([tool.name, tool.scope, tool.jobTokens]).toEqual([tool.name, "mcp:admin", "deny"]);
+      } else if (tool.scope === "mcp:admin") {
+        expect([tool.name, tool.jobTokens]).toEqual([tool.name, "deny"]);
         expect(tool.description.startsWith("Owner only.")).toBe(true);
+      } else {
+        // Phase 3 writes: pages and scans for people, extractions for Chat, ingest for jobs.
+        expect(PHASE_3_WRITES).toContain(tool.name);
       }
     }
     for (const tool of Object.values(analyticsTools)) {
