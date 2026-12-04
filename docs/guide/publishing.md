@@ -4,7 +4,7 @@ A channel is an account a workspace publishes to: a Facebook Page, an Instagram 
 
 ## Channels
 
-Each workspace manages its own channels in **Workspace settings → Channels**; the workspace's overview links there with **Manage channels**. The sidebar lists the open workspace's channels under **Channels**: click one to open the calendar filtered to it. A dot next to a channel means it needs reconnecting, and a lock means it can only dry-run on this server.
+Each workspace manages its own channels in **Workspace settings → Channels**; the workspace's overview links there with **Manage channels**. The sidebar lists the open workspace's channels under **Channels**, right below **Publish**: click one to open the calendar filtered to it. A dot next to a channel means it needs reconnecting, and a lock means it can only dry-run on this server.
 
 Each row shows the channel's name, its platform and handle, its status and when its access was last checked:
 
@@ -86,11 +86,11 @@ How a post is approved depends on the series' format and the channel:
 | **Publish automatically** | On | A person's approval. |
 | **Wait for approval** | Either | A person's approval. |
 
-A video waiting for a person appears in **Review** and in **Approvals** ([Videos, review and approvals](videos-and-review.md#approvals)). Once approved, its planned posts are queued with the approved version and the video moves to **Scheduled**. If the video is edited after approval (a new script, storyboard or voice), its posts go back to planned until it is approved again, so an unapproved version is never published.
+A video waiting for a person appears in **Review** ([Videos, review and approvals](videos-and-review.md#review)). Once approved, its planned posts are queued with the approved version and the video moves to **Scheduled**. If the video is edited after approval (a new script, storyboard or voice), its posts go back to planned until it is approved again, so an unapproved version is never published.
 
 ## The calendar
 
-**Calendar** in the sidebar shows every post on the open workspace's channels. Drag a post to move it, or fill an open slot.
+**Calendar** in the sidebar, under **Publish**, shows every post on the open workspace's channels. Drag a post to move it, or fill an open slot.
 
 ![The calendar's week view, with published, planned and missed posts](images/calendar.png)
 
@@ -148,7 +148,7 @@ If the banner says "Publishing is paused.", posts that come due wait until publi
 
 ## Analytics
 
-**Analytics** in the sidebar shows how the open workspace's published videos perform, from the platforms' own insights. Only live posts are measured; dry runs are not.
+**Analytics** in the sidebar, under **Publish**, shows how the open workspace's published videos perform, from the platforms' own insights. Only live posts are measured; dry runs are not.
 
 ![Analytics: totals, views over time per platform and the top posts](images/analytics.png)
 

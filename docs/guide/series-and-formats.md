@@ -12,7 +12,7 @@ A series is a run of videos that share one set of rules and publish on a schedul
 
 ## The series list
 
-Open a workspace and choose **Series** in the sidebar, under **Studio**.
+Open a workspace and choose **Series** in the sidebar, under **Plan**.
 
 ![The Series page with two active series, their formats, cadences and next videos](images/series.png)
 
@@ -53,7 +53,7 @@ The header shows the name, the status and the slug, with these buttons:
 
 ### Upcoming videos
 
-The list on the left shows the series' videos that are not published or archived yet, soonest target date first, with their state (for example **Script**, **Voice**, **In review** or **Scheduled**). Press a video to open it, or **Open in library** to see the series in the workspace's **Library**.
+The list on the left shows the series' videos that are not published or archived yet, soonest target date first, with their state (for example **Script**, **Voice**, **In review** or **Scheduled**). Press a video to open it, or **Open in Videos** to see the series' videos in the workspace's **Videos**.
 
 ### The Cadence card
 
@@ -90,7 +90,7 @@ If the workspace has no channels yet, the card links to its channel settings so 
 |---|---|
 | **Pause** | No new videos are planned for its slots. Ideas planned for upcoming slots that have not been started are archived. Videos already in production carry on |
 | **Resume** | Planning starts again from the next slots |
-| **Archive** | The series stops planning videos and moves to the archived list. Its videos stay in the library. There is no button to bring an archived series back |
+| **Archive** | The series stops planning videos and moves to the archived list. Its videos stay. There is no button to bring an archived series back |
 
 Pause and Archive ask you to confirm first. A paused or archived series shows a banner under its header explaining its state.
 

@@ -63,7 +63,7 @@ switches a channel to live in the workspace's channel settings; the server's pub
 also keep every channel in dry run. Each target says which applies (`dryRun`), fixed when the target
 is created.
 
-**Approval.** The owner reviews posts in **Approvals**. Approving queues the post's targets for
+**Approval.** The owner reviews posts in **Review**. Approving queues the post's targets for
 their time; asking for changes or rejecting it keeps it off the calendar. A target still waiting
 for approval when its time comes is `missed`.
 

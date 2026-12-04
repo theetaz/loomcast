@@ -239,7 +239,7 @@ Milestone 1 is done when this passes on the workstation.
 4. Pair the studio agent (**Account settings → Devices → Pair a device**), then run the command
    shown, `pnpm agent pair --server http://localhost:5173 --code …`, and `pnpm agent run`. The
    device shows as online.
-5. Open the workspace's **Chat** from the sidebar (`/w/<slug>/chat`; the workspace opens on
+5. Open the workspace's **Ideas chat** from the sidebar (`/w/<slug>/chat`; the workspace opens on
    **Overview**) and send a message. The `producer.chat` job reaches the agent, a producer
    session answers, the reply streams into the conversation, and it is still there after a
    reload.
@@ -262,7 +262,7 @@ the session-end hook. It is done when this passes on the workstation, on top of 
 [knowledge base guide](knowledge-base.md) describes each part.
 
 1. **A producer chat saves a brainstorm through MCP, and it appears live.** Open a workspace's
-   **Knowledge** page (`/w/<slug>/kb`) in one browser tab and its **Chat** in another. In the chat,
+   **Knowledge** page (`/w/<slug>/kb`) in one browser tab and its **Ideas chat** in another. In the chat,
    ask the studio agent to brainstorm a few hooks and save them to the knowledge base. The producer
    session calls `kb.save_brainstorm` with its job token, and the entry appears on the Knowledge
    page without a reload.
@@ -382,7 +382,7 @@ Milestone 4 is done when this passes on the workstation, on top of the M3 setup 
    it: the post turns **Queued** and the item **Scheduled**, with a system review in its history.
 5. **Approval mode holds.** Add a second planning channel with **Approval** on and switch it on
    for the series too, or use a series whose format says **Wait for approval**. Its video waits in
-   **Approvals** with the time left before its slot; its post stays **Planned**. Approve it there
+   **Review** with the time left before its slot; its post stays **Planned**. Approve it there
    and the post turns **Queued**. A video left unapproved past its slot shows under **Missed
    posts**, where it can be rescheduled.
 6. **Drag rescheduling works.** Drag a planned post to another day or time on the calendar. It
@@ -430,7 +430,7 @@ a slot a few minutes ahead instead of the next hour.
 | Production stops before the voice with `voice_not_configured` | The format has no voice ID. Set one in the format editor and produce again |
 | A voice or render job fails | See the [studio runtime troubleshooting](studio-runtime.md#troubleshooting) |
 | A series has slots but nothing appears on the calendar | It has no channel switched on, the series is paused, or the slot is less than two minutes away. Switch a channel on in the series' **Channels** card |
-| A post turns **Missed** | Its time came before its video was approved (or produced). Approve the video and reschedule the post from **Approvals → Missed posts** |
+| A post turns **Missed** | Its time came before its video was approved (or produced). Approve the video and reschedule the post from **Review → Missed posts** |
 | A channel's **Dry run** switch is locked (`409 dry_run_locked` from the API) | Its tooltip says why: the server is in `PUBLISHING_MODE=dry-run`, or the channel is a planning channel or needs reconnecting. See [dry-run and going live](scheduling-and-publishing.md#dry-run-and-going-live) |
 | Due posts stay **Queued** | Publishing is paused (`PUBLISHING_ENABLED=false`) or the scheduler is off (`SCHEDULER_ENABLED=false`); **Account settings → Scheduler** shows its last run |
 | A task shows in **Account settings → Scheduler** as dead | Every attempt failed. Read its last error, fix the cause and use **Retry** |

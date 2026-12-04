@@ -28,7 +28,7 @@ pnpm dev                             # API and web app on http://localhost:5173
 
 Sign in, then pair the studio agent (**Account settings → Devices → Pair a device**) and start it
 with `pnpm agent run`. The producer runtime must be signed in on the Mac: a chat message in a
-workspace's **Chat** should get a reply.
+workspace's **Ideas chat** should get a reply.
 
 ## 2. Render tools
 
@@ -92,7 +92,7 @@ unchanged files publishes nothing new.
    **Save version**. The version history shows version 2.
 2. **Idea.** On the series page choose **New idea**, give it a title and a pitch, and **Add
    idea**.
-3. **Produce.** In the workspace's **Library**, open the idea's actions menu and choose
+3. **Produce.** In the workspace's **Videos**, open the idea's actions menu and choose
    **Produce through review** (or **Produce** on its page). On the item page the job banner shows
    each step: script, storyboard (producer sessions), voice and render (the studio runtime, with
    progress every 10%). The item reaches **In review** with version 5.

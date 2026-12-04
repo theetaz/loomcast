@@ -6,7 +6,7 @@ Loomcast helps you plan, produce, review and publish short vertical videos for I
 
 Loomcast is a control plane. It has two halves:
 
-- **The web app** is where you plan, review, schedule and publish. It is organised by workspace: one workspace per brand, each with its own channels, calendar, library, review queue, analytics, knowledge base, series and research.
+- **The web app** is where you plan, review, schedule and publish. It is organised by workspace: one workspace per brand, each with its own videos, review, calendar, channels, analytics, ideas chat, knowledge base, series and research.
 - **The studio agent** is a small program that runs on a paired Mac. It does the producing: it researches and chats with you through the producer session, writes scripts, cuts storyboards, records the voice with the voice provider (ElevenLabs) and renders the final MP4.
 
 Nothing heavy runs on the server. The server keeps the records, hands work to the studio agent as jobs, stores the finished media and sends posts to the platforms at their slots. When the studio agent is offline, work waits in a queue and starts as soon as it reconnects.
@@ -41,7 +41,7 @@ Each link works once. Invitation links last 7 days and reset links 24 hours; the
 
 ## A tour of the screen
 
-Loomcast is organised by workspace. A workspace is one brand, such as "Unfolded" or "Maths is Beautiful", and holds that brand's channels, calendar, library, review queue, approvals, analytics, chat, knowledge base, series and competitor research. Everyone who can sign in sees every workspace. See [Workspaces and the producer chat](workspaces.md).
+Loomcast is organised by workspace. A workspace is one brand, such as "Unfolded" or "Maths is Beautiful", and holds that brand's videos, review, calendar, channels, analytics, ideas chat, knowledge base, series and competitor research. Everyone who can sign in sees every workspace. See [Workspaces and the producer chat](workspaces.md).
 
 After you sign in, Loomcast opens the workspace you last worked in, on its overview. The first time, or when there is no active workspace yet, it opens the workspaces list, where you create one.
 
@@ -51,33 +51,39 @@ After you sign in, Loomcast opens the workspace you last worked in, on its overv
 
 The top of the sidebar is the **workspace switcher**: the open workspace's icon and name. Press it to switch to another workspace, to see **All workspaces**, or to create a **New workspace…**.
 
-Below it are the pages of the open workspace:
+Below it are the pages of the open workspace. **Overview** comes first, then the work in three groups, the daily jobs first:
 
-| Item | What it is for |
-|---|---|
-| **Overview** | The workspace's description, counts, recent knowledge and conversations, and its channels |
-| **Calendar** | Planned and queued posts on the workspace's channels and the open slots, by week or month |
-| **Library** | The workspace's videos, with search and filters by state, series and target date |
-| **Review** | The workspace's videos waiting for a decision, nearest target date first |
-| **Approvals** | Videos that must be approved before their slot, and missed posts |
-| **Analytics** | How the workspace's published posts perform |
+| Group | Item | What it is for |
+|---|---|---|
+| | **Overview** | Today's posts, what needs you, how the workspace is doing, recent knowledge and conversations, and its channels |
+| **Make** | **Videos** | Every video and post of the workspace, from first idea to published. Its tabs: **All videos** (search and filters by state, series and target date), **Production** (how each video is being made, step by step) and **Skills & tools** (what the videos were made with) |
+| **Make** | **Review** | Videos waiting for your decision, nearest slot first, and posts that missed their slot. The number beside it counts the videos waiting |
+| **Publish** | **Calendar** | Planned and queued posts on the workspace's channels and the open slots, by week or month |
+| **Publish** | **Analytics** | How the workspace's published posts perform |
+| **Plan** | **Ideas chat** | Brainstorm with the studio agent: find ideas, research a topic, draft a script |
+| **Plan** | **Knowledge** | Notes, references and decisions the studio agent reads when it writes |
+| **Plan** | **Competitors** | Accounts worth learning from, and scans of their most popular videos |
+| **Plan** | **Series** | Recurring shows, each with a format, a voice and a publishing rhythm |
 
-Under **Studio** are the production tools: **Chat** (the producer chat), **Knowledge** (the knowledge base), **Series** (series and their formats) and **Competitors** (competitor research).
+Rest the pointer on a row, or move to it with the keyboard, to see what it opens.
 
-Below them, **Channels** lists the workspace's social accounts. Pressing a channel opens the calendar filtered to that channel. A lock icon means the platform can only dry-run on this server; an amber dot means the channel needs reconnecting. The settings icon next to the heading opens **Workspace settings → Channels**.
+**Channels**, right under **Publish**, lists the workspace's social accounts. Pressing a channel opens the calendar filtered to that channel. A lock icon means the platform can only dry-run on this server; an amber dot means the channel needs reconnecting. The settings icon next to the heading opens **Workspace settings → Channels**.
 
-At the bottom of the sidebar:
+**Workspace settings** ends the workspace's pages. It holds the open workspace's name, description, icon, colour, time zone and archiving (**General**), its **Channels** and its **API clients** (owner only). See [Settings](settings.md#workspace-settings).
 
-- **Workspace settings** holds the open workspace's name, description, icon, colour, time zone and archiving (**General**), its **Channels** and its **API clients** (owner only). See [Settings](settings.md#workspace-settings).
+Everything above the line at the bottom of the sidebar belongs to the open workspace. Below the line are the pages that are the same in every workspace:
+
 - **Guide** opens these pages. Each page lists its sections under **On this page**, and the command palette finds guide pages too: type a word such as "pair" or "offline".
-- **Account settings** holds what is not part of any one workspace: devices, access tokens, members (owner only) and the scheduler. See [Settings](settings.md#account-settings).
-- **The user menu** (your name and email) has the **Theme** choice (**Light**, **Dark** or **System**) and **Log out**.
+- **Agent skills** lists the skills and recipes agents follow when they make videos, with their versions, their files and the videos each one helped make.
+- **Account settings** holds what is not part of any one workspace: devices, access tokens, members (owner only), clocks and the scheduler. See [Settings](settings.md#account-settings).
+
+At the very bottom, **Studio agent** and **Publishing** show whether a studio agent is online and whether posts go out live or as dry runs, and **the user menu** (your name and email) has the **Theme** choice (**Light**, **Dark** or **System**) and **Log out**.
 
 The button at the top left of the page hides or shows the sidebar (⌘B, or Ctrl+B).
 
 ### The top bar
 
-- **Breadcrumbs** show where you are, for example Rust in 60 seconds / Chat. Each part is a link.
+- **Breadcrumbs** show where you are, for example Rust in 60 seconds / Ideas chat. Each part is a link.
 - **Search or jump to…** opens the command palette. Press ⌘K (Ctrl+K on Windows and Linux) from anywhere. Type to find pages, workspaces, videos, knowledge base entries and guide pages, or to run actions such as **New workspace** and switching the theme.
 - **The studio status pill** shows **Studio online** when at least one paired studio agent is connected, **Studio offline** when none is, and **No studio** when none has been paired yet. Hover over it for details; press it to open **Account settings → Devices**.
 
@@ -115,4 +121,4 @@ Do these once, in this order. Each step links to the page with the details.
 4. **Add a series.** In **Series**, create a series, set its format and switch on the channels it publishes to. See [Series and formats](series-and-formats.md).
 5. **Add knowledge.** Save reference videos, decisions and brainstorms in **Knowledge**, so the studio agent writes in your voice from the first script. See [The knowledge base](knowledge-base.md).
 
-Repeat steps 2 to 5 for each further brand. When the pill shows **Studio online**, send a first message in the workspace's **Chat** to check that the studio agent answers. If something does not work, see [Troubleshooting](troubleshooting.md).
+Repeat steps 2 to 5 for each further brand. When the pill shows **Studio online**, send a first message in the workspace's **Ideas chat** to check that the studio agent answers. If something does not work, see [Troubleshooting](troubleshooting.md).

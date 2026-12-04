@@ -12,7 +12,7 @@ Each client belongs to the workspace it was created in, and can only be given th
 |---|---|
 | **No access** | Nothing. The client cannot see the channel at all |
 | **Read** | See the channel and the status, links, errors and metrics of its posts |
-| **Write** | Also schedule posts on it. Each post waits in **Approvals** until you approve it |
+| **Write** | Also schedule posts on it. Each post waits in **Review** until you approve it |
 | **Publish** | Also approve its own posts. They are scheduled at once and go out at their time |
 
 A post on several channels needs at least **Write** on all of them, and it is approved on your behalf only with **Publish** on all of them. A channel with **Requires approval** switched on keeps every post for you, whatever the client's level, and a channel in dry run only records what it would send. Approving, editing and rejecting a client's posts work as for any other post (see [Videos, review and approvals](videos-and-review.md)).
@@ -43,6 +43,6 @@ Select the bin icon on the client's row, then **Revoke client**. Its key stops w
 
 ## Keep an eye on it
 
-- Posts a client creates show in **Approvals** (with **Write**) and on the calendar like any other.
+- Posts a client creates show in **Review** (with **Write**) and on the calendar like any other.
 - Every request a client makes that changes something is recorded in the audit log under the client, and the changes it makes in your name are recorded too.
 - If a client's posts look wrong, set its channels to **Read** or revoke it, then cancel its open posts in the calendar.

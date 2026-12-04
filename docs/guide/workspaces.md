@@ -1,6 +1,6 @@
 # Workspaces and the producer chat
 
-A workspace is one brand, for example "Unfolded" or "Maths is Beautiful". Everything for that brand lives inside it: its channels, calendar, library, review queue, approvals, analytics, chat, knowledge base, series and formats, competitors and API clients. This page covers opening and switching workspaces, creating one, the overview, the workspace's own settings (name, description, icon, colour and time zone), archiving, and the **Chat** page where you talk to the producer session on the studio agent.
+A workspace is one brand, for example "Unfolded" or "Maths is Beautiful". Everything for that brand lives inside it: its videos, review, calendar, channels, analytics, ideas chat, knowledge base, series and formats, competitors and API clients. This page covers opening and switching workspaces, creating one, the overview, the workspace's own settings (name, description, icon, colour and time zone), archiving, and the **Ideas chat** page where you talk to the producer session on the studio agent.
 
 ## What a workspace holds
 
@@ -9,8 +9,8 @@ Each workspace has its own:
 | Part | What it is | See |
 |---|---|---|
 | **Channels** | The Facebook Pages, Instagram accounts and Threads profiles the brand publishes to. A channel belongs to exactly one workspace | [Channels, calendar and publishing](publishing.md) |
-| **Calendar**, **Library**, **Review**, **Approvals** and **Analytics** | The brand's posts, videos, decisions and results | [Videos, review and approvals](videos-and-review.md) |
-| **Chat** and **Knowledge** | Conversations with the producer session, and the ideas, references and decisions it reads | Below, and [The knowledge base](knowledge-base.md) |
+| **Videos**, **Review**, **Calendar** and **Analytics** | The brand's videos and posts, decisions, schedule and results | [Videos, review and approvals](videos-and-review.md) and [Channels, calendar and publishing](publishing.md) |
+| **Ideas chat** and **Knowledge** | Conversations with the producer session, and the ideas, references and decisions it reads | Below, and [The knowledge base](knowledge-base.md) |
 | **Series** and formats | Runs of videos with shared rules and a cadence | [Series and formats](series-and-formats.md) |
 | **Competitors** | Profiles you follow and what their videos do | [Competitor research](competitor-research.md) |
 | **API clients** | Other backends that post on the workspace's channels | [API clients](api-clients.md) |
@@ -25,9 +25,9 @@ Loomcast always works inside one workspace at a time. Its pages live under `/w/<
 - **The switcher** at the top of the sidebar shows the open workspace's icon and name. Press it to see the active workspaces (a tick marks the open one), **All workspaces** and **New workspace…**. Picking a workspace opens its overview.
 - **The command palette** (⌘K, or Ctrl+K) finds workspaces by name or slug from anywhere.
 
-The sidebar items below the switcher (**Overview**, **Calendar**, **Library**, **Review**, **Approvals**, **Analytics**, and under **Studio**: **Chat**, **Knowledge**, **Series** and **Competitors**) all open pages of the open workspace, and so does the **Channels** list under them.
+The sidebar items below the switcher all open pages of the open workspace: **Overview**; under **Make**, **Videos** and **Review**; under **Publish**, **Calendar** and **Analytics**, with the **Channels** list; under **Plan**, **Ideas chat**, **Knowledge**, **Competitors** and **Series**; and **Workspace settings**. The items below the line at the bottom (**Guide**, **Agent skills** and **Account settings**) are the same in every workspace. See [the sidebar](getting-started.md#the-sidebar).
 
-Links saved before workspaces had their own addresses still work. Old addresses such as `/projects/<slug>/kb`, `/workspaces/<slug>/kb`, `/calendar`, `/library`, `/review` or `/settings/channels` open the same page in a workspace.
+Links saved before workspaces had their own addresses still work. Old addresses such as `/projects/<slug>/kb`, `/workspaces/<slug>/kb`, `/calendar`, `/library`, `/review`, `/approvals` or `/settings/channels` open the same page in a workspace.
 
 ## The workspaces list
 
@@ -58,12 +58,12 @@ A "Workspace created" message appears and the new workspace opens on its overvie
 - **About** holds the description. Press **Edit** to change it, then **Save** (or ⌘Enter). Escape cancels.
 - The counts show **Conversations**, **Knowledge entries**, **Tags** and **Last change**.
 - **Recent knowledge** lists the latest knowledge base entries; **Open knowledge** opens the knowledge base.
-- **Recent conversations** lists the latest chats; press one to open it in **Chat**.
+- **Recent conversations** lists the latest chats; press one to open it in **Ideas chat**.
 - **Channels** lists the workspace's channels with their platform and status. Press one to open the calendar filtered to it, or **Manage channels** to open the channel settings.
 
 ## Workspace settings
 
-**Workspace settings** at the bottom of the sidebar (or **Settings** on the overview) holds the settings of the open workspace. It has three tabs: **General**, **Channels** and **API clients**. **API clients** is shown only to the owner. **Channels** and **API clients** are described in [Settings](settings.md#workspace-settings).
+**Workspace settings**, the last of the workspace's items in the sidebar (or **Settings** on the overview), holds the settings of the open workspace. It has three tabs: **General**, **Channels** and **API clients**. **API clients** is shown only to the owner. **Channels** and **API clients** are described in [Settings](settings.md#workspace-settings).
 
 **General** has these cards:
 
@@ -91,9 +91,9 @@ The workspace leaves the switcher and moves to the archived part of the workspac
 
 ## The producer chat
 
-**Chat** in the sidebar is where you work with the studio agent in plain language. Each message you send becomes a job. The studio agent on your Mac picks it up and runs one turn of a producer session inside the workspace's own folder on the Mac, and the reply streams back into the conversation as it is written.
+**Ideas chat** in the sidebar, under **Plan**, is where you work with the studio agent in plain language. Each message you send becomes a job. The studio agent on your Mac picks it up and runs one turn of a producer session inside the workspace's own folder on the Mac, and the reply streams back into the conversation as it is written.
 
-![A conversation in Chat: the list of conversations on the left, and a reply from the studio agent with a draft script, a code block and a table](images/workspace-chat.png)
+![A conversation in Ideas chat: the list of conversations on the left, and a reply from the studio agent with a draft script, a code block and a table](images/workspace-chat.png)
 
 ### Starting and continuing a conversation
 
@@ -118,7 +118,7 @@ In a chat turn the producer session can:
 
 Use the chat to research a topic, brainstorm angles and hooks, draft or rework a script, plan a run of videos, or record a decision so that later scripts follow it. Ask it to save what you agreed ("save these five hooks as a brainstorm") and it appears in **Knowledge**.
 
-The chat does not produce videos by itself. To turn an idea into a video, add it with **New idea** in the **Library** or on a series, then produce it. See [Videos and review](videos-and-review.md).
+The chat does not produce videos by itself. To turn an idea into a video, add it with **New idea** in **Videos** or on a series, then produce it. See [Videos and review](videos-and-review.md).
 
 ### The status line
 
