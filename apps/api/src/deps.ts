@@ -1,5 +1,6 @@
 import type { ServerType } from "@hono/node-server";
-import type { Database } from "@loomcast/db";
+import type { DevicesCapacity, StudioRunWait } from "@loomcast/contracts";
+import type { Database, JobRow } from "@loomcast/db";
 import type { Hono } from "hono";
 import type { Config } from "./env";
 import type { Alert } from "./lib/alerts";
@@ -50,6 +51,17 @@ export interface Presence {
   connectedDevices(): ReadonlySet<string>;
 }
 
+/**
+ * The studio agents' slots and load, and why a queued job waits. The devices module replaces the
+ * methods of the default (no device online, every job waits for an agent) when the bridge runs.
+ * `waitFor` is asked only about queued jobs whose `not_before` has passed.
+ */
+export interface CapacityReader {
+  /** Every paired device's load and the queue, for all users. */
+  snapshot(): DevicesCapacity;
+  waitFor(job: JobRow): StudioRunWait | null;
+}
+
 /** What every module's `register` receives: the app deps plus the shared services and guards. */
 export interface ModuleDeps extends AppDeps {
   /**
@@ -75,6 +87,7 @@ export interface ModuleDeps extends AppDeps {
   hooks: JobHooks;
   auth: AuthGuards;
   presence: Presence;
+  capacity: CapacityReader;
   /** Object storage: presigned URLs, verification reads and `promoteToPublic` for the publisher. */
   storage: Storage;
   /** Uploads, verification and downloads of stored files, shared by REST and the MCP tools. */

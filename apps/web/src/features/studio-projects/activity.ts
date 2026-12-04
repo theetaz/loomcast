@@ -4,7 +4,7 @@ import {
   type StudioProjectDetail,
   type StudioRun,
 } from "@loomcast/contracts";
-import { toolCommand } from "./format";
+import { runLabel } from "./run-words";
 
 /** One line of a project's activity feed. */
 export interface ActivityEntry {
@@ -30,7 +30,7 @@ function actor(ref: ActorRef): string {
  * The activity of a project, newest first, read from the rows the page already has: the project
  * created, sources added, runs queued, started and finished, notes and files added, and stages
  * started and done. Who did it is a person, an agent's token name, or the studio Mac that ran a
- * tool.
+ * tool (by its name, such as "Mac mini").
  */
 export function buildActivity(detail: StudioProjectDetail): ActivityEntry[] {
   const { project, sources, runs, notes, artifacts } = detail;
@@ -58,10 +58,12 @@ export function buildActivity(detail: StudioProjectDetail): ActivityEntry[] {
     });
   }
   for (const run of runs) {
-    const command = toolCommand(run.tool);
+    const command = runLabel(run);
     const on = sourceTitle(run.sourceId);
     const requester = `${actor(run.requestedBy)}${VIA[run.requestedVia]}`;
-    const runner = run.executor === "external" ? actor(run.requestedBy) : "Studio Mac";
+    // The Mac that ran it, by name, once one took it.
+    const runner =
+      run.executor === "external" ? actor(run.requestedBy) : (run.device?.name ?? "Studio Mac");
     entries.push({
       id: `run:${run.id}:queued`,
       at: run.createdAt,

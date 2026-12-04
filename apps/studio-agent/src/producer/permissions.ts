@@ -1,8 +1,15 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
+import { isChatArtifactRole } from "@loomcast/contracts";
 import { type CommandScope, checkCommand } from "../production/command-guard";
-import { allowedMcpTools, isMcpToolName, MCP_SERVER_NAME, type ProducerJobType } from "./mcp";
+import {
+  allowedMcpTools,
+  isMcpToolName,
+  MCP_SERVER_NAME,
+  type ProducerJobType,
+  platformToolOf,
+} from "./mcp";
 
 /**
  * The built-in tools a producer session can use at most. Everything else is denied, and Bash only
@@ -36,6 +43,11 @@ export const BUILTIN_TOOLS = {
   "content.write_script": ["Read", "Glob", "Grep"],
   "content.storyboard": ["Read", "Glob", "Grep", "Bash"],
   "content.revise": ["Read", "Glob", "Grep"],
+  // Looks at the storyboard and contact sheets inside the analysis folder, nothing more.
+  "studio.review": ["Read", "Glob"],
+  // Reads its context folder of materialised artifacts; writes go through the MCP tools.
+  "studio.run_skill": ["Read", "Glob", "Grep"],
+  "studio.skill_draft": ["Read", "Glob", "Grep"],
 } as const satisfies Record<ProducerJobType, readonly ProducerTool[]>;
 
 const SESSION_LABELS: Record<ProducerJobType, string> = {
@@ -45,6 +57,9 @@ const SESSION_LABELS: Record<ProducerJobType, string> = {
   "content.write_script": "script session, which is read-only",
   "content.storyboard": "storyboard session, which is read-only",
   "content.revise": "revision session, which is read-only",
+  "studio.review": "eye review session, which is read-only",
+  "studio.run_skill": "skill run session, which writes only through its own run",
+  "studio.skill_draft": "skill author session, which writes only its own draft",
 };
 
 /** Sessions whose reads and searches may not leave the workspace folder. */
@@ -54,6 +69,9 @@ const CONFINED_READ_JOBS: ReadonlySet<ProducerJobType> = new Set<ProducerJobType
   "content.write_script",
   "content.storyboard",
   "content.revise",
+  "studio.review",
+  "studio.run_skill",
+  "studio.skill_draft",
 ]);
 
 /** The longest a guarded command may run, in milliseconds. */
@@ -79,6 +97,18 @@ export interface ToolGuardOptions {
    * denied even in a storyboard session.
    */
   readonly commandScope?: CommandScope;
+  /** The project, run and draft a skill run's MCP writes are confined to. */
+  readonly mcpScope?: McpScope;
+}
+
+/**
+ * What a session's MCP calls are confined to. A skill run may read and write only its own
+ * project, add artifacts only to its own run, and touch only its own draft.
+ */
+export interface McpScope {
+  readonly studioProjectId?: string;
+  readonly runId?: string;
+  readonly draftId?: string;
 }
 
 /** Where an MCP tool comes from, as the runtime reports it to the permission callback. */
@@ -131,7 +161,10 @@ export async function checkToolUse(
   const jobType = options.jobType ?? "producer.chat";
   const label = SESSION_LABELS[jobType];
   if (isMcpToolName(toolName)) {
-    return checkMcp(jobType, label, toolName, input, mcpServer);
+    const decision = checkMcp(jobType, label, toolName, input, mcpServer);
+    return decision.behavior === "allow"
+      ? checkMcpInput(jobType, toolName, input, options.mcpScope)
+      : decision;
   }
   if (!isProducerTool(toolName) || !builtinToolsFor(jobType).includes(toolName)) {
     return deny(`The ${toolName} tool is not available in a ${label}.`);
@@ -195,6 +228,62 @@ function checkMcp(
     return allow(input);
   }
   return deny(`The ${toolName} MCP tool is not available in a ${label}.`);
+}
+
+/** A chat session adds text only: a script version (`script.draft`) or notes (`notes.*`). */
+function checkChatArtifact(input: Record<string, unknown>): PermissionResult {
+  if (input.upload !== undefined || typeof input.text !== "string") {
+    return deny("Chat adds text artifacts only; put the text in `text`.");
+  }
+  if (typeof input.role !== "string" || !isChatArtifactRole(input.role)) {
+    return deny("Chat may add a script version (role script.draft) or notes (notes.*) only.");
+  }
+  return allow(input);
+}
+
+/** Platform tools whose input names a skill draft. */
+const DRAFT_TOOLS: ReadonlySet<string> = new Set(["skill.get_draft", "skill.save_draft"]);
+
+/** Platform tools whose input names the project they act on. */
+const PROJECT_TOOLS: ReadonlySet<string> = new Set([
+  "studio.get_project",
+  "studio.add_artifact",
+  "studio.add_note",
+]);
+
+/**
+ * The arguments of an allowed platform MCP call. In a skill run: the project is the run's own,
+ * an artifact is text added to the run's own run, and a draft is the run's own draft. The server
+ * checks the job token too; this keeps a prompt-injected call from even being sent.
+ */
+function checkMcpInput(
+  jobType: ProducerJobType,
+  toolName: string,
+  input: Record<string, unknown>,
+  scope: McpScope | undefined,
+): PermissionResult {
+  const tool = platformToolOf(toolName);
+  if (jobType === "producer.chat" && tool === "studio.add_artifact") {
+    return checkChatArtifact(input);
+  }
+  if ((jobType !== "studio.run_skill" && jobType !== "studio.skill_draft") || tool === undefined) {
+    return allow(input);
+  }
+  if (DRAFT_TOOLS.has(tool) && (scope?.draftId === undefined || input.draftId !== scope.draftId)) {
+    return deny(`${tool} may touch only this run's draft, ${scope?.draftId ?? "none"}.`);
+  }
+  if (PROJECT_TOOLS.has(tool) && input.studioProjectId !== scope?.studioProjectId) {
+    return deny(`${tool} may act only on this run's project, ${scope?.studioProjectId ?? "none"}.`);
+  }
+  if (tool === "studio.add_artifact") {
+    if (input.upload !== undefined || typeof input.text !== "string") {
+      return deny("A skill run adds text artifacts only; put the text in `text`.");
+    }
+    if (input.runId !== scope?.runId) {
+      return deny(`Add artifacts to this run: pass runId ${scope?.runId ?? "(none)"}.`);
+    }
+  }
+  return allow(input);
 }
 
 async function checkWrite(

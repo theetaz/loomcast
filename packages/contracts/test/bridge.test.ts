@@ -219,6 +219,49 @@ describe("bridge parsing", () => {
     });
   });
 
+  it("accepts a hello with or without capabilities", () => {
+    const capabilities = {
+      slots: { producer: 1, render: 0, tool: 2 },
+      cm: { version: "0.20.0" },
+      tools: ["cm.download", "cm.decode", "cm.analyze"],
+    };
+    const withCapabilities = { ...agentDrafts.hello.payload, capabilities };
+    const parsed = parseAgentMessage(frame("hello", withCapabilities));
+    expect(parsed.ok && parsed.message.type === "hello" && parsed.message.payload).toMatchObject({
+      capabilities,
+    });
+    const old = parseAgentMessage(frame("hello", agentDrafts.hello.payload));
+    expect(old.ok && old.message.type === "hello" && old.message.payload.capabilities).toBe(
+      undefined,
+    );
+    const noCm = { ...withCapabilities, capabilities: { ...capabilities, cm: null } };
+    expect(parseAgentMessage(frame("hello", noCm)).ok).toBe(true);
+    for (const bad of [
+      { ...capabilities, tools: ["cm.analyze", "cm.analyze"] },
+      { ...capabilities, tools: ["rm -rf /"] },
+      { ...capabilities, slots: { producer: -1, render: 0, tool: 1 } },
+    ]) {
+      expect(parseAgentMessage(frame("hello", { ...withCapabilities, capabilities: bad })).ok).toBe(
+        false,
+      );
+    }
+  });
+
+  it("carries a retry hint on job.fail, and old agents send none", () => {
+    const error = { code: "rate_limited", message: "429", retryable: true, retryAfterS: 90 };
+    const parsed = parseAgentMessage(frame("job.fail", { jobId: ids.job, error }));
+    expect(parsed.ok && parsed.message.type === "job.fail" && parsed.message.payload.error).toEqual(
+      error,
+    );
+    expect(parseAgentMessage(frame("job.fail", agentDrafts["job.fail"].payload)).ok).toBe(true);
+    for (const retryAfterS of [-1, 86_401]) {
+      expect(
+        parseAgentMessage(frame("job.fail", { jobId: ids.job, error: { ...error, retryAfterS } }))
+          .ok,
+      ).toBe(false);
+    }
+  });
+
   it("rejects a hello for another protocol version", () => {
     const hello = { ...agentDrafts.hello.payload, protocol: 2 };
 

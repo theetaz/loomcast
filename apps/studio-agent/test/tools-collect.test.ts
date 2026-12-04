@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   CollectError,
   type CollectedOutput,
+  cmWarnings,
   collectOutputs,
   renderTranscript,
+  runWarnings,
   spread,
 } from "../src/tools/collect";
 import { tempDir } from "./production-fakes";
@@ -148,12 +150,17 @@ describe("collecting a run's outputs", () => {
     ).rejects.toMatchObject({ code: "output_outside_root" });
   });
 
-  it("fails without a required file and skips missing optional ones", async () => {
+  it("names a missing required file, keeps the others and skips missing optional ones", async () => {
     const root = tempDir("loomcast-cm-root-");
     write(root, `${ITEM}/analysis/VIDEO.md`, "# video");
-    await expect(
-      collectOutputs({ tool: "cm.analyze", output: ANALYZE_OUTPUT, cmRoot: root, target: "url" }),
-    ).rejects.toMatchObject({ code: "output_missing" });
+    const partial = await collectOutputs({
+      tool: "cm.analyze",
+      output: ANALYZE_OUTPUT,
+      cmRoot: root,
+      target: "url",
+    });
+    expect(partial.missing).toEqual(["workflow.md"]);
+    expect(roles(partial.outputs)).toEqual(["analysis.video:VIDEO.md"]);
 
     write(root, `${ITEM}/analysis/workflow.md`, "# workflow");
     const collection = await collectOutputs({
@@ -166,6 +173,32 @@ describe("collecting a run's outputs", () => {
       "analysis.workflow:workflow.md",
       "analysis.video:VIDEO.md",
     ]);
+    expect(collection.missing).toEqual([]);
+  });
+
+  it("reads cm's warnings and adds output_skipped for outputs left on the Mac", () => {
+    const output = {
+      warnings: [
+        { code: "stems_failed", message: "Voice, music and effects were not separated" },
+        { code: "ocr_failed", message: "x".repeat(400) },
+        { code: "Not A Code", message: "dropped" },
+        "not an object",
+      ],
+    };
+    const warnings = runWarnings(output, ["report.md: larger than 512 KiB"]);
+    expect(warnings.map((warning) => warning.code)).toEqual([
+      "stems_failed",
+      "ocr_failed",
+      "output_skipped",
+    ]);
+    expect(warnings[1]?.message).toHaveLength(300);
+    expect(warnings[2]?.message).toBe("report.md: larger than 512 KiB");
+    expect(cmWarnings({ warnings: null })).toEqual([]);
+    expect(cmWarnings(null)).toEqual([]);
+    const many = {
+      warnings: Array.from({ length: 80 }, () => ({ code: "no_speech", message: "" })),
+    };
+    expect(runWarnings(many, ["a"])).toHaveLength(50);
   });
 
   it("leaves text over the cap on the Mac", async () => {

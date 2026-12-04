@@ -8,6 +8,7 @@ import type {
   JobType,
 } from "@loomcast/contracts";
 import type { Logger } from "./logger";
+import { CmAvailability } from "./tools/availability";
 
 /** A job as a handler sees it: the payload is already validated against the registry. */
 export type RunningJob<T extends JobType> = Omit<AssignedJob, "type" | "payload"> & {
@@ -71,15 +72,31 @@ export class JobFailure extends Error {
   override readonly name = "JobFailure";
   readonly code: string;
   readonly retryable: boolean;
+  /**
+   * `cm`'s hint of how long to wait before trying again, in seconds. It rides along with the
+   * error (`JobError.retryAfterS`) so the server's retry policy prefers it over its own delays.
+   */
+  readonly retryAfterS: number | undefined;
 
-  constructor(code: string, message: string, retryable = false) {
+  constructor(
+    code: string,
+    message: string,
+    retryable = false,
+    options: { readonly retryAfterS?: number } = {},
+  ) {
     super(message);
     this.code = code;
     this.retryable = retryable;
+    this.retryAfterS = options.retryAfterS;
   }
 
   toJobError(): JobError {
-    return { code: this.code, message: this.message, retryable: this.retryable };
+    return {
+      code: this.code,
+      message: this.message,
+      retryable: this.retryable,
+      ...(this.retryAfterS === undefined ? {} : { retryAfterS: this.retryAfterS }),
+    };
   }
 }
 
@@ -88,6 +105,8 @@ export class JobFailure extends Error {
  * command taken from a job payload.
  */
 export class HandlerRegistry {
+  /** The working `cm` and the runnable tools taken, reported in `hello.capabilities`. */
+  readonly cm = new CmAvailability();
   // Invariant: the handler stored under type `T` is a `Handler<T>`; `register` enforces it.
   readonly #handlers = new Map<JobType, unknown>();
 

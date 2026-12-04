@@ -1,10 +1,13 @@
 import {
   CreateStudioArtifactUploadRequestSchema,
   CreateStudioCommentRequestSchema,
+  CreateStudioLibraryItemRequestSchema,
   CreateStudioNoteRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
+  CreateStudioSkillRunRequestSchema,
   CreateStudioSourceRequestSchema,
+  CreateStudioTextArtifactRequestSchema,
   PageStudioProjectsQuerySchema,
   routes,
   SetStudioPipelineRequestSchema,
@@ -18,6 +21,7 @@ import type { ModuleDeps } from "../../deps";
 import { notFound, validationFailed } from "../../lib/errors";
 import { idParam, issueDetails, readJson } from "../../lib/http";
 import type { AppEnv } from "../../types";
+import { contentServiceFor } from "../content";
 import { serviceFor } from "../content/support";
 import { userStudioActor } from "./actor";
 import { createRunExecutor } from "./executor";
@@ -77,7 +81,11 @@ export {
  */
 export function studioServiceFor(deps: ModuleDeps): StudioService {
   return serviceFor(deps, "studio", () =>
-    createStudioService({ ...deps, runExecutor: createRunExecutor(deps) }),
+    createStudioService({
+      ...deps,
+      runExecutor: createRunExecutor(deps),
+      content: contentServiceFor(deps),
+    }),
   );
 }
 
@@ -162,8 +170,24 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   router.post(routes["studio.runs.create"].path, async (c) => {
     const actor = userStudioActor(c);
     const input = await readJson(c, CreateStudioRunRequestSchema);
-    const run = await studio.runs.create({ ...input, studioProjectId: idParam(c) }, actor);
+    const started = await studio.runs.start({ ...input, studioProjectId: idParam(c) }, actor);
+    return c.json(started, started.reused ? 200 : 201);
+  });
+
+  router.post(routes["studio.skillRuns.create"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioSkillRunRequestSchema);
+    const run = await studio.runs.runSkill({ ...input, studioProjectId: idParam(c) }, actor);
     return c.json(run, 201);
+  });
+
+  router.post(routes["studio.runs.review"].path, async (c) => {
+    const { run, reused } = await studio.runs.review(idParam(c), userStudioActor(c));
+    return c.json(run, reused ? 200 : 201);
+  });
+
+  router.post(routes["studio.runs.retryNow"].path, async (c) => {
+    return c.json(await studio.runs.retryNow(idParam(c), userStudioActor(c)), 200);
   });
 
   router.get(routes["studio.runs.get"].path, async (c) => {
@@ -202,6 +226,22 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const actor = userStudioActor(c);
     const input = await readJson(c, UpdateStudioArtifactRequestSchema);
     return c.json(await studio.artifacts.update(idParam(c), input, actor), 200);
+  });
+
+  router.post(routes["studio.artifacts.createText"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioTextArtifactRequestSchema);
+    return c.json(await studio.scripts.createText(idParam(c), input, actor), 201);
+  });
+
+  router.post(routes["studio.artifacts.markFinal"].path, async (c) => {
+    return c.json(await studio.scripts.markFinal(idParam(c), userStudioActor(c)), 201);
+  });
+
+  router.post(routes["studio.artifacts.toLibrary"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateStudioLibraryItemRequestSchema);
+    return c.json(await studio.library.toLibrary(idParam(c), input, actor), 201);
   });
 
   router.delete(routes["studio.artifacts.delete"].path, async (c) => {

@@ -3,6 +3,8 @@ import {
   type ItemPreview,
   isRunnableTool,
   type PostFormat,
+  STUDIO_LIMITS,
+  STUDIO_REVIEW_LABEL,
   type StudioArtifact,
   type StudioArtifactDetail,
   type StudioComment,
@@ -11,6 +13,8 @@ import {
   type StudioProjectCounts,
   type StudioRun,
   type StudioRunSummary,
+  type StudioRunWait,
+  StudioRunWarningSchema,
   type StudioSource,
   studioPipelineStage,
   toolRegistry,
@@ -19,6 +23,9 @@ import {
   type AssetRow,
   assets,
   contentItems,
+  devices,
+  type JobRow,
+  jobs,
   type StudioArtifactRow,
   type StudioCommentRow,
   type StudioNoteRow,
@@ -45,10 +52,12 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { z } from "zod";
 import type { Executor } from "../../lib/db";
 import { toAsset } from "../assets/mappers";
 import { selectItems } from "../content/queries";
 import { type ActorNames, loadActorNames, toActorRef } from "./actor";
+import { OFFLINE_LIVE, type RunLive } from "./live";
 import { mergeReported, reportedSteps } from "./reported";
 
 /** A tool's label for buttons and rows: the registry's for a runnable tool, else its id. */
@@ -59,6 +68,13 @@ export function toolLabel(tool: string): string {
 const iso = (date: Date) => date.toISOString();
 const isoOrNull = (date: Date | null) => date?.toISOString() ?? null;
 
+/** A run's label: "Eye review" for a review, the skill's name for a skill run, else the tool's. */
+export function runLabel(row: Pick<StudioRunRow, "kind" | "tool" | "skill">): string {
+  if (row.kind === "review") return STUDIO_REVIEW_LABEL;
+  if (row.kind === "skill" && row.skill !== null) return row.skill.name;
+  return toolLabel(row.tool);
+}
+
 export function toStudioRunSummary(row: StudioRunRow): StudioRunSummary {
   return {
     id: row.id,
@@ -66,7 +82,7 @@ export function toStudioRunSummary(row: StudioRunRow): StudioRunSummary {
     sourceId: row.sourceId,
     stage: (row.stage as StudioRunSummary["stage"]) ?? null,
     tool: row.tool,
-    toolLabel: toolLabel(row.tool),
+    toolLabel: runLabel(row),
     executor: row.executor,
     status: row.status,
     progress: row.progress ?? null,
@@ -289,20 +305,43 @@ export function toStudioSource(row: StudioSourceRow): StudioSource {
   };
 }
 
+const RunWarningsSchema = z.array(StudioRunWarningSchema).max(STUDIO_LIMITS.warnings);
+
+/** The warnings a tool reported in `data.warnings`; anything malformed reads as none. */
+function runWarnings(data: StudioRunRow["data"]): StudioRun["warnings"] {
+  const parsed = RunWarningsSchema.safeParse(data.warnings);
+  return parsed.success ? parsed.data : [];
+}
+
+/** What a run's row does not hold: the device that took it and why it waits. */
+export interface RunLiveFields {
+  device: StudioRun["device"];
+  wait: StudioRunWait | null;
+}
+
 export function toStudioRun(
   row: StudioRunRow,
   artifactCount: number,
   names: ActorNames,
+  live: RunLiveFields = { device: null, wait: null },
 ): StudioRun {
   return {
     ...toStudioRunSummary(row),
     workspaceId: row.workspaceId,
+    kind: row.kind,
     args: row.args,
     summary: row.summary,
     data: row.data,
     error: row.error ?? null,
     jobId: row.jobId,
     deviceId: row.deviceId,
+    device: live.device,
+    skill: row.skill === null ? null : { name: row.skill.name, version: row.skill.version ?? null },
+    wait: live.wait,
+    attempt: row.attempt,
+    retryOf: row.retryOf,
+    parentRunId: row.parentRunId,
+    warnings: runWarnings(row.data),
     requestedVia: row.requestedVia,
     requestedBy: toActorRef({ userId: row.requestedByUser, tokenId: row.requestedByToken }, names),
     conversationId: row.conversationId,
@@ -404,10 +443,57 @@ export async function loadArtifacts(
   );
 }
 
-/** Runs with their artifact counts and requesters, in the order given. */
+/**
+ * Why a queued run waits: no job yet (no agent ever took it), a retry's backoff, else what the
+ * devices module says about its job. Null for any run that is not queued, and for external runs.
+ */
+export function runWait(
+  row: StudioRunRow,
+  job: JobRow | undefined,
+  live: RunLive,
+): StudioRunWait | null {
+  if (row.status !== "queued" || row.executor !== "agent") return null;
+  if (job === undefined) return { reason: "no_agent" };
+  if (job.notBefore !== null && job.notBefore.getTime() > live.clock.now().getTime()) {
+    return { reason: "backoff", retryAt: job.notBefore.toISOString() };
+  }
+  return live.capacity.waitFor(job);
+}
+
+/** The device rows of `ids`, by id. */
+async function deviceNames(
+  executor: Executor,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await executor
+    .select({ id: devices.id, name: devices.name })
+    .from(devices)
+    .where(inArray(devices.id, [...new Set(ids)]));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/** The jobs of the queued runs among `rows`, by id. */
+async function queuedJobs(
+  executor: Executor,
+  rows: readonly StudioRunRow[],
+): Promise<Map<string, JobRow>> {
+  const ids = rows.flatMap((row) =>
+    row.status === "queued" && row.jobId !== null ? [row.jobId] : [],
+  );
+  if (ids.length === 0) return new Map();
+  const found = await executor.select().from(jobs).where(inArray(jobs.id, ids));
+  return new Map(found.map((job) => [job.id, job]));
+}
+
+/**
+ * Runs with their artifact counts, requesters, devices and wait reasons, in the order given.
+ * `live` says which devices are online and why jobs wait; without it every device reads offline.
+ */
 export async function toStudioRuns(
   executor: Executor,
   rows: readonly StudioRunRow[],
+  live: RunLive = OFFLINE_LIVE,
 ): Promise<StudioRun[]> {
   if (rows.length === 0) return [];
   const counts = await executor
@@ -425,5 +511,24 @@ export async function toStudioRuns(
     executor,
     rows.map((row) => ({ userId: row.requestedByUser, tokenId: row.requestedByToken })),
   );
-  return rows.map((row) => toStudioRun(row, countBy.get(row.id) ?? 0, names));
+  const [deviceBy, jobBy] = await Promise.all([
+    deviceNames(
+      executor,
+      rows.flatMap((row) => (row.deviceId === null ? [] : [row.deviceId])),
+    ),
+    queuedJobs(executor, rows),
+  ]);
+  const online = live.presence.connectedDevices();
+  return rows.map((row) => {
+    const name = row.deviceId === null ? undefined : deviceBy.get(row.deviceId);
+    const device =
+      row.deviceId === null || name === undefined
+        ? null
+        : { id: row.deviceId, name, online: online.has(row.deviceId) };
+    const job = row.jobId === null ? undefined : jobBy.get(row.jobId);
+    return toStudioRun(row, countBy.get(row.id) ?? 0, names, {
+      device,
+      wait: runWait(row, job, live),
+    });
+  });
 }

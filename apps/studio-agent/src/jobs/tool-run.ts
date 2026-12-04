@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   getRunnableTool,
   isStudioSourceUrl,
+  type JobType,
   type JsonObject,
   TOOL_RUN_DATA_MAX_BYTES,
   type ToolRunPayload,
@@ -21,8 +22,9 @@ import {
   type Sleep,
   sha256OfFile,
 } from "../production/upload";
+import type { CmAvailability, CmProbe } from "../tools/availability";
 import { CmError, type CmProgress, cmEnvironment, cmJobFailure, runCm } from "../tools/cm";
-import { CollectError, type CollectedOutput, collectOutputs } from "../tools/collect";
+import { CollectError, type CollectedOutput, collectOutputs, runWarnings } from "../tools/collect";
 import { type CmTarget, cmArgv } from "../tools/registry";
 import type { HandlerDeps } from "./index";
 
@@ -49,6 +51,11 @@ export interface ToolRunOptions {
   readonly sleep?: Sleep;
   /** Overrides the registry timeout of a tool, for tests. */
   readonly timeoutMs?: number;
+  /**
+   * The tools this agent offers. A run of a tool it no longer offers fails as `engine_missing`, and
+   * a run that fails so withdraws `cm.analyze` from the next `hello`.
+   */
+  readonly availability?: CmAvailability;
 }
 
 /**
@@ -70,6 +77,12 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
   return async (ctx): Promise<ToolRunResult> => {
     const payload = parsePayload(ctx);
     const tool = getRunnableTool(payload.tool);
+    if (options.availability !== undefined && !options.availability.has(payload.tool)) {
+      throw new JobFailure(
+        "engine_missing",
+        `This Mac does not offer ${payload.tool}: the breakdown engine is not set up (cm analyze setup)`,
+      );
+    }
     ctx.emit("status", { state: "starting" });
 
     const target = await resolveTarget(ctx, options, payload);
@@ -99,7 +112,12 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
       });
       output = result.output;
     } catch (error) {
-      throw error instanceof CmError ? cmJobFailure(error) : error;
+      if (!(error instanceof CmError)) throw error;
+      const failure = cmJobFailure(error);
+      if (failure.code === "engine_missing" && options.availability?.withdraw("cm.analyze")) {
+        ctx.log.warn("the breakdown engine is missing; cm.analyze is no longer offered");
+      }
+      throw failure;
     }
 
     ctx.emit("status", { state: "collecting" });
@@ -113,7 +131,7 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
       });
     } catch (error) {
       if (error instanceof CollectError) {
-        throw new JobFailure(error.code, error.message, false);
+        throw collectFailure(error);
       }
       throw error;
     }
@@ -122,14 +140,43 @@ export function toolRunHandler(options: ToolRunOptions): Handler<"tool.run"> {
     }
 
     ctx.emit("status", { state: "uploading", progress: 0 });
-    const artifactIds = await uploadOutputs(ctx, options, payload, collection.outputs);
+    const artifactIds = await uploadRunOutputs(ctx, options, payload, collection.outputs);
+    if (collection.missing.length > 0) {
+      throw missingOutputs(collection.missing, artifactIds.length);
+    }
+    const warnings = runWarnings(output, collection.skipped);
     return {
       summary: collection.summary,
-      data: boundedData(collection.data),
+      data: boundedData(warnings.length === 0 ? collection.data : { ...collection.data, warnings }),
       artifactIds,
       cmVersion: options.cmVersion.slice(0, 64),
     };
   };
+}
+
+/**
+ * A run whose required outputs are missing. What was collected is already uploaded and stays on
+ * the run; the message says how much.
+ */
+export function missingOutputs(missing: readonly string[], saved: number): JobFailure {
+  const kept =
+    saved === 0
+      ? "No outputs were saved."
+      : `${saved} output${saved === 1 ? " was" : "s were"} saved before it failed.`;
+  return new JobFailure(
+    "output_missing",
+    clip(`cm did not write ${missing.join(", ")}. ${kept}`),
+    false,
+  );
+}
+
+/** A collection failure as a studio error kind: a missing output, or else `cm_failed`. */
+export function collectFailure(error: CollectError): JobFailure {
+  return new JobFailure(
+    error.code === "output_missing" ? "output_missing" : "cm_failed",
+    error.message,
+    false,
+  );
 }
 
 /** A progress line as a `status` event. */
@@ -210,11 +257,27 @@ async function hasFile(path: string, sha256: string): Promise<boolean> {
   return (await sha256OfFile(path)).sha256 === sha256.toLowerCase();
 }
 
-/** Adds every output to the run, in order, and returns the artifact ids. */
-async function uploadOutputs(
-  ctx: JobContext<"tool.run">,
-  options: ToolRunOptions,
-  payload: ToolRunPayload,
+/** How outputs reach the platform: the job token's client and the object store. */
+export interface OutputTransfer {
+  readonly connect: PlatformConnector;
+  readonly fetch?: FetchLike;
+  readonly sleep?: Sleep;
+}
+
+/** The run that outputs are added to. */
+export interface OutputRun {
+  readonly studioProjectId: string;
+  readonly runId: string;
+}
+
+/**
+ * Adds every output to the run, in order, and returns the artifact ids. A failure after the tool
+ * succeeded is `upload_failed`, which may be retried.
+ */
+export async function uploadRunOutputs(
+  ctx: JobContext<JobType>,
+  options: OutputTransfer,
+  payload: OutputRun,
   outputs: readonly CollectedOutput[],
 ): Promise<string[]> {
   try {
@@ -247,10 +310,10 @@ async function uploadOutputs(
 }
 
 async function uploadOne(
-  ctx: JobContext<"tool.run">,
-  options: ToolRunOptions,
+  ctx: JobContext<JobType>,
+  options: OutputTransfer,
   platform: PlatformClient,
-  payload: ToolRunPayload,
+  payload: OutputRun,
   output: CollectedOutput,
 ): Promise<string> {
   const base = {
@@ -302,14 +365,19 @@ async function uploadOne(
   return finalized.artifact.id;
 }
 
-/** `data` within the result's cap: long text facts go first, then everything but the counts. */
-function boundedData(data: JsonObject): JsonObject {
+/**
+ * `data` within the result's cap: long text facts go first, then everything but the counts and
+ * the warnings.
+ */
+export function boundedData(data: JsonObject): JsonObject {
   const size = (value: JsonObject) => Buffer.byteLength(JSON.stringify(value), "utf8");
   if (size(data) <= TOOL_RUN_DATA_MAX_BYTES) return data;
   const { hook: _hook, ...rest } = data;
   if (size(rest) <= TOOL_RUN_DATA_MAX_BYTES) return rest;
   return Object.fromEntries(
-    Object.entries(rest).filter(([, value]) => typeof value !== "string" || value.length <= 300),
+    Object.entries(rest).filter(
+      ([key, value]) => key === "warnings" || typeof value !== "string" || value.length <= 300,
+    ),
   ) as JsonObject;
 }
 
@@ -319,18 +387,16 @@ function clip(text: string): string {
 
 // ---------------------------------------------------------------- start-up
 
-/** What the start-up check found out about `cm`. */
-export interface CmProbe {
-  readonly cmPath: string;
-  readonly cmRoot: string;
-  readonly setCmRoot: boolean;
-  readonly cmVersion: string;
-}
+export type { CmProbe };
+
+/** The `cm doctor` check of the breakdown engine, which `cm analyze` and the eye review need. */
+const ENGINE_CHECK = "breakdown engine";
 
 /**
  * Checks that `cm` runs and its workspace is usable: `cm doctor --offline --json` must report the
  * `workspace` check as ok (other checks may fail: they concern commands studio runs do not use).
- * Throws with the reason otherwise; the caller then leaves `tool.run` unadvertised.
+ * Throws with the reason otherwise; the caller then leaves `tool.run` unadvertised. A failing
+ * `breakdown engine` check only leaves `cm.analyze` out (`analyzeReady`).
  */
 export async function probeCm(options: {
   readonly cmPath: string;
@@ -359,12 +425,13 @@ export async function probeCm(options: {
     output = error.output;
   }
   const checks = Array.isArray(output) ? output : [];
-  const workspace = checks.find(
-    (check): check is { name: string; ok: unknown; detail: unknown } =>
-      typeof check === "object" &&
-      check !== null &&
-      (check as { name?: unknown }).name === "workspace",
-  );
+  const checkNamed = (name: string) =>
+    checks.find(
+      (check): check is { name: string; ok: unknown; detail: unknown } =>
+        typeof check === "object" && check !== null && (check as { name?: unknown }).name === name,
+    );
+  const workspace = checkNamed("workspace");
+  const engine = checkNamed(ENGINE_CHECK);
   if (workspace === undefined || workspace.ok !== true) {
     const detail = typeof workspace?.detail === "string" ? `: ${workspace.detail}` : "";
     throw new Error(`cm doctor found no usable Content Machine workspace${detail}`);
@@ -383,7 +450,13 @@ export async function probeCm(options: {
     options.cmPath,
     cmEnvironment(options.env ?? process.env, options.cmRoot),
   );
-  return { cmPath: options.cmPath, cmRoot, setCmRoot: options.cmRoot !== undefined, cmVersion };
+  return {
+    cmPath: options.cmPath,
+    cmRoot,
+    setCmRoot: options.cmRoot !== undefined,
+    cmVersion,
+    analyzeReady: engine === undefined || engine.ok === true,
+  };
 }
 
 /** `cm --version` ("cm version 1.4.0" → "1.4.0"), or "unknown". */
@@ -402,8 +475,9 @@ function cmVersionOf(cmPath: string, env: NodeJS.ProcessEnv): Promise<string> {
 }
 
 /**
- * Registers `tool.run` when `cm` passes its start-up check. A failure throws, and `createHandlers`
- * logs the reason once and leaves the job type unadvertised.
+ * Registers `tool.run` when `cm` passes its start-up check and records the check on the registry
+ * (`registry.cm`), for `hello` and the other jobs that run `cm`. A failure throws, and
+ * `createHandlers` logs the reason once and leaves the job type unadvertised.
  */
 export async function installToolRun(
   registry: HandlerRegistry,
@@ -422,12 +496,15 @@ export async function installToolRun(
     ...(extra.env === undefined ? {} : { env: extra.env }),
   });
   const connect = extra.connect ?? (await import("../production/platform")).mcpPlatformConnector();
+  const { analyzeReady: _analyzeReady, ...install } = probe;
+  registry.cm.set(probe);
   registry.register(
     "tool.run",
     toolRunHandler({
-      ...probe,
+      ...install,
       workspaceRoot: deps.config.workspaceRoot,
       connect,
+      availability: registry.cm,
       ...(extra.env === undefined ? {} : { env: extra.env }),
       ...(extra.fetch === undefined ? {} : { fetch: extra.fetch }),
       ...(extra.sleep === undefined ? {} : { sleep: extra.sleep }),
@@ -436,5 +513,11 @@ export async function installToolRun(
   (extra.log ?? deps.log).info("studio tools available", {
     cmVersion: probe.cmVersion,
     cmRoot: probe.cmRoot,
+    tools: registry.cm.tools(),
   });
+  if (!probe.analyzeReady) {
+    (extra.log ?? deps.log).warn(
+      "cm doctor found no breakdown engine; cm.analyze is not offered (run cm analyze setup)",
+    );
+  }
 }

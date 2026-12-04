@@ -11,6 +11,7 @@ import type { AgentPaths } from "./paths";
 import { ensurePrivateDir } from "./private-fs";
 import { type BridgeTransport, JobRunner, type RunnerOptions } from "./runner";
 import { bridgeUrl } from "./server-url";
+import { agentCapabilities } from "./tools/availability";
 
 export interface AgentOptions {
   readonly config: AgentConfig;
@@ -78,6 +79,7 @@ export function startAgent(options: AgentOptions): RunningAgent {
         jobTypes: runner.jobTypes(),
         credits: runner.credits(),
         resume: runner.resume(),
+        capabilities: agentCapabilities(config.concurrency, options.handlers.cm),
       }),
       ready: () => runner.connected(),
       message: (message) => runner.handle(message),
@@ -97,6 +99,8 @@ export function startAgent(options: AgentOptions): RunningAgent {
     server: config.serverUrl,
     deviceId: config.deviceId,
     jobTypes: runner.jobTypes(),
+    cmVersion: options.handlers.cm.probe()?.cmVersion ?? null,
+    tools: options.handlers.cm.tools(),
   });
   bridge.start();
 

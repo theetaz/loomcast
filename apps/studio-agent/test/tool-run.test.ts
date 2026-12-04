@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -39,6 +40,8 @@ case "$1" in
   doctor)
     if [ -f "$CM_ROOT/../doctor-broken" ]; then
       printf '[{"name":"workspace","ok":false,"detail":"cm.yaml not found"}]\\n'
+    elif [ -f "$CM_ROOT/../engine-missing" ]; then
+      printf '[{"name":"workspace","ok":true,"detail":"%s"},{"name":"breakdown engine","ok":false,"detail":"not set up"}]\\n' "$CM_ROOT"
     else
       printf '[{"name":"ffmpeg","ok":false,"detail":"not on PATH"},{"name":"workspace","ok":true,"detail":"%s"}]\\n' "$CM_ROOT"
     fi
@@ -47,7 +50,8 @@ case "$1" in
     for a in "$@"; do printf '%s\\n' "$a"; done > "$CM_ROOT/../argv-$1.txt"
     echo '{"phase":"shots","done":1,"total":4,"message":"shots (1/4)"}' >&2
     echo 'engine: loading models' >&2
-    cat "$CM_ROOT/../result-$1.json" ;;
+    cat "$CM_ROOT/../result-$1.json"
+    if [ -f "$CM_ROOT/../exit-$1" ]; then exit "$(cat "$CM_ROOT/../exit-$1")"; fi ;;
 esac
 `;
 
@@ -179,6 +183,60 @@ describe("tool.run", () => {
     expect(fake.toolCalls("studio.finalize_artifact")).toHaveLength(3);
   });
 
+  it("succeeds with cm's warnings in the run's data", async () => {
+    const s = setup();
+    write(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({
+        item: { dir: ITEM },
+        shots: 2,
+        duration_s: 21,
+        reviewed: false,
+        warnings: [
+          { code: "stems_failed", message: "Voice, music and effects were not separated" },
+          { code: "no_speech", message: "No reliable speech" },
+        ],
+      }),
+    );
+    const { handler } = await handlerFor(s, platform());
+    const result = await handler(jobContext("tool.run", payload()).ctx);
+    expect(result.data.warnings).toEqual([
+      { code: "stems_failed", message: "Voice, music and effects were not separated" },
+      { code: "no_speech", message: "No reliable speech" },
+    ]);
+  });
+
+  it("has no warnings in the data when cm reports none", async () => {
+    const s = setup();
+    write(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({ item: { dir: ITEM }, shots: 2, duration_s: 21, warnings: [] }),
+    );
+    const { handler } = await handlerFor(s, platform());
+    const result = await handler(jobContext("tool.run", payload()).ctx);
+    expect(result.data).not.toHaveProperty("warnings");
+  });
+
+  it("uploads what it has, then fails as output_missing without a required output", async () => {
+    const s = setup();
+    rmSync(join(s.cmRoot, ITEM, "analysis", "workflow.md"));
+    const fake = platform();
+    const { handler } = await handlerFor(s, fake);
+    await expect(handler(jobContext("tool.run", payload()).ctx)).rejects.toMatchObject({
+      code: "output_missing",
+      message: "cm did not write workflow.md. 4 outputs were saved before it failed.",
+      retryable: false,
+    });
+    const added = fake.toolCalls("studio.add_artifact") as { role: string; runId: string }[];
+    expect(added.map((call) => call.role)).toEqual([
+      "analysis.video",
+      "analysis.storyboard",
+      "analysis.shots",
+      "analysis.shots",
+    ]);
+    expect(added.every((call) => call.runId === RUN)).toBe(true);
+  });
+
   it("uploads nothing twice on a second attempt", async () => {
     const s = setup();
     const fake = platform();
@@ -259,6 +317,64 @@ describe("tool.run", () => {
     expect(failure.retryable).toBe(true);
   });
 
+  it("fails with cm's error kind and stops offering cm.analyze when its engine is missing", async () => {
+    const s = setup();
+    writeFileSync(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({
+        ok: false,
+        error: { kind: "engine_missing", message: "run cm analyze setup" },
+      }),
+    );
+    writeFileSync(join(s.base, "exit-analyze"), "1");
+    const fake = platform();
+    const { fetch } = fakeStore(fake);
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(fake, fetch)],
+    );
+    const handler = registry.get("tool.run");
+    if (handler === undefined) throw new Error("tool.run was not registered");
+    await expect(handler(jobContext("tool.run", payload()).ctx)).rejects.toMatchObject({
+      code: "engine_missing",
+      message: "run cm analyze setup",
+      retryable: false,
+    });
+    expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode"]);
+    // The next analysis fails at once, without running cm.
+    await expect(handler(jobContext("tool.run", payload()).ctx)).rejects.toMatchObject({
+      code: "engine_missing",
+    });
+    expect(fake.toolCalls("studio.add_artifact")).toEqual([]);
+  });
+
+  it("maps item_busy from cm without retrying the job itself", async () => {
+    const s = setup();
+    writeFileSync(
+      join(s.base, "result-analyze.json"),
+      JSON.stringify({
+        ok: false,
+        error: { kind: "item_busy", message: "another run holds the item", retryAfterS: 120 },
+      }),
+    );
+    writeFileSync(join(s.base, "exit-analyze"), "1");
+    const { handler } = await handlerFor(s, platform());
+    const failure = await handler(jobContext("tool.run", payload()).ctx).catch(
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(JobFailure);
+    expect((failure as JobFailure).toJobError()).toEqual({
+      code: "item_busy",
+      message: "another run holds the item",
+      retryable: false,
+      retryAfterS: 120,
+    });
+  });
+
   it("refuses a payload whose arguments do not fit the tool", async () => {
     const s = setup();
     const { handler } = await handlerFor(s, platform());
@@ -299,7 +415,53 @@ describe("tool.run", () => {
       cmRoot: s.cmRoot,
       setCmRoot: false,
       cmVersion: "1.4.0",
+      analyzeReady: true,
     });
+  });
+
+  it("records cm and its tools on the registry for hello", async () => {
+    const s = setup();
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(platform())],
+    );
+    expect(registry.cm.probe()?.cmVersion).toBe("1.4.0");
+    expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode", "cm.analyze"]);
+  });
+
+  it("leaves cm.analyze out when cm doctor finds no breakdown engine", async () => {
+    const s = setup();
+    writeFileSync(join(s.base, "engine-missing"), "");
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(platform())],
+    );
+    expect(registry.has("tool.run")).toBe(true);
+    expect(registry.cm.probe()?.analyzeReady).toBe(false);
+    expect(registry.cm.tools()).toEqual(["cm.download", "cm.decode"]);
+  });
+
+  it("reports no cm when cm doctor fails", async () => {
+    const s = setup();
+    writeFileSync(join(s.base, "doctor-broken"), "");
+    const registry = await createHandlers(
+      {
+        config: testConfig({ cmPath: s.cmPath, cmRoot: s.cmRoot, workspaceRoot: s.workspaceRoot }),
+        paths: tempAgentPaths(),
+        log: silentLogger,
+      },
+      [toolRunEntry(platform())],
+    );
+    expect(registry.cm.probe()).toBeNull();
+    expect(registry.cm.tools()).toEqual([]);
   });
 });
 

@@ -61,28 +61,44 @@ describe("studio project sources", () => {
     expect(studio.runs.filter((run) => run.studioProjectId === ids.tunnel)).toHaveLength(4);
   });
 
-  it("starts Analyse on a source", async () => {
+  it("starts Analyse on a source, with the eye review after it", async () => {
     const { db, studio } = studioSetup();
     const requests = recordRequests();
     const { user } = await openTunnel(db);
     await user.click(
-      within(sourcesCard()).getByRole("button", { name: "Analyse @mildly.elsewhere" }),
+      within(sourcesCard()).getByRole("button", { name: "Analyse site-footage.mp4" }),
     );
     await waitFor(() =>
       expect(requests.find((request) => request.path.endsWith("/runs"))?.body).toEqual({
         tool: "cm.analyze",
-        sourceId: ids.tunnelReel,
+        sourceId: ids.tunnelUpload,
+        clientRequestId: expect.any(String),
+        followUps: ["review"],
       }),
     );
-    const reel = within(sourcesCard()).getByRole("listitem", { name: "@mildly.elsewhere" });
+    const upload = within(sourcesCard()).getByRole("listitem", { name: "site-footage.mp4" });
     await waitFor(() =>
       expect(
-        within(reel)
-          .getByRole("list", { name: "Runs on @mildly.elsewhere" })
+        within(upload)
+          .getByRole("list", { name: "Runs on site-footage.mp4" })
           .querySelectorAll("[data-run-id]"),
-      ).toHaveLength(4),
+      ).toHaveLength(2),
     );
     expect(studio.runs[0]?.status).toBe("queued");
+  });
+
+  it("keeps the active run when the same tool is asked for again", async () => {
+    const { db, studio } = studioSetup();
+    const { user } = await openTunnel(db);
+    const before = studio.runs.length;
+    // An analysis of the reel is already running.
+    await user.click(
+      within(sourcesCard()).getByRole("button", { name: "Analyse @mildly.elsewhere" }),
+    );
+    expect(
+      await screen.findByText("Analyse is already queued or running on this source."),
+    ).toBeVisible();
+    expect(studio.runs).toHaveLength(before);
   });
 
   it("runs a tool with options from the source's menu", async () => {
@@ -102,6 +118,7 @@ describe("studio project sources", () => {
       tool: "cm.decode",
       sourceId: ids.tunnelReel,
       args: { force: true, maxFrames: 40 },
+      clientRequestId: expect.any(String),
     });
   });
 
@@ -149,7 +166,7 @@ describe("studio project runs", () => {
     const first = await openTunnel(online.db);
     await waitFor(() =>
       expect(
-        within(runRow(ids.decodeQueued)).getByText("Waiting for the studio agent"),
+        within(runRow(ids.decodeQueued)).getByText("Waiting for a free studio Mac."),
       ).toBeVisible(),
     );
     first.unmount();
@@ -158,7 +175,7 @@ describe("studio project runs", () => {
     await openTunnel(offline.db);
     const row = runRow(ids.decodeQueued);
     expect(
-      await within(row).findByText(/No studio agent is online\. It starts when one connects\./),
+      await within(row).findByText(/No studio Mac is online\. It starts when one connects\./),
     ).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "Devices" })).toHaveAttribute(
       "href",
@@ -218,7 +235,9 @@ describe("studio project runs", () => {
     expect(within(runRow(ids.decodeDone)).getByText("1m 0s")).toBeVisible();
 
     const failed = runRow(ids.downloadFailed);
-    expect(within(failed).getByText(/Instagram asks for a login/)).toBeVisible();
+    expect(
+      within(failed).getByText("This post needs a login. Loomcast never uses your accounts."),
+    ).toBeVisible();
     await user.click(within(failed).getByRole("button", { name: "Details" }));
     expect(await within(failed).findByLabelText("Last lines of the log")).toHaveTextContent(
       "cm: download failed: login_required",

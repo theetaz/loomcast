@@ -20,6 +20,7 @@ import {
   REFERENCE_PLATFORMS,
   REVIEW_DECISIONS,
   SERIES_STATUSES,
+  SKILL_DRAFT_STATUSES,
   SKILL_KINDS,
   STUDIO_ARTIFACT_KINDS,
   STUDIO_ARTIFACT_ORIGINS,
@@ -28,6 +29,7 @@ import {
   STUDIO_PROJECT_STATUSES,
   STUDIO_REQUESTED_VIA,
   STUDIO_RUN_EXECUTORS,
+  STUDIO_RUN_KINDS,
   STUDIO_RUN_STATUSES,
   STUDIO_SOURCE_KINDS,
   TASK_STATUSES,
@@ -472,6 +474,8 @@ describe("pg enums", () => {
     studio_artifact_kind: STUDIO_ARTIFACT_KINDS,
     studio_artifact_origin: STUDIO_ARTIFACT_ORIGINS,
     studio_comment_target: STUDIO_COMMENT_TARGETS,
+    studio_run_kind: STUDIO_RUN_KINDS,
+    skill_draft_status: SKILL_DRAFT_STATUSES,
   };
 
   it("hold exactly the contracts values, in order", async () => {
@@ -492,6 +496,18 @@ describe("pg enums", () => {
       type: "kb.analyze_reference",
     });
     expect(job.type).toBe("kb.analyze_reference");
+  });
+
+  it("accept the studio review and skill run jobs", async () => {
+    const { user, workspace } = await setup();
+    for (const type of ["studio.review", "studio.run_skill"] as const) {
+      const job = await insertJob(testDb.db, {
+        workspaceId: workspace.id,
+        createdBy: user.id,
+        type,
+      });
+      expect(job.type).toBe(type);
+    }
   });
 
   it("accept tool.run jobs", async () => {

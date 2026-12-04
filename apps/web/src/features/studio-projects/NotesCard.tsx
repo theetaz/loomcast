@@ -20,6 +20,7 @@ import {
   ChevronRightIcon,
   EllipsisIcon,
   FileIcon,
+  LibraryBigIcon,
   NotebookPenIcon,
   PlusIcon,
   Trash2Icon,
@@ -41,6 +42,7 @@ import {
   useDeleteNote,
   useUpdateNote,
 } from "./queries";
+import { canSendToLibrary, SendToLibraryDialog } from "./SendToLibraryDialog";
 import { useProjectSelection } from "./selection";
 import {
   PROJECT_FILE_ACCEPT,
@@ -86,8 +88,9 @@ export function NotesCard({
   const [openId, setOpenId] = useState<string | null>(null);
   const [upload, setUpload] = useState<StudioUploadProgress | null>(null);
   const [uploadError, setUploadError] = useState<{ file: File; message: string } | null>(null);
+  // Files added outside a run; script versions live in the Script card.
   const files = detail.artifacts
-    .filter((artifact) => artifact.runId === null)
+    .filter((artifact) => artifact.runId === null && !artifact.role.startsWith("script."))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const notes = [...detail.notes].sort(
     (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt),
@@ -426,6 +429,7 @@ function FileRow({
 }) {
   const selection = useProjectSelection();
   const remove = useDeleteArtifact(projectId);
+  const [sending, setSending] = useState(false);
   return (
     <li
       aria-label={`File: ${artifact.title}`}
@@ -467,6 +471,12 @@ function FileRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {!readOnly && canSendToLibrary(artifact) ? (
+              <DropdownMenuItem onSelect={() => setSending(true)}>
+                <LibraryBigIcon aria-hidden="true" />
+                Send to Library…
+              </DropdownMenuItem>
+            ) : null}
             {readOnly ? null : (
               <DropdownMenuItem
                 variant="destructive"
@@ -483,6 +493,13 @@ function FileRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <SendToLibraryDialog
+        projectId={projectId}
+        artifacts={[artifact]}
+        artifactId={artifact.id}
+        open={sending}
+        onOpenChange={setSending}
+      />
       {open ? (
         <div className="flex flex-col gap-2 pl-7">
           <ArtifactViewer artifact={artifact} />

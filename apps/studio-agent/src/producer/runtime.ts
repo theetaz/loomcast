@@ -3,6 +3,7 @@ import { JobFailure } from "../handlers";
 import type { CommandScope } from "../production/command-guard";
 import type { SkillPackEntry } from "../production/skills";
 import type { ProducerJobType, ProducerMcpAccess } from "./mcp";
+import type { McpScope } from "./permissions";
 
 /** The durable event kinds a producer runtime reports while a turn runs. */
 export type ProducerEventKind =
@@ -39,6 +40,8 @@ export interface ProducerRunInput {
   readonly skills?: readonly SkillPackEntry[];
   /** Where a storyboard session's allow-listed commands may look. Without it Bash is denied. */
   readonly commandScope?: CommandScope;
+  /** The project, run and draft a skill run's MCP calls are confined to. */
+  readonly mcpScope?: McpScope;
   /** Receives durable events in order. */
   readonly onEvent: (event: ProducerEvent) => void;
   /** Receives streamed assistant text, already batched. */

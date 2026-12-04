@@ -1,15 +1,19 @@
 import {
   CONTENT_PITCH_MAX_LENGTH,
   type CreateStudioCommentRequest,
+  type CreateStudioLibraryItemRequest,
   type CreateStudioNoteRequest,
   type CreateStudioProjectInput,
   type CreateStudioRunRequest,
+  type CreateStudioSkillRunInput,
   type CreateStudioSourceRequest,
+  type CreateStudioTextArtifactRequest,
   isActiveStudioRunStatus,
   type OffsetPage,
   type PageStudioProjectsQuery,
   type SetStudioPipelineRequest,
   type StudioArtifact,
+  type StudioArtifactDetail,
   type StudioComment,
   type StudioNote,
   type StudioProject,
@@ -221,6 +225,25 @@ export function useStartRun(projectId: string) {
   return useMutation({
     mutationFn: (body: CreateStudioRunRequest) =>
       api.request("studio.runs.create", { params: { id: projectId }, body }),
+    onSuccess: ({ run }) => storeRun(queryClient, run),
+  });
+}
+
+/** "Try now": a run that waits to be retried goes back in the queue at once. */
+export function useRetryNow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => api.request("studio.runs.retryNow", { params: { id: runId } }),
+    onSuccess: (run) => storeRun(queryClient, run),
+  });
+}
+
+/** "Check by eye": queues the eye review of a succeeded analysis on the Mac that holds it. */
+export function useReviewRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (analysisRunId: string) =>
+      api.request("studio.runs.review", { params: { id: analysisRunId } }),
     onSuccess: (run) => storeRun(queryClient, run),
   });
 }
@@ -269,6 +292,51 @@ export function useUpdateArtifact() {
     mutationFn: ({ id, body }: { id: string; body: UpdateStudioArtifactRequest }) =>
       api.request("studio.artifacts.update", { params: { id }, body }),
     onSuccess: (artifact) => storeArtifact(queryClient, artifact),
+  });
+}
+
+/**
+ * Saves text written in the app as a new artifact, such as the next script version. Its text goes
+ * into the artifact's cache too, so the new version shows without reading it back.
+ */
+export function useCreateTextArtifact(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioTextArtifactRequest) =>
+      api.request("studio.artifacts.createText", { params: { id: projectId }, body }),
+    onSuccess: (artifact, body) => {
+      storeArtifact(queryClient, artifact);
+      queryClient.setQueryData<StudioArtifactDetail>(studioKeys.artifact(artifact.id), {
+        ...artifact,
+        text: body.text,
+      });
+    },
+  });
+}
+
+/**
+ * Marks a script version final: the answer is its pinned `script.final` copy. The project is read
+ * again, since the `script` stage is done now.
+ */
+export function useMarkFinal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (artifactId: string) =>
+      api.request("studio.artifacts.markFinal", { params: { id: artifactId } }),
+    onSuccess: (artifact) => {
+      storeArtifact(queryClient, artifact);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.detail(artifact.studioProjectId) });
+    },
+  });
+}
+
+/** Runs a text stage's skill on the project's artifacts; it waits for a studio Mac. */
+export function useStartSkillRun(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioSkillRunInput) =>
+      api.request("studio.skillRuns.create", { params: { id: projectId }, body }),
+    onSuccess: (run) => storeRun(queryClient, run),
   });
 }
 
@@ -370,17 +438,18 @@ export function useLinkItem(projectId: string) {
   });
 }
 
-/** A new Library idea with the project's title and brief as its pitch, linked as an output. */
+/**
+ * A new Library idea with the project's title and brief as its pitch, linked as an output. Given
+ * a `pitch` (a script's text, "New idea from this script"), that is the pitch instead.
+ */
 export function useNewIdeaFromProject(project: StudioProject) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (pitch?: string) => {
+      const body = (pitch ?? project.brief)?.slice(0, CONTENT_PITCH_MAX_LENGTH);
       const detail = await api.request("content.create", {
         params: { workspaceId: project.workspaceId },
-        body: {
-          title: project.title,
-          ...(project.brief ? { pitch: project.brief.slice(0, CONTENT_PITCH_MAX_LENGTH) } : {}),
-        },
+        body: { title: project.title, ...(body ? { pitch: body } : {}) },
       });
       return api.request("studio.projects.linkItem", {
         params: { id: project.id, itemId: detail.item.id },
@@ -390,5 +459,23 @@ export function useNewIdeaFromProject(project: StudioProject) {
       storeProject(queryClient, next);
       void queryClient.invalidateQueries({ queryKey: studioKeys.detail(project.id) });
     },
+  });
+}
+
+/**
+ * "Send to Library": a draft Library item from a video or image artifact, on the same stored
+ * file, linked to the project. Nothing is scheduled; the caller opens the item.
+ */
+export function useSendToLibrary(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      artifactId,
+      body,
+    }: {
+      artifactId: string;
+      body: CreateStudioLibraryItemRequest;
+    }) => api.request("studio.artifacts.toLibrary", { params: { id: artifactId }, body }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: studioKeys.detail(projectId) }),
   });
 }

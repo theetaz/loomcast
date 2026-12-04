@@ -72,7 +72,9 @@ export const assets = pgTable(
     finalizedAt: timestamptz("finalized_at"),
   },
   (t) => [
-    uniqueIndex("assets_storage_key_uq").on(t.storageKey),
+    // Several assets may point at one stored object, such as a studio output sent to the Library
+    // as an item's media; ready objects are never deleted.
+    index("assets_storage_key_idx").on(t.storageKey),
     uniqueIndex("assets_workspace_id_kind_sha256_uq")
       .on(t.workspaceId, t.kind, t.sha256)
       .where(sql`${t.itemId} is null and ${t.status} <> 'failed'`),

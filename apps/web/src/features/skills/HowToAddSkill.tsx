@@ -8,8 +8,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@loomcast/ui/components/dialog";
+import { Link } from "@tanstack/react-router";
 import { BookOpenIcon } from "lucide-react";
 import { CodeBlock } from "@/features/settings/CopyButton";
+import { useOptionalWorkspaceParam } from "@/features/workspace/current";
 
 const MANIFEST_EXAMPLE = `{
   "name": "unfolded-explainer-reel",
@@ -23,10 +25,11 @@ const MANIFEST_EXAMPLE = `{
 }`;
 
 /**
- * How a skill gets into the catalogue: skills are written in the Content Machine repository and
- * published from the studio Mac. In-app authoring comes later.
+ * How a skill gets into the catalogue: written in the Content Machine repository and published
+ * from the studio Mac, or, inside a workspace, drafted in the app from a project's analysis.
  */
 export function HowToAddSkill({ variant = "outline" }: { variant?: "outline" | "default" }) {
+  const workspace = useOptionalWorkspaceParam();
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -63,6 +66,21 @@ export function HowToAddSkill({ variant = "outline" }: { variant?: "outline" | "
             <CodeBlock value={MANIFEST_EXAMPLE} copyLabel="Copy the example manifest" />
           </li>
         </ol>
+        {workspace !== null ? (
+          <p className="border-border border-t pt-4 text-sm text-text-2">
+            Or draft one in the app: open a project with an analysis and choose{" "}
+            <span className="font-medium text-foreground">Create a skill from this analysis</span>.
+            An agent writes the files; you review and publish them in{" "}
+            <Link
+              to="/w/$workspace/studio/skills/drafts"
+              params={{ workspace }}
+              className="rounded-sm text-foreground underline decoration-border underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Skills › Drafts
+            </Link>
+            .
+          </p>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

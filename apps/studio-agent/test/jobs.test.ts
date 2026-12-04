@@ -23,7 +23,8 @@ describe("job handlers", () => {
   const deps = { config: testConfig(), paths: tempAgentPaths(), log: silentLogger };
 
   it("registers system.ping and the producer jobs by default", async () => {
-    // tool.run is left out: the test config names a cm binary that does not exist.
+    // tool.run and studio.review are left out: the test config names a cm binary that does not
+    // exist.
     const registry = await createHandlers(deps);
     expect(registry.types().sort()).toEqual([
       "content.render",
@@ -35,6 +36,7 @@ describe("job handlers", () => {
       "kb.competitor_report",
       "producer.chat",
       "skills.sync",
+      "studio.run_skill",
       "system.ping",
     ]);
     const result = await registry.get("system.ping")?.(pingContext([]));

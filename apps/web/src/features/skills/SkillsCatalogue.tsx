@@ -38,6 +38,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Poster } from "@/features/review-queue/Poster";
+import { SkillsSectionNav } from "@/features/skill-drafts/SkillsSectionNav";
 import {
   DEFAULT_SKILL_FILTER,
   filterSkills,
@@ -106,6 +107,7 @@ export function SkillsCatalogue({
         description="What each skill produces, with samples. Use one to start a project."
         actions={<HowToAddSkill />}
       />
+      {workspace ? <SkillsSectionNav workspace={workspace} /> : null}
       <div className="flex flex-col gap-3">
         <ScrollArea orientation="horizontal" className="-mx-1 max-w-full shrink-0 px-1">
           <ToggleGroup

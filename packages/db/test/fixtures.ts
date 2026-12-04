@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   DEFAULT_FORMAT_RULES,
+  emptyStudioPipeline,
   OAUTH_CONNECTION_TTL_MS,
   OAUTH_STATE_TTL_MS,
   type SkillFile,
@@ -37,6 +38,7 @@ import {
   series,
   skills,
   skillVersions,
+  studioProjects,
   users,
   workspaces,
 } from "../src/schema";
@@ -515,4 +517,43 @@ export async function insertOAuthConnection(db: Writer, values: OAuthConnectionF
     .returning();
   if (connection === undefined) throw new Error("oauth connection was not inserted");
   return connection;
+}
+
+/** A studio project with ten pending stages. Its table is unchanged since it was added (0022). */
+export async function insertStudioProject(db: Database, workspaceId: string, createdBy: string) {
+  const [project] = await db
+    .insert(studioProjects)
+    .values({
+      workspaceId,
+      title: "How a hole becomes a tunnel",
+      pipeline: emptyStudioPipeline(),
+      createdVia: "ui",
+      createdBy,
+    })
+    .returning();
+  if (project === undefined) throw new Error("project was not inserted");
+  return project;
+}
+
+/**
+ * A queued job and a tool run on it as the release before run kinds stores them, written as SQL
+ * because the current schema names columns that do not exist there yet (0026).
+ */
+export async function insertLegacyToolRun(
+  db: Database,
+  values: { workspaceId: string; studioProjectId: string; createdBy: string },
+) {
+  const jobId = randomUUID();
+  const runId = randomUUID();
+  await db.execute(
+    sql`insert into jobs (id, type, payload, workspace_id, created_by)
+        values (${jobId}, 'tool.run', '{}'::jsonb, ${values.workspaceId}, ${values.createdBy})`,
+  );
+  await db.execute(
+    sql`insert into studio_runs (id, studio_project_id, workspace_id, tool, executor, requested_via,
+                                 job_id)
+        values (${runId}, ${values.studioProjectId}, ${values.workspaceId}, 'cm.analyze', 'agent',
+                'ui', ${jobId})`,
+  );
+  return { jobId, runId };
 }

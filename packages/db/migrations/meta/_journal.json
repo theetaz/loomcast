@@ -176,6 +176,27 @@
       "when": 1796394588161,
       "tag": "0024_add_tool_catalog_and_skill_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796402877915,
+      "tag": "0025_add_studio_job_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796402934246,
+      "tag": "0026_add_run_kinds_and_skill_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796404686269,
+      "tag": "0027_share_asset_storage_keys",
+      "breakpoints": true
     }
   ]
 }

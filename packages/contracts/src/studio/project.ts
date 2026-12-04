@@ -11,9 +11,9 @@ import {
   ProgressStepStatusSchema,
   progressStage,
 } from "../pipeline/progress";
-import { SkillNameSchema, SkillVersionNumberSchema } from "../pipeline/skills";
 import { STUDIO_LIMITS } from "./limits";
 import { StudioRunSummarySchema } from "./run";
+import { SkillRefSchema } from "./skill-ref";
 
 /**
  * A project is one production, from a base idea to a scheduled post. In code it is always a
@@ -28,13 +28,7 @@ export const STUDIO_CREATED_VIA = ["ui", "mcp", "producer"] as const;
 export const StudioCreatedViaSchema = z.enum(STUDIO_CREATED_VIA);
 export type StudioCreatedVia = (typeof STUDIO_CREATED_VIA)[number];
 
-/** A skill by name, at a pinned version or (null) the latest. */
-export const SkillRefSchema = z.object({
-  name: SkillNameSchema,
-  version: SkillVersionNumberSchema.nullable().default(null),
-});
-export type SkillRef = z.infer<typeof SkillRefSchema>;
-export type SkillRefInput = z.input<typeof SkillRefSchema>;
+export { type SkillRef, type SkillRefInput, SkillRefSchema } from "./skill-ref";
 
 /**
  * Where a stage's status comes from: set in Loomcast (`manual`), or taken from the progress report

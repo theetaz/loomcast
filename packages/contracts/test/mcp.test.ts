@@ -89,6 +89,7 @@ describe("mcp tool contracts", () => {
       "content.get",
       "content.submit_for_review",
       "content.upload_asset",
+      "device.capacity",
       "format.get_rules",
       "kb.add_decision",
       "kb.add_reference",
@@ -101,8 +102,12 @@ describe("mcp tool contracts", () => {
       "research.list_accounts",
       "research.list_videos",
       "research.top_topics",
+      "skill.create_draft",
+      "skill.get_draft",
       "skill.list",
+      "skill.list_drafts",
       "skill.pull",
+      "skill.save_draft",
       "studio.add_artifact",
       "studio.add_comment",
       "studio.add_note",
@@ -115,6 +120,8 @@ describe("mcp tool contracts", () => {
       "studio.get_run",
       "studio.link_item",
       "studio.list_projects",
+      "studio.review_run",
+      "studio.run_skill",
       "studio.run_tool",
       "studio.set_stage",
       "studio.update_project",
@@ -136,10 +143,11 @@ describe("mcp tool contracts", () => {
         "assetId",
         "workspace",
         "accountId",
-        // A studio project, run or artifact belongs to one workspace.
+        // A studio project, run, artifact or skill draft belongs to one workspace.
         "studioProjectId",
         "runId",
         "artifactId",
+        "draftId",
       ].some((field) => fields.includes(field));
       // Read tools that name a post are held to the post's project; the owner's post tools are not.
       const namesPost = fields.includes("postId") && tool.scope === "mcp:read";

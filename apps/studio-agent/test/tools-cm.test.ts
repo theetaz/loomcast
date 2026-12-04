@@ -1,8 +1,10 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { JobErrorSchema } from "@loomcast/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   type CmError,
+  CmError as CmErrorClass,
   type CmProgress,
   cmEnvironment,
   cmJobFailure,
@@ -40,6 +42,15 @@ case "$mode" in
     echo 'resolving the post' >&2
     echo 'cm: instagram: login required to see this post' >&2
     exit 1
+    ;;
+  envelope)
+    echo 'cm: instagram asked us to slow down' >&2
+    printf '{"ok":false,"error":{"kind":"%s","message":"%s","retryAfterS":%s}}\\n' "$2" "$3" "$4"
+    exit 1
+    ;;
+  envelope-usage)
+    printf '{"ok":false,"error":{"kind":"cm_failed","message":"unknown flag: --nope"}}\\n'
+    exit 2
     ;;
   plainfail)
     echo 'line one' >&2
@@ -167,7 +178,7 @@ describe("runCm", () => {
     expect(cmEnvironment({ CM_ROOT: "/cm" }, "/other")).toEqual({ CM_ROOT: "/other" });
   });
 
-  it("fails with cm's error line and maps a login wall to login_required", async () => {
+  it("fails with cm's error line; the text alone never decides the kind", async () => {
     const { cmPath } = fakeCm();
     const error = (await runCm({
       cmPath,
@@ -180,8 +191,85 @@ describe("runCm", () => {
     expect(error.exitCode).toBe(1);
     expect(error.message).toBe("instagram: login required to see this post");
     const failure = cmJobFailure(error);
-    expect(failure.code).toBe("login_required");
+    expect(failure.code).toBe("cm_failed");
     expect(failure.retryable).toBe(false);
+  });
+
+  it.each([
+    "login_required",
+    "private_or_removed",
+    "geo_blocked",
+    "rate_limited",
+    "network",
+    "too_long",
+    "too_large",
+    "unsupported_link",
+    "engine_missing",
+    "item_busy",
+    "cm_failed",
+  ])("maps the error kind %s from cm's JSON envelope", async (kind) => {
+    const { cmPath } = fakeCm();
+    const error = (await runCm({
+      cmPath,
+      argv: ["envelope", kind, "the post said no", "0"],
+      env: BASE_ENV,
+      signal: new AbortController().signal,
+    }).catch((e: unknown) => e)) as CmError;
+    expect(error.kind).toBe("failed");
+    expect(cmJobFailure(error).toJobError()).toEqual({
+      code: kind,
+      message: "the post said no",
+      // The server retries a run by its kind, with not_before; never the job at once.
+      retryable: false,
+      retryAfterS: 0,
+    });
+  });
+
+  it("passes cm's retry hint on with the error", async () => {
+    const { cmPath } = fakeCm();
+    const error = (await runCm({
+      cmPath,
+      argv: ["envelope", "rate_limited", "HTTP 429", "90"],
+      env: BASE_ENV,
+      signal: new AbortController().signal,
+    }).catch((e: unknown) => e)) as CmError;
+    const failure = cmJobFailure(error);
+    expect(failure.code).toBe("rate_limited");
+    expect(failure.retryAfterS).toBe(90);
+    expect(failure.toJobError()).toMatchObject({ code: "rate_limited", retryAfterS: 90 });
+    // The bridge's job.fail keeps the hint: it is part of the contract's JobError.
+    expect(JobErrorSchema.parse(failure.toJobError())).toMatchObject({ retryAfterS: 90 });
+  });
+
+  it("maps an unknown kind, and a usage error with an envelope, to cm_failed", async () => {
+    const { cmPath } = fakeCm();
+    const unknown = (await runCm({
+      cmPath,
+      argv: ["envelope", "disk_on_fire", "no space left", "0"],
+      env: BASE_ENV,
+      signal: new AbortController().signal,
+    }).catch((e: unknown) => e)) as CmError;
+    expect(cmJobFailure(unknown).code).toBe("cm_failed");
+    expect(cmJobFailure(unknown).message).toBe("no space left");
+    const usage = (await runCm({
+      cmPath,
+      argv: ["envelope-usage"],
+      env: BASE_ENV,
+      signal: new AbortController().signal,
+    }).catch((e: unknown) => e)) as CmError;
+    expect(usage.kind).toBe("unsupported");
+    expect(cmJobFailure(usage).toJobError()).toEqual({
+      code: "cm_failed",
+      message: "unknown flag: --nope",
+      retryable: false,
+    });
+  });
+
+  it("maps an older cm's login_required pick to login_required", () => {
+    const error = new CmErrorClass("failed", "cm failed", 1, [
+      { ok: false, error_kind: "login_required" },
+    ]);
+    expect(cmJobFailure(error).code).toBe("login_required");
   });
 
   it("fails with the stderr tail when cm has no error line", async () => {
@@ -194,7 +282,7 @@ describe("runCm", () => {
     }).catch((e: unknown) => e)) as CmError;
     expect(error.message).toBe("line one\nline two");
     expect(cmJobFailure(error).toJobError()).toEqual({
-      code: "tool_failed",
+      code: "cm_failed",
       message: "line one\nline two",
       retryable: false,
     });
@@ -211,7 +299,7 @@ describe("runCm", () => {
       }).catch((e: unknown) => e)) as CmError;
       expect(error.kind).toBe("unsupported");
       expect(error.message).toMatch(/^cm does not support this: /);
-      expect(cmJobFailure(error).code).toBe("cm_unsupported");
+      expect(cmJobFailure(error).code).toBe("cm_failed");
     }
   });
 
@@ -231,7 +319,8 @@ describe("runCm", () => {
       signal: new AbortController().signal,
     }).catch((e: unknown) => e)) as CmError;
     expect(missing.kind).toBe("missing");
-    expect(cmJobFailure(missing).code).toBe("cm_missing");
+    expect(cmJobFailure(missing).code).toBe("cm_failed");
+    expect(cmJobFailure(missing).message).toMatch(/not installed/);
   });
 
   it("kills the whole process group on abort", async () => {

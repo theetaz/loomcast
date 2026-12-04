@@ -10,6 +10,7 @@ import { progressServiceFor } from "../../progress";
 import { researchServiceFor } from "../../research";
 import { reviewsServiceFor } from "../../reviews";
 import { seriesServiceFor } from "../../series";
+import { skillDraftsServiceFor } from "../../skill-drafts";
 import { skillCatalogServiceFor, skillsServiceFor } from "../../skills";
 import { studioServiceFor } from "../../studio";
 import { toolCatalogServiceFor } from "../../tools";
@@ -26,8 +27,9 @@ import { createPostTools } from "./posts";
 import { createProgressTools } from "./progress";
 import type { ToolDefinition } from "./registry";
 import { createResearchTools } from "./research";
+import { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 import { createSkillTools } from "./skills";
-import { createStudioTools } from "./studio";
+import { createStudioTools, type StudioToolsDeps } from "./studio";
 import { createWorkspaceTools } from "./workspaces";
 
 export { type AdminToolsDeps, createAdminTools } from "./admin";
@@ -52,20 +54,38 @@ export {
   type ToolImplementation,
 } from "./registry";
 export { createResearchTools, type ResearchToolsDeps } from "./research";
+export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 export { createSkillTools, type SkillToolsDeps } from "./skills";
-export { createStudioTools, type StudioToolsDeps } from "./studio";
+export {
+  createStudioTools,
+  type RunRequestOrigin,
+  type StudioToolsDeps,
+} from "./studio";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
+
+/** Services a test puts in place of the app's own. */
+export interface McpToolOverrides {
+  runs?: StudioToolsDeps["runs"];
+  scripts?: StudioToolsDeps["scripts"];
+  library?: StudioToolsDeps["library"];
+  capacity?: StudioToolsDeps["capacity"];
+  skillDrafts?: SkillDraftToolsDeps["drafts"];
+}
 
 /**
  * Every tool served on `/mcp`. A new group of tools lives in its own file under `tools/`, built
  * with `defineTool` from its contract in `@loomcast/contracts`, and is added here.
  */
-export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
+export function createMcpTools(
+  deps: ModuleDeps,
+  overrides: McpToolOverrides = {},
+): ToolDefinition[] {
   const { db, bus, clock, config, sessions, tokens, kb } = deps;
   const workspaces = createWorkspacesService(deps);
   const passwordTokens = createPasswordTokensService({ db, clock, config });
   const users = createUsersService({ db, bus, clock, sessions, tokens, passwordTokens });
   const content = contentServiceFor(deps);
+  const studio = studioServiceFor(deps);
   return [
     ...createWorkspaceTools({ workspaces, appOrigin: config.appOrigin }),
     ...createKbTools({ kb, db, appOrigin: config.appOrigin }),
@@ -102,10 +122,19 @@ export function createMcpTools(deps: ModuleDeps): ToolDefinition[] {
     }),
     ...createStudioTools({
       db,
-      studio: studioServiceFor(deps),
+      studio,
       assets: deps.assets,
       workspaces,
       bus,
+      runs: overrides.runs ?? studio.runs,
+      scripts: overrides.scripts ?? studio.scripts,
+      library: overrides.library ?? studio.library,
+      capacity: overrides.capacity ?? deps.capacity,
+    }),
+    ...createSkillDraftTools({
+      db,
+      workspaces,
+      drafts: overrides.skillDrafts ?? skillDraftsServiceFor(deps),
     }),
   ];
 }

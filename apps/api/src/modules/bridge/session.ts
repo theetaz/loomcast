@@ -1,4 +1,5 @@
 import {
+  type AgentCapabilities,
   type AgentMessageOf,
   type AgentToServer,
   BRIDGE_LIMITS,
@@ -19,6 +20,7 @@ import { eq } from "drizzle-orm";
 import WebSocket from "ws";
 import type { EventBus } from "../../lib/bus";
 import type { Logger } from "../../lib/logger";
+import type { AgentLoad } from "../devices/capacity";
 import type { Dispatcher, DispatchSession, DispatchTarget } from "../jobs/dispatcher";
 import type { JobLifecycle } from "../jobs/lifecycle";
 
@@ -54,6 +56,11 @@ export interface SessionHost {
   previous(): Promise<void>;
   /** `hello` was handled: record the device as online. */
   ready(session: BridgeSession, hello: AgentMessageOf<"hello">["payload"]): Promise<void>;
+  /**
+   * The agent became ready, or its free slots changed (`credits`): the devices' capacity is
+   * worth publishing.
+   */
+  capacityChanged(): void;
 }
 
 type SessionState = "awaiting_hello" | "ready" | "closed";
@@ -86,6 +93,14 @@ export class BridgeSession implements DispatchSession {
   #jobTypes = new Set<JobType>();
   /** Free slots the agent last reported. */
   #credits: Credits = { producer: 0, render: 0, tool: 0 };
+  /**
+   * Total slots per class: `hello.capabilities.slots`, or the credits in `hello` for an agent
+   * that does not report capabilities (it is idle when it connects, so they are all its slots).
+   */
+  #slots: Credits = { producer: 0, render: 0, tool: 0 };
+  /** What the agent reported in `hello.capabilities`; null for an agent that sends none. */
+  #capabilities: AgentCapabilities | null = null;
+  #agentVersion = "";
   /** Jobs sent with `job.assign` and not yet accepted or rejected, with their class. */
   readonly #pending = new Map<string, ConcurrencyClass>();
   /** Jobs this agent was told to stop, with the time the entry expires. */
@@ -183,7 +198,26 @@ export class BridgeSession implements DispatchSession {
       deviceId: this.deviceId,
       jobTypes: [...this.#jobTypes],
       credits,
+      slots: { ...this.#slots },
+      ...(this.#capabilities === null ? {} : { tools: [...this.#capabilities.tools] }),
       exclude: [...this.#cancelling.keys()],
+    };
+  }
+
+  /** This agent's slots, free slots and capabilities, or null while it cannot take jobs. */
+  load(): AgentLoad | null {
+    const target = this.target();
+    if (target === null) {
+      return null;
+    }
+    return {
+      deviceId: this.deviceId,
+      agentVersion: this.#agentVersion,
+      jobTypes: target.jobTypes,
+      slots: { ...this.#slots },
+      free: target.credits,
+      cm: this.#capabilities?.cm ?? null,
+      tools: this.#capabilities === null ? null : [...this.#capabilities.tools],
     };
   }
 
@@ -338,6 +372,7 @@ export class BridgeSession implements DispatchSession {
       case "credits":
         this.#credits = { ...message.payload };
         this.#host.dispatcher.trigger();
+        this.#host.capacityChanged();
         return;
     }
   }
@@ -352,6 +387,9 @@ export class BridgeSession implements DispatchSession {
     }
     this.#jobTypes = new Set(hello.jobTypes);
     this.#credits = { ...hello.credits };
+    this.#agentVersion = hello.agentVersion;
+    this.#capabilities = hello.capabilities ?? null;
+    this.#slots = { ...(hello.capabilities?.slots ?? hello.credits) };
     const resumed = await lifecycle.resume(this.deviceId, hello.resume, timings.leaseMs);
     if (this.#isClosed()) {
       return;
@@ -380,12 +418,16 @@ export class BridgeSession implements DispatchSession {
     for (const jobId of resumed.cancel) {
       this.cancel(jobId);
     }
+    this.#host.capacityChanged();
     this.#log.info(
       {
         agentVersion: hello.agentVersion,
         jobTypes: hello.jobTypes,
         // An agent built before the tool class sends no tool credits; they read as 0.
         credits: this.#credits,
+        slots: this.#slots,
+        cm: this.#capabilities === null ? undefined : (this.#capabilities.cm?.version ?? null),
+        tools: this.#capabilities?.tools,
         resumed: resumed.kept.length,
         requeued: resumed.requeued.length,
       },

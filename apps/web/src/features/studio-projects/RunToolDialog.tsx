@@ -155,6 +155,10 @@ function RunToolForm({
   const [sourceId, setSourceId] = useState(fixedSourceId ?? "");
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [problem, setProblem] = useState<string | null>(null);
+  // On by default: every analysis asked for in the app is checked by eye (decision 13).
+  const [checkByEye, setCheckByEye] = useState(true);
+  // One request per opened form, so a double submit makes one run.
+  const [requestId] = useState(() => crypto.randomUUID());
 
   const projects = useQuery({
     ...projectsPageQueryOptions(workspaceId, { status: "active", page: 1, pageSize: 100 }),
@@ -183,12 +187,23 @@ function RunToolForm({
         tool,
         ...(Object.keys(args).length > 0 ? { args } : {}),
         ...(sourceId ? { sourceId } : {}),
+        clientRequestId: requestId,
+        ...(tool === "cm.analyze" && checkByEye ? { followUps: ["review" as const] } : {}),
       },
       {
-        onSuccess: () => {
+        onSuccess: ({ reused }) => {
           onStarted();
+          if (reused) {
+            toast.info(`${definition.label} is already queued or running`, {
+              description: "The run that is there is kept.",
+            });
+            return;
+          }
           toast.success(`${definition.label} queued`, {
-            description: "It starts when a studio agent is free.",
+            description:
+              tool === "cm.analyze" && checkByEye
+                ? "It starts when a studio Mac is free, and the shots are checked by eye after."
+                : "It starts when a studio Mac is free.",
           });
         },
       },
@@ -322,6 +337,25 @@ function RunToolForm({
           </div>
         );
       })}
+
+      {tool === "cm.analyze" ? (
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id={`${id}-review`}
+            checked={checkByEye}
+            onCheckedChange={(checked) => setCheckByEye(checked === true)}
+            aria-describedby={`${id}-review-note`}
+          />
+          <div className="grid gap-0.5">
+            <Label htmlFor={`${id}-review`} className="font-normal">
+              Check the shots by eye afterwards
+            </Label>
+            <p id={`${id}-review-note`} className="text-small text-muted-foreground">
+              The same Mac looks at each shot, so filmed shots are not read as AI.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {problem || start.isError ? (
         <p role="alert" className="text-small text-destructive">

@@ -2,7 +2,8 @@
 
 A studio project (Studio > Projects) holds one production: its sources, the tool runs on them, what
 they produced, notes and comments. This page describes how a **tool run** works: who may start
-one, where `cm` runs, how progress and outputs come back, and what can go wrong. The studio agent's
+one, where `cm` runs, how progress and outputs come back, and what can go wrong. Later sections
+cover the eye review, skill runs, script versions, Send to Library and skill drafts. The studio agent's
 side is in [the agent's README](../apps/studio-agent/README.md#studio-tools); the MCP tools are
 listed in the [MCP reference](mcp.md).
 
@@ -126,15 +127,17 @@ once.
 
 ### A run follows its job
 
-The job hooks (`apps/api/src/modules/jobs/handlers/tool-run.ts`) keep the run in step:
+The job hooks (`apps/api/src/modules/jobs/handlers/tool-run.ts`; `studio-review.ts` and
+`studio-run-skill.ts` share them) keep the run in step:
 
 | Job | Run |
 |---|---|
 | queued, no agent online | `queued`, with no time limit (the run row and the footer say why) |
 | accepted by an agent | `running`, with the agent's device and start time |
 | `status` event | `progress = {phase, fraction}` from the event's state and share done |
-| lease lost, requeued | back to `queued`, progress cleared |
+| lease lost, requeued | back to `queued`, progress cleared, `attempt` up by one |
 | succeeded | `succeeded` with the summary and data; the facts in `data` (duration, shots, handle, `cmItem`, …) are merged into the source |
+| failed, kind retried automatically | back to `queued` on its next attempt (see [Automatic retries](#automatic-retries)) |
 | failed | `failed` with the job's error |
 | cancelled | `cancelled` with the job's error |
 
@@ -204,6 +207,125 @@ studio.get_artifact {artifactId: <analysis.workflow>}
 studio.add_note {studioProjectId, title, bodyMd}
 ```
 
+## Asking for a run
+
+`studio.runs.create` (REST) and `studio.run_tool` (MCP) go through `runs.start`:
+
+- **The same request twice.** A `clientRequestId` (a uuid the client makes) the project has seen
+  answers the run the first request made: `200` with `reused: true`, no second job.
+- **The same tool already active.** The same tool with the same args on the same source while such
+  a run is `queued` or `running` answers that run, again `200` and `reused: true`. A finished run
+  is never reused: "Run again" makes a new run, with `retryOf` naming the earlier one.
+- **Limits.** A project runs at most five runs at a time and a workspace three skill runs (`409`).
+- **Follow-ups.** `followUps: ["review"]` on a `cm.analyze` run queues its eye review when it
+  succeeds (kept in the run's `data.followUps`).
+
+## Why a run waits
+
+A run carries `device` (the Mac that took it, its name and whether its agent is connected) and,
+while `queued`, `wait`:
+
+| `wait.reason` | When |
+|---|---|
+| `no_agent` | The run has no job yet, or the capacity reader says no Mac is online |
+| `no_capable_agent`, `busy`, `device_offline`, `device_busy` | From the devices module's capacity reader (`ModuleDeps.capacity.waitFor(job)`), with `ahead`, `deviceId` and `deviceName` where they apply |
+| `backoff` | The job's `not_before` is still ahead: an automatic retry waits until `retryAt` |
+
+## Automatic retries
+
+A failure's kind is the job error's `code` (`STUDIO_ERROR_KINDS`), copied from `cm`'s
+`{"ok": false, "error": {"kind", "message", "retryAfterS"}}`. Three kinds are retried as the
+**same run**: the run's job hook asks the jobs service for the next attempt
+(`jobs.scheduleRetry`: a new job keyed `studio.run:<runId>:<attempt>`, priority 5 and `not_before`
+after the delay or the tool's `retryAfterS`), and the run goes back to `queued` with `attempt` up
+by one and the failure kept as its error.
+
+| Kind | Attempts | Waits |
+|---|---|---|
+| `rate_limited` | 3 | 5 min, then 20 min |
+| `network` | 2 | 30 s |
+| `item_busy` | 2 | 2 min |
+
+Any other kind, or the last attempt, fails the run. "Try now" (`studio.runs.retryNow`) clears the
+waiting job's `not_before` (`jobs.releaseNow`) and wakes the dispatcher. That is the only retry of
+these kinds: the job lifecycle never puts a job that failed with a studio error kind straight back
+in the queue, whatever its `retryable`, except `agent_lost` (a lost lease) and `upload_failed`
+(whose next attempt skips `cm`'s work).
+
+## Warnings and partial outputs
+
+A run that succeeds keeps its tool's `warnings` (`[{code, message}]`, such as `stems_failed`) in
+`data.warnings` and in `run.warnings`; malformed ones are dropped and at most 50 are kept. A run
+asked for in Chat says in its conversation how many warnings it finished with. A run that fails
+keeps the outputs it uploaded before failing (`artifactCount`), such as after `output_missing`.
+
+## The eye review
+
+`studio.runs.review` (REST `POST /api/studio/runs/:id/review`, MCP `studio.review_run`) checks a
+succeeded `cm.analyze` run by eye: a run of kind `review` (tool `studio.review`, label "Eye
+review") on the same source, with `parentRunId` the analysis. Its `studio.review` job carries the
+analysis's `cmItem` (which must match `library/<platform>/<account>/<post>`, no `.` or `..`
+segment) and is tied to the Mac that ran the analysis (`device_affinity`), because only that Mac
+holds it. An active review of the same analysis is answered again. An analysis that asked for it
+queues its review once, at priority 5. Cancelling an analysis cancels its queued review. A review
+that succeeds merges `reviewed: true`, `shots` and its other facts into the source.
+
+## Skill runs
+
+`runs.runSkill` (REST `POST /api/studio/projects/:id/skill-runs`, MCP `studio.run_skill`) queues a
+`studio.run_skill` job: a producer session with the skill loaded and the chosen artifacts as files.
+
+- A stage run needs a text stage (`idea`, `research`, `script`) and a published skill whose
+  manifest produces `script`, `ideas`, `analysis` or `research`; anything else is `422
+  unsupported_skill`. The run and its payload pin the version it loads.
+- Context artifacts must be the project's. By default the run reads the pinned artifacts and the
+  newest `analysis.workflow`, `analysis.script`, `analysis.video` and `decode.transcript`, at most
+  20.
+- A lost lease fails a skill run instead of running it again.
+
+## Script versions
+
+A script is a text artifact with the role `script.draft`; every save is a new artifact at the next
+`position` of its role across the project, also when a skill run adds one, so a version is never
+overwritten. `studio.artifacts.createText` writes one (origin `user` for a person, `agent` for a
+token). A Chat session may write `script.draft` and `notes.*` only. **Mark as final**
+(`studio.artifacts.markFinal`) copies a version as a pinned `script.final` (earlier finals are
+unpinned) and sets the `script` stage done, unless its status comes from a progress report.
+
+## Send to Library
+
+`studio.artifacts.toLibrary` makes a draft Library item of a `video` or `image` artifact, through
+the composer's path (an item with the title and format, then a version whose media is the file),
+links it to the project and answers it. The item's media asset points at the object the studio
+asset already stores, so no bytes are copied. Nothing is scheduled: scheduling stays on the item
+page and the Calendar.
+
+## Skill drafts
+
+A skill drafted from a project (Studio > Skills > Drafts, `skillDrafts.*`,
+`apps/api/src/modules/skill-drafts`):
+
+1. **Create** names the skill, what it makes and the artifacts to learn from. The draft starts
+   `drafting` and a `skill-author` run (`studio.run_skill`, purpose `skill_draft`) writes its files
+   through `skill.save_draft`; only that run's job token may save it while it drafts. When the run
+   ends the draft is `ready` or `failed`. A fork of a published skill starts `ready` with its files.
+2. **Names.** One live draft (`drafting`, `ready`, `failed`) per name in a workspace; a name another
+   workspace publishes is refused unless it starts with this workspace's slug.
+3. **Edit** (`PATCH`) replaces the files or the name of a `ready` or `failed` draft, with
+   `expectedUpdatedAt` (`409` when stale); an invalid `skill.json` is `422 invalid_manifest`.
+4. **Checks** run on every read of `…/checks`: `skill.json` valid and naming the draft, `SKILL.md`
+   with front matter, the name rule, sizes (1 MiB), catalogue tools (`cm.*` ids; engines such as
+   `blender` pass), sample paths, and every line holding a run of 12 words that also appears in
+   the source's third-party text. That last one is a warning; the others are errors and block
+   publishing.
+5. **Ask for changes** (`revise`) queues another author run; **Discard** cancels the active one.
+6. **Publish** is a person's act: the signed-in user (or the owner's `mcp:admin` token over MCP),
+   never a job token. The files are published through the skills service (`publishFiles`) as a new
+   skill or the next version of this workspace's skill, which queues `skills.sync`; the draft
+   becomes `published` and names the version. Published skills are global.
+
+Every change publishes `skill_draft.updated` with the draft as listed.
+
 ## Failures
 
 | What happened | The run |
@@ -214,6 +336,8 @@ studio.add_note {studioProjectId, title, bodyMd}
 | `cm` exits with 1 | `failed`, the tail of `cm`'s stderr as the message, not retryable |
 | `cm` exits with 2 or 3 | `failed`: "cm does not support this" |
 | The post needs a login | `failed` with `login_required`; run it on the Mac and record it |
+| A rate limit, a network failure or a busy item | Retried as the same run (see [Automatic retries](#automatic-retries)) |
+| A review's analysis is gone from its Mac | `failed` with `analysis_missing`; analyse again |
 | The run passes its timeout | `failed` with `timeout` |
 | The agent goes away mid-run | Back to `queued` once its lease expires, then runs again |
 | An upload fails after `cm` succeeded | `failed` with `upload_failed`, retryable; the next attempt skips the `cm` work |

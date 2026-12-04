@@ -12,6 +12,7 @@ import {
   channel,
   contentItem,
   deadTask,
+  devicesCapacity,
   fakeSecret,
   ids,
   job,
@@ -19,12 +20,15 @@ import {
   message,
   post,
   review,
+  skillDraft,
   skillVersion,
   studioProject,
   studioRun,
   versionSummary,
   workspace,
 } from "./fixtures";
+
+const { files: _files, ...draftSummary } = skillDraft;
 
 const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
   "conversation.message.created": { type: "conversation.message.created", payload: { message } },
@@ -158,6 +162,16 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
   "studio.comment.changed": {
     type: "studio.comment.changed",
     payload: { workspaceId: ids.workspace, studioProjectId: ids.studioProject },
+  },
+  "devices.capacity.changed": {
+    type: "devices.capacity.changed",
+    payload: { capacity: devicesCapacity },
+  },
+  "skill_draft.updated": {
+    type: "skill_draft.updated",
+    payload: {
+      draft: { ...draftSummary, fileCount: skillDraft.files.length, bytes: 180 },
+    },
   },
   "tools.catalog.published": {
     type: "tools.catalog.published",

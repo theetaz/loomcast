@@ -9,6 +9,7 @@ import { StudioCommentSchema } from "../studio/comment";
 import { StudioNoteSchema } from "../studio/note";
 import { StudioProjectSchema } from "../studio/project";
 import { StudioRunSchema } from "../studio/run";
+import { SkillDraftSchema, SkillDraftSummarySchema } from "../studio/skill-draft";
 import { StudioSourceSchema } from "../studio/source";
 import {
   AnalyticsOverviewQuerySchema,
@@ -101,7 +102,13 @@ import {
   PostMessageRequestSchema,
   PostMessageResponseSchema,
 } from "./conversations";
-import { DeviceSchema, PairingCodeSchema, PairRequestSchema, PairResponseSchema } from "./devices";
+import {
+  DeviceSchema,
+  DevicesCapacitySchema,
+  PairingCodeSchema,
+  PairRequestSchema,
+  PairResponseSchema,
+} from "./devices";
 import {
   CreateFormatRequestSchema,
   FormatSchema,
@@ -151,6 +158,15 @@ import {
   UpdateSeriesRequestSchema,
 } from "./series";
 import {
+  CreateSkillDraftRequestSchema,
+  ListSkillDraftsQuerySchema,
+  PublishSkillDraftRequestSchema,
+  PublishSkillDraftResponseSchema,
+  ReviseSkillDraftRequestSchema,
+  SkillDraftChecksSchema,
+  UpdateSkillDraftRequestSchema,
+} from "./skill-drafts";
+import {
   GetSkillQuerySchema,
   ListSkillsQuerySchema,
   SkillCatalogEntrySchema,
@@ -165,10 +181,14 @@ import {
 import {
   CreateStudioArtifactUploadRequestSchema,
   CreateStudioCommentRequestSchema,
+  CreateStudioLibraryItemRequestSchema,
   CreateStudioNoteRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
+  CreateStudioRunResponseSchema,
+  CreateStudioSkillRunRequestSchema,
   CreateStudioSourceRequestSchema,
+  CreateStudioTextArtifactRequestSchema,
   PageStudioProjectsQuerySchema,
   SetStudioPipelineRequestSchema,
   StudioArtifactUploadSchema,
@@ -1185,7 +1205,10 @@ export const routes = {
   }),
   /**
    * Queues a tool run. Bad args or an unknown tool answer 422 validation_failed; a source a tool
-   * cannot run on yet answers 422 unsupported_source.
+   * cannot run on yet answers 422 unsupported_source; a sixth active run of the project answers
+   * 409 conflict. A request whose `clientRequestId` the project has seen, or the same tool and args
+   * on a source while such a run is queued or running, answers 200 with that run and
+   * `reused: true`; no second job is queued.
    */
   "studio.runs.create": route({
     method: "POST",
@@ -1193,7 +1216,7 @@ export const routes = {
     auth: "session",
     params: IdParamsSchema,
     body: CreateStudioRunRequestSchema,
-    response: StudioRunSchema,
+    response: CreateStudioRunResponseSchema,
     status: 201,
   }),
   "studio.runs.get": route({
@@ -1211,6 +1234,40 @@ export const routes = {
     params: IdParamsSchema,
     response: StudioRunSchema,
     status: 200,
+  }),
+  /**
+   * Queues the eye review of a succeeded `cm.analyze` run, on the Mac that holds the analysis.
+   * Any other run answers 400 validation_failed; an active review of it is answered (200).
+   */
+  "studio.runs.review": route({
+    method: "POST",
+    path: "/api/studio/runs/:id/review",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioRunSchema,
+    status: 201,
+  }),
+  /** Clears the `not_before` of a run that waits to be retried ("Try now"); 409 otherwise. */
+  "studio.runs.retryNow": route({
+    method: "POST",
+    path: "/api/studio/runs/:id/retry-now",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioRunSchema,
+    status: 200,
+  }),
+  /**
+   * Runs a text stage's skill on the project's artifacts. A skill that does not produce text
+   * answers 422; a fourth active skill run of the workspace answers 409 conflict.
+   */
+  "studio.skillRuns.create": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/skill-runs",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioSkillRunRequestSchema,
+    response: StudioRunSchema,
+    status: 201,
   }),
   "studio.artifacts.get": route({
     method: "GET",
@@ -1254,6 +1311,50 @@ export const routes = {
     params: IdParamsSchema,
     response: null,
     status: 204,
+  }),
+  /** A text artifact written in the app, such as a script version (origin `user`). */
+  "studio.artifacts.createText": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/artifacts/text",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioTextArtifactRequestSchema,
+    response: StudioArtifactSchema,
+    status: 201,
+  }),
+  /**
+   * Marks a `script.draft` version final: pins a `script.final` copy (the answer) and sets the
+   * `script` stage done unless that stage is reported. Any other role answers 422.
+   */
+  "studio.artifacts.markFinal": route({
+    method: "POST",
+    path: "/api/studio/artifacts/:id/final",
+    auth: "session",
+    params: IdParamsSchema,
+    response: StudioArtifactSchema,
+    status: 201,
+  }),
+  /**
+   * Makes a draft Library item from a `video` or `image` artifact, on the same stored object, and
+   * links it to the project. Any other kind answers 422. Nothing is scheduled.
+   */
+  "studio.artifacts.toLibrary": route({
+    method: "POST",
+    path: "/api/studio/artifacts/:id/library-item",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateStudioLibraryItemRequestSchema,
+    response: ContentItemSchema,
+    status: 201,
+  }),
+  /** The project's Chat conversation, created on first call. */
+  "studio.projects.conversation": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/conversation",
+    auth: "session",
+    params: IdParamsSchema,
+    response: ConversationSchema,
+    status: 200,
   }),
   "studio.notes.create": route({
     method: "POST",
@@ -1305,6 +1406,80 @@ export const routes = {
     auth: "session",
     params: IdParamsSchema,
     response: StudioCommentSchema,
+    status: 200,
+  }),
+
+  // Skill drafts: drafted from a project, edited and published in the app. 404 for a draft of a
+  // workspace the user cannot see; 409 conflict for a write to a published or discarded draft.
+  "skillDrafts.list": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/skill-drafts",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ListSkillDraftsQuerySchema,
+    response: listSchema(SkillDraftSummarySchema),
+    status: 200,
+  }),
+  "skillDrafts.create": route({
+    method: "POST",
+    path: "/api/workspaces/:workspaceId/skill-drafts",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    body: CreateSkillDraftRequestSchema,
+    response: SkillDraftSchema,
+    status: 201,
+  }),
+  "skillDrafts.get": route({
+    method: "GET",
+    path: "/api/skill-drafts/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: SkillDraftSchema,
+    status: 200,
+  }),
+  "skillDrafts.update": route({
+    method: "PATCH",
+    path: "/api/skill-drafts/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    body: UpdateSkillDraftRequestSchema,
+    response: SkillDraftSchema,
+    status: 200,
+  }),
+  /** Discards the draft (it stays, as `discarded`) and cancels its active author run. */
+  "skillDrafts.delete": route({
+    method: "DELETE",
+    path: "/api/skill-drafts/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    response: null,
+    status: 204,
+  }),
+  "skillDrafts.checks": route({
+    method: "GET",
+    path: "/api/skill-drafts/:id/checks",
+    auth: "session",
+    params: IdParamsSchema,
+    response: SkillDraftChecksSchema,
+    status: 200,
+  }),
+  "skillDrafts.revise": route({
+    method: "POST",
+    path: "/api/skill-drafts/:id/revise",
+    auth: "session",
+    params: IdParamsSchema,
+    body: ReviseSkillDraftRequestSchema,
+    response: SkillDraftSchema,
+    status: 200,
+  }),
+  /** A person's session only; a draft with an error check answers 422. */
+  "skillDrafts.publish": route({
+    method: "POST",
+    path: "/api/skill-drafts/:id/publish",
+    auth: "session",
+    params: IdParamsSchema,
+    body: PublishSkillDraftRequestSchema,
+    response: PublishSkillDraftResponseSchema,
     status: 200,
   }),
 
@@ -1601,6 +1776,14 @@ export const routes = {
     auth: "session",
     response: PairingCodeSchema,
     status: 201,
+  }),
+  /** The signed-in user's devices with their slots, load and running jobs, and the queue. */
+  "devices.capacity": route({
+    method: "GET",
+    path: "/api/devices/capacity",
+    auth: "session",
+    response: DevicesCapacitySchema,
+    status: 200,
   }),
   "devices.revoke": route({
     method: "DELETE",

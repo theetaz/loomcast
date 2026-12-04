@@ -1,6 +1,7 @@
 import {
   allowsEventKind,
   getJobDefinition,
+  isStudioErrorKind,
   type JobError,
   type JobEvent,
   type JsonObject,
@@ -8,7 +9,7 @@ import {
   type ResumeEntry,
 } from "@loomcast/contracts";
 import { type Database, type JobRow, jobEvents, jobs, type NewJobRow } from "@loomcast/db";
-import { and, eq, inArray, lt, notInArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, min, notInArray } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import { afterCommit, type Transaction, transaction } from "../../lib/db";
@@ -32,6 +33,27 @@ export const INTERRUPTED_ERROR: JobError = {
 
 /** Most expired or unaccepted jobs handled per sweep; the next sweep takes the rest. */
 const SWEEP_BATCH = 100;
+
+/** Studio error kinds a retryable failure may still requeue at once. */
+const REQUEUED_STUDIO_KINDS: readonly string[] = [
+  // A lost lease.
+  "agent_lost",
+  // The object store refused an output: the next attempt skips `cm`'s work and uploads again.
+  "upload_failed",
+];
+
+/**
+ * True when a failed attempt may go straight back to the queue. Any other studio error kind never
+ * does: the run's own hook decides, and queues its next attempt as a new job with a delay
+ * (`scheduleRetry` in `./service`), so `rate_limited` is never retried at once and a kind like
+ * `login_required` never at all.
+ */
+function requeuesAtOnce(error: JobError): boolean {
+  return (
+    error.retryable &&
+    (!isStudioErrorKind(error.code) || REQUEUED_STUDIO_KINDS.includes(error.code))
+  );
+}
 
 /** Reject reasons that no other attempt can fix: the job fails instead of going back to the queue. */
 function isPermanentRejection(reason: string | undefined): boolean {
@@ -130,6 +152,8 @@ export interface JobLifecycle {
    * then sends `job.cancel`). Null when there is no such job.
    */
   requestCancel(jobId: string): Promise<CancelResult | null>;
+  /** The earliest `not_before` still ahead among queued jobs, or null when none is held. */
+  nextNotBefore(): Promise<Date | null>;
 }
 
 export function createJobLifecycle(deps: LifecycleDeps): JobLifecycle {
@@ -337,7 +361,7 @@ export function createJobLifecycle(deps: LifecycleDeps): JobLifecycle {
         if (job.cancelRequestedAt !== null && error.code === "cancelled") {
           row = await apply(tx, job, "cancel", { ...finished(), error });
         } else if (
-          error.retryable &&
+          requeuesAtOnce(error) &&
           job.cancelRequestedAt === null &&
           getJobDefinition(job.type).retry.onLeaseExpiry === "requeue" &&
           job.attempt < job.maxAttempts
@@ -492,6 +516,20 @@ export function createJobLifecycle(deps: LifecycleDeps): JobLifecycle {
         }
         return swept;
       });
+    },
+
+    async nextNotBefore() {
+      const [row] = await db
+        .select({ due: min(jobs.notBefore) })
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.status, "queued"),
+            isNull(jobs.cancelRequestedAt),
+            gt(jobs.notBefore, clock.now()),
+          ),
+        );
+      return row?.due ?? null;
     },
 
     requestCancel(jobId) {

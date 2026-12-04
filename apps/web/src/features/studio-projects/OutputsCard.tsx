@@ -1,14 +1,27 @@
 import type { StudioArtifact, StudioRun, StudioSource } from "@loomcast/contracts";
-import { Button } from "@loomcast/ui/components/button";
+import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { cn } from "@loomcast/ui/lib/cn";
-import { LinkIcon, PinIcon, PinOffIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  CircleCheckIcon,
+  LibraryBigIcon,
+  LinkIcon,
+  LoaderCircleIcon,
+  PinIcon,
+  PinOffIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { useOptionalWorkspaceParam } from "@/features/workspace/current";
 import { errorMessage } from "@/lib/api";
 import { ArtifactViewer, DownloadArtifact } from "./ArtifactViewer";
-import { toolCommand } from "./format";
-import { useUpdateArtifact } from "./queries";
+import { useReviewRun, useUpdateArtifact } from "./queries";
+import { canCheckByEye, checkedState, isAnalysis, newSkillDraftHref } from "./review";
+import { runLabel } from "./run-words";
+import { canSendToLibrary, SendToLibraryDialog } from "./SendToLibraryDialog";
 import { useProjectSelection } from "./selection";
 
 /** Said over an analysis nobody checked by eye (`data.reviewed === false`). */
@@ -62,15 +75,25 @@ export function RunChips({ artifacts }: { artifacts: readonly StudioArtifact[] }
  */
 export function OutputsCard({
   sources,
+  runs = [],
   readOnly,
   actions,
 }: {
   sources: readonly StudioSource[];
+  /** The project's runs, to tell whether an analysis was checked by eye. */
+  runs?: readonly StudioRun[];
   readOnly: boolean;
   actions?: (artifact: StudioArtifact) => ReactNode;
 }) {
   const { run, artifacts, artifact, selectArtifact } = useProjectSelection();
   const update = useUpdateArtifact();
+  const review = useReviewRun();
+  const navigate = useNavigate();
+  const workspace = useOptionalWorkspaceParam();
+  const [sending, setSending] = useState<StudioArtifact | null>(null);
+  const checked = run ? checkedState(run, runs) : { state: "none" as const };
+  // An analysis (or its review) can become a skill: Skills > Drafts takes it from here.
+  const analysis = run && (isAnalysis(run) || run.kind === "review") ? run : null;
   const source = run?.sourceId ? sources.find((entry) => entry.id === run.sourceId) : undefined;
   const images = artifacts.filter((entry) => entry.kind === "image" && entry.asset !== null);
 
@@ -84,41 +107,96 @@ export function OutputsCard({
         <p className="text-muted-foreground text-sm">
           No outputs yet. Run Analyse or Decode on a source to see what it finds.
         </p>
-      ) : artifacts.length === 0 ? (
-        <p className="text-muted-foreground text-sm">This run kept no outputs.</p>
       ) : (
         <>
-          {run.data.reviewed === false ? (
-            <p className="flex items-start gap-2 rounded-md bg-status-amber/10 px-3 py-2 text-small text-text-2">
+          {checked.state === "unchecked" ? (
+            <div
+              data-slot="checked-by-eye"
+              className="flex flex-wrap items-start gap-2 rounded-md bg-status-amber/10 px-3 py-2 text-small text-text-2"
+            >
               <TriangleAlertIcon
                 aria-hidden="true"
                 className="mt-0.5 size-3.5 shrink-0 text-status-amber"
               />
-              {UNCHECKED_LINE}
+              <span className="min-w-0 flex-1">{UNCHECKED_LINE}</span>
+              {!readOnly && canCheckByEye(run, runs) ? (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={review.isPending}
+                  onClick={() =>
+                    review.mutate(run.id, {
+                      onError: (error) => toast.error(errorMessage(error)),
+                    })
+                  }
+                >
+                  <ButtonLabel labels={["Check by eye", "Queuing…"]}>
+                    {review.isPending ? "Queuing…" : "Check by eye"}
+                  </ButtonLabel>
+                </Button>
+              ) : null}
+            </div>
+          ) : checked.state === "checked" || checked.state === "checking" ? (
+            <p
+              data-slot="checked-by-eye"
+              className="flex items-start gap-2 rounded-md bg-secondary px-3 py-2 text-small text-text-2 tabular-nums"
+            >
+              {checked.state === "checked" ? (
+                <CircleCheckIcon
+                  aria-hidden="true"
+                  className="mt-0.5 size-3.5 shrink-0 text-status-green"
+                />
+              ) : (
+                <LoaderCircleIcon
+                  aria-hidden="true"
+                  className="mt-0.5 size-3.5 shrink-0 text-status-blue motion-safe:animate-spin"
+                />
+              )}
+              {checked.text}
             </p>
           ) : null}
-          <ul aria-label="Outputs of the run" className="flex flex-wrap gap-1.5">
-            {artifacts.map((entry) => (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  aria-pressed={entry.id === artifact?.id}
-                  onClick={() => selectArtifact(entry)}
-                  className={cn(
-                    "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-small outline-none ring-1 ring-border focus-visible:ring-2 focus-visible:ring-ring",
-                    entry.id === artifact?.id
-                      ? "bg-secondary text-foreground"
-                      : "text-text-2 hover:text-foreground",
-                  )}
-                >
-                  {entry.pinned ? (
-                    <PinIcon aria-label="Pinned" className="size-3 text-muted-foreground" />
-                  ) : null}
-                  {entry.title}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {analysis && analysis.status === "succeeded" && workspace && !readOnly ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="self-start"
+              onClick={() =>
+                void navigate({
+                  href: newSkillDraftHref(workspace, analysis.studioProjectId, analysis.id),
+                })
+              }
+            >
+              <SparklesIcon aria-hidden="true" />
+              Create a skill from this
+            </Button>
+          ) : null}
+          {artifacts.length === 0 ? (
+            <p className="text-muted-foreground text-sm">This run kept no outputs.</p>
+          ) : null}
+          {artifacts.length > 0 ? (
+            <ul aria-label="Outputs of the run" className="flex flex-wrap gap-1.5">
+              {artifacts.map((entry) => (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    aria-pressed={entry.id === artifact?.id}
+                    onClick={() => selectArtifact(entry)}
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-small outline-none ring-1 ring-border focus-visible:ring-2 focus-visible:ring-ring",
+                      entry.id === artifact?.id
+                        ? "bg-secondary text-foreground"
+                        : "text-text-2 hover:text-foreground",
+                    )}
+                  >
+                    {entry.pinned ? (
+                      <PinIcon aria-label="Pinned" className="size-3 text-muted-foreground" />
+                    ) : null}
+                    {entry.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {artifact ? (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-1.5 border-divider border-b pb-2">
@@ -145,6 +223,12 @@ export function OutputsCard({
                   </Button>
                 )}
                 {actions?.(artifact)}
+                {!readOnly && canSendToLibrary(artifact) ? (
+                  <Button size="xs" variant="ghost" onClick={() => setSending(artifact)}>
+                    <LibraryBigIcon aria-hidden="true" />
+                    Send to Library…
+                  </Button>
+                ) : null}
                 <Button
                   size="xs"
                   variant="ghost"
@@ -166,6 +250,17 @@ export function OutputsCard({
           ) : null}
         </>
       )}
+      {sending ? (
+        <SendToLibraryDialog
+          projectId={sending.studioProjectId}
+          artifacts={[sending]}
+          artifactId={sending.id}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSending(null);
+          }}
+        />
+      ) : null}
     </SectionCard>
   );
 }
@@ -173,7 +268,7 @@ export function OutputsCard({
 function RunNote({ run, source }: { run: StudioRun; source: StudioSource | undefined }) {
   return (
     <span className="truncate">
-      <span className="font-mono text-2xs">{toolCommand(run.tool)}</span>
+      <span className="font-mono text-2xs">{runLabel(run)}</span>
       {source ? ` on ${source.title}` : null}
     </span>
   );

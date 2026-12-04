@@ -14,6 +14,7 @@ import {
   type JobRow,
   type MessageRow,
   messages,
+  studioProjects,
   workspaces,
 } from "@loomcast/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
@@ -209,6 +210,10 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
             deviceId: conversations.deviceId,
             contentItemId: conversations.contentItemId,
             workspaceStatus: workspaces.status,
+            // A project's conversation (`studio_projects.conversation_id`); the oldest if several.
+            studioProjectId: sql<
+              string | null
+            >`(select ${studioProjects.id} from ${studioProjects} where ${studioProjects.conversationId} = ${conversations.id} order by ${studioProjects.createdAt}, ${studioProjects.id} limit 1)`,
           })
           .from(conversations)
           .innerJoin(workspaces, eq(workspaces.id, conversations.workspaceId))
@@ -267,6 +272,10 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
             ...(conversation.contentItemId === null
               ? {}
               : { contentItemId: conversation.contentItemId }),
+            // A project's conversation tells the producer session which project it is in.
+            ...(conversation.studioProjectId === null
+              ? {}
+              : { studioProjectId: conversation.studioProjectId }),
           },
           workspaceId: conversation.workspaceId,
           conversationId: conversation.id,

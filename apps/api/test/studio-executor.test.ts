@@ -305,7 +305,7 @@ describe("tool runs as jobs", () => {
       .where(eq(jobs.id, jobId));
     await env.lifecycle.expireLeases();
     await vi.waitFor(async () => {
-      expect(await runRow(run.id)).toMatchObject({ status: "queued", progress: null });
+      expect(await runRow(run.id)).toMatchObject({ status: "queued", progress: null, attempt: 2 });
     });
     await env.studio.runs.cancel(run.id, actor());
   });

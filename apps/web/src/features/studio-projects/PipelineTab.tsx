@@ -6,7 +6,8 @@ import {
   type SkillCatalogEntry,
   type SkillRef,
   STUDIO_LIMITS,
-  type StudioProject,
+  type StudioProjectDetail,
+  type StudioRun,
   type StudioStage,
 } from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
@@ -36,15 +37,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@loomcast/ui/components/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@loomcast/ui/components/tooltip";
 import { cn } from "@loomcast/ui/lib/cn";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, ChevronsUpDownIcon, XIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronsUpDownIcon,
+  LoaderCircleIcon,
+  PlayIcon,
+  XIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { STAGE_STATUS_LABELS } from "./format";
 import { useSetPipeline, useUpdateProject } from "./queries";
+import { runLabel } from "./run-words";
+import { SkillRunDialog } from "./SkillRunDialog";
 import { REPORTED_BY } from "./StagePopover";
+import { activeSkillRun, stageRunnable } from "./skill-runs";
 
 /** The skills catalogue with each skill's stages and tools, for the pipeline's pickers. */
 export function skillCatalogueQueryOptions() {
@@ -72,14 +83,26 @@ export function recipesOf(skills: readonly SkillCatalogEntry[]): SkillCatalogEnt
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Said over Run on a stage whose skill does not write text: it runs on the Mac for now. */
+export const RUNS_ON_MAC = "Runs on the Mac with Claude Code for now";
+
 /**
  * The project's arrangement: one row per stage with its status, the skill it uses (picked from
  * the catalogue, the stage's own skills first), the tools that skill uses and a note. A recipe
  * fills every stage it names and leaves the others. A stage whose status a progress report sets
- * is locked and says so. Stage order is fixed.
+ * is locked and says so. Stage order is fixed. A stage whose skill writes text (script, ideas,
+ * research, analysis) has Run, which runs the skill in the project; the others run on the Mac.
  */
-export function PipelineTab({ project, readOnly }: { project: StudioProject; readOnly: boolean }) {
+export function PipelineTab({
+  detail,
+  readOnly,
+}: {
+  detail: StudioProjectDetail;
+  readOnly: boolean;
+}) {
+  const { project } = detail;
   const skills = useQuery(skillCatalogueQueryOptions());
+  const [running, setRunning] = useState<StudioStage | null>(null);
   const setPipeline = useSetPipeline(project.id);
   const update = useUpdateProject(project.id);
   const catalogue = skills.data ?? [];
@@ -147,7 +170,7 @@ export function PipelineTab({ project, readOnly }: { project: StudioProject; rea
                 Note
               </th>
               <th scope="col" className="px-(--card-pad) py-2 font-normal">
-                <span className="sr-only">Skip</span>
+                <span className="sr-only">Run or skip</span>
               </th>
             </tr>
           </thead>
@@ -160,11 +183,22 @@ export function PipelineTab({ project, readOnly }: { project: StudioProject; rea
                 readOnly={readOnly}
                 pending={setPipeline.isPending}
                 onChange={(fields) => change([{ key: stage.key, ...fields }])}
+                activeRun={activeSkillRun(detail.runs, stage.key)}
+                onRun={() => setRunning(stage)}
               />
             ))}
           </tbody>
         </table>
       </ScrollArea>
+      <SkillRunDialog
+        detail={detail}
+        stage={running?.key ?? "script"}
+        {...(running?.skill ? { skill: running.skill.name } : {})}
+        open={running !== null}
+        onOpenChange={(open) => {
+          if (!open) setRunning(null);
+        }}
+      />
     </SectionCard>
   );
 }
@@ -177,12 +211,17 @@ function PipelineRow({
   readOnly,
   pending,
   onChange,
+  activeRun,
+  onRun,
 }: {
   stage: StudioStage;
   catalogue: readonly SkillCatalogEntry[];
   readOnly: boolean;
   pending: boolean;
   onChange: (fields: StageFields) => void;
+  /** The stage's skill run that is queued or running. */
+  activeRun: StudioRun | null;
+  onRun: () => void;
 }) {
   const label = PROGRESS_STEP_LABELS[stage.key];
   const reported = stage.statusSource === "reported";
@@ -248,20 +287,92 @@ function PipelineRow({
           }}
         />
       </td>
-      <td className="px-(--card-pad) py-2 text-right">
-        {readOnly || reported ? null : (
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={stage.status === "skipped" || pending}
-            aria-label={`Skip ${label}`}
-            onClick={() => onChange({ status: "skipped" })}
-          >
-            Skip stage
-          </Button>
-        )}
+      <td className="px-(--card-pad) py-2">
+        <div className="flex items-center justify-end gap-1">
+          {readOnly ? null : (
+            <StageRun
+              stage={stage}
+              label={label}
+              runnable={stageRunnable(stage.skill, catalogue)}
+              activeRun={activeRun}
+              onRun={onRun}
+            />
+          )}
+          {readOnly || reported ? null : (
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={stage.status === "skipped" || pending}
+              aria-label={`Skip ${label}`}
+              onClick={() => onChange({ status: "skipped" })}
+            >
+              Skip stage
+            </Button>
+          )}
+        </div>
       </td>
     </tr>
+  );
+}
+
+/**
+ * Run on a stage: the run under way when there is one; Run when the stage's skill writes text;
+ * otherwise (a skill that makes voice, visuals or video) a Run that says it runs on the Mac.
+ */
+function StageRun({
+  stage,
+  label,
+  runnable,
+  activeRun,
+  onRun,
+}: {
+  stage: StudioStage;
+  label: string;
+  runnable: boolean;
+  activeRun: StudioRun | null;
+  onRun: () => void;
+}) {
+  if (activeRun) {
+    return (
+      <span
+        data-slot="stage-run"
+        className="inline-flex min-h-6 items-center gap-1.5 text-small text-muted-foreground"
+      >
+        <LoaderCircleIcon
+          aria-hidden="true"
+          className="size-3.5 text-status-blue motion-safe:animate-spin"
+        />
+        {`${runLabel(activeRun)} ${activeRun.status === "running" ? "running" : "queued"}`}
+        {activeRun.device ? ` on ${activeRun.device.name}` : ""}
+      </span>
+    );
+  }
+  if (!stage.skill) return null;
+  if (runnable) {
+    return (
+      <Button size="xs" variant="outline" aria-label={`Run ${label}`} onClick={onRun}>
+        <PlayIcon aria-hidden="true" />
+        Run
+      </Button>
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-disabled="true"
+          aria-label={`Run ${label}`}
+          className="opacity-50"
+          onClick={(event) => event.preventDefault()}
+        >
+          <PlayIcon aria-hidden="true" />
+          Run
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{RUNS_ON_MAC}</TooltipContent>
+    </Tooltip>
   );
 }
 

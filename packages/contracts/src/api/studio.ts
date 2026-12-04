@@ -1,15 +1,17 @@
 import { z } from "zod";
 import { IdSchema, JsonObjectSchema } from "../common";
+import { PostFormatSchema } from "../enums";
 import { ProgressStepKeySchema, ProgressStepStatusSchema } from "../pipeline/progress";
-import { StudioArtifactSchema } from "../studio/artifact";
+import { StudioArtifactRoleSchema, StudioArtifactSchema } from "../studio/artifact";
 import { STUDIO_COMMENT_TARGETS, StudioCommentSchema } from "../studio/comment";
 import { STUDIO_LIMITS } from "../studio/limits";
 import { StudioNoteSchema } from "../studio/note";
 import { SkillRefSchema, StudioProjectSchema } from "../studio/project";
-import { StudioRunSchema } from "../studio/run";
+import { StudioRunFollowUpSchema, StudioRunSchema } from "../studio/run";
 import { StudioSourceSchema } from "../studio/source";
 import { checkToolArgs, RunnableToolSchema } from "../studio/tools";
 import { StudioSourceUrlSchema } from "../util/source-url";
+import { utf8ByteLength } from "../util/utf8";
 import { checkUploadFile, UploadFileFields, UploadInstructionsSchema } from "./assets";
 import { OffsetPageQuerySchema } from "./common";
 import { ContentItemSchema } from "./content";
@@ -128,9 +130,97 @@ export const CreateStudioRunRequestSchema = z
     args: JsonObjectSchema.optional(),
     sourceId: IdSchema.optional(),
     stage: ProgressStepKeySchema.optional(),
+    /**
+     * Makes the request safe to send twice: the second answer is the run the first made. Unique
+     * per project.
+     */
+    clientRequestId: IdSchema.optional(),
+    /** Runs to queue when this one succeeds: `review` after `cm.analyze` only. */
+    followUps: z.array(StudioRunFollowUpSchema).max(1).optional(),
+    /** The run this one runs again ("Run again"); a run of the same project. */
+    retryOf: IdSchema.optional(),
   })
-  .superRefine((request, ctx) => checkToolArgs(request.tool, request.args, ctx));
+  .superRefine((request, ctx) => {
+    checkToolArgs(request.tool, request.args, ctx);
+    if (request.followUps?.includes("review") && request.tool !== "cm.analyze") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Only an analysis can be checked by eye",
+        path: ["followUps"],
+      });
+    }
+  });
 export type CreateStudioRunRequest = z.infer<typeof CreateStudioRunRequestSchema>;
+export type CreateStudioRunInput = z.input<typeof CreateStudioRunRequestSchema>;
+
+/**
+ * The run a request made, or (`reused`) the run already queued or running with the same tool and
+ * args on the same source, or the run an earlier request with the same `clientRequestId` made.
+ * `201` for a new run, `200` for a reused one.
+ */
+export const CreateStudioRunResponseSchema = z.object({
+  run: StudioRunSchema,
+  reused: z.boolean(),
+});
+export type CreateStudioRunResponse = z.infer<typeof CreateStudioRunResponseSchema>;
+
+/** What a skill must produce to run on a stage in the app (phase 2 runs text stages only). */
+export const TEXT_SKILL_OUTPUT_TYPES = ["script", "ideas", "analysis", "research"] as const;
+/** The stages a skill run may write for. */
+export const TEXT_STAGES = ["idea", "research", "script"] as const;
+
+/** Text artifacts a skill run reads by default when the request names none. */
+export const DEFAULT_SKILL_RUN_CONTEXT_ROLES = [
+  "analysis.workflow",
+  "analysis.script",
+  "analysis.video",
+  "decode.transcript",
+] as const;
+
+/**
+ * `studio.skillRuns.create`: runs a text stage's skill (`purpose: "stage"`) on the project's
+ * artifacts. Only a skill that produces text (`script`, `ideas`, `analysis`, `research`) runs
+ * here; any other answers 422. `contextArtifactIds` must be the project's; left out, the server
+ * picks the pinned artifacts and the newest of `DEFAULT_SKILL_RUN_CONTEXT_ROLES`.
+ */
+export const CreateStudioSkillRunRequestSchema = z.object({
+  purpose: z.literal("stage"),
+  stage: ProgressStepKeySchema,
+  skill: SkillRefSchema,
+  instruction: z.string().trim().min(1).max(STUDIO_LIMITS.instruction).optional(),
+  contextArtifactIds: z
+    .array(IdSchema)
+    .max(STUDIO_LIMITS.contextArtifacts)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "Name each artifact once" })
+    .optional(),
+});
+export type CreateStudioSkillRunRequest = z.infer<typeof CreateStudioSkillRunRequestSchema>;
+export type CreateStudioSkillRunInput = z.input<typeof CreateStudioSkillRunRequestSchema>;
+
+/**
+ * `studio.artifacts.createText`: a text artifact written in the app, such as an edited script
+ * version (`script.draft`, origin `user`). It goes at the next `position` of its role, so
+ * versions are never overwritten. `basedOn` names the version it was edited from.
+ */
+export const CreateStudioTextArtifactRequestSchema = z.object({
+  role: StudioArtifactRoleSchema,
+  title: text(STUDIO_LIMITS.artifactTitle),
+  text: z.string().refine((value) => utf8ByteLength(value) <= STUDIO_LIMITS.artifactText, {
+    message: `An artifact's text is at most ${STUDIO_LIMITS.artifactText} bytes`,
+  }),
+  basedOn: IdSchema.optional(),
+});
+export type CreateStudioTextArtifactRequest = z.infer<typeof CreateStudioTextArtifactRequestSchema>;
+
+/**
+ * `studio.artifacts.toLibrary`: makes a draft Library item from a `video` or `image` artifact,
+ * pointing at the same stored object, and links it to the project. Nothing is scheduled.
+ */
+export const CreateStudioLibraryItemRequestSchema = z.object({
+  format: PostFormatSchema,
+  title: text(STUDIO_LIMITS.artifactTitle),
+});
+export type CreateStudioLibraryItemRequest = z.infer<typeof CreateStudioLibraryItemRequestSchema>;
 
 /** `GET /api/studio/runs/:id`: the run, its artifacts and the last lines of its log. */
 export const StudioRunDetailSchema = z.object({

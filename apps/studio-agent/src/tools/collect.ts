@@ -5,6 +5,7 @@ import {
   type JsonObject,
   type RunnableTool,
   STUDIO_LIMITS,
+  type StudioRunWarning,
 } from "@loomcast/contracts";
 import { IMAGE_MAX_BYTES, type OutputBase, type OutputRule, TOOL_OUTPUTS } from "./registry";
 
@@ -53,6 +54,11 @@ export interface Collection {
   readonly summary: string;
   /** Files named by the rules but left out, with the reason. */
   readonly skipped: readonly string[];
+  /**
+   * Required files that are not there. The other outputs are still collected, so a run can upload
+   * what it has and then fail as `output_missing`.
+   */
+  readonly missing: readonly string[];
 }
 
 /** The outputs cannot be collected: a required file is missing or lies outside the roots. */
@@ -205,13 +211,56 @@ export async function collectOutputs(input: CollectInput): Promise<Collection> {
   const bases: Record<OutputBase, string> = { item: itemDir, analysis: join(itemDir, "analysis") };
   const outputs: CollectedOutput[] = [];
   const skipped: string[] = [];
+  const missing: string[] = [];
   const meta = await readJsonFile(roots, itemDir, "meta.json");
 
   for (const rule of TOOL_OUTPUTS[input.tool]) {
-    outputs.push(...(await collectRule(rule, { input, roots, bases, meta, skipped })));
+    outputs.push(...(await collectRule(rule, { input, roots, bases, meta, skipped, missing })));
   }
   const data = factsFor(input.tool, input.output, meta, itemRel, outputs);
-  return { outputs, data, summary: summaryFor(input.tool, data, outputs), skipped };
+  return { outputs, data, summary: summaryFor(input.tool, data, outputs), skipped, missing };
+}
+
+/** The longest warning message kept, as `StudioRunWarning` allows. */
+const WARNING_MESSAGE_MAX = 300;
+
+/**
+ * The warnings `cm` listed (`warnings: [{code, message}]`): optional steps that failed while the
+ * required outputs were written. Malformed entries are dropped; at most `STUDIO_LIMITS.warnings`.
+ */
+export function cmWarnings(output: unknown): StudioRunWarning[] {
+  const list = (obj(output) as { warnings?: unknown }).warnings;
+  if (!Array.isArray(list)) return [];
+  const warnings: StudioRunWarning[] = [];
+  for (const entry of list) {
+    const { code, message } = obj(entry);
+    if (typeof code !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(code)) continue;
+    warnings.push({
+      code,
+      message: typeof message === "string" ? clipText(message.trim(), WARNING_MESSAGE_MAX) : "",
+    });
+    if (warnings.length >= STUDIO_LIMITS.warnings) break;
+  }
+  return warnings;
+}
+
+/**
+ * A run's warnings: `cm`'s own, then one `output_skipped` for each output left on the Mac. At most
+ * `STUDIO_LIMITS.warnings`.
+ */
+export function runWarnings(output: unknown, skipped: readonly string[]): StudioRunWarning[] {
+  const warnings = [
+    ...cmWarnings(output),
+    ...skipped.map((reason) => ({
+      code: "output_skipped",
+      message: clipText(reason, WARNING_MESSAGE_MAX),
+    })),
+  ];
+  return warnings.slice(0, STUDIO_LIMITS.warnings);
+}
+
+function clipText(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 interface RuleContext {
@@ -220,6 +269,7 @@ interface RuleContext {
   readonly bases: Record<OutputBase, string>;
   readonly meta: Record<string, unknown> | null;
   readonly skipped: string[];
+  readonly missing: string[];
 }
 
 async function collectRule(rule: OutputRule, ctx: RuleContext): Promise<CollectedOutput[]> {
@@ -229,7 +279,7 @@ async function collectRule(rule: OutputRule, ctx: RuleContext): Promise<Collecte
       const path = await resolveFile(roots, bases[rule.base], rule.file);
       if (path === null) {
         if (rule.required) {
-          throw new CollectError("output_missing", `cm did not write ${rule.file}`);
+          ctx.missing.push(rule.file);
         }
         return [];
       }

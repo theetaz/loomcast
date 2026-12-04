@@ -69,7 +69,7 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
         signal: ctx.signal,
         jobType: "producer.chat",
         mcp,
-        brief: chatBrief(payload.workspaceId),
+        brief: chatBrief(payload.workspaceId, payload.studioProjectId ?? undefined),
         onEvent: (event) => emitProducerEvent(ctx, event),
         onDelta: (text) => ctx.stream(text),
       });

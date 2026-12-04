@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
   uniqueIndex,
   uuid,
@@ -20,8 +21,9 @@ import { workspaces } from "./workspaces";
 
 /**
  * Work for a studio agent. `type` and `payload` are validated against the job registry before
- * insert. The dispatcher claims queued jobs with `FOR UPDATE SKIP LOCKED`, which the partial index
- * on queued jobs keeps cheap.
+ * insert. The dispatcher claims queued jobs with `FOR UPDATE SKIP LOCKED` in the order
+ * `priority, created_at, id`, skipping rows whose `not_before` is in the future; the partial index
+ * on queued jobs keeps that cheap.
  */
 export const jobs = pgTable(
   "jobs",
@@ -41,6 +43,10 @@ export const jobs = pgTable(
     result: jsonb("result").$type<JsonObject>(),
     error: jsonb("error").$type<JobError>(),
     idempotencyKey: text("idempotency_key"),
+    /** Claim order, lower first (`JOB_PRIORITIES`): 0 interactive, 5 follow-ups, 10 batch. */
+    priority: smallint("priority").notNull().default(0),
+    /** A queued job is not claimed before this time (an automatic retry's backoff). */
+    notBefore: timestamptz("not_before"),
     attempt: integer("attempt").notNull().default(0),
     maxAttempts: integer("max_attempts").notNull().default(1),
     createdBy: uuid("created_by")
@@ -57,10 +63,13 @@ export const jobs = pgTable(
     uniqueIndex("jobs_created_by_idempotency_key_uq")
       .on(t.createdBy, t.idempotencyKey)
       .where(sql`${t.idempotencyKey} is not null`),
-    index("jobs_queued_created_at_idx").on(t.createdAt).where(sql`${t.status} = 'queued'`),
+    index("jobs_queue_idx")
+      .on(t.status, t.priority, t.createdAt, t.id)
+      .where(sql`${t.status} = 'queued'`),
     index("jobs_conversation_id_idx").on(t.conversationId),
     check("jobs_attempt_ck", sql`${t.attempt} >= 0`),
     check("jobs_max_attempts_ck", sql`${t.maxAttempts} >= 1`),
+    check("jobs_priority_ck", sql`${t.priority} between 0 and 100`),
   ],
 );
 

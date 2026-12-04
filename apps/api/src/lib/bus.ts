@@ -10,7 +10,8 @@ import type { Logger } from "./logger";
 
 /**
  * Events that stay inside the api process. They are never sent to browsers.
- * - `job.enqueued`: a job was inserted (published after commit); wakes the dispatcher.
+ * - `job.enqueued`: a job was inserted, or a held job was released early (published after
+ *   commit); wakes the dispatcher.
  * - `device.revoked`: a device was revoked; the bridge hub closes its socket with 4403.
  * - `content.item.state_changed`: an item moved between pipeline states, or onto a new version in
  *   the same state (`from === to`). Published after commit by the content service, the only

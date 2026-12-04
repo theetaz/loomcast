@@ -76,7 +76,7 @@ nothing else before it.
    │ ──────────────────────────────────────────────► │ verify the token and device
    │ ◄────────────────────────────────────────────── │ 101 Switching Protocols
    │ hello {protocol: 1, agentVersion, platform,     │
-   │        jobTypes, credits, resume}               │
+   │        jobTypes, credits, resume, capabilities?}│
    │ ──────────────────────────────────────────────► │ settle the resume list,
    │                                                 │ record the device online,
    │                                                 │ publish device.status online
@@ -117,15 +117,30 @@ refuses one over the size limit, so a sender never makes the other side close th
 
 | Type | Payload | Notes |
 |---|---|---|
-| `hello` | `{protocol: 1, agentVersion, platform, jobTypes: JobType[], credits: {producer, render, tool}, resume: [{jobId, lastAckedSeq}]}` | First message on every connection. At most 64 job types and 256 resume entries |
+| `hello` | `{protocol: 1, agentVersion, platform, jobTypes: JobType[], credits: {producer, render, tool}, resume: [{jobId, lastAckedSeq}], capabilities?}` | First message on every connection. At most 64 job types and 256 resume entries. `capabilities` is described below |
 | `job.accept` | `{jobId}` | Starts an assigned job |
 | `job.reject` | `{jobId, reason?}` | Declines an assigned job (see below) |
 | `job.event` | `{jobId, seq, kind, data}` | Durable: stored once per `(jobId, seq)` and acked |
 | `job.stream` | `{jobId, kind: "assistant.delta", text}` | Ephemeral: relayed to the browser, never stored or acked, at most 32 768 characters |
 | `job.heartbeat` | `{jobIds}` | Every 15 seconds while jobs run; extends their leases |
 | `job.complete` | `{jobId, result}` | `result` is checked against the job type's result schema |
-| `job.fail` | `{jobId, error: {code, message, retryable}}` | |
+| `job.fail` | `{jobId, error: {code, message, retryable, retryAfterS?}}` | `retryAfterS` (0 to 86 400) is the tool's own hint for when to try again, such as `cm`'s on `rate_limited` |
 | `credits` | `{producer, render, tool}` | Free slots per concurrency class, sent whenever they change. An agent that sends no `tool` reads as 0 and gets no `tool.run` jobs |
+
+### Hello capabilities
+
+`hello.capabilities` is optional: `{slots: {producer, render, tool}, cm: {version} | null, tools:
+ToolId[]}`.
+
+| Field | Meaning | Used for |
+|---|---|---|
+| `slots` | Total slots per class (`credits` are the free ones) | Ordering agents by load in a dispatch round; the slots in `GET /api/devices/capacity` |
+| `cm` | The working `cm`'s version, or null when `cm doctor` fails | The device chip and the "Studio Macs" strip |
+| `tools` | Runnable tools the agent takes, each once, at most `BRIDGE_LIMITS.maxTools` | A `tool.run` job goes only to an agent that lists its tool; an agent whose breakdown engine is missing leaves out `cm.analyze` |
+
+An agent built before capabilities sends none and is treated as before: it may take any tool,
+and the credits in its `hello` stand for its slots (it is idle when it connects). The server
+keeps capabilities in memory for the connection only.
 
 ### Durable event kinds
 
@@ -197,12 +212,13 @@ The agent exits with code 0 after `4401`, `4403`, `4409` and `4426` (and after H
    scheduler, after the payload passes the job registry. They wait here while no agent is
    connected.
 2. **Dispatch.** A round runs when an agent sends `hello` or `credits`, when a job is enqueued,
-   when a job finishes, and every 5 seconds as a safety net. For each connected agent it claims
-   queued jobs with `SELECT … FOR UPDATE SKIP LOCKED`, filtered by the job types the agent
-   advertised, by its free credits per concurrency class (minus assignments not yet answered),
-   and by `device_affinity` (a conversation's jobs go to the device that holds its producer
-   session, unless that device is revoked). Claimed jobs become `dispatched`, the attempt is
-   counted and `job.assign` is sent.
+   when a job finishes, when a held job comes due, and every 5 seconds as a safety net. See
+   [Dispatch order](#dispatch-order). Each claim uses `SELECT … FOR UPDATE SKIP LOCKED`,
+   filtered by the job types the agent advertised, the tools it listed, its free credits per
+   concurrency class (minus assignments not yet answered), `not_before`, and `device_affinity`
+   (a conversation's jobs go to the device that holds its producer session, and a review to the
+   Mac that holds the analysis, unless that device is revoked). Claimed jobs become
+   `dispatched`, the attempt is counted and `job.assign` is sent.
 3. **Accept or reject.** `job.accept` makes the job `running` and starts its lease. A dispatched
    job not accepted within 30 seconds goes back to the queue. `job.reject` puts the job back
    without counting the attempt; reasons starting with `invalid_payload` or `invalid_assignment`
@@ -213,8 +229,10 @@ The agent exits with code 0 after `4401`, `4403`, `4409` and `4426` (and after H
 5. **Finished.** `job.complete` stores the result if it matches the registry; otherwise the job
    fails with `invalid_result`. `job.fail` with `retryable: true` re-queues job types whose
    policy is `requeue` while `attempt < max_attempts`; otherwise the job fails, or ends as
-   `cancelled` when a cancel was requested and the code is `cancelled`. Outcomes for a job that
-   already finished, or that belongs to another device, are ignored.
+   `cancelled` when a cancel was requested and the code is `cancelled`. A studio error kind
+   (`STUDIO_ERROR_KINDS`) never re-queues the job, except `agent_lost`: see
+   [Retry policy](#retry-policy). Outcomes for a job that already finished, or that belongs to
+   another device, are ignored.
 
 Every status change is published as the `job.updated` live event. Re-queuing deletes the job's
 stored events, because the next attempt may run on another agent whose sequence starts at 1.
@@ -227,6 +245,73 @@ stored events, because the next attempt may run on another agent whose sequence 
 | `producer.chat` | producer | 1 | Fails as `interrupted` (retryable); the user retries from the conversation |
 
 Later job types are listed in `jobRegistry` in `packages/contracts/src/jobs/registry.ts`.
+
+**Studio error kinds.** A `tool.run` or `studio.review` job that fails with a code from
+`STUDIO_ERROR_KINDS` is not re-queued as it is, even when `retryable`; only `agent_lost` and the
+lease policy re-queue. The studio run's hook decides instead: for `rate_limited` (3 attempts,
+waits of 5, 20 and 60 minutes, or `error.retryAfterS` when `cm` gave one), `network` (once,
+after 30 s) and `item_busy` (once, after 2 minutes) it calls `jobs.scheduleRetry`, which
+queues a **new** job for the same run with priority 5, `not_before` set and the key
+`studio.run:<runId>:<attempt>`. Every other kind is final.
+
+### Dispatch order
+
+A dispatch round works one concurrency class at a time, in passes:
+
+1. Order the ready agents that run a job type of the class and have a free slot of it by load,
+   `busy / slots` (least first); equal loads are served in a rotation that starts at another
+   agent each round.
+2. Give each of them **one** job of the class, then pass again. The round ends for a class when
+   a pass sends nothing. Two Macs with two free slots each and two queued jobs get one job each.
+
+Queued jobs are claimed in the order `priority, created_at, id` (`jobs_queue_idx`):
+
+| Priority | `JOB_PRIORITIES` | For |
+|---|---|---|
+| 0 | `interactive` | A run a person or a chat turn asked for |
+| 5 | `followUp` | Automatic retries and chained reviews |
+| 10 | `batch` | Research listing and extraction |
+
+Nothing is pre-empted: a batch job that has started finishes.
+
+- **Not before.** A job whose `not_before` is still ahead is skipped. The reaper keeps one
+  timer for the earliest `not_before` of the queue and runs a round when it comes due (each new
+  job re-arms it). "Try now" clears `not_before` (`jobs.releaseNow`) and wakes the dispatcher.
+- **Batch reserve.** While the connected agents have `BATCH_RESERVE_MIN_SLOTS` (2) or more
+  `tool` slots in all, a batch job never takes the last free one, so an interactive run can
+  always start. With a single Mac, batch work queues behind interactive work.
+- **Affinity.** A job bound to a Mac that is offline waits for it; a revoked Mac releases it to
+  any agent.
+
+### Capacity and wait reasons
+
+`deps.capacity` starts as a default reader (no devices; every job waits with `no_agent`). The
+bridge hub replaces its `snapshot` and `waitFor` in place with a capacity tracker
+(`apps/api/src/modules/devices/capacity.ts`) that reads the hub's ready connections and answers
+synchronously from a cache of the devices, the running jobs and the queue. The cache reloads
+when an agent becomes ready, reports credits or disconnects, and when a job or a device changes
+on the bus.
+
+- `snapshot()` answers `GET /api/devices/capacity` (`DevicesCapacity`): each paired device that
+  is not revoked with its slots and busy count per class, agent and `cm` versions and running
+  jobs (with the studio run and a label such as `cm analyze` or `Eye review`), and the queued
+  jobs per class. An offline device has no slots and no running jobs. The same picture is
+  published as `devices.capacity.changed` when an agent becomes ready, reports credits or
+  disconnects, and when a job is queued or changes status, at most once a second.
+- `waitFor(job)` answers why a queued job waits (`StudioRunWait`), checked in this order:
+
+| Reason | When | Fields |
+|---|---|---|
+| `backoff` | `not_before` is still ahead | `retryAt` |
+| `device_offline` | Bound to a Mac that is not connected | `deviceId`, `deviceName` |
+| `no_capable_agent` | Bound to a Mac that is connected but cannot run it | `deviceId`, `deviceName` |
+| `device_busy` | Bound to a Mac that is connected and able | `deviceId`, `deviceName`, `ahead` |
+| `no_agent` | No studio Mac is connected | |
+| `no_capable_agent` | No connected Mac runs the type, has a slot of its class or lists its tool | `deviceId`, `deviceName` of one connected Mac |
+| `busy` | Able Macs are connected and busy | `ahead` |
+
+`ahead` counts queued jobs of the same class that come first in claim order and are not held;
+for `device_busy`, only the ones that Mac may take.
 
 ### Cancelling
 
@@ -330,6 +415,8 @@ deltas. Durable events always arrive, and the final `assistant.message` carries 
 | Reconnect backoff | 1 s to 60 s, reset after 60 s | `BRIDGE_TIMINGS.reconnect` |
 | Dispatch safety-net tick | 5 s | `DISPATCH_INTERVAL_MS` (API) |
 | Lease sweep | 15 s | `REAPER_INTERVAL_MS` (API) |
+| Longest single wait of the due timer | 1 h | `MAX_DUE_WAIT_MS` (API) |
+| `devices.capacity.changed` | at most 1 a second | `CAPACITY_EVENT_INTERVAL_MS` (API) |
 | Pairing exchanges | 10 a minute per address | `PAIRING_LIMITS.pairPerIp` (API) |
 
 ## Testing against the bridge

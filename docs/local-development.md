@@ -112,6 +112,54 @@ Stop the servers with Ctrl-C and the stack with `pnpm stack:down` (the data volu
 covers the built binary and the launchd service. The protocol is described in
 [bridge-protocol.md](bridge-protocol.md).
 
+### A second studio agent for local testing
+
+To try studio runs against the local stack on a Mac that also runs the production agent, pair a
+second agent with its own state directory and its own workspace root. The production pairing,
+its token and its `~/Loomcast` are never touched.
+
+```bash
+# The local stack is running (pnpm stack:up && pnpm db:migrate && pnpm dev).
+# Account settings > Devices > Pair a device in the local web app, then:
+export LOOMCAST_AGENT_HOME=~/.config/loomcast-agent-local
+pnpm agent pair --server http://localhost:8790 --code ABCD-EFGH --name "Mac mini (local)" \
+  --workspace-root ~/Loomcast-local \
+  --cm-path /path/to/content-machine/bin/cm \
+  --cm-root /path/to/content-machine
+pnpm agent config set concurrency.render 0   # share the Mac politely: producer 1, tool 1
+pnpm agent run                               # with the same LOOMCAST_AGENT_HOME
+pnpm agent status                            # the config, token redacted
+```
+
+- **Its own state directory.** `LOOMCAST_AGENT_HOME` holds the config with the device token, the
+  outbox and the journal. Export it in every shell that runs `pnpm agent` for this agent; without
+  it the command reads the production agent's `~/.config/loomcast-agent`.
+- **Its own workspace root.** The default `~/Loomcast` belongs to the production agent, and
+  workspace ids differ between the two servers. `pair` warns when an agent of a server on this
+  Mac would share it.
+- **One `cm`, one library.** Both agents may use the same `cmRoot` and its `library/`: `cm` locks
+  an item while it works on it (a second run waits up to 60 s, then fails as `item_busy` and is
+  retried once after 2 minutes), and reuses the steps already done. They do compete for the Mac,
+  hence the smaller slots.
+- **Settings later.** `pnpm agent config set <key> <value>` changes `workspaceRoot`, `cmPath`,
+  `cmRoot`, `ytDlpPath` and `concurrency.producer|render|tool`; `config unset` removes the
+  optional ones. Restart the agent afterwards. Nothing but pairing changes the server or the
+  token.
+- **Check the start line.** `pnpm agent run` first prints
+  `server http://localhost:8790 · home ~/.config/loomcast-agent-local · workspace ~/Loomcast-local · cm v0.20.0`.
+  A wrong server or home shows here before any job runs. `cm not available` means `cm doctor`
+  failed: the agent then takes no studio tools or eye reviews, and says why in the log.
+- **No Loomcast token reaches `cm`.** The agent starts `cm` with only `PATH`, `HOME`, `LANG`,
+  `CM_ROOT` and the proxy variables, so the tools it runs never see either server's URL or token.
+  To sync tools and skills from the repository into the local server, give `cm` its own profile
+  and a token made in the local app (see Content Machine's `docs/integrations/loomcast.md`,
+  "Profiles"): `cm --loomcast-profile local skills sync --yes`.
+- `http` is accepted only because the server is on this Mac (loopback).
+
+In `hello` the agent reports its slots, its `cm` version and the runnable tools it takes, so the
+local app shows it in the Studio Macs strip; a Mac without the breakdown engine leaves
+`cm.analyze` out and gets no analyses or eye reviews.
+
 ### A studio agent without a producer runtime
 
 The end-to-end package includes a fake studio agent that pairs, connects and answers every chat

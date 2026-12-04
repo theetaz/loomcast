@@ -1,7 +1,9 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AGENT_VERSION, detectPlatform } from "../src/agent-info";
 import { loadConfig, saveConfig } from "../src/config";
-import { PairingError, pairDevice } from "../src/pair";
+import { PairingError, pairDevice, sharesDefaultWorkspace } from "../src/pair";
 import { ids, TEST_TOKEN, tempAgentPaths, testConfig } from "./helpers";
 
 interface Captured {
@@ -111,5 +113,59 @@ describe("pairDevice", () => {
         tempAgentPaths(),
       ),
     ).rejects.toThrow("unexpected pairing response");
+  });
+
+  it("sets the workspace and cm paths given with pair, expanding ~", async () => {
+    const paths = tempAgentPaths();
+    saveConfig(paths, testConfig({ workspaceRoot: "/tmp/old", cmPath: "cm" }));
+    const config = await pairDevice(
+      {
+        server: "http://localhost:8790",
+        code: "ABCD-EFGH",
+        name: "Mac mini (local)",
+        workspaceRoot: "~/Loomcast-local",
+        cmPath: "/opt/content-machine/bin/cm",
+        cmRoot: "/opt/content-machine",
+        fetch: fakeFetch(201, { deviceId: ids.device, token: TEST_TOKEN }),
+      },
+      paths,
+    );
+    expect(config.workspaceRoot).toBe(join(homedir(), "Loomcast-local"));
+    expect(config.cmPath).toBe("/opt/content-machine/bin/cm");
+    expect(config.cmRoot).toBe("/opt/content-machine");
+    expect(loadConfig(paths)).toEqual(config);
+  });
+
+  it("refuses an unusable path before spending the code", async () => {
+    const paths = tempAgentPaths();
+    const captured: Captured = {};
+    await expect(
+      pairDevice(
+        {
+          server: "http://localhost:8790",
+          code: "ABCD-EFGH",
+          name: "Mac",
+          cmRoot: "relative/content-machine",
+          fetch: fakeFetch(201, { deviceId: ids.device, token: TEST_TOKEN }, captured),
+        },
+        paths,
+      ),
+    ).rejects.toThrow(PairingError);
+    expect(captured.url).toBeUndefined();
+    expect(loadConfig(paths)).toBeNull();
+  });
+
+  it("warns about the production workspace root only for a local server", () => {
+    const local = testConfig({
+      serverUrl: "http://localhost:8790",
+      workspaceRoot: join(homedir(), "Loomcast"),
+    });
+    expect(sharesDefaultWorkspace(local)).toBe(true);
+    expect(
+      sharesDefaultWorkspace({ ...local, workspaceRoot: join(homedir(), "Loomcast-local") }),
+    ).toBe(false);
+    expect(sharesDefaultWorkspace({ ...local, serverUrl: "https://loomcast.example.com" })).toBe(
+      false,
+    );
   });
 });

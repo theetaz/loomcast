@@ -13,13 +13,16 @@ import { SectionCard } from "@loomcast/ui/components/section-card";
 import { cn } from "@loomcast/ui/lib/cn";
 import { useMutation } from "@tanstack/react-query";
 import { LinkIcon, UploadIcon } from "lucide-react";
-import { type DragEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { StudioMacsStrip } from "@/features/devices/StudioMacsStrip";
 import { api, errorMessage } from "@/lib/api";
 import { SOURCE_LINK_RULE } from "./NewProjectDialog";
 import { useAddSource, useRemoveSource, useStartRun } from "./queries";
 import { RunToolDialog } from "./RunToolDialog";
+import { orderSourceRuns } from "./review";
 import { SourceRow } from "./SourceRow";
+import { SourceActionsContext } from "./source-actions";
 import {
   checkSourceFile,
   SOURCE_FILE_ACCEPT,
@@ -38,7 +41,7 @@ export interface SourcesCardProps {
 /**
  * What the project starts from: post links and uploaded files, each with the tools that run on it
  * and its runs, newest first. A link is added inline; a file through Upload or by dropping it on
- * the card.
+ * the card. The footer is the Studio Macs strip: which Mac runs what, and what waits.
  */
 export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
   const { project, sources, runs } = detail;
@@ -57,9 +60,14 @@ export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
   const [options, setOptions] = useState<{ tool: RunnableTool; sourceId: string } | null>(null);
   const [starting, setStarting] = useState<{ tool: RunnableTool; sourceId: string } | null>(null);
   const full = sources.length >= STUDIO_LIMITS.sourcesPerProject;
+  const sourceActions = useMemo(() => ({ pickFile: () => fileRef.current?.click() }), []);
   const sourceIds = new Set(sources.map((source) => source.id));
-  // Runs on the project itself, or on a source that was removed.
-  const loose = runs.filter((entry) => entry.sourceId === null || !sourceIds.has(entry.sourceId));
+  // Runs on the project itself, or on a source that was removed. A skill run shows where its
+  // stage's text does (the Script card, the Pipeline tab) instead.
+  const loose = runs.filter(
+    (entry) =>
+      entry.kind !== "skill" && (entry.sourceId === null || !sourceIds.has(entry.sourceId)),
+  );
 
   const saveToKnowledge = useMutation({
     mutationFn: (source: StudioSource) =>
@@ -119,8 +127,19 @@ export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
   const run = (tool: RunnableTool, sourceId: string) => {
     setStarting({ tool, sourceId });
     startRun.mutate(
-      { tool, sourceId },
       {
+        tool,
+        sourceId,
+        clientRequestId: crypto.randomUUID(),
+        // Every analysis asked for in the app is checked by eye afterwards (decision 13).
+        ...(tool === "cm.analyze" ? { followUps: ["review" as const] } : {}),
+      },
+      {
+        onSuccess: ({ reused }) => {
+          if (reused) {
+            toast.info(`${toolRegistry[tool].label} is already queued or running on this source.`);
+          }
+        },
         onError: (error) =>
           toast.error(errorMessage(error, `Couldn't start ${toolRegistry[tool].label}.`)),
         onSettled: () => setStarting(null),
@@ -270,49 +289,55 @@ export function SourcesCard({ detail, readOnly, renderRun }: SourcesCardProps) {
         </div>
       ) : null}
 
-      {sources.length === 0 ? (
-        <p className="px-(--card-pad) pb-(--card-pad) text-muted-foreground text-sm">
-          {readOnly
-            ? "No sources."
-            : "Add a post link or upload a video to analyse it. You can also drop a file here."}
-        </p>
-      ) : (
-        <ul aria-label="Sources" className="flex flex-col">
-          {sources.map((source) => {
-            const sourceRuns = runs.filter((entry) => entry.sourceId === source.id);
-            return (
-              <SourceRow
-                key={source.id}
-                source={source}
-                runs={sourceRuns}
-                readOnly={readOnly}
-                starting={starting?.sourceId === source.id ? starting.tool : null}
-                onRun={(tool) => run(tool, source.id)}
-                onRunWithOptions={(tool) => setOptions({ tool, sourceId: source.id })}
-                onRemove={() =>
-                  removeSource.mutate(source.id, {
-                    onError: (error) => toast.error(errorMessage(error)),
-                  })
-                }
-                onSaveToKnowledge={() => saveToKnowledge.mutate(source)}
+      <SourceActionsContext.Provider value={readOnly || full ? null : sourceActions}>
+        {sources.length === 0 ? (
+          <p className="px-(--card-pad) pb-(--card-pad) text-muted-foreground text-sm">
+            {readOnly
+              ? "No sources."
+              : "Add a post link or upload a video to analyse it. You can also drop a file here."}
+          </p>
+        ) : (
+          <ul aria-label="Sources" className="flex flex-col">
+            {sources.map((source) => {
+              const sourceRuns = orderSourceRuns(
+                runs.filter((entry) => entry.sourceId === source.id),
+              );
+              return (
+                <SourceRow
+                  key={source.id}
+                  source={source}
+                  runs={sourceRuns}
+                  readOnly={readOnly}
+                  starting={starting?.sourceId === source.id ? starting.tool : null}
+                  onRun={(tool) => run(tool, source.id)}
+                  onRunWithOptions={(tool) => setOptions({ tool, sourceId: source.id })}
+                  onRemove={() =>
+                    removeSource.mutate(source.id, {
+                      onError: (error) => toast.error(errorMessage(error)),
+                    })
+                  }
+                  onSaveToKnowledge={() => saveToKnowledge.mutate(source)}
+                >
+                  {sourceRuns.map(renderRun)}
+                </SourceRow>
+              );
+            })}
+            {loose.length > 0 ? (
+              <li
+                aria-label="Runs without a source"
+                className="flex flex-col gap-2 px-(--card-pad) py-3"
               >
-                {sourceRuns.map(renderRun)}
-              </SourceRow>
-            );
-          })}
-          {loose.length > 0 ? (
-            <li
-              aria-label="Runs without a source"
-              className="flex flex-col gap-2 px-(--card-pad) py-3"
-            >
-              <p className="text-small text-muted-foreground">Runs without a source</p>
-              <ol className="ml-1 flex flex-col gap-1 border-border border-l pl-3">
-                {loose.map(renderRun)}
-              </ol>
-            </li>
-          ) : null}
-        </ul>
-      )}
+                <p className="text-small text-muted-foreground">Runs without a source</p>
+                <ol className="ml-1 flex flex-col gap-1 border-border border-l pl-3">
+                  {loose.map(renderRun)}
+                </ol>
+              </li>
+            ) : null}
+          </ul>
+        )}
+      </SourceActionsContext.Provider>
+
+      <StudioMacsStrip className="border-divider border-t px-(--card-pad)" />
 
       {options ? (
         <RunToolDialog

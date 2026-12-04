@@ -1,16 +1,25 @@
 import {
   type JobSummary,
+  type JsonObject,
   type StudioRunStatus,
   TERMINAL_STUDIO_RUN_STATUSES,
   ToolRunResultSchema,
 } from "@loomcast/contracts";
-import { conversations, messages, type StudioRunRow, studioRuns } from "@loomcast/db";
+import { conversations, type JobRow, messages, type StudioRunRow, studioRuns } from "@loomcast/db";
 import { eq } from "drizzle-orm";
+import type { z } from "zod";
 import { afterCommit, type Transaction, transaction } from "../../../lib/db";
+import { HttpError } from "../../../lib/errors";
 import { toMessage } from "../../conversations/service";
-import type { RunStatePatch, RunsService } from "../../studio/runs";
-import { createStudioService, type StudioServiceDeps } from "../../studio/service";
+import { createRunRetries, type RunRetries } from "../../studio/retries";
+import { type RunStatePatch, type RunsService, runResultData } from "../../studio/runs";
+import {
+  createStudioService,
+  type StudioService,
+  type StudioServiceDeps,
+} from "../../studio/service";
 import type { JobTypeHooks } from "../hooks";
+import { createJobsService } from "../service";
 
 /** Most characters of a phase name kept on the run. */
 const PHASE_MAX = 64;
@@ -18,9 +27,29 @@ const PHASE_MAX = 64;
 const ended = (status: StudioRunStatus) =>
   (TERMINAL_STUDIO_RUN_STATUSES as readonly StudioRunStatus[]).includes(status);
 
-export interface ToolRunHooksDeps extends Omit<StudioServiceDeps, "runExecutor"> {
+export interface ToolRunHooksDeps extends Omit<StudioServiceDeps, "runExecutor" | "jobs"> {
   /** The studio runs service; by default one built from the other deps. */
   runs?: Pick<RunsService, "findByJob" | "update">;
+  /** Automatic retries of failed runs; by default ones that enqueue through the jobs service. */
+  retries?: RunRetries;
+}
+
+/** What a studio job's result holds for its run. */
+type StudioRunResult = { summary: string; data: JsonObject };
+
+export interface StudioRunHooksOptions {
+  /** The job type's result schema; a result it refuses leaves the run as it is. */
+  result: z.ZodType<StudioRunResult>;
+  /**
+   * More work in the same transaction once the run succeeded, such as queuing its follow-ups.
+   * `run` is the run as it was before it succeeded.
+   */
+  afterSucceeded?(
+    tx: Transaction,
+    run: StudioRunRow,
+    job: JobRow,
+    studio: StudioService,
+  ): Promise<void>;
 }
 
 /**
@@ -36,9 +65,46 @@ export interface ToolRunHooksDeps extends Omit<StudioServiceDeps, "runExecutor">
  * change. A run that has ended is never moved again, whatever order the hooks run in.
  */
 export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
+  return createStudioRunHooks(deps, {
+    result: ToolRunResultSchema,
+    async afterSucceeded(tx, run, _job, studio) {
+      // A succeeded analysis asked to be checked by eye: queue the review on the same Mac.
+      const followUps = run.data.followUps;
+      if (run.tool === "cm.analyze" && Array.isArray(followUps) && followUps.includes("review")) {
+        try {
+          await studio.runs.review(
+            run.id,
+            { kind: "system" },
+            { followUp: true, requestedVia: run.requestedVia, conversationId: run.conversationId },
+            tx,
+          );
+        } catch (error) {
+          // An archived project or an analysis without its item gets no review; the analysis
+          // still succeeds.
+          if (!(error instanceof HttpError)) throw error;
+          deps.logger.warn({ runId: run.id, err: error }, "the eye review was not queued");
+        }
+      }
+    },
+  });
+}
+
+/**
+ * The hooks every job that runs a studio run shares (`tool.run`, `studio.review`,
+ * `studio.run_skill`): the run follows its job, as described above, and fails or is retried
+ * automatically by its error kind.
+ */
+export function createStudioRunHooks(
+  deps: ToolRunHooksDeps,
+  options: StudioRunHooksOptions,
+): JobTypeHooks {
   const { db, bus } = deps;
-  // Moving a run never enqueues a job, so this service needs no run executor.
-  const runs = deps.runs ?? createStudioService(deps).runs;
+  const jobsService = createJobsService({ db, bus, clock: deps.clock });
+  // Its runs service queues follow-ups (reviews) through the jobs service; tool runs are never
+  // started here, so it needs no run executor.
+  const studio = createStudioService({ ...deps, jobs: jobsService });
+  const runs = deps.runs ?? studio.runs;
+  const retries = deps.retries ?? createRunRetries({ jobs: jobsService, runs });
 
   /** Applies `patch` to the job's run while the run has not ended. */
   async function follow(
@@ -107,8 +173,11 @@ export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
             }
           : null;
       case "queued":
-        // The lease expired and the job was requeued: the run waits for an agent again.
-        return run.status === "running" ? { status: "queued", progress: null } : null;
+        // The lease expired and the job was requeued: the run waits for an agent again, on its
+        // next attempt.
+        return run.status === "running" && run.jobId === job.id
+          ? { status: "queued", progress: null, attempt: run.attempt + 1 }
+          : null;
       case "failed":
       case "cancelled":
         return {
@@ -137,25 +206,54 @@ export function createToolRunHooks(deps: ToolRunHooksDeps): JobTypeHooks {
     },
 
     async onSucceeded(tx, job, result) {
-      const parsed = ToolRunResultSchema.safeParse(result);
+      const parsed = options.result.safeParse(result);
       if (!parsed.success) {
         return;
       }
       const { summary, data } = parsed.data;
-      const run = await follow(tx, job.id, () => ({
-        status: "succeeded",
-        summary,
-        data,
-        error: null,
-        deviceId: job.claimedByDevice,
-      }));
+      let warnings = 0;
+      const run = await follow(tx, job.id, (current) => {
+        const merged = runResultData(current.data, data);
+        warnings = Array.isArray(merged.warnings) ? merged.warnings.length : 0;
+        return {
+          status: "succeeded",
+          summary,
+          data: merged,
+          error: null,
+          deviceId: job.claimedByDevice,
+        };
+      });
+      if (run !== null) {
+        await options.afterSucceeded?.(tx, run, job, studio);
+      }
       if (run?.conversationId != null) {
-        await announce(tx, run.conversationId, job.id, summary);
+        const note =
+          warnings === 0
+            ? ""
+            : ` It finished with ${warnings} warning${warnings === 1 ? "" : "s"}.`;
+        await announce(tx, run.conversationId, job.id, `${summary}${note}`);
       }
     },
 
     async onStatusChanged(job) {
       await transaction(db, async (tx) => {
+        if (job.status === "failed") {
+          const found = await runs.findByJob(job.id, tx);
+          if (found !== null) {
+            const [run] = await tx
+              .select()
+              .from(studioRuns)
+              .where(eq(studioRuns.id, found.id))
+              .for("update");
+            if (
+              run !== undefined &&
+              !ended(run.status) &&
+              (await retries.afterFailure(tx, run, job))
+            ) {
+              return;
+            }
+          }
+        }
         await follow(tx, job.id, (run) => statusPatch(job, run));
       });
     },

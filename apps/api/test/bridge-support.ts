@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import {
+  type AgentCapabilities,
   type AgentToServerDraft,
   BRIDGE_PATH,
   type Credits,
@@ -295,7 +296,13 @@ export class FakeAgent {
 
   /** Sends `hello` and waits for `hello.ok`. */
   async hello(
-    options: { jobTypes?: JobType[]; credits?: Partial<Credits>; resume?: ResumeEntry[] } = {},
+    options: {
+      jobTypes?: JobType[];
+      credits?: Partial<Credits>;
+      resume?: ResumeEntry[];
+      /** Sent only when given, as an agent built before capabilities sends none. */
+      capabilities?: AgentCapabilities;
+    } = {},
   ): Promise<ServerMessageOf<"hello.ok">> {
     this.send({
       type: "hello",
@@ -306,6 +313,7 @@ export class FakeAgent {
         jobTypes: options.jobTypes ?? ["system.ping", "producer.chat"],
         credits: { producer: 1, render: 1, tool: 0, ...options.credits },
         resume: options.resume ?? [],
+        ...(options.capabilities === undefined ? {} : { capabilities: options.capabilities }),
       },
     });
     return this.next("hello.ok");

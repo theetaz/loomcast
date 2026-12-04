@@ -1,14 +1,19 @@
 import {
   type JobError,
   type JsonObject,
+  LIVE_SKILL_DRAFT_STATUSES,
   PROGRESS_STEPS,
+  SKILL_NAME_RE,
+  type SkillFile,
   type SkillRef,
+  STUDIO_LIMITS,
   type StudioRunProgress,
   type StudioSourceFacts,
   type StudioStage,
 } from "@loomcast/contracts";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
@@ -28,6 +33,8 @@ import { conversations } from "./conversations";
 import { devices } from "./devices";
 import {
   referencePlatform,
+  skillDraftStatus,
+  skillKind,
   studioArtifactKind,
   studioArtifactOrigin,
   studioCommentTarget,
@@ -35,12 +42,14 @@ import {
   studioProjectStatus,
   studioRequestedVia,
   studioRunExecutor,
+  studioRunKind,
   studioRunStatus,
   studioSourceKind,
 } from "./enums";
 import { series } from "./formats";
 import { jobs } from "./jobs";
 import { kbEntries } from "./kb";
+import { skills, skillVersions } from "./skills";
 import { users } from "./users";
 import { workspaces } from "./workspaces";
 
@@ -188,10 +197,14 @@ export const studioRuns = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     sourceId: uuid("source_id").references(() => studioSources.id, { onDelete: "set null" }),
+    /** `tool` (a `tool.run` job), `review` (`studio.review`) or `skill` (`studio.run_skill`). */
+    kind: studioRunKind("kind").notNull().default("tool"),
     /** A `PROGRESS_STEPS` key. */
     stage: text("stage"),
-    /** A tool id, such as `cm.analyze`. */
+    /** A tool id, such as `cm.analyze`; `studio.review` or `studio.run_skill` for the others. */
     tool: text("tool").notNull(),
+    /** The skill a `skill` run runs (`SkillRef`); set exactly for that kind. */
+    skill: jsonb("skill").$type<SkillRef>(),
     args: jsonb("args").$type<JsonObject>().notNull().default({}),
     executor: studioRunExecutor("executor").notNull(),
     status: studioRunStatus("status").notNull().default("queued"),
@@ -211,6 +224,22 @@ export const studioRuns = pgTable(
     requestedByToken: uuid("requested_by_token").references(() => apiTokens.id, {
       onDelete: "set null",
     }),
+    /** The run this one follows: the analysis a review checks. */
+    parentRunId: uuid("parent_run_id").references((): AnyPgColumn => studioRuns.id, {
+      onDelete: "set null",
+    }),
+    /** The run this one runs again ("Run again"). */
+    retryOf: uuid("retry_of").references((): AnyPgColumn => studioRuns.id, {
+      onDelete: "set null",
+    }),
+    /** Counts up with each automatic retry and each requeue after a lost lease. */
+    attempt: integer("attempt").notNull().default(1),
+    /** The client's id for the request that made it; a repeat answers this run. */
+    clientRequestId: uuid("client_request_id"),
+    /** The skill draft an author run (`studio.run_skill`, `skill_draft`) writes. */
+    skillDraftId: uuid("skill_draft_id").references((): AnyPgColumn => skillDrafts.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     startedAt: timestamptz("started_at"),
     finishedAt: timestamptz("finished_at"),
@@ -218,7 +247,15 @@ export const studioRuns = pgTable(
   (t) => [
     index("studio_runs_studio_project_id_created_at_idx").on(t.studioProjectId, t.createdAt.desc()),
     uniqueIndex("studio_runs_job_id_uq").on(t.jobId).where(sql`${t.jobId} is not null`),
-    index("studio_runs_source_id_idx").on(t.sourceId),
+    // Serves the active-duplicate check (same tool on a source while queued or running) and the
+    // source foreign key.
+    index("studio_runs_source_id_tool_status_idx").on(t.sourceId, t.tool, t.status),
+    uniqueIndex("studio_runs_studio_project_id_client_request_id_uq")
+      .on(t.studioProjectId, t.clientRequestId)
+      .where(sql`${t.clientRequestId} is not null`),
+    index("studio_runs_parent_run_id_idx").on(t.parentRunId),
+    check("studio_runs_skill_ck", sql`(${t.kind} = 'skill') = (${t.skill} is not null)`),
+    check("studio_runs_attempt_ck", sql`${t.attempt} >= 1`),
     check(
       "studio_runs_stage_ck",
       sql`${t.stage} is null or ${t.stage} in (${inList(PROGRESS_STEPS)})`,
@@ -323,6 +360,70 @@ export const studioComments = pgTable(
   ],
 );
 
+/**
+ * A skill drafted from a project's analysis, edited in the app and published by a person. `files`
+ * are the draft's `SkillFile[]` (empty while the first author run drafts it); they are untrusted
+ * until published. One live draft (`drafting`, `ready`, `failed`) per name, ignoring case, in a
+ * workspace. `based_on_*` name the published version a fork started from; `run_id` is the newest
+ * author run; `published_version_id` the version publishing made.
+ */
+export const skillDrafts = pgTable(
+  "skill_drafts",
+  {
+    id: uuidPrimaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    studioProjectId: uuid("studio_project_id").references(() => studioProjects.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    kind: skillKind("kind").notNull().default("skill"),
+    files: jsonb("files").$type<SkillFile[]>().notNull().default([]),
+    status: skillDraftStatus("status").notNull().default("drafting"),
+    basedOnSkillId: uuid("based_on_skill_id").references(() => skills.id, {
+      onDelete: "set null",
+    }),
+    basedOnVersion: integer("based_on_version"),
+    sourceArtifactIds: uuid("source_artifact_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** The notes for the author, in the person's words. */
+    instruction: text("instruction"),
+    runId: uuid("run_id").references((): AnyPgColumn => studioRuns.id, { onDelete: "set null" }),
+    publishedVersionId: uuid("published_version_id").references(() => skillVersions.id, {
+      onDelete: "set null",
+    }),
+    createdByUser: uuid("created_by_user").references(() => users.id, { onDelete: "set null" }),
+    createdByToken: uuid("created_by_token").references(() => apiTokens.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: timestamptz("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("skill_drafts_workspace_id_name_uq")
+      .on(t.workspaceId, sql`lower(${t.name})`)
+      .where(sql`${t.status} in (${inList(LIVE_SKILL_DRAFT_STATUSES)})`),
+    index("skill_drafts_workspace_id_status_updated_at_idx").on(
+      t.workspaceId,
+      t.status,
+      t.updatedAt.desc(),
+    ),
+    check("skill_drafts_name_ck", sql`${t.name} ~ ${sql.raw(`'${SKILL_NAME_RE.source}'`)}`),
+    check("skill_drafts_based_on_ck", sql`${t.basedOnVersion} is null or ${t.basedOnVersion} >= 1`),
+    check(
+      "skill_drafts_instruction_ck",
+      sql`${t.instruction} is null or length(${t.instruction}) between 1 and ${sql.raw(String(STUDIO_LIMITS.instruction))}`,
+    ),
+    check(
+      "skill_drafts_source_artifacts_ck",
+      sql`cardinality(${t.sourceArtifactIds}) <= ${sql.raw(String(STUDIO_LIMITS.contextArtifacts))}`,
+    ),
+  ],
+);
+
 export type StudioProjectRow = typeof studioProjects.$inferSelect;
 export type NewStudioProjectRow = typeof studioProjects.$inferInsert;
 export type StudioProjectItemRow = typeof studioProjectItems.$inferSelect;
@@ -336,3 +437,5 @@ export type StudioNoteRow = typeof studioNotes.$inferSelect;
 export type NewStudioNoteRow = typeof studioNotes.$inferInsert;
 export type StudioCommentRow = typeof studioComments.$inferSelect;
 export type NewStudioCommentRow = typeof studioComments.$inferInsert;
+export type SkillDraftRow = typeof skillDrafts.$inferSelect;
+export type NewSkillDraftRow = typeof skillDrafts.$inferInsert;

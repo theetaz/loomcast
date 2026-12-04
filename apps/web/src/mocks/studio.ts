@@ -140,6 +140,7 @@ export function mockStudioRun(
     "cm.download": "Download",
   };
   return {
+    kind: "tool",
     sourceId: null,
     stage: "research",
     toolLabel: labels[overrides.tool] ?? overrides.tool,
@@ -151,6 +152,13 @@ export function mockStudioRun(
     error: null,
     jobId: null,
     deviceId: null,
+    device: null,
+    skill: null,
+    wait: null,
+    attempt: 1,
+    retryOf: null,
+    parentRunId: null,
+    warnings: [],
     requestedVia: "ui",
     requestedBy: OWNER,
     conversationId: null,

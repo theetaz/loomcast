@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
   type Credits,
   CreditsSchema,
@@ -105,6 +105,88 @@ export function saveConfig(paths: AgentPaths, config: AgentConfig): void {
 /** Whether the config file can be read by other users, for example after a manual copy. */
 export function configIsShared(paths: AgentPaths): boolean {
   return (statSync(paths.configFile).mode & 0o777 & ~PRIVATE_FILE_MODE) !== 0;
+}
+
+// Settings that `pair` flags and `studio-agent config set` change. Everything else in the config
+// (the server, the device and its token) changes only by pairing again.
+
+/** `~` or `~/…` with the home directory; other paths unchanged. */
+export function expandHome(path: string, home: string = homedir()): string {
+  if (path === "~") return home;
+  return path.startsWith("~/") ? join(home, path.slice(2)) : path;
+}
+
+/** The settings `config set` takes. */
+export const CONFIG_KEYS = [
+  "workspaceRoot",
+  "cmPath",
+  "cmRoot",
+  "ytDlpPath",
+  "concurrency.producer",
+  "concurrency.render",
+  "concurrency.tool",
+] as const;
+export type ConfigKey = (typeof CONFIG_KEYS)[number];
+
+/** The settings `config unset` takes: the optional ones, which then fall back to their default. */
+export const UNSETTABLE_CONFIG_KEYS = ["cmPath", "cmRoot", "ytDlpPath"] as const;
+export type UnsettableConfigKey = (typeof UNSETTABLE_CONFIG_KEYS)[number];
+
+export function isConfigKey(value: string): value is ConfigKey {
+  return (CONFIG_KEYS as readonly string[]).includes(value);
+}
+
+export function isUnsettableConfigKey(value: string): value is UnsettableConfigKey {
+  return (UNSETTABLE_CONFIG_KEYS as readonly string[]).includes(value);
+}
+
+/** A folder setting: an absolute path once `~` is expanded. */
+function folderSetting(key: string, value: string): string {
+  const path = expandHome(value.trim());
+  if (path.length === 0 || path.length > 1_000 || !isAbsolute(path) || path.includes("\0")) {
+    throw new ConfigError(`${key} must be an absolute folder path, such as ~/Loomcast-local`);
+  }
+  return path;
+}
+
+/** A program setting: an absolute path once `~` is expanded, or a name looked up on PATH. */
+function programSetting(key: string, value: string): string {
+  const path = expandHome(value.trim());
+  if (path.length === 0 || path.length > 1_000 || path.includes("\0")) {
+    throw new ConfigError(`${key} must be a program path or a name on PATH`);
+  }
+  if (!isAbsolute(path) && /[/\\]/.test(path)) {
+    throw new ConfigError(`${key} must be an absolute path or a plain name on PATH`);
+  }
+  return path;
+}
+
+/** The config with one setting changed. Throws a `ConfigError` for an unusable value. */
+export function setConfigValue(config: AgentConfig, key: ConfigKey, value: string): AgentConfig {
+  switch (key) {
+    case "workspaceRoot":
+    case "cmRoot":
+      return { ...config, [key]: folderSetting(key, value) };
+    case "cmPath":
+    case "ytDlpPath":
+      return { ...config, [key]: programSetting(key, value) };
+    case "concurrency.producer":
+    case "concurrency.render":
+    case "concurrency.tool": {
+      const slots = Number(value.trim());
+      if (!/^\d+$/.test(value.trim()) || slots > 64) {
+        throw new ConfigError(`${key} must be a whole number from 0 to 64`);
+      }
+      const concurrencyClass = key.slice("concurrency.".length) as keyof AgentConfig["concurrency"];
+      return { ...config, concurrency: { ...config.concurrency, [concurrencyClass]: slots } };
+    }
+  }
+}
+
+/** The config without an optional setting. */
+export function unsetConfigValue(config: AgentConfig, key: UnsettableConfigKey): AgentConfig {
+  const { [key]: _removed, ...rest } = config;
+  return rest as AgentConfig;
 }
 
 export const REDACTED_TOKEN = `${TOKEN_PREFIXES.device}[redacted]`;

@@ -17,6 +17,11 @@ export const PRODUCER_JOB_TYPES = [
   "content.write_script",
   "content.storyboard",
   "content.revise",
+  "studio.review",
+  "studio.run_skill",
+  // Not a job type of its own: `studio.run_skill` with `purpose: "skill_draft"`, whose session
+  // gets the draft tools instead of the project writes.
+  "studio.skill_draft",
 ] as const;
 export type ProducerJobType = (typeof PRODUCER_JOB_TYPES)[number];
 
@@ -31,9 +36,12 @@ const PRODUCTION_READS = [
 
 /**
  * What a chat session may do with studio projects: find or create a project, add a source, queue
- * a runnable tool and wait for it, read its outputs, and write notes, comments and stage statuses.
- * The session never runs `cm` itself (it has no shell): the run is a `tool.run` job on a studio
- * agent. Nothing here schedules, reschedules or cancels a post.
+ * a runnable tool, an eye review or a text stage's skill and wait for it, read its outputs, save
+ * a script version or notes as text, start a skill draft, and write notes, comments and stage
+ * statuses. The session never runs `cm` itself (it has no shell): runs are jobs on a studio agent.
+ * `studio.add_artifact` takes text with the role `script.draft` or `notes.*` only (the permission
+ * guard and the server both check). Nothing here schedules, reschedules or cancels a post, and
+ * nothing publishes a skill.
  */
 export const CHAT_STUDIO_TOOLS = [
   "studio.list_projects",
@@ -41,14 +49,57 @@ export const CHAT_STUDIO_TOOLS = [
   "studio.create_project",
   "studio.add_source",
   "studio.run_tool",
+  "studio.review_run",
+  "studio.run_skill",
   "studio.get_run",
   "studio.get_artifact",
+  "studio.add_artifact",
   "studio.add_note",
   "studio.add_comment",
   "studio.set_stage",
+  "skill.create_draft",
   "tool.list",
   "skill.list",
 ] as const satisfies readonly McpToolName[];
+
+/** The read-only research and graph tools a job token may call (phases 3 and 4 add them). */
+const RESEARCH_READS: readonly McpToolName[] = (Object.keys(mcpTools) as McpToolName[]).filter(
+  (name) =>
+    (name.startsWith("research.") || name.startsWith("graph.")) &&
+    mcpTools[name].scope === "mcp:read" &&
+    mcpTools[name].jobTokens === "allow",
+);
+
+/**
+ * What a skill run's session may do: read its project and artifacts, add text artifacts and notes
+ * to its own project and run (the permission guard checks the ids), search the knowledge base and
+ * read research. It never runs a tool, schedules or publishes.
+ */
+export const SKILL_RUN_TOOLS: readonly McpToolName[] = [
+  "studio.get_project",
+  "studio.get_artifact",
+  "studio.add_artifact",
+  "studio.add_note",
+  "kb.search",
+  "kb.get",
+  ...RESEARCH_READS,
+];
+
+/**
+ * What a skill-author session may do: read the project, its artifacts, the knowledge base, the
+ * research and the tools catalogue, and read and save its own draft (the permission guard checks
+ * the draft id). It never publishes: `skill.publish_draft` needs the owner's admin token.
+ */
+export const SKILL_DRAFT_TOOLS: readonly McpToolName[] = [
+  "studio.get_project",
+  "studio.get_artifact",
+  "kb.search",
+  "kb.get",
+  "tool.list",
+  "skill.get_draft",
+  "skill.save_draft",
+  ...RESEARCH_READS,
+];
 
 /**
  * The platform MCP tools each job type may call. Every other MCP tool, and every other MCP
@@ -73,7 +124,19 @@ export const MCP_TOOL_ALLOW_LIST = {
   "content.write_script": PRODUCTION_READS,
   "content.storyboard": PRODUCTION_READS,
   "content.revise": PRODUCTION_READS,
+  // The eye review looks at a third-party video's frames and gets no MCP server at all: the agent
+  // writes the answers and uploads the rebuilt reports with the job token itself.
+  "studio.review": [],
+  "studio.run_skill": SKILL_RUN_TOOLS,
+  "studio.skill_draft": SKILL_DRAFT_TOOLS,
 } as const satisfies Record<ProducerJobType, readonly McpToolName[]>;
+
+/** The platform tool a qualified name stands for, or undefined for any other name. */
+export function platformToolOf(qualified: string): McpToolName | undefined {
+  return (Object.keys(mcpTools) as McpToolName[]).find(
+    (name) => qualifiedToolName(name) === qualified,
+  );
+}
 
 /** The runtime's form of a name: every character outside `[A-Za-z0-9_-]` becomes `_`. */
 export function normalizeMcpName(name: string): string {

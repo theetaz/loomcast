@@ -152,6 +152,38 @@ describe("producer.chat handler", () => {
     expect(runtime.inputs[1]?.mcp).toBeUndefined();
   });
 
+  it("tells the session how to save scripts, start skill runs and reviews", () => {
+    const brief = chatBrief(ids.workspace);
+    for (const tool of [
+      "mcp__loomcast__studio_add_artifact",
+      "mcp__loomcast__studio_run_skill",
+      "mcp__loomcast__studio_review_run",
+      "mcp__loomcast__skill_create_draft",
+    ]) {
+      expect(brief).toContain(tool);
+    }
+    expect(brief).toContain('role: "script.draft"');
+    expect(brief).not.toContain("belongs to the studio project");
+  });
+
+  it("names the project a chat was opened from and starts from studio.get_project", async () => {
+    const project = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const runtime = fakeRuntime(() => okResult(NEW_SESSION));
+    const handler = producerChatHandler({
+      runtime,
+      sessions: new ProducerSessions(tempAgentPaths()),
+      workspaceRoot: root,
+    });
+    // The payload's own studioProjectId names the project; a chat without one gets none.
+    await handler(chatContext({ studioProjectId: project }).ctx);
+    await handler(chatContext({ studioProjectId: null }).ctx);
+    expect(runtime.inputs[0]?.brief).toBe(chatBrief(ids.workspace, project));
+    expect(runtime.inputs[1]?.brief).toBe(chatBrief(ids.workspace));
+    const brief = chatBrief(ids.workspace, project);
+    expect(brief).toContain(`belongs to the studio project \`${project}\``);
+    expect(brief).toContain("mcp__loomcast__studio_get_project");
+  });
+
   it("resumes the session the server sends", async () => {
     const paths = tempAgentPaths();
     const sessions = new ProducerSessions(paths);

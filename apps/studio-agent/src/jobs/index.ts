@@ -67,6 +67,10 @@ const optionalHandlers: readonly OptionalHandler[] = [
     async () => (await import("./content-render")).createContentRenderHandler,
   ),
   optionalHandler(
+    "studio.run_skill",
+    async () => (await import("./studio-run-skill")).createStudioRunSkillHandler,
+  ),
+  optionalHandler(
     "skills.sync",
     async () => (await import("./skills-sync")).createSkillsSyncHandler,
   ),
@@ -74,6 +78,12 @@ const optionalHandlers: readonly OptionalHandler[] = [
   {
     type: "tool.run",
     install: async (registry, deps) => (await import("./tool-run")).installToolRun(registry, deps),
+  },
+  // After `tool.run`: it reviews with the same `cm`, and only where the breakdown engine works.
+  {
+    type: "studio.review",
+    install: async (registry, deps) =>
+      (await import("./studio-review")).installStudioReview(registry, deps),
   },
 ];
 

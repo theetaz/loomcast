@@ -1,37 +1,56 @@
 import {
+  ACTIVE_STUDIO_RUN_STATUSES,
+  CmItemSchema,
+  DEFAULT_SKILL_RUN_CONTEXT_ROLES,
   IdSchema,
   isStudioSourceUrl,
+  JOB_PRIORITIES,
   type JobError,
+  type JobType,
   type JsonObject,
   type ProgressStepKey,
   parseToolArgs,
   type RunnableTool,
   type RunnableToolDefinition,
+  SkillMetaSchema,
+  type SkillRefInput,
   STUDIO_LIMITS,
+  STUDIO_REVIEW_TOOL,
+  STUDIO_SKILL_TOOL,
   type StudioRequestedVia,
   type StudioRun,
   type StudioRunDetail,
+  type StudioRunFollowUp,
   type StudioRunProgress,
   type StudioRunStatus,
+  StudioRunWarningSchema,
+  type StudioSkillRunPurpose,
   TERMINAL_STUDIO_RUN_STATUSES,
+  TEXT_SKILL_OUTPUT_TYPES,
+  TEXT_STAGES,
   type ToolRunTarget,
   toolRegistry,
 } from "@loomcast/contracts";
 import {
   assets,
   jobEvents,
+  jobs,
   type StudioProjectRow,
   type StudioRunRow,
+  skills,
+  skillVersions,
   studioArtifacts,
   studioRuns,
   studioSources,
 } from "@loomcast/db";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import { type Executor, type Transaction, transaction } from "../../lib/db";
-import { forbidden, HttpError, notFound, validationFailed } from "../../lib/errors";
+import { conflict, forbidden, HttpError, notFound, validationFailed } from "../../lib/errors";
 import { issueDetails } from "../../lib/http";
 import { actorColumns, type StudioActor } from "./actor";
 import type { StudioContext } from "./context";
+import { runJobKey } from "./executor";
 import { loadArtifacts, toStudioRuns } from "./mappers";
 import { findProjectRow, projectNotFound, writableProject } from "./projects";
 import { mergeSourceFactsTx } from "./sources";
@@ -62,6 +81,48 @@ export interface CreateRunInput {
   requestedVia?: StudioRequestedVia;
   /** The Chat conversation the run was asked for in. */
   conversationId?: string;
+}
+
+/** A run a person or an agent asked for: `create` plus the request's own rules. */
+export interface StartRunInput extends CreateRunInput {
+  /** The request's id: a repeat answers the run the first one made. Unique per project. */
+  clientRequestId?: string;
+  /** Runs to queue when this one succeeds; kept in the run's `data.followUps`. */
+  followUps?: StudioRunFollowUp[];
+  /** The run this one runs again; it must be a run of the same project. */
+  retryOf?: string;
+}
+
+export interface StartedRun {
+  run: StudioRun;
+  /** True when the answer is an earlier run: the same request, or the same tool already active. */
+  reused: boolean;
+}
+
+/**
+ * A skill run on a project's artifacts (spec 3d, 3g). `stage` runs a text stage's skill and needs
+ * `stage`; `skill_draft` runs the skill author for `draftId` (the skill drafts service starts it).
+ */
+export interface SkillRunInput {
+  studioProjectId: string;
+  /** Default `stage`. */
+  purpose?: StudioSkillRunPurpose;
+  stage?: ProgressStepKey;
+  /** A published skill; a null or missing version means its current one. */
+  skill: SkillRefInput;
+  draftId?: string;
+  instruction?: string;
+  /** The project's artifacts to read; default the pinned ones and the newest analysis. */
+  contextArtifactIds?: string[];
+  requestedVia?: StudioRequestedVia;
+  conversationId?: string | null;
+}
+
+export interface ReviewOptions {
+  /** Queued by the server after the analysis succeeded (priority 5; once per analysis). */
+  followUp?: boolean;
+  requestedVia?: StudioRequestedVia;
+  conversationId?: string | null;
 }
 
 export interface RecordRunInput {
@@ -96,6 +157,8 @@ export interface RunStatePatch {
   error?: JobError | null;
   deviceId?: string | null;
   jobId?: string | null;
+  /** The attempt it is on: up by one with each automatic retry or lost lease. */
+  attempt?: number;
   startedAt?: Date | null;
   finishedAt?: Date | null;
 }
@@ -109,6 +172,13 @@ export interface RunsService {
    */
   create(input: CreateRunInput, actor: StudioActor, tx?: Transaction): Promise<StudioRun>;
   /**
+   * What the REST route and `studio.run_tool` call (spec 4b). A `clientRequestId` the project has
+   * seen answers that run; the same tool and args on the same source while such a run is queued or
+   * running answer that run; both with `reused: true` and no new job. Otherwise `create`, after
+   * the project's cap of `STUDIO_LIMITS.activeRunsPerProject` active runs (409 conflict).
+   */
+  start(input: StartRunInput, actor: StudioActor): Promise<StartedRun>;
+  /**
    * Creates or updates (by `runId`) an `external` run: a tool an agent ran itself. Job tokens may
    * not record runs (403).
    */
@@ -120,6 +190,31 @@ export interface RunsService {
    * when it has no job. A finished run is returned as it is.
    */
   cancel(runId: string, actor: StudioActor): Promise<StudioRun>;
+  /**
+   * Queues the eye review of a succeeded `cm.analyze` run (spec 3c): a `review` run on the same
+   * source whose `studio.review` job is tied to the Mac that ran the analysis. An active review of
+   * the same analysis is answered with `reused: true`; a follow-up is queued once per analysis.
+   * 422 for any other run, or an analysis without its `data.cmItem` or its device.
+   */
+  review(
+    analysisRunId: string,
+    actor: StudioActor,
+    options?: ReviewOptions,
+    tx?: Transaction,
+  ): Promise<StartedRun>;
+  /**
+   * Queues a skill run (`studio.run_skill`) on a project's artifacts. A `stage` run needs a text
+   * stage (idea, research, script) and a skill that produces text (script, ideas, analysis,
+   * research): 422 `unsupported_skill` otherwise or for an unknown skill. Context artifacts must be
+   * the project's (400). At most `STUDIO_LIMITS.activeSkillRunsPerWorkspace` skill runs are active
+   * per workspace and five runs per project (409 conflict).
+   */
+  runSkill(input: SkillRunInput, actor: StudioActor, tx?: Transaction): Promise<StudioRun>;
+  /**
+   * "Try now" on a run that waits for an automatic retry: its job may start at once. 409 conflict
+   * for a run that does not wait for a retry.
+   */
+  retryNow(runId: string, actor: StudioActor): Promise<StudioRun>;
   /** The run, its artifacts and the last lines of its job's log; or null. */
   get(runId: string): Promise<StudioRunDetail | null>;
   /** The run row, or null. */
@@ -132,8 +227,49 @@ const runNotFound = () => notFound("No studio run has that id.");
 
 const unsupportedSource = (message: string) => new HttpError(422, "unsupported_source", message);
 
+const unsupportedSkill = (message: string) => new HttpError(422, "unsupported_skill", message);
+
 const isTerminal = (status: StudioRunStatus) =>
   (TERMINAL_STUDIO_RUN_STATUSES as readonly string[]).includes(status);
+
+/** Keys of a run's `data` the server writes, which a tool's result never replaces. */
+const SERVER_DATA_KEYS = ["followUps"] as const;
+
+/**
+ * A finished run's `data`: the tool's result, with the server's own keys kept and `warnings`
+ * checked (at most `STUDIO_LIMITS.warnings` of `{code, message}`; anything else is dropped), so a
+ * run that succeeded with warnings lists them (spec 4d).
+ */
+export function runResultData(previous: JsonObject, result: JsonObject): JsonObject {
+  const merged: JsonObject = { ...result };
+  for (const key of SERVER_DATA_KEYS) {
+    if (previous[key] !== undefined) merged[key] = previous[key];
+  }
+  if (merged.warnings !== undefined) {
+    const warnings = z.array(z.unknown()).safeParse(merged.warnings);
+    const kept = warnings.success
+      ? warnings.data.flatMap((warning) => {
+          const parsed = StudioRunWarningSchema.safeParse(warning);
+          return parsed.success ? [parsed.data] : [];
+        })
+      : [];
+    if (kept.length === 0) delete merged.warnings;
+    else merged.warnings = kept.slice(0, STUDIO_LIMITS.warnings);
+  }
+  return merged;
+}
+
+/** JSON with sorted keys, to compare two runs' args. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 
 /** What a tool runs on, from its source. */
 async function resolveTarget(
@@ -185,6 +321,7 @@ function patchValues(row: StudioRunRow, patch: RunStatePatch, now: Date) {
   if (patch.error !== undefined) values.error = patch.error;
   if (patch.deviceId !== undefined) values.deviceId = patch.deviceId;
   if (patch.jobId !== undefined) values.jobId = patch.jobId;
+  if (patch.attempt !== undefined) values.attempt = patch.attempt;
   if (patch.startedAt !== undefined) values.startedAt = patch.startedAt;
   if (patch.finishedAt !== undefined) values.finishedAt = patch.finishedAt;
   if (patch.status !== undefined && patch.status !== row.status) {
@@ -214,7 +351,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
   }
 
   async function mapped(tx: Executor, row: StudioRunRow): Promise<StudioRun> {
-    const [run] = await toStudioRuns(tx, [row]);
+    const [run] = await toStudioRuns(tx, [row], ctx.live);
     if (run === undefined) throw new Error("the run could not be mapped");
     return run;
   }
@@ -235,7 +372,400 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
     return updated;
   }
 
-  async function create(input: CreateRunInput, actor: StudioActor, tx: Transaction) {
+  /**
+   * Queues `type` for a review or skill run, tied to the run by its id, and stores the job on the
+   * run. Without a jobs service the run stays `queued` with no job.
+   */
+  async function enqueueStudioJob(
+    tx: Transaction,
+    row: StudioRunRow,
+    job: { type: JobType; payload: unknown; deviceAffinity?: string | null; priority?: number },
+  ): Promise<StudioRunRow> {
+    if (ctx.jobs === null) return row;
+    if (row.requestedByUser === null) throw new Error("a studio job needs the user it runs for");
+    const { job: queued } = await ctx.jobs.enqueue(tx, {
+      type: job.type,
+      payload: job.payload,
+      workspaceId: row.workspaceId,
+      deviceAffinity: job.deviceAffinity ?? null,
+      idempotencyKey: runJobKey(row.id),
+      createdBy: row.requestedByUser,
+      ...(job.priority === undefined ? {} : { priority: job.priority }),
+    });
+    const [updated] = await tx
+      .update(studioRuns)
+      .set({ jobId: queued.id })
+      .where(eq(studioRuns.id, row.id))
+      .returning();
+    return updated ?? row;
+  }
+
+  async function review(
+    analysisRunId: string,
+    actor: StudioActor,
+    options: ReviewOptions,
+    tx: Transaction,
+  ): Promise<StartedRun> {
+    const analysis = await getRow(analysisRunId, tx);
+    if (analysis === null) throw runNotFound();
+    const project = await writableProject(tx, analysis.studioProjectId);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio.runs:${project.id}`}))`);
+    if (
+      analysis.kind !== "tool" ||
+      analysis.tool !== "cm.analyze" ||
+      analysis.status !== "succeeded"
+    ) {
+      throw validationFailed([
+        { path: "runId", message: "Only a succeeded cm.analyze run can be checked by eye" },
+      ]);
+    }
+    const cmItem = CmItemSchema.safeParse(analysis.data.cmItem);
+    if (!cmItem.success) {
+      throw validationFailed([
+        { path: "runId", message: "The analysis did not say where cm keeps the post" },
+      ]);
+    }
+    if (analysis.deviceId === null) {
+      throw validationFailed([{ path: "runId", message: "No studio Mac holds this analysis" }]);
+    }
+    const reviews = await tx
+      .select()
+      .from(studioRuns)
+      .where(and(eq(studioRuns.parentRunId, analysis.id), eq(studioRuns.kind, "review")))
+      .orderBy(desc(studioRuns.createdAt));
+    const active = reviews.find((row) => !isTerminal(row.status));
+    const earlier = options.followUp === true ? reviews[0] : active;
+    if (earlier !== undefined) return { run: await mapped(tx, earlier), reused: true };
+
+    const author = actorColumns(actor);
+    const [row] = await tx
+      .insert(studioRuns)
+      .values({
+        studioProjectId: project.id,
+        workspaceId: project.workspaceId,
+        kind: "review",
+        sourceId: analysis.sourceId,
+        stage: analysis.stage,
+        tool: STUDIO_REVIEW_TOOL,
+        args: {},
+        executor: "agent",
+        parentRunId: analysis.id,
+        requestedVia: options.requestedVia ?? "ui",
+        conversationId: options.conversationId ?? null,
+        // The server queues follow-ups for the person who asked for the analysis.
+        requestedByUser: author.userId ?? analysis.requestedByUser,
+        requestedByToken: actor.kind === "system" ? null : author.tokenId,
+      })
+      .returning();
+    if (row === undefined) throw new Error("the review was not inserted");
+    const queued = await enqueueStudioJob(tx, row, {
+      type: "studio.review",
+      payload: {
+        workspaceId: row.workspaceId,
+        studioProjectId: row.studioProjectId,
+        runId: row.id,
+        analysisRunId: analysis.id,
+        cmItem: cmItem.data,
+      },
+      deviceAffinity: analysis.deviceId,
+      priority: options.followUp === true ? JOB_PRIORITIES.followUp : JOB_PRIORITIES.interactive,
+    });
+    await changes.run(tx, queued);
+    return { run: await mapped(tx, queued), reused: false };
+  }
+
+  async function cancelOne(runId: string): Promise<StudioRun> {
+    const row = await transaction(db, async (tx) => {
+      const found = await getRow(runId, tx);
+      if (found === null) throw runNotFound();
+      await writableProject(tx, found.studioProjectId);
+      return found;
+    });
+    if (isTerminal(row.status)) {
+      return mapped(db, row);
+    }
+    await executor.cancel(row);
+    if (row.jobId === null) {
+      return transaction(db, async (tx) =>
+        mapped(
+          tx,
+          await applyPatch(tx, row, {
+            status: "cancelled",
+            error: { code: "cancelled", message: "The run was cancelled.", retryable: true },
+          }),
+        ),
+      );
+    }
+    const fresh = await getRow(runId);
+    return mapped(db, fresh ?? row);
+  }
+
+  /** 409 when the project already runs `STUDIO_LIMITS.activeRunsPerProject` runs. */
+  async function checkProjectCap(tx: Executor, studioProjectId: string) {
+    const [active] = await tx
+      .select({ total: count() })
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.studioProjectId, studioProjectId),
+          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
+        ),
+      );
+    if ((active?.total ?? 0) >= STUDIO_LIMITS.activeRunsPerProject) {
+      throw conflict(
+        `A project runs at most ${STUDIO_LIMITS.activeRunsPerProject} runs at a time. Wait for one to finish.`,
+      );
+    }
+  }
+
+  /** The published skill and version a run loads, with what its current version declares. */
+  async function resolveSkill(tx: Executor, ref: SkillRefInput) {
+    const [skill] = await tx.select().from(skills).where(eq(skills.name, ref.name));
+    if (skill === undefined) throw unsupportedSkill(`No published skill is called ${ref.name}.`);
+    const [version] = await tx
+      .select({ version: skillVersions.version })
+      .from(skillVersions)
+      .where(
+        and(
+          eq(skillVersions.skillId, skill.id),
+          ref.version == null
+            ? eq(skillVersions.id, skill.currentVersionId)
+            : eq(skillVersions.version, ref.version),
+        ),
+      );
+    if (version === undefined) {
+      throw unsupportedSkill(`${ref.name} has no version ${ref.version}.`);
+    }
+    return {
+      name: skill.name,
+      version: version.version,
+      meta: SkillMetaSchema.parse(skill.meta),
+    };
+  }
+
+  /**
+   * The artifacts a skill run reads: the named ones, which must be the project's, or by default
+   * the pinned ones and the newest of each default role.
+   */
+  async function contextArtifacts(
+    tx: Executor,
+    studioProjectId: string,
+    ids: readonly string[] | undefined,
+  ): Promise<string[]> {
+    if (ids !== undefined) {
+      if (ids.length === 0) return [];
+      const found = await tx
+        .select({ id: studioArtifacts.id })
+        .from(studioArtifacts)
+        .where(
+          and(
+            eq(studioArtifacts.studioProjectId, studioProjectId),
+            inArray(studioArtifacts.id, [...ids]),
+          ),
+        );
+      const known = new Set(found.map((row) => row.id));
+      const missing = ids.filter((id) => !known.has(id));
+      if (missing.length > 0) {
+        throw validationFailed([
+          { path: "contextArtifactIds", message: "Name artifacts of this project only" },
+        ]);
+      }
+      return [...ids];
+    }
+    const rows = await tx
+      .select({
+        id: studioArtifacts.id,
+        role: studioArtifacts.role,
+        pinned: studioArtifacts.pinned,
+      })
+      .from(studioArtifacts)
+      .where(
+        and(
+          eq(studioArtifacts.studioProjectId, studioProjectId),
+          isNotNull(studioArtifacts.text),
+          or(
+            eq(studioArtifacts.pinned, true),
+            inArray(studioArtifacts.role, [...DEFAULT_SKILL_RUN_CONTEXT_ROLES]),
+          ),
+        ),
+      )
+      .orderBy(
+        desc(studioArtifacts.createdAt),
+        desc(studioArtifacts.position),
+        asc(studioArtifacts.id),
+      );
+    const picked: string[] = [];
+    const roles = new Set<string>();
+    for (const row of rows) {
+      if (row.pinned) picked.push(row.id);
+    }
+    for (const row of rows) {
+      if (row.pinned || roles.has(row.role)) continue;
+      roles.add(row.role);
+      picked.push(row.id);
+    }
+    return picked.slice(0, STUDIO_LIMITS.contextArtifacts);
+  }
+
+  async function runSkill(input: SkillRunInput, actor: StudioActor, tx: Transaction) {
+    const project = await writableProject(tx, input.studioProjectId);
+    // Skill runs of one workspace are counted under one lock, so the cap holds.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`studio.skill-runs:${project.workspaceId}`}))`,
+    );
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio.runs:${project.id}`}))`);
+    const purpose = input.purpose ?? "stage";
+    const skill = await resolveSkill(tx, input.skill);
+    const stage: ProgressStepKey | null = input.stage ?? null;
+    if (purpose === "stage") {
+      if (stage === null || !(TEXT_STAGES as readonly string[]).includes(stage)) {
+        throw unsupportedSkill("Skills run here on the idea, research and script stages only.");
+      }
+      const produces = skill.meta.produces?.type;
+      if (
+        produces === undefined ||
+        !(TEXT_SKILL_OUTPUT_TYPES as readonly string[]).includes(produces)
+      ) {
+        throw unsupportedSkill(
+          `${skill.name} does not write text (a script, ideas, an analysis or research).`,
+        );
+      }
+    } else if (input.draftId === undefined) {
+      throw validationFailed([{ path: "draftId", message: "A draft run names its draft" }]);
+    }
+    const [running] = await tx
+      .select({ total: count() })
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.workspaceId, project.workspaceId),
+          eq(studioRuns.kind, "skill"),
+          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
+        ),
+      );
+    if ((running?.total ?? 0) >= STUDIO_LIMITS.activeSkillRunsPerWorkspace) {
+      throw conflict(
+        `A workspace runs at most ${STUDIO_LIMITS.activeSkillRunsPerWorkspace} skill runs at a time. Wait for one to finish.`,
+      );
+    }
+    await checkProjectCap(tx, project.id);
+    const contextArtifactIds = await contextArtifacts(tx, project.id, input.contextArtifactIds);
+    const author = actorColumns(actor);
+    const [row] = await tx
+      .insert(studioRuns)
+      .values({
+        studioProjectId: project.id,
+        workspaceId: project.workspaceId,
+        kind: "skill",
+        skill: { name: skill.name, version: skill.version },
+        stage,
+        tool: STUDIO_SKILL_TOOL,
+        args: {
+          purpose,
+          ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
+          contextArtifactIds,
+        },
+        executor: "agent",
+        skillDraftId: input.draftId ?? null,
+        requestedVia: input.requestedVia ?? "ui",
+        conversationId: input.conversationId ?? null,
+        requestedByUser: author.userId,
+        requestedByToken: author.tokenId,
+      })
+      .returning();
+    if (row === undefined) throw new Error("the skill run was not inserted");
+    const queued = await enqueueStudioJob(tx, row, {
+      type: "studio.run_skill",
+      payload: {
+        workspaceId: row.workspaceId,
+        studioProjectId: row.studioProjectId,
+        runId: row.id,
+        purpose,
+        ...(stage === null ? {} : { stage }),
+        skill: { name: skill.name, version: skill.version },
+        ...(input.draftId === undefined ? {} : { draftId: input.draftId }),
+        ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
+        contextArtifactIds,
+      },
+    });
+    await changes.run(tx, queued);
+    return mapped(tx, queued);
+  }
+
+  /** The run an earlier request with `clientRequestId` made in the project, or null. */
+  async function byClientRequest(tx: Executor, studioProjectId: string, clientRequestId: string) {
+    const [row] = await tx
+      .select()
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.studioProjectId, studioProjectId),
+          eq(studioRuns.clientRequestId, clientRequestId),
+        ),
+      );
+    return row ?? null;
+  }
+
+  /** A queued or running tool run of `tool` with the same args on the same source, or null. */
+  async function activeDuplicate(tx: Executor, input: StartRunInput, args: JsonObject) {
+    if (input.sourceId === undefined) return null;
+    const rows = await tx
+      .select()
+      .from(studioRuns)
+      .where(
+        and(
+          eq(studioRuns.studioProjectId, input.studioProjectId),
+          eq(studioRuns.sourceId, input.sourceId),
+          eq(studioRuns.tool, input.tool),
+          eq(studioRuns.kind, "tool"),
+          eq(studioRuns.executor, "agent"),
+          inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
+        ),
+      )
+      .orderBy(desc(studioRuns.createdAt));
+    const wanted = canonicalJson(args);
+    return rows.find((row) => canonicalJson(row.args) === wanted) ?? null;
+  }
+
+  async function start(input: StartRunInput, actor: StudioActor, tx: Transaction) {
+    const project = await writableProject(tx, input.studioProjectId);
+    // One request at a time per project, so two identical requests never both create a run.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio.runs:${project.id}`}))`);
+    if (input.clientRequestId !== undefined) {
+      const earlier = await byClientRequest(tx, project.id, input.clientRequestId);
+      if (earlier !== null) return { run: await mapped(tx, earlier), reused: true };
+    }
+    const args = parseToolArgs(input.tool, input.args ?? {});
+    if (args.success) {
+      const duplicate = await activeDuplicate(tx, input, args.data as JsonObject);
+      if (duplicate !== null) return { run: await mapped(tx, duplicate), reused: true };
+    }
+    await checkProjectCap(tx, project.id);
+    if (input.retryOf !== undefined) {
+      const earlier = await getRow(input.retryOf, tx);
+      if (earlier === null || earlier.studioProjectId !== project.id) {
+        throw validationFailed([
+          { path: "retryOf", message: "No run with that id in this project" },
+        ]);
+      }
+    }
+    const run = await create(input, actor, tx, {
+      clientRequestId: input.clientRequestId ?? null,
+      retryOf: input.retryOf ?? null,
+      data:
+        input.followUps === undefined || input.followUps.length === 0
+          ? {}
+          : { followUps: input.followUps },
+    });
+    return { run, reused: false };
+  }
+
+  async function create(
+    input: CreateRunInput,
+    actor: StudioActor,
+    tx: Transaction,
+    extra: Partial<Pick<StudioRunRow, "clientRequestId" | "retryOf" | "data">> = {},
+  ) {
     const project = await writableProject(tx, input.studioProjectId);
     const args = parseToolArgs(input.tool, input.args ?? {});
     if (!args.success) {
@@ -259,6 +789,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
         conversationId: input.conversationId ?? null,
         requestedByUser: author.userId,
         requestedByToken: author.tokenId,
+        ...extra,
       })
       .returning();
     if (row === undefined) throw new Error("the run was not inserted");
@@ -278,6 +809,18 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
       tx === undefined
         ? transaction(db, (own) => create(input, actor, own))
         : create(input, actor, tx),
+
+    start: (input, actor) => transaction(db, (tx) => start(input, actor, tx)),
+
+    runSkill: (input, actor, tx) =>
+      tx === undefined
+        ? transaction(db, (own) => runSkill(input, actor, own))
+        : runSkill(input, actor, tx),
+
+    review: (analysisRunId, actor, options = {}, tx = undefined) =>
+      tx === undefined
+        ? transaction(db, (own) => review(analysisRunId, actor, options, own))
+        : review(analysisRunId, actor, options, tx),
 
     async record(input, actor) {
       if (actor.kind === "token" && (actor.jobId ?? null) !== null) {
@@ -353,29 +896,43 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
     },
 
     async cancel(runId, _actor) {
-      const row = await transaction(db, async (tx) => {
-        const found = await getRow(runId, tx);
-        if (found === null) throw runNotFound();
-        await writableProject(tx, found.studioProjectId);
-        return found;
-      });
-      if (isTerminal(row.status)) {
-        return mapped(db, row);
-      }
-      await executor.cancel(row);
-      if (row.jobId === null) {
-        return transaction(db, async (tx) =>
-          mapped(
-            tx,
-            await applyPatch(tx, row, {
-              status: "cancelled",
-              error: { code: "cancelled", message: "The run was cancelled.", retryable: true },
-            }),
+      const run = await cancelOne(runId);
+      // Cancelling an analysis also cancels the review queued after it.
+      const children = await db
+        .select({ id: studioRuns.id })
+        .from(studioRuns)
+        .where(
+          and(
+            eq(studioRuns.parentRunId, runId),
+            inArray(studioRuns.status, [...ACTIVE_STUDIO_RUN_STATUSES]),
           ),
         );
+      for (const child of children) {
+        await cancelOne(child.id);
       }
-      const fresh = await getRow(runId);
-      return mapped(db, fresh ?? row);
+      return run;
+    },
+
+    async retryNow(runId, _actor) {
+      return transaction(db, async (tx) => {
+        const row = await getRow(runId, tx);
+        if (row === null) throw runNotFound();
+        await writableProject(tx, row.studioProjectId);
+        const [job] =
+          row.status === "queued" && row.jobId !== null
+            ? await tx.select().from(jobs).where(eq(jobs.id, row.jobId)).for("update")
+            : [];
+        const waiting =
+          job !== undefined &&
+          job.notBefore !== null &&
+          job.notBefore.getTime() > ctx.clock.now().getTime();
+        // The jobs service clears `not_before` and wakes the dispatcher once this commits.
+        if (!waiting || ctx.jobs === null || (await ctx.jobs.releaseNow(tx, job.id)) === null) {
+          throw conflict("The run does not wait for a retry.");
+        }
+        await changes.run(tx, row);
+        return mapped(tx, row);
+      });
     },
 
     async get(runId) {

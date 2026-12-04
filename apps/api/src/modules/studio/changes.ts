@@ -3,6 +3,7 @@ import { type StudioRunRow, studioProjects } from "@loomcast/db";
 import { eq, sql } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
 import { afterCommit, type Transaction } from "../../lib/db";
+import { OFFLINE_LIVE, type RunLive } from "./live";
 import { toStudioProjects, toStudioRuns } from "./mappers";
 
 /**
@@ -30,7 +31,7 @@ export interface StudioChanges {
 /** Per transaction, the latest event of each project and run, published once on commit. */
 const pending = new WeakMap<Transaction, Map<string, LiveEvent>>();
 
-export function createStudioChanges(bus: EventBus): StudioChanges {
+export function createStudioChanges(bus: EventBus, live: RunLive = OFFLINE_LIVE): StudioChanges {
   /** Queues `event` under `key`; a later event under the same key in the same tx replaces it. */
   function queue(tx: Transaction, key: string, event: LiveEvent): void {
     const events = pending.get(tx);
@@ -74,7 +75,7 @@ export function createStudioChanges(bus: EventBus): StudioChanges {
       await project(tx, studioProjectId);
     },
     async run(tx, row) {
-      const [run] = await toStudioRuns(tx, [row]);
+      const [run] = await toStudioRuns(tx, [row], live);
       if (run !== undefined) {
         queue(tx, `run:${row.id}`, { type: "studio.run.updated", payload: { run } });
       }

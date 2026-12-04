@@ -188,6 +188,15 @@ describe("the studio agent against the bridge hub", () => {
         cmVersion: "0.9.0",
       };
     });
+    // The agent advertises the tools of a working cm in hello; the dispatcher hands a tool.run
+    // only to an agent that lists its tool.
+    handlers.cm.set({
+      cmPath: "/opt/cm",
+      cmRoot: "/srv/content-machine",
+      setCmRoot: true,
+      cmVersion: "0.9.0",
+      analyzeReady: true,
+    });
     const job = await enqueue(testDb.db, server.bus, {
       type: "tool.run",
       payload: {

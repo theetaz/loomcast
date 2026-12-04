@@ -9,15 +9,25 @@ import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { cn } from "@loomcast/ui/lib/cn";
 import { CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import { type FormEvent, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { RelativeTime } from "@/components/RelativeTime";
 import { errorMessage } from "@/lib/api";
 import { initials } from "@/lib/format";
 import { buildActivity } from "./activity";
-import { plural, toolCommand } from "./format";
+import { plural } from "./format";
 import { noteTitle } from "./NotesCard";
 import { useCreateComment, useResolveComment } from "./queries";
+import { runLabel } from "./run-words";
 import { type StudioTargetRef, useProjectSelection } from "./selection";
 
 /** Activity lines shown before "Show earlier". */
@@ -32,7 +42,7 @@ export function targetLabel(detail: StudioProjectDetail, target: StudioTargetRef
       return PROGRESS_STEP_LABELS[target.id as ProgressStepKey] ?? "a stage";
     case "run": {
       const run = detail.runs.find((entry) => entry.id === target.id);
-      return run ? toolCommand(run.tool) : "a run";
+      return run ? runLabel(run) : "a run";
     }
     case "artifact":
       return detail.artifacts.find((entry) => entry.id === target.id)?.title ?? "an output";
@@ -63,6 +73,7 @@ export function Discussion({
   composerRef,
   focusRequest,
   visible,
+  headerAction,
 }: {
   detail: StudioProjectDetail;
   readOnly: boolean;
@@ -70,6 +81,8 @@ export function Discussion({
   focusRequest: number;
   /** False while the card is hidden (another tab is open under `lg`); focus waits for it. */
   visible: boolean;
+  /** Beside the title, such as the Discussion | Chat switch. */
+  headerAction?: ReactNode;
 }) {
   const headingId = useId();
   const selection = useProjectSelection();
@@ -137,6 +150,7 @@ export function Discussion({
             ? plural(open.length, "open comment", "open comments")
             : "No open comments"}
         </span>
+        {headerAction ? <div className="ml-auto shrink-0">{headerAction}</div> : null}
       </div>
 
       <div className="flex flex-1 flex-col gap-3 px-(--card-pad) pb-3">

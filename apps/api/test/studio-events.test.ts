@@ -101,7 +101,7 @@ describe("studio live events", () => {
     expect(studioTypes()).toEqual(["studio.source.changed", "studio.project.updated"]);
 
     h.live.length = 0;
-    const run = await json<StudioRun>(
+    const { run } = await json<{ run: StudioRun }>(
       await call(h, "POST", `/api/studio/projects/${project.id}/runs`, {
         tool: "cm.analyze",
         sourceId: source.id,

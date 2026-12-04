@@ -1,17 +1,23 @@
 import type { Database } from "@loomcast/db";
+import type { CapacityReader, Presence } from "../../deps";
 import type { EventBus } from "../../lib/bus";
 import type { Clock } from "../../lib/clock";
 import type { Logger } from "../../lib/logger";
 import type { AssetsService } from "../assets/service";
+import type { ContentService } from "../content";
+import type { JobsService } from "../jobs/service";
 import { type ArtifactsService, createArtifactsService } from "./artifacts";
 import { createStudioChanges } from "./changes";
 import { type CommentsService, createCommentsService } from "./comments";
 import type { StudioContext } from "./context";
 import { createItemsService, type ItemsService } from "./items";
+import { createLibraryService, type LibraryService } from "./library";
+import { NO_CAPACITY, OFFLINE_PRESENCE, type RunLive } from "./live";
 import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
 import { createRunsService, type RunExecutor, type RunsService } from "./runs";
+import { createScriptsService, type ScriptsService } from "./scripts";
 import { createSourcesService, type SourcesService } from "./sources";
 
 export interface StudioServiceDeps {
@@ -22,6 +28,14 @@ export interface StudioServiceDeps {
   assets: AssetsService;
   /** Executes the runs Loomcast starts; without one, runs stay `queued`. */
   runExecutor?: RunExecutor;
+  /** Which studio agents are connected; without it every device reads offline. */
+  presence?: Presence;
+  /** Why queued jobs wait; without it every queued run waits for an agent. */
+  capacity?: CapacityReader;
+  /** Queues the jobs of reviews and skill runs; without it they stay `queued` with no job. */
+  jobs?: Pick<JobsService, "enqueue" | "releaseNow">;
+  /** Makes Library items for "Send to Library"; without it that answers 503. */
+  content?: Pick<ContentService, "create" | "createVersion">;
 }
 
 /** Leaves every run `queued`, with no job. */
@@ -46,16 +60,27 @@ export interface StudioService {
   notes: NotesService;
   comments: CommentsService;
   items: ItemsService;
+  /** Text artifacts written in the app or by agents, and script versions. */
+  scripts: ScriptsService;
+  /** Sends a project's video or image to the Library as a draft item. */
+  library: LibraryService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
+  const live: RunLive = {
+    presence: deps.presence ?? OFFLINE_PRESENCE,
+    capacity: deps.capacity ?? NO_CAPACITY,
+    clock: deps.clock,
+  };
   const ctx: StudioContext = {
     db: deps.db,
     bus: deps.bus,
     clock: deps.clock,
     logger: deps.logger,
     assets: deps.assets,
-    changes: createStudioChanges(deps.bus),
+    changes: createStudioChanges(deps.bus, live),
+    live,
+    jobs: deps.jobs ?? null,
   };
   const projects = createProjectsService(ctx);
   return {
@@ -67,5 +92,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     notes: createNotesService(ctx),
     comments: createCommentsService(ctx),
     items: createItemsService(ctx, projects.get),
+    scripts: createScriptsService(ctx),
+    library: createLibraryService(ctx, deps.content ?? null),
   };
 }
