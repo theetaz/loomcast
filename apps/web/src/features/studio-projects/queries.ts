@@ -1,4 +1,5 @@
 import {
+  type CreateStudioNoteRequest,
   type CreateStudioProjectInput,
   type CreateStudioRunRequest,
   type CreateStudioSourceRequest,
@@ -7,11 +8,13 @@ import {
   type PageStudioProjectsQuery,
   type SetStudioPipelineRequest,
   type StudioArtifact,
+  type StudioNote,
   type StudioProject,
   type StudioProjectDetail,
   type StudioRun,
   type StudioRunSummary,
   type UpdateStudioArtifactRequest,
+  type UpdateStudioNoteRequest,
   type UpdateStudioProjectRequest,
 } from "@loomcast/contracts";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -263,5 +266,58 @@ export function useUpdateArtifact() {
     mutationFn: ({ id, body }: { id: string; body: UpdateStudioArtifactRequest }) =>
       api.request("studio.artifacts.update", { params: { id }, body }),
     onSuccess: (artifact) => storeArtifact(queryClient, artifact),
+  });
+}
+
+/** Removes an uploaded file or an output. */
+export function useDeleteArtifact(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (artifactId: string) =>
+      api.request("studio.artifacts.delete", { params: { id: artifactId } }),
+    onSuccess: (_answer, artifactId) =>
+      patchDetail(queryClient, projectId, (detail) => ({
+        ...detail,
+        artifacts: detail.artifacts.filter((artifact) => artifact.id !== artifactId),
+      })),
+  });
+}
+
+function storeNote(queryClient: QueryClient, note: StudioNote) {
+  patchDetail(queryClient, note.studioProjectId, (detail) => ({
+    ...detail,
+    notes: detail.notes.some((entry) => entry.id === note.id)
+      ? detail.notes.map((entry) => (entry.id === note.id ? note : entry))
+      : [...detail.notes, note],
+  }));
+}
+
+export function useCreateNote(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStudioNoteRequest) =>
+      api.request("studio.notes.create", { params: { id: projectId }, body }),
+    onSuccess: (note) => storeNote(queryClient, note),
+  });
+}
+
+export function useUpdateNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateStudioNoteRequest }) =>
+      api.request("studio.notes.update", { params: { id }, body }),
+    onSuccess: (note) => storeNote(queryClient, note),
+  });
+}
+
+export function useDeleteNote(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (noteId: string) => api.request("studio.notes.delete", { params: { id: noteId } }),
+    onSuccess: (_answer, noteId) =>
+      patchDetail(queryClient, projectId, (detail) => ({
+        ...detail,
+        notes: detail.notes.filter((note) => note.id !== noteId),
+      })),
   });
 }

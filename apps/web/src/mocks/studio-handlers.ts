@@ -1,6 +1,8 @@
 import {
   type ApiError,
   type AssetDetail,
+  CreateStudioArtifactUploadRequestSchema,
+  CreateStudioNoteRequestSchema,
   CreateStudioProjectRequestSchema,
   CreateStudioRunRequestSchema,
   CreateStudioSourceRequestSchema,
@@ -12,6 +14,9 @@ import {
   PROGRESS_STEPS,
   routes,
   SetStudioPipelineRequestSchema,
+  type StudioArtifactDetail,
+  type StudioArtifactKind,
+  type StudioNote,
   type StudioProject,
   type StudioProjectSort,
   type StudioRun,
@@ -19,6 +24,7 @@ import {
   studioPipelineStage,
   toolRegistry,
   UpdateStudioArtifactRequestSchema,
+  UpdateStudioNoteRequestSchema,
   UpdateStudioProjectRequestSchema,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
@@ -32,6 +38,7 @@ import {
   toStudioRunSummary,
   withoutText,
 } from "./studio";
+import { checksumHeader, MOCK_STORAGE_PATH, mockUploads } from "./uploads";
 
 // The mock API of Studio > Projects, over the fixtures in `studio.ts`. It answers like the API
 // in section 7 of the studio spec: the same statuses, the same 404 and 409 rules, and the live
@@ -250,8 +257,25 @@ function newSource(
 const archivedProject = () =>
   apiError(409, "conflict", "This project is archived. Restore it to change it.");
 
+function artifactKindOf(mime: string): StudioArtifactKind {
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  return "file";
+}
+
 export function createStudioHandlers(db: MockDb) {
   const studio = () => mockStudioOf(db);
+  const uploads = mockUploads(db);
+  const me = () => ({ kind: "user" as const, userId: db.user.id, label: db.user.name });
+  const changed = (
+    type: "studio.note.changed" | "studio.comment.changed",
+    project: StudioProject,
+  ) =>
+    publish(db, {
+      type,
+      payload: { workspaceId: project.workspaceId, studioProjectId: project.id },
+    });
   const findProject = (id: unknown) => studio().projects.find((project) => project.id === id);
 
   return [
@@ -566,6 +590,186 @@ export function createStudioHandlers(db: MockDb) {
         },
       });
       return HttpResponse.json(withoutText(artifact));
+    }),
+
+    http.post(path("studio.artifacts.createUpload"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = CreateStudioArtifactUploadRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const input = parsed.data;
+      const now = new Date().toISOString();
+      const asset: AssetDetail = {
+        id: mockId(),
+        workspaceId: project.workspaceId,
+        itemId: null,
+        kind: "studio",
+        status: "pending",
+        filename: input.filename,
+        mime: input.mime,
+        bytes: input.bytes,
+        sha256: input.sha256,
+        width: null,
+        height: null,
+        durationMs: null,
+        probe: null,
+        createdAt: now,
+        finalizedAt: null,
+        alignment: null,
+      };
+      db.assets.push(asset);
+      const artifact: StudioArtifactDetail = {
+        id: mockId(),
+        studioProjectId: project.id,
+        runId: null,
+        sourceId: null,
+        kind: artifactKindOf(input.mime),
+        role: "upload",
+        title: input.title ?? input.filename,
+        hasText: false,
+        textBytes: null,
+        asset: null,
+        origin: "upload",
+        pinned: false,
+        position: 0,
+        createdBy: me(),
+        createdAt: now,
+        text: null,
+      };
+      const { alignment: _alignment, ...listed } = asset;
+      artifact.asset = listed;
+      studio().artifacts.push(artifact);
+      const origin = new URL(request.url).origin;
+      return HttpResponse.json(
+        {
+          artifact: withoutText(artifact),
+          upload: {
+            url: `${origin}${MOCK_STORAGE_PATH}/${asset.id}`,
+            method: "PUT",
+            headers: {
+              "Content-Type": input.mime,
+              "Content-Length": String(input.bytes),
+              "x-amz-checksum-sha256": checksumHeader(input.sha256),
+            },
+            expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+          },
+        },
+        { status: 201 },
+      );
+    }),
+
+    http.post(path("studio.artifacts.finalize"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const index = rows.artifacts.findIndex((entry) => entry.id === params.id);
+      const current = rows.artifacts[index];
+      const project = current && findProject(current.studioProjectId);
+      if (!current || !project || !current.asset) {
+        return apiError(404, "not_found", "No output has that id.");
+      }
+      const asset = db.assets.find((entry) => entry.id === current.asset?.id);
+      if (!asset) return apiError(404, "not_found", "No output has that id.");
+      if (asset.status !== "ready") {
+        if (!uploads.has(asset.id)) {
+          return apiError(409, "upload_missing", "Nothing was uploaded for this file yet.");
+        }
+        asset.status = "ready";
+        asset.finalizedAt = new Date().toISOString();
+      }
+      const { alignment: _alignment, ...listed } = asset;
+      const artifact = { ...current, asset: listed };
+      rows.artifacts[index] = artifact;
+      touchStudioProject(db, project.id);
+      publish(db, {
+        type: "studio.artifact.changed",
+        payload: {
+          workspaceId: project.workspaceId,
+          studioProjectId: project.id,
+          artifactId: artifact.id,
+        },
+      });
+      return HttpResponse.json(withoutText(artifact));
+    }),
+
+    http.delete(path("studio.artifacts.delete"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const artifact = rows.artifacts.find((entry) => entry.id === params.id);
+      const project = artifact && findProject(artifact.studioProjectId);
+      if (!artifact || !project) return apiError(404, "not_found", "No output has that id.");
+      if (project.status === "archived") return archivedProject();
+      rows.artifacts = rows.artifacts.filter((entry) => entry.id !== artifact.id);
+      touchStudioProject(db, project.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    http.post(path("studio.notes.create"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = CreateStudioNoteRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const now = new Date().toISOString();
+      const note: StudioNote = {
+        id: mockId(),
+        studioProjectId: project.id,
+        title: parsed.data.title ?? null,
+        bodyMd: parsed.data.bodyMd,
+        pinned: parsed.data.pinned ?? false,
+        author: me(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      studio().notes.push(note);
+      touchStudioProject(db, project.id);
+      changed("studio.note.changed", project);
+      return HttpResponse.json(note, { status: 201 });
+    }),
+
+    http.patch(path("studio.notes.update"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const index = rows.notes.findIndex((entry) => entry.id === params.id);
+      const current = rows.notes[index];
+      const project = current && findProject(current.studioProjectId);
+      if (!current || !project) return apiError(404, "not_found", "No note has that id.");
+      if (project.status === "archived") return archivedProject();
+      const parsed = UpdateStudioNoteRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error, 422);
+      const { title, bodyMd, pinned } = parsed.data;
+      const note: StudioNote = {
+        ...current,
+        ...(title !== undefined ? { title } : {}),
+        ...(bodyMd !== undefined ? { bodyMd } : {}),
+        ...(pinned !== undefined ? { pinned } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      rows.notes[index] = note;
+      touchStudioProject(db, project.id);
+      changed("studio.note.changed", project);
+      return HttpResponse.json(note);
+    }),
+
+    http.delete(path("studio.notes.delete"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const rows = studio();
+      const note = rows.notes.find((entry) => entry.id === params.id);
+      const project = note && findProject(note.studioProjectId);
+      if (!note || !project) return apiError(404, "not_found", "No note has that id.");
+      if (project.status === "archived") return archivedProject();
+      rows.notes = rows.notes.filter((entry) => entry.id !== note.id);
+      touchStudioProject(db, project.id);
+      changed("studio.note.changed", project);
+      return new HttpResponse(null, { status: 204 });
     }),
 
     http.post(path("studio.projects.archive"), ({ params }) => {

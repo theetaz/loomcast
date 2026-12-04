@@ -5,7 +5,7 @@ import { cn } from "@loomcast/ui/lib/cn";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArchiveIcon, FolderXIcon } from "lucide-react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -15,6 +15,7 @@ import { devicesQueryOptions, summarizeStudio } from "@/features/devices/queries
 import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
 import { BriefCard } from "./BriefCard";
+import { NotesCard } from "./NotesCard";
 import { OutputsCard, RunChips } from "./OutputsCard";
 import { ProjectHeader } from "./ProjectHeader";
 import { projectQueryOptions, useArchiveProject } from "./queries";
@@ -110,11 +111,13 @@ function ProjectView({
   // Until the devices load, a queued run reads as waiting rather than as having no agent.
   const agentOnline = devices.data ? summarizeStudio(devices.data).state === "online" : true;
   const selection = useProjectSelectionState(detail, search.artifact);
+  const addNoteRef = useRef<(() => void) | null>(null);
   useProjectShortcuts({
     j: () => focusRun(1),
     k: () => focusRun(-1),
     "[": () => selection.stepArtifact(-1),
     "]": () => selection.stepArtifact(1),
+    n: () => addNoteRef.current?.(),
   });
 
   return (
@@ -173,6 +176,7 @@ function ProjectView({
                   )}
                 />
                 <OutputsCard sources={detail.sources} readOnly={readOnly} />
+                <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
               </>
             }
           />
