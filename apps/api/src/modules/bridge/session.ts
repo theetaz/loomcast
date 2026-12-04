@@ -1,4 +1,5 @@
 import {
+  type AgentCapabilities,
   type AgentMessageOf,
   type AgentToServer,
   BRIDGE_LIMITS,
@@ -91,6 +92,8 @@ export class BridgeSession implements DispatchSession {
    * that does not report capabilities (it is idle when it connects, so they are all its slots).
    */
   #slots: Credits = { producer: 0, render: 0, tool: 0 };
+  /** What the agent reported in `hello.capabilities`; null for an agent that sends none. */
+  #capabilities: AgentCapabilities | null = null;
   /** Jobs sent with `job.assign` and not yet accepted or rejected, with their class. */
   readonly #pending = new Map<string, ConcurrencyClass>();
   /** Jobs this agent was told to stop, with the time the entry expires. */
@@ -189,6 +192,7 @@ export class BridgeSession implements DispatchSession {
       jobTypes: [...this.#jobTypes],
       credits,
       slots: { ...this.#slots },
+      ...(this.#capabilities === null ? {} : { tools: [...this.#capabilities.tools] }),
       exclude: [...this.#cancelling.keys()],
     };
   }
@@ -358,6 +362,7 @@ export class BridgeSession implements DispatchSession {
     }
     this.#jobTypes = new Set(hello.jobTypes);
     this.#credits = { ...hello.credits };
+    this.#capabilities = hello.capabilities ?? null;
     this.#slots = { ...(hello.capabilities?.slots ?? hello.credits) };
     const resumed = await lifecycle.resume(this.deviceId, hello.resume, timings.leaseMs);
     if (this.#isClosed()) {
@@ -393,6 +398,9 @@ export class BridgeSession implements DispatchSession {
         jobTypes: hello.jobTypes,
         // An agent built before the tool class sends no tool credits; they read as 0.
         credits: this.#credits,
+        slots: this.#slots,
+        cm: this.#capabilities === null ? undefined : (this.#capabilities.cm?.version ?? null),
+        tools: this.#capabilities?.tools,
         resumed: resumed.kept.length,
         requeued: resumed.requeued.length,
       },

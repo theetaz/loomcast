@@ -33,6 +33,12 @@ export interface DispatchTarget {
    * agent that sends none). Orders agents by load; defaults to `credits`.
    */
   slots?: Credits;
+  /**
+   * Runnable tools the agent listed in `hello.capabilities.tools`: a `tool.run` job goes only to
+   * an agent that lists its tool. Undefined for an agent that reports no capabilities, which may
+   * take any tool, as before.
+   */
+  tools?: readonly string[];
   /** Jobs this agent must not get now, for example ones it is still stopping. */
   exclude?: readonly string[];
 }
@@ -133,6 +139,17 @@ function takesClass(target: DispatchTarget, cls: ConcurrencyClass): boolean {
   );
 }
 
+/** Keeps `tool.run` jobs whose tool the agent does not list out of its claim. */
+function toolFilter(tools: readonly string[] | undefined) {
+  if (tools === undefined) {
+    return undefined;
+  }
+  const notToolRun = sql`${jobs.type}::text <> 'tool.run'`;
+  return tools.length === 0
+    ? notToolRun
+    : or(notToolRun, inArray(sql`${jobs.payload}->>'tool'`, [...tools]));
+}
+
 /** Slots and free slots of `cls` over every connected agent that runs a job type of the class. */
 function fleetOf(
   sessions: readonly DispatchSession[],
@@ -226,6 +243,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
                 sql`exists (select 1 from ${devices} where ${devices.id} = ${jobs.deviceAffinity} and ${devices.revokedAt} is not null)`,
               ),
               exclude.length === 0 ? undefined : notInArray(jobs.id, [...exclude]),
+              toolFilter(target.tools),
               // An automatic retry waits out its backoff.
               or(isNull(jobs.notBefore), lte(jobs.notBefore, now)),
               options.belowPriority === undefined
