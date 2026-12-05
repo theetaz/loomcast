@@ -92,10 +92,13 @@ describe("top bar clocks", () => {
     renderApp("/w/unfolded", clocksDb([], "Asia/Kolkata"));
     const button = await topbarClocks();
     await waitFor(() => expect(chipZones(button)).toEqual(["Asia/Colombo"]));
-    expect(button.querySelector('[data-clock="Asia/Colombo"]')).toHaveAttribute(
-      "title",
-      expect.stringMatching(
-        /^Local time, and Unfolded publishes in the same time · Asia\/Colombo · Sri Lanka · UTC\+5:30 · Fri 4 Dec$/,
+    // The local clock shows before the workspace loads, so wait for the merged title.
+    await waitFor(() =>
+      expect(button.querySelector('[data-clock="Asia/Colombo"]')).toHaveAttribute(
+        "title",
+        expect.stringMatching(
+          /^Local time, and Unfolded publishes in the same time · Asia\/Colombo · Sri Lanka · UTC\+5:30 · Fri 4 Dec$/,
+        ),
       ),
     );
   });
