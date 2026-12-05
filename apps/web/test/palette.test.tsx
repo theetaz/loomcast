@@ -272,6 +272,9 @@ describe("command palette", () => {
 
     press("k", { metaKey: true });
     const goTo = await within(palette()).findByRole("group", { name: "Go to" });
+    // The workspace's pages join the account's once the workspace has loaded; on a slow machine
+    // the palette can open first, so wait for them before reading the order.
+    await within(goTo).findByRole("option", { name: /^Overview/ });
     const labels = within(goTo)
       .getAllByRole("option")
       .map((option) => option.querySelector("span > span")?.textContent);

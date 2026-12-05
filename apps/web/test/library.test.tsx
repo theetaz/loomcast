@@ -320,9 +320,13 @@ describe("grid", () => {
       expect.stringContaining("/content/"),
     );
     expect(window.localStorage.getItem(LIBRARY_VIEW_KEY)).toBe("grid");
-    expect(requests.filter((request) => request.path !== "/api/content/counts").at(-1)?.path).toBe(
-      "/api/content/pages",
+    // The grid reads the same server pages as the table. Other lists (series, workspaces) can
+    // still be loading, so only the content requests are compared.
+    const contentReads = requests.filter(
+      (request) =>
+        request.path.startsWith("/api/content/") && request.path !== "/api/content/counts",
     );
+    expect(contentReads.at(-1)?.path).toBe("/api/content/pages");
 
     const nav = screen.getByRole("navigation", { name: "Pagination, videos" });
     await user.click(within(nav).getByRole("link", { name: "Next page" }));
