@@ -1,4 +1,5 @@
 import {
+  type ChatModelId,
   type Conversation,
   type Message,
   type MessageSource,
@@ -47,6 +48,8 @@ export interface PendingMessage {
   via: SendVia;
   /** In a project's chat, the stage the message is about. */
   stage?: ProgressStepKey | undefined;
+  /** In a project's chat, the model its turn runs on (never `default`). */
+  model?: ChatModelId | undefined;
 }
 
 export type TimelineItem =

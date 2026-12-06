@@ -1,8 +1,11 @@
 import {
+  chatModelLabel,
   latestStudioReviews,
   PROGRESS_STEP_LABELS,
   type ProgressStepKey,
   type ProgressStepStatus,
+  runningPlanSteps,
+  type StudioPlan,
   type StudioStage,
   type StudioStageReview,
 } from "@loomcast/contracts";
@@ -107,6 +110,23 @@ export interface StageMapProps {
   reviews?: readonly StudioStageReview[];
   /** The id of the stage view the nodes open, for `aria-controls`; absent when it is not shown. */
   controls?: string | undefined;
+  /** The project chat's plan: a stage a worker is busy on shows "running: <model>". */
+  plan?: StudioPlan | null | undefined;
+}
+
+/** Per stage, the models of the plan's steps running on it now, such as "Fable 5.2". */
+export function runningModelsByStage(
+  plan: StudioPlan | null | undefined,
+): Map<ProgressStepKey, string[]> {
+  const byStage = new Map<ProgressStepKey, string[]>();
+  for (const step of runningPlanSteps(plan)) {
+    if (step.stage === null) continue;
+    const label = chatModelLabel(step.model ?? "default");
+    const list = byStage.get(step.stage) ?? [];
+    if (!list.includes(label)) list.push(label);
+    byStage.set(step.stage, list);
+  }
+  return byStage;
 }
 
 /**
@@ -123,8 +143,10 @@ export function StageMap({
   onSelect,
   reviews = [],
   controls,
+  plan,
 }: StageMapProps) {
   const latest = latestStudioReviews(reviews);
+  const running = runningModelsByStage(plan);
   const refs = useRef(new Map<ProgressStepKey, HTMLButtonElement>());
 
   useEffect(() => {
@@ -165,6 +187,7 @@ export function StageMap({
             const state = stageNodeState(stage, review);
             const isSelected = stage.key === selected;
             const next = pipeline[index + 1];
+            const workers = running.get(stage.key);
             return (
               <div key={stage.key} className="relative flex min-w-16 flex-1 justify-center">
                 {next ? (
@@ -222,6 +245,14 @@ export function StageMap({
                   >
                     {PROGRESS_STEP_LABELS[stage.key]}
                   </span>
+                  {workers ? (
+                    <span
+                      data-slot="stage-running"
+                      className="max-w-full truncate text-2xs text-status-blue motion-safe:animate-in motion-safe:fade-in-0"
+                    >
+                      {`running: ${workers.join(", ")}`}
+                    </span>
+                  ) : null}
                 </button>
               </div>
             );

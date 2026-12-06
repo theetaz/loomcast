@@ -1,6 +1,9 @@
 import {
+  type ChatModelId,
+  chatModelLabel,
   type Message,
   type MessageSource,
+  messageModel,
   messageSource,
   messageStage,
   PROGRESS_STEP_LABELS,
@@ -44,6 +47,8 @@ export interface UserBubbleProps {
    */
   source?: MessageSource | null | undefined;
   showWeb?: boolean | undefined;
+  /** In a project's chat, the model the owner chose for the message's turn. */
+  model?: ChatModelId | null | undefined;
 }
 
 /** "Web", "Mac terminal · …" or "MCP · …", with an icon. */
@@ -73,8 +78,10 @@ export const UserBubble = memo(function UserBubble({
   stage,
   source,
   showWeb,
+  model,
 }: UserBubbleProps) {
   const showSource = source != null || showWeb === true;
+  const showModel = model != null && model !== "default";
   return (
     <div
       className={cn(
@@ -84,7 +91,7 @@ export const UserBubble = memo(function UserBubble({
       aria-busy={status === "sending" || undefined}
     >
       <h3 className="sr-only">You said</h3>
-      {stage || showSource ? (
+      {stage || showSource || showModel ? (
         <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
           {showSource ? <SourceChip source={source ?? null} /> : null}
           {stage ? (
@@ -93,6 +100,15 @@ export const UserBubble = memo(function UserBubble({
               className="inline-flex h-5 items-center rounded-md bg-status-blue/10 px-1.5 text-2xs text-text-2"
             >
               {`About: ${PROGRESS_STEP_LABELS[stage]}`}
+            </span>
+          ) : null}
+          {showModel ? (
+            <span
+              data-slot="message-model"
+              title={`Asked to run on ${chatModelLabel(model)}`}
+              className="inline-flex h-5 items-center rounded-md bg-primary/10 px-1.5 text-2xs text-text-2"
+            >
+              {chatModelLabel(model)}
             </span>
           ) : null}
         </div>
@@ -217,6 +233,7 @@ export function TimelineEntry({
         error={pending.error}
         onRetry={() => onRetry(pending)}
         stage={pending.stage}
+        model={pending.model}
         showWeb={showWeb}
       />
     );
@@ -230,6 +247,7 @@ export function TimelineEntry({
         enter={item.enter}
         stage={messageStage(message.content)}
         source={messageSource(message.content)}
+        model={messageModel(message.content)}
         showWeb={showWeb}
       />
     );

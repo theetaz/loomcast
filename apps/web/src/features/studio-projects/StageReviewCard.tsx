@@ -36,6 +36,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { Markdown } from "@/features/conversation/Markdown";
 import { errorMessage } from "@/lib/api";
 import { ArtifactViewer, DownloadArtifact } from "./ArtifactViewer";
+import { ReviewDecisionNote } from "./ChatApproval";
 import { REVIEW_STATE_LABELS } from "./format";
 import { useDecideReview } from "./queries";
 import { StoryboardLauncher } from "./StoryboardView";
@@ -108,7 +109,7 @@ function ReviewHistory({ rounds }: { rounds: readonly StudioStageReview[] }) {
                 <RelativeTime value={round.decidedAt} className="text-muted-foreground" />
               ) : null}
             </span>
-            {round.decisionNote ? <p className="m-0 text-text-2">{round.decisionNote}</p> : null}
+            <ReviewDecisionNote review={round} />
           </li>
         ))}
       </ol>

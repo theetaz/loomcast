@@ -1,5 +1,6 @@
 import {
   type ApiError,
+  CHAT_MODEL_BLOCK,
   type Conversation,
   CreateConversationSchema,
   DEFAULT_PAGE_LIMIT,
@@ -298,7 +299,7 @@ export function createConversationHandlers(db: MockDb) {
       if (!conversation) return notFound();
       const parsed = PostMessageRequestSchema.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return apiError(400, "validation_failed", "Check the message.");
-      const { text, clientMessageId, stage } = parsed.data;
+      const { text, clientMessageId, stage, model } = parsed.data;
 
       const existing = db.messages.find(
         (message) =>
@@ -321,7 +322,16 @@ export function createConversationHandlers(db: MockDb) {
         authorUserId: db.user.id,
         clientMessageId,
         jobId: job.id,
-        content: stage ? { text, blocks: [{ type: STUDIO_STAGE_BLOCK, stage }] } : { text },
+        content:
+          stage || model
+            ? {
+                text,
+                blocks: [
+                  ...(stage ? [{ type: STUDIO_STAGE_BLOCK, stage }] : []),
+                  ...(model ? [{ type: CHAT_MODEL_BLOCK, model }] : []),
+                ],
+              }
+            : { text },
         createdAt: job.createdAt,
       });
       db.jobs.push(job);

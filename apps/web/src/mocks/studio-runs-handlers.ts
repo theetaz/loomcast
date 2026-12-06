@@ -5,6 +5,7 @@ import {
   CreateStudioTextArtifactRequestSchema,
   type DevicesCapacity,
   isActiveStudioRunStatus,
+  isTerminalPlanStepStatus,
   routes,
   STUDIO_LIMITS,
   STUDIO_REVIEW_LABEL,
@@ -12,6 +13,7 @@ import {
   STUDIO_SCRIPT_DRAFT_ROLE,
   STUDIO_SCRIPT_FINAL_ROLE,
   STUDIO_SKILL_TOOL,
+  StopStudioPlanRequestSchema,
   type StudioArtifactDetail,
   type StudioProject,
   type StudioRun,
@@ -207,6 +209,35 @@ export function createStudioRunHandlers(db: MockDb) {
         format: current.format ?? item.format,
       }));
       return HttpResponse.json(item, { status: 201 });
+    }),
+
+    // Stopping the chat's plan: one step (a running one is marked to stop), or all of it.
+    http.post(path("studio.projects.stopPlan"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      const plan = project.plan;
+      if (!plan) return apiError(409, "conflict", "This project has no plan.");
+      const parsed = StopStudioPlanRequestSchema.safeParse(await request.json().catch(() => ({})));
+      if (!parsed.success) return apiError(400, "validation_failed", "Check the request.");
+      const { stepId } = parsed.data;
+      const now = new Date().toISOString();
+      const steps = plan.steps.map((step) => {
+        if (stepId !== undefined && step.id !== stepId) return step;
+        if (isTerminalPlanStepStatus(step.status)) return step;
+        if (stepId !== undefined && step.status === "running") {
+          return { ...step, cancelRequested: true };
+        }
+        return { ...step, status: "cancelled" as const, cancelRequested: true, finishedAt: now };
+      });
+      const next = {
+        ...plan,
+        steps,
+        status: stepId === undefined ? ("cancelled" as const) : plan.status,
+        updatedAt: now,
+      };
+      touchStudioProject(db, project.id, (current) => ({ ...current, plan: next }));
+      return HttpResponse.json(next);
     }),
 
     http.post(path("studio.projects.conversation"), ({ params }) => {

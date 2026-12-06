@@ -22,6 +22,7 @@ import { DeviceChip } from "@/features/devices/DeviceChip";
 import { devicesCapacityQueryOptions, onlineMacs } from "@/features/devices/queries";
 import { errorMessage } from "@/lib/api";
 import { formatElapsed, plural, runPercent, runPhase, toolCommand } from "./format";
+import { ModelChip } from "./ModelChip";
 import {
   projectQueryOptions,
   runDetailQueryOptions,
@@ -153,6 +154,7 @@ export function RunRow({
       ) : (
         command
       )}
+      {run.model ? <ModelChip model={run.model} className="ml-1.5 align-middle" /> : null}
     </span>
   );
   const tag = recorded ? (

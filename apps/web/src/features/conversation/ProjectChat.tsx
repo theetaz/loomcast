@@ -9,7 +9,9 @@ import { lazy, type ReactNode, type Ref, Suspense, useId, useState } from "react
 import { ErrorState } from "@/components/ErrorState";
 import { useWorkspace } from "@/features/workspace/queries";
 import { api } from "@/lib/api";
+import { ChatModelMenu, useChatModel } from "./ChatModelMenu";
 import { MessagesSkeleton } from "./MessagesSkeleton";
+import { PlanPanel } from "./PlanPanel";
 import { createConversationStore } from "./store";
 import { useConversationLive } from "./use-conversation-live";
 
@@ -42,6 +44,7 @@ export function ProjectChat({
   headerAction,
   composerRef,
   stage,
+  onSelectStage,
 }: {
   project: StudioProject;
   className?: string;
@@ -50,8 +53,11 @@ export function ProjectChat({
   composerRef?: Ref<HTMLTextAreaElement>;
   /** The stage the owner is looking at: named in the header and sent with each message. */
   stage?: ProgressStepKey | undefined;
+  /** Opens a stage of the project, for the plan's stage links. */
+  onSelectStage?: ((stage: ProgressStepKey) => void) | undefined;
 }) {
   const headingId = useId();
+  const [model, setModel] = useChatModel(project.id);
   const conversation = useQuery(projectConversationQueryOptions(project.id));
   const workspace = useWorkspace(project.workspaceId);
   const [store] = useState(createConversationStore);
@@ -78,6 +84,14 @@ export function ProjectChat({
         </span>
         {headerAction ? <div className="ml-auto shrink-0">{headerAction}</div> : null}
       </div>
+      {project.plan ? (
+        <PlanPanel
+          projectId={project.id}
+          plan={project.plan}
+          onSelectStage={onSelectStage}
+          readOnly={project.status === "archived"}
+        />
+      ) : null}
       {failed ? (
         <ErrorState
           size="compact"
@@ -96,6 +110,8 @@ export function ProjectChat({
             onConversationCreated={noop}
             composerRef={composerRef ?? ownRef}
             stage={stage}
+            model={model}
+            composerTools={<ChatModelMenu value={model} onChange={setModel} />}
             emptyDescription="Ask about any step of this project. Each message tells the studio agent which stage you have open."
           />
         </Suspense>
