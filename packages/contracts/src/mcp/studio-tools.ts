@@ -241,6 +241,9 @@ export const StudioAddArtifactInputSchema = z
     ),
     kind: StudioArtifactKindSchema,
     role: StudioArtifactRoleSchema.describe("Such as analysis.workflow or decode.frames."),
+    stage: ProgressStepKeySchema.optional().describe(
+      "The pipeline stage it belongs to, such as research or script. Default: the run's stage, else the stage its role implies (analysis.* and research.* are research, script.* and storyboard.* script, voice.* voice, visuals.*, look.* and still.* visuals, render.* render, checks.* and reelcheck.* checks).",
+    ),
     title: text(STUDIO_LIMITS.artifactTitle),
     text: z.string().optional().describe("The text of a document or data artifact."),
     upload: z

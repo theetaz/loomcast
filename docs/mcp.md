@@ -3485,6 +3485,7 @@ Add an output to a project, optionally to one of its runs: text (a document or d
 | `runId` | string (uuid) | no | The run it came from. A job token may add artifacts to its own run only. |
 | `kind` | "document" \| "data" \| "image" \| "audio" \| "video" \| "file" | yes |  |
 | `role` | string | yes | at most 80 characters; matches `^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*$`; Such as analysis.workflow or decode.frames. |
+| `stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | no | The pipeline stage it belongs to, such as research or script. Default: the run's stage, else the stage its role implies (analysis.* and research.* are research, script.* and storyboard.* script, voice.* voice, visuals.*, look.* and still.* visuals, render.* render, checks.* and reelcheck.* checks). |
 | `title` | string | yes | 1 to 300 characters |
 | `text` | string | no | The text of a document or data artifact. |
 | `upload` | object | no | A file to upload instead of text. |
@@ -3504,6 +3505,7 @@ Add an output to a project, optionally to one of its runs: text (a document or d
 | `artifact.sourceId` | string (uuid) \| null | yes |  |
 | `artifact.kind` | "document" \| "data" \| "image" \| "audio" \| "video" \| "file" | yes |  |
 | `artifact.role` | string | yes |  |
+| `artifact.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | no |  |
 | `artifact.title` | string | yes |  |
 | `artifact.hasText` | boolean | yes |  |
 | `artifact.textBytes` | integer \| null | yes | at least 0 |
@@ -3790,6 +3792,7 @@ Finish an artifact's upload: the server checks the size and SHA-256. A job token
 | `artifact.sourceId` | string (uuid) \| null | yes |  |
 | `artifact.kind` | "document" \| "data" \| "image" \| "audio" \| "video" \| "file" | yes |  |
 | `artifact.role` | string | yes |  |
+| `artifact.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | no |  |
 | `artifact.title` | string | yes |  |
 | `artifact.hasText` | boolean | yes |  |
 | `artifact.textBytes` | integer \| null | yes | at least 0 |
@@ -3828,6 +3831,7 @@ One artifact: its text in full, or a short-lived download link for a file. Trans
 | `artifact.sourceId` | string (uuid) \| null | yes |  |
 | `artifact.kind` | "document" \| "data" \| "image" \| "audio" \| "video" \| "file" | yes |  |
 | `artifact.role` | string | yes |  |
+| `artifact.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | no |  |
 | `artifact.title` | string | yes |  |
 | `artifact.hasText` | boolean | yes |  |
 | `artifact.textBytes` | integer \| null | yes | at least 0 |
@@ -3974,6 +3978,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `artifacts[].sourceId` | string (uuid) \| null | yes |  |
 | `artifacts[].kind` | "document" \| "data" \| "image" \| "audio" \| "video" \| "file" | yes |  |
 | `artifacts[].role` | string | yes |  |
+| `artifacts[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | no |  |
 | `artifacts[].title` | string | yes |  |
 | `artifacts[].hasText` | boolean | yes |  |
 | `artifacts[].textBytes` | integer \| null | yes | at least 0 |
@@ -4127,6 +4132,7 @@ A run with its status, progress, summary, data and artifact index, the studio Ma
 | `artifacts[].sourceId` | string (uuid) \| null | yes |  |
 | `artifacts[].kind` | "document" \| "data" \| "image" \| "audio" \| "video" \| "file" | yes |  |
 | `artifacts[].role` | string | yes |  |
+| `artifacts[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | no |  |
 | `artifacts[].title` | string | yes |  |
 | `artifacts[].hasText` | boolean | yes |  |
 | `artifacts[].textBytes` | integer \| null | yes | at least 0 |
