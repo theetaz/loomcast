@@ -42,6 +42,7 @@ import { ProjectRunRow } from "./RunRow";
 import { isAnalysis, newSkillDraftHref } from "./review";
 import { hasScriptCard, ScriptCard } from "./ScriptCard";
 import { SourcesCard } from "./SourcesCard";
+import { StageReviews } from "./StageReviewCard";
 import { StageStrip } from "./StageStrip";
 import type { ProjectSearch, ProjectTab } from "./search";
 import {
@@ -260,6 +261,7 @@ function ProjectView({
           runs={detail.runs}
           readOnly={readOnly}
           projectId={project.id}
+          reviews={detail.reviews}
         />
         <SectionTabs
           label="Project sections"
@@ -285,6 +287,7 @@ function ProjectView({
             <WorkspaceGrid
               main={
                 <>
+                  <StageReviews detail={detail} readOnly={readOnly} />
                   <BriefCard project={project} readOnly={readOnly} />
                   <SourcesCard
                     detail={detail}

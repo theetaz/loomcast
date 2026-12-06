@@ -3,6 +3,7 @@ import type {
   ProgressStepKey,
   ProgressStepStatus,
   StudioProjectCounts,
+  StudioReviewState,
   StudioRunProgress,
 } from "@loomcast/contracts";
 import {
@@ -31,6 +32,13 @@ export const STAGE_ICONS: Record<ProgressStepKey, LucideIcon> = {
   ready: CircleCheckBigIcon,
   scheduled: CalendarClockIcon,
   published: SendIcon,
+};
+
+/** A stage review's state, as the strip, the popover and the review card say it. */
+export const REVIEW_STATE_LABELS: Record<StudioReviewState, string> = {
+  requested: "Needs your review",
+  approved: "Approved",
+  changes_requested: "Changes requested",
 };
 
 export const STAGE_STATUS_LABELS: Record<ProgressStepStatus, string> = {

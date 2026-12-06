@@ -5,6 +5,7 @@ import {
   STUDIO_LIMITS,
   type StudioRun,
   type StudioStage,
+  type StudioStageReview,
 } from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Label } from "@loomcast/ui/components/label";
@@ -17,27 +18,68 @@ import {
   SelectValue,
 } from "@loomcast/ui/components/select";
 import { Textarea } from "@loomcast/ui/components/textarea";
+import { cn } from "@loomcast/ui/lib/cn";
 import { type ReactNode, useId, useState } from "react";
+import { RelativeTime } from "@/components/RelativeTime";
 import { SkillName } from "@/features/skills/links";
 import { errorMessage } from "@/lib/api";
-import { STAGE_STATUS_LABELS, toolCommand } from "./format";
+import { REVIEW_STATE_LABELS, STAGE_STATUS_LABELS, toolCommand } from "./format";
 import { useSetPipeline } from "./queries";
 
 /** Says where a reported stage's status comes from; its select is locked. */
 export const REPORTED_BY = "Reported by content-machine";
 
+/** The stage's newest review in a few lines: its state, who asked or decided, and the note. */
+function LatestReview({ review }: { review: StudioStageReview }) {
+  const summary = review.summary.replace(/\s+/g, " ").trim();
+  return (
+    <div
+      data-slot="stage-review-latest"
+      className={cn(
+        "grid gap-1 rounded-md px-3 py-2 text-small",
+        review.state === "requested" ? "bg-status-amber/10" : "bg-secondary",
+      )}
+    >
+      <span className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="font-medium text-foreground">{REVIEW_STATE_LABELS[review.state]}</span>
+        <span className="text-muted-foreground">· round {review.round}</span>
+      </span>
+      <span className="text-text-2">
+        {review.state === "requested" ? (
+          <>
+            Asked by {review.requestedBy.label} <RelativeTime value={review.requestedAt} />. Approve
+            or ask for changes on Workspace.
+          </>
+        ) : (
+          <>
+            {review.decidedBy?.label ?? "Someone"}{" "}
+            {review.decidedAt ? <RelativeTime value={review.decidedAt} /> : null}
+            {review.decisionNote ? `: ${review.decisionNote}` : "."}
+          </>
+        )}
+      </span>
+      {review.state === "requested" && summary ? (
+        <span className="line-clamp-3 text-muted-foreground">{summary}</span>
+      ) : null}
+    </div>
+  );
+}
+
 /**
- * A stage's details over the strip: its status (locked when a progress report sets it), the
- * assigned skill, a note, and the runs filed under it.
+ * A stage's details over the strip: its status (locked when a progress report sets it), its
+ * newest review, the assigned skill, a note, and the runs filed under it.
  */
 export function StagePopover({
   stage,
+  review = null,
   runs,
   readOnly,
   projectId,
   children,
 }: {
   stage: StudioStage;
+  /** The stage's newest review, if one was asked for. */
+  review?: StudioStageReview | null;
   runs: readonly StudioRun[];
   readOnly: boolean;
   projectId: string;
@@ -64,6 +106,8 @@ export function StagePopover({
             <span className="text-small text-muted-foreground">{REPORTED_BY}</span>
           ) : null}
         </div>
+
+        {review ? <LatestReview review={review} /> : null}
 
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-status`}>Status</Label>
