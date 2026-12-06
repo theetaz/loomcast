@@ -3,8 +3,21 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { type ProgressStepKey, ProgressStepKeySchema } from "@loomcast/contracts";
 import { startAgent } from "./agent";
 import { AGENT_VERSION, detectPlatform } from "./agent-info";
+import {
+  CHAT_USAGE,
+  type ChatTools,
+  connectChatTools,
+  delay,
+  findProject,
+  parseChatArgs,
+  printRecent,
+  resolveChatToken,
+  runChatTurn,
+  terminalClientLabel,
+} from "./chat";
 import {
   type AgentConfig,
   CONFIG_KEYS,
@@ -50,6 +63,8 @@ export interface CliIo {
    * never taken from the command line, where they would show in the process list and history.
    */
   readonly readSecret?: (prompt: string) => Promise<string>;
+  /** Opens the chat's MCP tools; replaced in tests. */
+  readonly connectChat?: (serverUrl: string, token: string) => Promise<ChatTools>;
 }
 
 const USAGE = `Usage: studio-agent <command> [options]
@@ -61,6 +76,8 @@ Commands:
   run [--log-level <level>]
                          Connect to the server and run jobs until stopped
   status                 Show the configuration (the device token is redacted)
+  chat <project> [-m <text>] [--stage <key>] [--token-file <path>]
+                         Talk to a studio project's Chat from this terminal
   config set <key> <value> | config unset <key>
                          Change a setting: ${CONFIG_KEYS.join(", ")}
   service install|uninstall|status
@@ -76,6 +93,7 @@ Options:
 type Command = (args: readonly string[], io: CliIo) => Promise<number>;
 
 const commands: Readonly<Record<string, Command>> = {
+  chat: chatCommand,
   config: configCommand,
   pair: pairCommand,
   run: runCommand,
@@ -216,6 +234,151 @@ export function startLine(
     path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
   const cmPart = cm === null ? "cm not available" : `cm v${cm.cmVersion.replace(/^v/, "")}`;
   return `server ${config.serverUrl} · home ${tilde(paths.home)} · workspace ${tilde(config.workspaceRoot)} · ${cmPart}`;
+}
+
+/**
+ * `studio-agent chat`: posts to a project's Chat with a personal token and prints the studio
+ * agent's replies. With `-m` it sends one message and exits (0 when the turn succeeded); without,
+ * it reads lines from the terminal until `/quit` or end of input.
+ */
+async function chatCommand(args: readonly string[], io: CliIo): Promise<number> {
+  if (args.includes("-h") || args.includes("--help")) {
+    io.stdout(CHAT_USAGE);
+    return 0;
+  }
+  const parsed = parseChatArgs(args);
+  if (!parsed.ok) {
+    io.stderr(`${parsed.error}\n\n${CHAT_USAGE}`);
+    return 2;
+  }
+  const options = parsed.value;
+  const paths = resolveAgentPaths(io.env);
+  const config = loadConfig(paths);
+  const server = options.server ?? config?.serverUrl;
+  if (server === undefined) {
+    io.stderr("This Mac is not paired; pass --server <url>.\n");
+    return 1;
+  }
+  const { token } = resolveChatToken({
+    tokenFile: options.tokenFile,
+    env: io.env,
+    agentHome: paths.home,
+  });
+  const tools = await (io.connectChat ?? connectChatTools)(server, token);
+  try {
+    const project = await findProject(tools, options.project);
+    if ("error" in project) {
+      io.stderr(`${project.error}\n`);
+      return 2;
+    }
+    const client = terminalClientLabel();
+    const turnIo = {
+      out: io.stdout,
+      status: (text: string) => io.stderr(`${text}\n`),
+      wait: delay,
+      now: Date.now,
+    };
+    const send = async (text: string, stage: typeof options.stage, signal?: AbortSignal) => {
+      const outcome = await runChatTurn(
+        tools,
+        {
+          studioProjectId: project.id,
+          text,
+          stage,
+          client,
+          timeoutMs: options.timeoutMs,
+          ...(signal === undefined ? {} : { signal }),
+        },
+        turnIo,
+      );
+      switch (outcome.kind) {
+        case "ended":
+          if (outcome.status !== "succeeded") {
+            io.stderr(
+              `The turn ${outcome.status}${outcome.error === null ? "" : `: ${outcome.error}`}.\n`,
+            );
+          }
+          return outcome.status === "succeeded";
+        case "timeout":
+          io.stderr("Stopped waiting; the turn goes on and its reply shows in the web app.\n");
+          return false;
+        case "stopped":
+          io.stderr("Stopped waiting; the turn goes on in the background.\n");
+          return false;
+      }
+    };
+    if (options.message !== undefined) {
+      return (await send(options.message, options.stage)) ? 0 : 1;
+    }
+    return await chatRepl(project, options.stage, tools, send, io);
+  } finally {
+    await tools.close();
+  }
+}
+
+/** The interactive chat: one turn per line, `/stage` and `/quit`. */
+async function chatRepl(
+  project: { id: string; title: string },
+  initialStage: ProgressStepKey | undefined,
+  tools: ChatTools,
+  send: (
+    text: string,
+    stage: ProgressStepKey | undefined,
+    signal?: AbortSignal,
+  ) => Promise<boolean>,
+  io: CliIo,
+): Promise<number> {
+  const { createInterface } = await import("node:readline/promises");
+  let stage = initialStage;
+  io.stderr(
+    `Chat of ${project.title === project.id ? `project ${project.id}` : `"${project.title}"`}. /stage <key> sets the stage, /quit leaves.\n`,
+  );
+  await printRecent(tools, project.id, 6, io.stdout);
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stderr,
+    terminal: process.stdin.isTTY,
+  });
+  let turn: AbortController | null = null;
+  rl.on("SIGINT", () => {
+    if (turn !== null) turn.abort();
+    else rl.close();
+  });
+  try {
+    for (;;) {
+      let line: string;
+      try {
+        line = (await rl.question(stage === undefined ? "you> " : `you [${stage}]> `)).trim();
+      } catch {
+        return 0;
+      }
+      if (line.length === 0) continue;
+      if (line === "/quit" || line === "/exit") return 0;
+      if (line === "/stage" || line.startsWith("/stage ")) {
+        const key = line.slice("/stage".length).trim();
+        if (key.length === 0) {
+          stage = undefined;
+          io.stderr("No stage.\n");
+          continue;
+        }
+        const parsed = ProgressStepKeySchema.safeParse(key);
+        if (!parsed.success) {
+          io.stderr(`Unknown stage; use one of ${ProgressStepKeySchema.options.join(", ")}.\n`);
+          continue;
+        }
+        stage = parsed.data;
+        continue;
+      }
+      turn = new AbortController();
+      try {
+        await send(line, stage, turn.signal);
+      } finally {
+        turn = null;
+      }
+    }
+  } finally {
+    rl.close();
+  }
 }
 
 const CONFIG_USAGE = `Usage: studio-agent config set <key> <value>

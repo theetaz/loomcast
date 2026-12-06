@@ -66,6 +66,12 @@ export const AgentConfigSchema = z.object({
    * `meta.json`, intel and reports are kept. Off unless set.
    */
   cmPrune: z.boolean().optional(),
+  /**
+   * Give chat turns in a studio project's conversation a shell: Bash, Read, Glob, Grep, Write and
+   * Edit, working in the project's folder inside `cmRoot` with `cm` on PATH. Commands run as this
+   * Mac's user. Off unless set; with it off (or without `cmRoot`) chat has no shell.
+   */
+  chatShell: z.boolean().optional(),
 });
 export type AgentConfig = z.output<typeof AgentConfigSchema>;
 
@@ -128,6 +134,7 @@ export const CONFIG_KEYS = [
   "cmPath",
   "cmRoot",
   "cmPrune",
+  "chatShell",
   "ytDlpPath",
   "concurrency.producer",
   "concurrency.render",
@@ -136,7 +143,13 @@ export const CONFIG_KEYS = [
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 
 /** The settings `config unset` takes: the optional ones, which then fall back to their default. */
-export const UNSETTABLE_CONFIG_KEYS = ["cmPath", "cmRoot", "cmPrune", "ytDlpPath"] as const;
+export const UNSETTABLE_CONFIG_KEYS = [
+  "cmPath",
+  "cmRoot",
+  "cmPrune",
+  "chatShell",
+  "ytDlpPath",
+] as const;
 export type UnsettableConfigKey = (typeof UNSETTABLE_CONFIG_KEYS)[number];
 
 export function isConfigKey(value: string): value is ConfigKey {
@@ -177,12 +190,13 @@ export function setConfigValue(config: AgentConfig, key: ConfigKey, value: strin
     case "cmPath":
     case "ytDlpPath":
       return { ...config, [key]: programSetting(key, value) };
-    case "cmPrune": {
+    case "cmPrune":
+    case "chatShell": {
       const flag = value.trim().toLowerCase();
       if (flag !== "true" && flag !== "false") {
-        throw new ConfigError("cmPrune must be true or false");
+        throw new ConfigError(`${key} must be true or false`);
       }
-      return { ...config, cmPrune: flag === "true" };
+      return { ...config, [key]: flag === "true" };
     }
     case "concurrency.producer":
     case "concurrency.render":

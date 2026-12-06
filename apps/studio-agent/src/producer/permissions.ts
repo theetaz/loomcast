@@ -38,6 +38,9 @@ export type ProducerTool = (typeof PRODUCER_TOOLS)[number];
  */
 export const BUILTIN_TOOLS = {
   "producer.chat": ["Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch"],
+  // Opt-in per Mac (`chatShell`): a shell in the project's folder, writes inside the Content
+  // Machine workspace only.
+  "producer.chat_shell": ["Read", "Glob", "Grep", "Write", "Edit", "Bash", "WebSearch", "WebFetch"],
   "kb.analyze_reference": ["Read", "Glob", "Grep"],
   "kb.competitor_report": ["Read", "Glob", "Grep"],
   "content.write_script": ["Read", "Glob", "Grep"],
@@ -52,6 +55,7 @@ export const BUILTIN_TOOLS = {
 
 const SESSION_LABELS: Record<ProducerJobType, string> = {
   "producer.chat": "Loomcast producer session",
+  "producer.chat_shell": "Loomcast producer session with a shell",
   "kb.analyze_reference": "reference analysis session, which is read-only",
   "kb.competitor_report": "competitor report session, which is read-only",
   "content.write_script": "script session, which is read-only",
@@ -83,8 +87,22 @@ const WRITE_TOOLS: ReadonlySet<string> = new Set<ProducerTool>(["Write", "Edit"]
 const READ_TOOLS: ReadonlySet<string> = new Set<ProducerTool>(["Read", "Glob", "Grep"]);
 
 export interface ToolGuardOptions {
-  /** `<workspaceRoot>/projects/<workspaceId>`: the only place writes and edits may land. */
+  /**
+   * The session's working directory: `<workspaceRoot>/projects/<workspaceId>`, or a project's
+   * folder in a shell session. Relative paths resolve against it, and it is the only place writes
+   * and edits may land unless `writeRoot` says otherwise.
+   */
   readonly workspaceDir: string;
+  /**
+   * Where writes and edits may land instead of `workspaceDir`: the Content Machine workspace of
+   * a shell session, which contains the project's folder.
+   */
+  readonly writeRoot?: string;
+  /**
+   * Paths a shell session's commands may not name, such as the agent's state directory and the
+   * personal token folder. A check on the command text only, not a sandbox.
+   */
+  readonly shellDeniedPaths?: readonly string[];
   /**
    * Directories no tool may read, such as the agent's state directory, which holds the device
    * token. Prompt-injected content must not be able to read a secret and send it out with WebFetch.
@@ -192,6 +210,9 @@ async function checkBash(
   options: ToolGuardOptions,
   input: Record<string, unknown>,
 ): Promise<PermissionResult> {
+  if ((options.jobType ?? "producer.chat") === "producer.chat_shell") {
+    return checkShellCommand(options, input);
+  }
   if (options.commandScope === undefined) {
     return deny("Commands are not available in this session.");
   }
@@ -214,6 +235,31 @@ async function checkBash(
       ? { description: input.description.slice(0, 200) }
       : {}),
   });
+}
+
+/**
+ * A shell session's command runs as written, as the Mac's user, in the project's folder. The
+ * guard only refuses commands that name the agent's private paths (where the device token and
+ * personal tokens live) or ask to run outside a sandbox. That is a tripwire, not a boundary: the
+ * README says so.
+ */
+function checkShellCommand(
+  options: ToolGuardOptions,
+  input: Record<string, unknown>,
+): PermissionResult {
+  const command = input.command;
+  if (typeof command !== "string" || command.trim().length === 0) {
+    return deny("Bash needs a command.");
+  }
+  if (input.dangerouslyDisableSandbox === true) {
+    return deny("Commands may not ask to leave the sandbox.");
+  }
+  for (const path of options.shellDeniedPaths ?? []) {
+    if (path.length > 0 && command.includes(path)) {
+      return deny("Commands may not touch the studio agent's private files or tokens.");
+    }
+  }
+  return allow(input);
 }
 
 function checkMcp(
@@ -241,6 +287,47 @@ function checkChatArtifact(input: Record<string, unknown>): PermissionResult {
   return allow(input);
 }
 
+/** Chat sessions: the interactive producer, with or without a shell. */
+function isChatJob(jobType: ProducerJobType): boolean {
+  return jobType === "producer.chat" || jobType === "producer.chat_shell";
+}
+
+/** Tools a Chat session may call on its own project only; their input names the project. */
+const OWN_PROJECT_TOOLS: ReadonlySet<string> = new Set([
+  "studio.record_run",
+  "studio.request_review",
+  "studio.get_review",
+  "studio.update_project",
+  "studio.read_chat",
+]);
+
+/**
+ * A Chat session's call. In its project's own conversation it adds any output to that project;
+ * elsewhere it adds a script version or notes as text. The project tools take its own project
+ * only. The server checks the same; this keeps a prompt-injected call from even being sent.
+ */
+function checkChatMcpInput(
+  tool: string | undefined,
+  input: Record<string, unknown>,
+  scope: McpScope | undefined,
+): PermissionResult {
+  const own = scope?.studioProjectId;
+  if (tool === "studio.add_artifact") {
+    return own !== undefined && input.studioProjectId === own
+      ? allow(input)
+      : checkChatArtifact(input);
+  }
+  if (tool !== undefined && OWN_PROJECT_TOOLS.has(tool)) {
+    if (own === undefined) {
+      return deny(`${tool} is available only in a studio project's own chat.`);
+    }
+    if (input.studioProjectId !== own) {
+      return deny(`${tool} may act only on this chat's project, ${own}.`);
+    }
+  }
+  return allow(input);
+}
+
 /** Platform tools whose input names a skill draft. */
 const DRAFT_TOOLS: ReadonlySet<string> = new Set(["skill.get_draft", "skill.save_draft"]);
 
@@ -263,8 +350,8 @@ function checkMcpInput(
   scope: McpScope | undefined,
 ): PermissionResult {
   const tool = platformToolOf(toolName);
-  if (jobType === "producer.chat" && tool === "studio.add_artifact") {
-    return checkChatArtifact(input);
+  if (isChatJob(jobType)) {
+    return checkChatMcpInput(tool, input, scope);
   }
   if ((jobType !== "studio.run_skill" && jobType !== "studio.skill_draft") || tool === undefined) {
     return allow(input);
@@ -292,7 +379,8 @@ async function checkWrite(
   input: Record<string, unknown>,
 ): Promise<PermissionResult> {
   const path = input.file_path;
-  const outside = `${tool} is allowed only inside the workspace folder ${options.workspaceDir}.`;
+  const rootDir = options.writeRoot ?? options.workspaceDir;
+  const outside = `${tool} is allowed only inside the workspace folder ${rootDir}.`;
   if (!isUsablePath(path)) {
     return deny(`${tool} needs a file path inside the workspace folder.`);
   }
@@ -300,9 +388,17 @@ async function checkWrite(
     return deny(`${outside} Paths with ".." segments are not allowed.`);
   }
   try {
-    const root = await realpath(options.workspaceDir);
-    const target = await resolveReal(resolve(root, path));
-    return isStrictlyInside(root, target) ? allow(input) : deny(outside);
+    const root = await realpath(rootDir);
+    const cwd = await realpath(options.workspaceDir);
+    const target = await resolveReal(resolve(cwd, path));
+    if (!isStrictlyInside(root, target)) return deny(outside);
+    for (const dir of options.protectedDirs ?? []) {
+      const real = await resolveReal(resolve(dir));
+      if (target === real || isStrictlyInside(real, target)) {
+        return deny(`${tool} may not write the studio agent's private files.`);
+      }
+    }
+    return allow(input);
   } catch {
     return deny(outside);
   }
