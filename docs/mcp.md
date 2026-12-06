@@ -307,6 +307,14 @@ studio.get_review {studioProjectId, stage: "script", waitSeconds: 50}   (repeat 
 A storyboard is a `data` artifact with the role `storyboard` (see
 [studio.md](studio.md#storyboards)); the web app draws it as beat cards.
 
+**Artifact stage.** `studio.add_artifact` takes an optional `stage` (a pipeline stage key, such as
+`research` or `visuals`) that files the artifact under that stage on the project page. Left out,
+it is the stage of `runId`'s run, else the stage the role implies (`analysis.*` and `research.*`
+are research, `script.*` and `storyboard*` script, `voice.*` voice, `visuals.*`, `look.*` and
+`still.*` visuals, `render.*` render, `checks.*` and `reelcheck.*` checks), else none. Name it
+whenever the role does not say, for example a `notes.look` written while working on visuals. The
+returned artifact carries its `stage` (see [studio.md](studio.md#artifact-stage)).
+
 **Who may start a session.** An eye review, a skill run and a skill draft each start a producer
 session, which costs model time and reads third-party text. People's tokens may start them; among
 job tokens only a Chat session's may (`producer.chat`), so a session can never start another. The
@@ -318,7 +326,9 @@ that it was cancelled) and when a skill draft's author run ends (ready to review
 written). With `studio.add_artifact` it may add text only, with the role `script.draft` (saved as
 the next script version) or `notes.*`; files and run outputs are refused. A project's Chat is one
 conversation per project (`POST /api/studio/projects/:id/conversation`, made on first open), whose
-first `system` message names the project and its pinned artifacts.
+first `system` message names the project and its pinned artifacts. A turn in it may carry `stage`
+in the `producer.chat` payload: the stage the owner had open when they wrote (see
+[studio.md](studio.md#project-chat)).
 
 ## Skill draft tools
 
