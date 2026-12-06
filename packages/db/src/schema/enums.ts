@@ -28,6 +28,7 @@ import {
   STUDIO_CREATED_VIA,
   STUDIO_PROJECT_STATUSES,
   STUDIO_REQUESTED_VIA,
+  STUDIO_REVIEW_STATES,
   STUDIO_RUN_EXECUTORS,
   STUDIO_RUN_KINDS,
   STUDIO_RUN_STATUSES,
@@ -85,4 +86,5 @@ export const studioArtifactKind = pgEnum("studio_artifact_kind", STUDIO_ARTIFACT
 export const studioArtifactOrigin = pgEnum("studio_artifact_origin", STUDIO_ARTIFACT_ORIGINS);
 export const studioCommentTarget = pgEnum("studio_comment_target", STUDIO_COMMENT_TARGETS);
 export const studioRunKind = pgEnum("studio_run_kind", STUDIO_RUN_KINDS);
+export const studioReviewState = pgEnum("studio_review_state", STUDIO_REVIEW_STATES);
 export const skillDraftStatus = pgEnum("skill_draft_status", SKILL_DRAFT_STATUSES);

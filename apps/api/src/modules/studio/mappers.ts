@@ -16,6 +16,7 @@ import {
   type StudioRunWait,
   StudioRunWarningSchema,
   type StudioSource,
+  type StudioStageReview,
   studioPipelineStage,
   toolRegistry,
 } from "@loomcast/contracts";
@@ -30,6 +31,7 @@ import {
   type StudioCommentRow,
   type StudioNoteRow,
   type StudioProjectRow,
+  type StudioReviewRow,
   type StudioRunRow,
   type StudioSourceRow,
   studioArtifacts,
@@ -411,6 +413,36 @@ export function toStudioComment(row: StudioCommentRow, names: ActorNames): Studi
     resolvedAt: isoOrNull(row.resolvedAt),
     createdAt: iso(row.createdAt),
   };
+}
+
+export function toStudioReview(row: StudioReviewRow, names: ActorNames): StudioStageReview {
+  return {
+    id: row.id,
+    studioProjectId: row.studioProjectId,
+    stage: row.stage as StudioStageReview["stage"],
+    round: row.round,
+    state: row.state,
+    summary: row.summary,
+    artifactIds: row.artifactIds,
+    requestedBy: toActorRef({ userId: row.requestedByUser, tokenId: row.requestedByToken }, names),
+    requestedAt: iso(row.requestedAt),
+    decidedBy:
+      row.decidedAt === null ? null : toActorRef({ userId: row.decidedBy, tokenId: null }, names),
+    decidedAt: isoOrNull(row.decidedAt),
+    decisionNote: row.decisionNote,
+  };
+}
+
+/** Reviews with the names of who asked and who decided, in the order given. */
+export async function toStudioReviews(
+  executor: Executor,
+  rows: readonly StudioReviewRow[],
+): Promise<StudioStageReview[]> {
+  const names = await loadActorNames(executor, [
+    ...rows.map((row) => ({ userId: row.requestedByUser, tokenId: row.requestedByToken })),
+    ...rows.map((row) => ({ userId: row.decidedBy, tokenId: null })),
+  ]);
+  return rows.map((row) => toStudioReview(row, names));
 }
 
 /** Artifacts without their text, with their assets and authors: pinned first, then oldest first. */

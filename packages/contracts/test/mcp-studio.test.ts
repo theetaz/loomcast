@@ -15,11 +15,16 @@ describe("studio mcp tools", () => {
     }
   });
 
-  it("let job tokens do everything but record an outside run or send to the library", () => {
+  it("let job tokens do everything but record an outside run, send to the library or use reviews", () => {
     const denied = Object.values(studioTools)
       .filter((tool) => tool.jobTokens === "deny")
       .map((tool) => tool.name);
-    expect(denied).toEqual(["studio.record_run", "studio.send_to_library"]);
+    expect(denied).toEqual([
+      "studio.record_run",
+      "studio.send_to_library",
+      "studio.request_review",
+      "studio.get_review",
+    ]);
   });
 
   it("run only runnable tools, with their own arguments", () => {

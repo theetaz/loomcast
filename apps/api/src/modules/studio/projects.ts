@@ -28,6 +28,7 @@ import {
   studioNotes,
   studioProjectItems,
   studioProjects,
+  studioReviews,
   studioRuns,
   studioSources,
 } from "@loomcast/db";
@@ -48,6 +49,7 @@ import {
   toStudioComment,
   toStudioNote,
   toStudioProjects,
+  toStudioReviews,
   toStudioRuns,
   toStudioSource,
 } from "./mappers";
@@ -352,7 +354,7 @@ export function createProjectsService(ctx: StudioContext): ProjectsService {
           if (row === null) return null;
           const [project] = await toStudioProjects(tx, [row]);
           if (project === undefined) return null;
-          const [sourceRows, runRows, artifacts, noteRows, commentRows, itemIds] =
+          const [sourceRows, runRows, artifacts, noteRows, commentRows, reviewRows, itemIds] =
             await Promise.all([
               tx
                 .select()
@@ -376,6 +378,11 @@ export function createProjectsService(ctx: StudioContext): ProjectsService {
                 .from(studioComments)
                 .where(eq(studioComments.studioProjectId, id))
                 .orderBy(asc(studioComments.createdAt), asc(studioComments.id)),
+              tx
+                .select()
+                .from(studioReviews)
+                .where(eq(studioReviews.studioProjectId, id))
+                .orderBy(desc(studioReviews.createdAt), desc(studioReviews.round)),
               linkedItemIds(tx, [id]),
             ]);
           const linked = itemIds.get(id) ?? [];
@@ -398,6 +405,7 @@ export function createProjectsService(ctx: StudioContext): ProjectsService {
             artifacts,
             notes: noteRows.map((note) => toStudioNote(note, names)),
             comments: commentRows.map((comment) => toStudioComment(comment, names)),
+            reviews: await toStudioReviews(tx, reviewRows),
             items: linked.flatMap((itemId) => {
               const item = itemsBy.get(itemId);
               return item === undefined ? [] : [item];

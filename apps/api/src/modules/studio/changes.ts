@@ -1,10 +1,10 @@
 import type { LiveEvent, StudioProject } from "@loomcast/contracts";
-import { type StudioRunRow, studioProjects } from "@loomcast/db";
+import { type StudioReviewRow, type StudioRunRow, studioProjects } from "@loomcast/db";
 import { eq, sql } from "drizzle-orm";
 import type { EventBus } from "../../lib/bus";
 import { afterCommit, type Transaction } from "../../lib/db";
 import { OFFLINE_LIVE, type RunLive } from "./live";
-import { toStudioProjects, toStudioRuns } from "./mappers";
+import { toStudioProjects, toStudioReviews, toStudioRuns } from "./mappers";
 
 /**
  * Every studio write reports what it changed here, inside its transaction and after its last
@@ -26,6 +26,8 @@ export interface StudioChanges {
   ): Promise<void>;
   note(tx: Transaction, workspaceId: string, studioProjectId: string): Promise<void>;
   comment(tx: Transaction, workspaceId: string, studioProjectId: string): Promise<void>;
+  /** A stage review was asked for, asked again or decided: `studio.review.updated` with it. */
+  review(tx: Transaction, workspaceId: string, row: StudioReviewRow): Promise<void>;
 }
 
 /** Per transaction, the latest event of each project and run, published once on commit. */
@@ -101,6 +103,16 @@ export function createStudioChanges(bus: EventBus, live: RunLive = OFFLINE_LIVE)
         payload: { workspaceId, studioProjectId },
       });
       await project(tx, studioProjectId);
+    },
+    async review(tx, workspaceId, row) {
+      const [review] = await toStudioReviews(tx, [row]);
+      if (review !== undefined) {
+        queue(tx, `review:${row.id}`, {
+          type: "studio.review.updated",
+          payload: { workspaceId, review },
+        });
+      }
+      await project(tx, row.studioProjectId);
     },
   };
 }

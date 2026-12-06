@@ -9,6 +9,7 @@ import {
   studioNotes,
   studioProjectItems,
   studioProjects,
+  studioReviews,
   studioRuns,
   studioSources,
 } from "../src/schema";
@@ -236,6 +237,50 @@ describe("studio tables", () => {
     }
   });
 
+  it("keep one open review per stage, each round once, and a note on every request for changes", async () => {
+    const project = await insertProject();
+    const base = {
+      studioProjectId: project.id,
+      stage: "script",
+      summary: "Script v3",
+      requestedByUser: userId,
+    };
+    await testDb.db.insert(studioReviews).values({ ...base, round: 1 });
+    expect(await pgError(testDb.db.insert(studioReviews).values({ ...base, round: 2 }))).toEqual({
+      code: PG.uniqueViolation,
+      constraint: "studio_reviews_studio_project_id_stage_open_uq",
+    });
+    const decided = { state: "approved" as const, decidedAt: new Date(), decidedBy: userId };
+    expect(
+      await pgError(testDb.db.insert(studioReviews).values({ ...base, ...decided, round: 1 })),
+    ).toEqual({
+      code: PG.uniqueViolation,
+      constraint: "studio_reviews_studio_project_id_stage_round_uq",
+    });
+    for (const [values, constraint] of [
+      [{ ...base, round: 3, stage: "editing" }, "studio_reviews_stage_ck"],
+      [{ ...base, round: 0, ...decided }, "studio_reviews_round_ck"],
+      [{ ...base, round: 4, state: "approved" as const }, "studio_reviews_decided_ck"],
+      [
+        { ...base, round: 5, ...decided, state: "changes_requested" as const },
+        "studio_reviews_note_ck",
+      ],
+      [{ ...base, round: 6, ...decided, summary: "" }, "studio_reviews_summary_ck"],
+    ] as const) {
+      expect(await pgError(testDb.db.insert(studioReviews).values(values)), constraint).toEqual({
+        code: PG.checkViolation,
+        constraint,
+      });
+    }
+    await testDb.db.insert(studioReviews).values({
+      ...base,
+      round: 2,
+      ...decided,
+      state: "changes_requested",
+      decisionNote: "Shorter hook",
+    });
+  });
+
   it("delete everything of a project with it", async () => {
     const project = await insertProject();
     const source = await insertLinkSource(project.id, "https://x.com/someone/status/1");
@@ -256,9 +301,19 @@ describe("studio tables", () => {
     await testDb.db
       .insert(studioComments)
       .values({ studioProjectId: project.id, targetType: "project", body: "A comment" });
+    await testDb.db
+      .insert(studioReviews)
+      .values({ studioProjectId: project.id, stage: "script", round: 1, summary: "Script v3" });
 
     await testDb.db.delete(studioProjects).where(eq(studioProjects.id, project.id));
-    for (const table of [studioSources, studioRuns, studioArtifacts, studioNotes, studioComments]) {
+    for (const table of [
+      studioSources,
+      studioRuns,
+      studioArtifacts,
+      studioNotes,
+      studioComments,
+      studioReviews,
+    ]) {
       const rows = await testDb.db
         .select({ id: table.id })
         .from(table)

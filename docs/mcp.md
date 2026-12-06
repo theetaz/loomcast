@@ -277,6 +277,36 @@ run executes. Phase 2 adds:
   slots and busy slots per class (`producer`, `render`, `tool`), what each runs now, and the queued
   jobs per class.
 
+**Stage reviews.** An outside producer that works stage by stage stops for the owner between
+stages:
+
+- **`studio.request_review`** `{studioProjectId, stage, summary, artifactIds?}` asks the owner to
+  review a stage (such as `script` with the script version and the storyboard). `summary` is
+  markdown: what was made and what to look at. The stage becomes active and shows as awaiting
+  review on the project page, with the summary and the listed artifacts (each must be the
+  project's). Asking again while the review is open replaces its summary and artifacts; after a
+  decision it starts the next round. It answers `{review, project}`.
+- **`studio.get_review`** `{studioProjectId, stage, waitSeconds?}` answers the stage's newest
+  review (`review`, or null when none was asked for), `decided`, and the comments made since the
+  round was first asked for on the stage or on an artifact it lists (resolved ones included). With
+  `waitSeconds` (at most 50) it holds the answer until a person decides or the time passes, as
+  `studio.get_run` does; call it again while the review is `requested`.
+- Only a signed-in person decides, in the web app (`approve`, or `changes_requested` with a
+  note). Approving sets the stage done; asking for changes sets it active again with the note as
+  the stage's note. A stage whose status comes from a progress report keeps its reported status.
+  Job tokens cannot call either tool.
+
+```
+studio.add_artifact {studioProjectId, kind: "data", role: "storyboard", title, text}
+studio.request_review {studioProjectId, stage: "script", summary, artifactIds: [script, storyboard]}
+studio.get_review {studioProjectId, stage: "script", waitSeconds: 50}   (repeat while requested)
+  approved           → go on to the voiceover
+  changes_requested  → read decisionNote and comments, change, studio.request_review again
+```
+
+A storyboard is a `data` artifact with the role `storyboard` (see
+[studio.md](studio.md#storyboards)); the web app draws it as beat cards.
+
 **Who may start a session.** An eye review, a skill run and a skill draft each start a producer
 session, which costs model time and reads third-party text. People's tokens may start them; among
 job tokens only a Chat session's may (`producer.chat`), so a session can never start another. The
@@ -3981,6 +4011,58 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `comments[].author.label` | string | yes |  |
 | `comments[].resolvedAt` | string (date-time) \| null | yes |  |
 | `comments[].createdAt` | string (date-time) | yes |  |
+| `reviews` | object[] | yes |  |
+| `reviews[].id` | string (uuid) | yes |  |
+| `reviews[].studioProjectId` | string (uuid) | yes |  |
+| `reviews[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
+| `reviews[].round` | integer | yes | at least 1 |
+| `reviews[].state` | "requested" \| "approved" \| "changes_requested" | yes |  |
+| `reviews[].summary` | string | yes |  |
+| `reviews[].artifactIds` | string (uuid)[] | yes |  |
+| `reviews[].requestedBy` | object | yes |  |
+| `reviews[].requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
+| `reviews[].requestedBy.userId` | string (uuid) \| null | yes |  |
+| `reviews[].requestedBy.label` | string | yes |  |
+| `reviews[].requestedAt` | string (date-time) | yes |  |
+| `reviews[].decidedBy` | object \| null | yes |  |
+| `reviews[].decidedAt` | string (date-time) \| null | yes |  |
+| `reviews[].decisionNote` | string \| null | yes |  |
+
+### `studio.get_review`
+
+A stage's newest review: requested, approved or changes_requested, with the owner's note and the comments made since it was asked for on the stage or its artifacts. With waitSeconds (0 to 50) the answer waits until the review is decided or the time passes; call again while it is requested. Only a person decides, in the web app. On changes_requested, make the changes and ask again with studio.request_review.
+
+- **Scope:** `mcp:read`
+- **Job tokens:** not allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+| `stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
+| `waitSeconds` | integer | no | at least 0; at most 50; Hold the answer until the review is decided or this many seconds pass, so you can wait without polling in a loop. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `review` | object \| null | yes |  |
+| `decided` | boolean | yes |  |
+| `comments` | object[] | yes |  |
+| `comments[].id` | string (uuid) | yes |  |
+| `comments[].studioProjectId` | string (uuid) | yes |  |
+| `comments[].target` | object | yes |  |
+| `comments[].target.type` | "project" \| "source" \| "run" \| "artifact" \| "stage" \| "note" | yes |  |
+| `comments[].target.id` | string \| null | yes |  |
+| `comments[].body` | string | yes |  |
+| `comments[].author` | object | yes |  |
+| `comments[].author.kind` | "user" \| "agent" \| "system" | yes |  |
+| `comments[].author.userId` | string (uuid) \| null | yes |  |
+| `comments[].author.label` | string | yes |  |
+| `comments[].resolvedAt` | string (date-time) \| null | yes |  |
+| `comments[].createdAt` | string (date-time) | yes |  |
 
 ### `studio.get_run`
 
@@ -4249,6 +4331,82 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 | `run.startedAt` | string (date-time) \| null | yes |  |
 | `run.finishedAt` | string (date-time) \| null | yes |  |
 | `created` | boolean | yes |  |
+
+### `studio.request_review`
+
+Ask the owner to review a stage before you move on, such as the script and storyboard before the voiceover. The stage becomes active and shows as awaiting review in the project, with your summary (markdown) and the listed artifacts. Asking again while the review is open replaces its summary and artifacts; after a decision it starts a new round. Then wait for the decision with studio.get_review.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** not allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+| `stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes | The stage whose work is ready, such as script. |
+| `summary` | string | yes | 1 to 20000 characters; Markdown for the owner: what was made, what to look at and what you want decided. |
+| `artifactIds` | string (uuid)[] | no | at most 50 items; The project's artifacts to review, in the order to read them. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `review` | object | yes |  |
+| `review.id` | string (uuid) | yes |  |
+| `review.studioProjectId` | string (uuid) | yes |  |
+| `review.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
+| `review.round` | integer | yes | at least 1 |
+| `review.state` | "requested" \| "approved" \| "changes_requested" | yes |  |
+| `review.summary` | string | yes |  |
+| `review.artifactIds` | string (uuid)[] | yes |  |
+| `review.requestedBy` | object | yes |  |
+| `review.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
+| `review.requestedBy.userId` | string (uuid) \| null | yes |  |
+| `review.requestedBy.label` | string | yes |  |
+| `review.requestedAt` | string (date-time) | yes |  |
+| `review.decidedBy` | object \| null | yes |  |
+| `review.decidedAt` | string (date-time) \| null | yes |  |
+| `review.decisionNote` | string \| null | yes |  |
+| `project` | object | yes |  |
+| `project.id` | string (uuid) | yes |  |
+| `project.workspaceId` | string (uuid) | yes |  |
+| `project.title` | string | yes |  |
+| `project.brief` | string \| null | yes |  |
+| `project.status` | "active" \| "done" \| "archived" | yes |  |
+| `project.pipeline` | object[] | yes | at least 10 items; at most 10 items |
+| `project.pipeline[].key` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
+| `project.pipeline[].status` | "pending" \| "active" \| "done" \| "failed" \| "skipped" | yes |  |
+| `project.pipeline[].skill` | object \| null | yes |  |
+| `project.pipeline[].tool` | string \| null | yes | at most 80 characters |
+| `project.pipeline[].note` | string \| null | yes | at most 500 characters |
+| `project.pipeline[].error` | string \| null | yes | at most 1000 characters |
+| `project.pipeline[].statusSource` | "manual" \| "reported" | yes |  |
+| `project.pipeline[].startedAt` | string (date-time) \| null | yes |  |
+| `project.pipeline[].finishedAt` | string (date-time) \| null | yes |  |
+| `project.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
+| `project.health` | "idle" \| "active" \| "failed" \| "done" | yes |  |
+| `project.recipe` | object \| null | yes |  |
+| `project.seriesId` | string (uuid) \| null | yes |  |
+| `project.itemIds` | string (uuid)[] | yes |  |
+| `project.format` | "reel" \| "video" \| "image" \| "carousel" \| "story" \| "text" \| null | yes |  |
+| `project.cover` | object \| null | yes |  |
+| `project.localPath` | string \| null | yes | at most 300 characters |
+| `project.conversationId` | string (uuid) \| null | yes |  |
+| `project.counts` | object | yes |  |
+| `project.counts.sources` | integer | yes | at least 0 |
+| `project.counts.runs` | integer | yes | at least 0 |
+| `project.counts.activeRuns` | integer | yes | at least 0 |
+| `project.counts.artifacts` | integer | yes | at least 0 |
+| `project.counts.notes` | integer | yes | at least 0 |
+| `project.counts.openComments` | integer | yes | at least 0 |
+| `project.activeRun` | object \| null | yes |  |
+| `project.createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
+| `project.createdBy` | string (uuid) \| null | yes |  |
+| `project.createdAt` | string (date-time) | yes |  |
+| `project.updatedAt` | string (date-time) | yes |  |
+| `project.archivedAt` | string (date-time) \| null | yes |  |
 
 ### `studio.review_run`
 

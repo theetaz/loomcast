@@ -26,6 +26,7 @@ import { StudioNoteSchema } from "../studio/note";
 import { SkillRefSchema, StudioProjectSchema, StudioProjectStatusSchema } from "../studio/project";
 import { StudioRunFollowUpSchema, StudioRunSchema, StudioRunStatusSchema } from "../studio/run";
 import { StudioSourceSchema } from "../studio/source";
+import { StudioStageReviewSchema } from "../studio/stage-review";
 import { checkToolArgs, RunnableToolSchema, ToolIdSchema } from "../studio/tools";
 import { StudioSourceUrlSchema } from "../util/source-url";
 import { utf8ByteLength } from "../util/utf8";
@@ -69,6 +70,8 @@ export const StudioGetProjectOutputSchema = z.object({
   notes: z.array(StudioNoteSchema),
   /** Open comments only, oldest first. */
   comments: z.array(StudioCommentSchema),
+  /** Every stage review, newest first. */
+  reviews: z.array(StudioStageReviewSchema),
 });
 
 export const StudioCreateProjectInputSchema = z.object({
@@ -298,6 +301,49 @@ export const StudioAddCommentInputSchema = z.object({
 });
 export const StudioCommentOutputSchema = z.object({ comment: StudioCommentSchema });
 
+export const StudioRequestReviewInputSchema = z.object({
+  studioProjectId: ProjectIdInput,
+  stage: ProgressStepKeySchema.describe("The stage whose work is ready, such as script."),
+  summary: text(STUDIO_LIMITS.reviewSummary).describe(
+    "Markdown for the owner: what was made, what to look at and what you want decided.",
+  ),
+  artifactIds: z
+    .array(IdSchema)
+    .max(STUDIO_LIMITS.reviewArtifacts)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "Name each artifact once" })
+    .optional()
+    .describe("The project's artifacts to review, in the order to read them."),
+});
+export const StudioRequestReviewOutputSchema = z.object({
+  review: StudioStageReviewSchema,
+  project: StudioProjectSchema,
+});
+
+export const StudioGetReviewInputSchema = z.object({
+  studioProjectId: ProjectIdInput,
+  stage: ProgressStepKeySchema,
+  waitSeconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(STUDIO_MCP_WAIT_MAX_SECONDS)
+    .optional()
+    .describe(
+      "Hold the answer until the review is decided or this many seconds pass, so you can wait without polling in a loop.",
+    ),
+});
+export const StudioGetReviewOutputSchema = z.object({
+  /** The stage's newest review, or null when none was asked for. */
+  review: StudioStageReviewSchema.nullable(),
+  /** True once the owner approved or asked for changes. */
+  decided: z.boolean(),
+  /**
+   * Comments made since the review was asked for, on the stage or on an artifact it lists, oldest
+   * first (resolved ones too).
+   */
+  comments: z.array(StudioCommentSchema),
+});
+
 export const StudioLinkItemInputSchema = z.object({
   studioProjectId: ProjectIdInput,
   itemId: IdSchema,
@@ -489,6 +535,25 @@ export const studioTools = {
       "Make a draft Library item from a video or image artifact of a project, on the same stored file, and link it to the project. It schedules nothing; scheduling stays with a person.",
     input: StudioSendToLibraryInputSchema,
     output: StudioSendToLibraryOutputSchema,
+  },
+  "studio.request_review": {
+    name: "studio.request_review",
+    scope: "mcp:write",
+    jobTokens: "deny",
+    workspaceBinding: "input",
+    description:
+      "Ask the owner to review a stage before you move on, such as the script and storyboard before the voiceover. The stage becomes active and shows as awaiting review in the project, with your summary (markdown) and the listed artifacts. Asking again while the review is open replaces its summary and artifacts; after a decision it starts a new round. Then wait for the decision with studio.get_review.",
+    input: StudioRequestReviewInputSchema,
+    output: StudioRequestReviewOutputSchema,
+  },
+  "studio.get_review": {
+    name: "studio.get_review",
+    scope: "mcp:read",
+    jobTokens: "deny",
+    workspaceBinding: "input",
+    description: `A stage's newest review: requested, approved or changes_requested, with the owner's note and the comments made since it was asked for on the stage or its artifacts. With waitSeconds (0 to ${STUDIO_MCP_WAIT_MAX_SECONDS}) the answer waits until the review is decided or the time passes; call again while it is requested. Only a person decides, in the web app. On changes_requested, make the changes and ask again with studio.request_review.`,
+    input: StudioGetReviewInputSchema,
+    output: StudioGetReviewOutputSchema,
   },
   "device.capacity": {
     name: "device.capacity",

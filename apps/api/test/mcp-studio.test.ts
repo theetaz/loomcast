@@ -6,11 +6,13 @@ import {
   StudioCreateProjectOutputSchema,
   StudioGetArtifactOutputSchema,
   StudioGetProjectOutputSchema,
+  StudioGetReviewOutputSchema,
   StudioGetRunOutputSchema,
   StudioListProjectsOutputSchema,
   StudioNoteOutputSchema,
   StudioProjectOutputSchema,
   StudioRecordRunOutputSchema,
+  StudioRequestReviewOutputSchema,
   StudioRunOutputSchema,
   type TokenScope,
 } from "@loomcast/contracts";
@@ -29,7 +31,7 @@ import { type RunningServer, startServer } from "../src/server";
 import { connectClient, issueJobToken, issueToken } from "./mcp-support";
 import { insertItem, type PipelineHarness } from "./pipeline-support";
 import { fakeStorageTarget, putUpload, randomFile, type StorageTarget } from "./storage-support";
-import { createTestClock, insertUser, testConfig } from "./support";
+import { createTestClock, insertUser, login, send, testConfig } from "./support";
 
 type CallResult = Awaited<ReturnType<Client["callTool"]>>;
 
@@ -40,6 +42,7 @@ let target: StorageTarget;
 let running: RunningServer;
 let url: URL;
 let userId: string;
+let cookie: string;
 let writer: Client;
 let reader: Client;
 let workspaceA: { id: string; slug: string };
@@ -60,7 +63,9 @@ beforeAll(async () => {
   };
   running = await startServer(deps, { port: 0, host: "127.0.0.1" });
   url = new URL("/mcp", `http://127.0.0.1:${running.port}`);
-  userId = (await insertUser(testDb.db)).id;
+  const user = await insertUser(testDb.db);
+  userId = user.id;
+  cookie = (await login(running.app, user.email)).cookie;
   writer = await connectClient(
     url,
     (await issueToken(deps, userId, ["mcp:read", "mcp:write"])).secret,
@@ -629,6 +634,157 @@ describe("studio runs over mcp", () => {
       ),
     ).run;
     expect(run).toMatchObject({ requestedVia: "chat", conversationId });
+    await call(writer, "studio.cancel_run", { runId: run.id });
+  });
+
+  it("asks for a stage review and holds studio.get_review until a person decides", async () => {
+    const { project } = await newProject();
+    const script = StudioAddArtifactOutputSchema.parse(
+      ok(
+        await call(writer, "studio.add_artifact", {
+          studioProjectId: project.id,
+          kind: "document",
+          role: "script.draft",
+          title: "Script v1",
+          text: "If you dig a hole, you have a hole.",
+        }),
+      ),
+    ).artifact;
+    const requested = StudioRequestReviewOutputSchema.parse(
+      ok(
+        await call(writer, "studio.request_review", {
+          studioProjectId: project.id,
+          stage: "script",
+          summary: "Script v1. **Check the hook.**",
+          artifactIds: [script.id],
+        }),
+      ),
+    );
+    expect(requested.review).toMatchObject({
+      stage: "script",
+      round: 1,
+      state: "requested",
+      artifactIds: [script.id],
+      requestedBy: { kind: "agent" },
+    });
+    expect(requested.project.pipeline.find((stage) => stage.key === "script")?.status).toBe(
+      "active",
+    );
+    failed(
+      await call(writer, "studio.request_review", {
+        studioProjectId: project.id,
+        stage: "script",
+        summary: "x",
+        artifactIds: [randomUUID()],
+      }),
+      "validation_failed",
+    );
+
+    // Nothing is decided: the answer comes at the limit, still requested.
+    let started = performance.now();
+    const waited = StudioGetReviewOutputSchema.parse(
+      ok(
+        await call(reader, "studio.get_review", {
+          studioProjectId: project.id,
+          stage: "script",
+          waitSeconds: 1,
+        }),
+      ),
+    );
+    expect(waited).toMatchObject({ decided: false, review: { state: "requested" } });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(950);
+
+    // The owner comments and asks for changes while the call waits: it answers at once.
+    started = performance.now();
+    const pending = call(reader, "studio.get_review", {
+      studioProjectId: project.id,
+      stage: "script",
+      waitSeconds: 50,
+    });
+    await call(reader, "studio.get_project", { studioProjectId: project.id });
+    const comment = await send(running.app, "POST", `/api/studio/projects/${project.id}/comments`, {
+      cookie,
+      body: { target: { type: "artifact", id: script.id }, body: "The hook is too slow." },
+    });
+    expect(comment.status).toBe(201);
+    const decided = await send(
+      running.app,
+      "POST",
+      `/api/studio/reviews/${requested.review.id}/request-changes`,
+      { cookie, body: { note: "Shorter hook." } },
+    );
+    expect(decided.status).toBe(200);
+    const result = await pending;
+    const answer = StudioGetReviewOutputSchema.parse(ok(result));
+    expect(answer).toMatchObject({
+      decided: true,
+      review: {
+        state: "changes_requested",
+        decisionNote: "Shorter hook.",
+        decidedBy: { kind: "user" },
+      },
+    });
+    expect(answer.comments.map((entry) => entry.body)).toEqual(["The hook is too slow."]);
+    expect(textOf(result)).toMatch(/asked for changes: Shorter hook\./);
+    expect(performance.now() - started).toBeLessThan(20_000);
+
+    // A decided review answers at once; asking again starts round 2.
+    started = performance.now();
+    ok(
+      await call(reader, "studio.get_review", {
+        studioProjectId: project.id,
+        stage: "script",
+        waitSeconds: 50,
+      }),
+    );
+    expect(performance.now() - started).toBeLessThan(20_000);
+    const again = StudioRequestReviewOutputSchema.parse(
+      ok(
+        await call(writer, "studio.request_review", {
+          studioProjectId: project.id,
+          stage: "script",
+          summary: "Script v2 with a shorter hook.",
+        }),
+      ),
+    );
+    expect(again.review).toMatchObject({ round: 2, state: "requested" });
+    const detail = StudioGetProjectOutputSchema.parse(
+      ok(await call(reader, "studio.get_project", { studioProjectId: project.id })),
+    );
+    expect(detail.reviews.map((review) => review.round)).toEqual([2, 1]);
+  });
+
+  it("answers a stage without a review, and keeps job tokens and readers out of reviews", async () => {
+    const { project, source } = await newProject();
+    expect(
+      StudioGetReviewOutputSchema.parse(
+        ok(
+          await call(reader, "studio.get_review", { studioProjectId: project.id, stage: "voice" }),
+        ),
+      ),
+    ).toEqual({ review: null, decided: false, comments: [] });
+    failed(
+      await call(reader, "studio.request_review", {
+        studioProjectId: project.id,
+        stage: "voice",
+        summary: "Take 2",
+      }),
+      "forbidden",
+    );
+    const run = await queuedRun(project.id, source.id);
+    const agent = await jobTokenFor(run.jobId ?? "", workspaceA.id, ["mcp:read", "mcp:write"]);
+    failed(
+      await call(agent, "studio.request_review", {
+        studioProjectId: project.id,
+        stage: "voice",
+        summary: "Take 2",
+      }),
+      "forbidden",
+    );
+    failed(
+      await call(agent, "studio.get_review", { studioProjectId: project.id, stage: "voice" }),
+      "forbidden",
+    );
     await call(writer, "studio.cancel_run", { runId: run.id });
   });
 });

@@ -24,7 +24,15 @@ import {
   studioPipelineStage,
   UpdateStudioProjectRequestSchema,
 } from "../src";
-import { at, contentItem, ids, studioArtifact, studioProject, studioRun } from "./fixtures";
+import {
+  at,
+  contentItem,
+  ids,
+  studioArtifact,
+  studioProject,
+  studioReview,
+  studioRun,
+} from "./fixtures";
 
 const SHA = "a".repeat(64);
 
@@ -78,6 +86,7 @@ describe("studio project contracts", () => {
           createdAt: at,
         },
       ],
+      reviews: [studioReview],
       items: [contentItem],
     };
     expect(StudioProjectDetailSchema.parse(detail)).toEqual(detail);
@@ -254,7 +263,7 @@ describe("studio requests", () => {
 
   it("declare every studio route as a session route", () => {
     const names = Object.keys(routes).filter((name) => name.startsWith("studio."));
-    expect(names.length).toBe(33);
+    expect(names.length).toBe(37);
     for (const name of names) {
       expect(routes[name as keyof typeof routes].auth, name).toBe("session");
     }

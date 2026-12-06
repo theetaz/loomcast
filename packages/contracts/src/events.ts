@@ -23,6 +23,7 @@ import { ResearchTaskSchema } from "./research/task";
 import { StudioProjectSchema } from "./studio/project";
 import { StudioRunSchema } from "./studio/run";
 import { SkillDraftSummarySchema } from "./studio/skill-draft";
+import { StudioStageReviewSchema } from "./studio/stage-review";
 
 /** Server-sent events endpoint. Each event's `data` is one JSON-encoded `LiveEvent`. */
 export const LIVE_STREAM_PATH = "/api/stream";
@@ -122,6 +123,14 @@ export const LiveEventSchema = z.discriminatedUnion("type", [
   liveEvent(
     "studio.comment.changed",
     z.object({ workspaceId: IdSchema, studioProjectId: IdSchema }),
+  ),
+  /**
+   * A stage review was asked for, asked for again or decided. Carries the review, so a producer
+   * waiting in `studio.get_review` hears the decision at once.
+   */
+  liveEvent(
+    "studio.review.updated",
+    z.object({ workspaceId: IdSchema, review: StudioStageReviewSchema }),
   ),
   /**
    * The user's devices' slots, load or queue changed: on hello, assign, complete and close. At

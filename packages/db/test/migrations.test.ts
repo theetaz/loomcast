@@ -64,6 +64,7 @@ const TABLES = [
   "studio_notes",
   "studio_project_items",
   "studio_projects",
+  "studio_reviews",
   "studio_runs",
   "studio_sources",
   "tool_catalogs",

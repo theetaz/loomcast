@@ -28,6 +28,7 @@ import {
   STUDIO_CREATED_VIA,
   STUDIO_PROJECT_STATUSES,
   STUDIO_REQUESTED_VIA,
+  STUDIO_REVIEW_STATES,
   STUDIO_RUN_EXECUTORS,
   STUDIO_RUN_KINDS,
   STUDIO_RUN_STATUSES,
@@ -475,6 +476,7 @@ describe("pg enums", () => {
     studio_artifact_origin: STUDIO_ARTIFACT_ORIGINS,
     studio_comment_target: STUDIO_COMMENT_TARGETS,
     studio_run_kind: STUDIO_RUN_KINDS,
+    studio_review_state: STUDIO_REVIEW_STATES,
     skill_draft_status: SKILL_DRAFT_STATUSES,
   };
 

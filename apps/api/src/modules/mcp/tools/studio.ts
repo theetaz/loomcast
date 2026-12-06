@@ -1,12 +1,14 @@
 import {
   type DevicesCapacity,
   isChatArtifactRole,
+  latestStudioReviews,
   type StudioArtifact,
   type StudioArtifactDetail,
   type StudioProject,
   type StudioRun,
   type StudioRunStatus,
   type StudioRunWait,
+  type StudioStageReview,
   studioTools,
   TERMINAL_STUDIO_RUN_STATUSES,
 } from "@loomcast/contracts";
@@ -76,7 +78,13 @@ export function studioActor(caller: McpCaller): StudioActor {
 }
 
 /** The asset and studio services' conflicts a client acts on, under their own codes. */
-const REASON_CODES = new Set(["upload_missing", "not_ready", "archived_project", "reported_stage"]);
+const REASON_CODES = new Set([
+  "upload_missing",
+  "not_ready",
+  "archived_project",
+  "reported_stage",
+  "review_decided",
+]);
 
 async function mapErrors<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -218,6 +226,23 @@ function describeDevices(capacity: DevicesCapacity): string {
   ].join("\n");
 }
 
+/** A stage review in one line: its stage, round, state and, once decided, the note. */
+export function describeReview(review: StudioStageReview): string {
+  const head = `Review of the ${review.stage} stage (round ${review.round})`;
+  switch (review.state) {
+    case "requested":
+      return `${head} waits for the owner since ${review.requestedAt}`;
+    case "approved":
+      return `${head} was approved by ${review.decidedBy?.label ?? "the owner"}${
+        review.decisionNote === null ? "" : `: ${review.decisionNote}`
+      }`;
+    case "changes_requested":
+      return `${head}: ${review.decidedBy?.label ?? "the owner"} asked for changes: ${
+        review.decisionNote ?? ""
+      }`;
+  }
+}
+
 function describeArtifact(artifact: StudioArtifact): string {
   const pin = artifact.pinned ? " (pinned)" : "";
   return `- ${artifact.id} ${artifact.role} "${artifact.title}" [${artifact.kind}]${pin}`;
@@ -326,12 +351,16 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
         artifacts,
         notes: detail.notes,
         comments: detail.comments.filter((comment) => comment.resolvedAt === null),
+        reviews: detail.reviews,
       };
     },
-    summary: ({ project, sources, runs, artifacts, notes, comments }) =>
+    summary: ({ project, sources, runs, artifacts, notes, comments, reviews }) =>
       [
         describeProject(project).slice(2),
         `${sources.length} sources, ${runs.length} runs, ${artifacts.length} artifacts, ${notes.length} notes, ${comments.length} open comments.`,
+        ...[...latestStudioReviews(reviews).values()].map(
+          (review) => `- ${describeReview(review)}`,
+        ),
         ...runs.slice(0, 5).map((run) => `- ${describeRun(run)}`),
         ...artifacts.slice(0, SUMMARY_LIMIT).map(describeArtifact),
       ].join("\n"),
@@ -817,6 +846,113 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     auditData: ({ item }) => ({ itemId: item.id }),
   });
 
+  const requestReview = defineTool(studioTools["studio.request_review"], {
+    resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
+    async handler(input, ctx) {
+      bound(ctx, "studio project");
+      const { review } = await mapErrors(() =>
+        studio.reviews.request(
+          input.studioProjectId,
+          { stage: input.stage, summary: input.summary, artifactIds: input.artifactIds ?? [] },
+          studioActor(ctx.caller),
+        ),
+      );
+      const project = await studio.projects.get(input.studioProjectId);
+      if (project === null) throw new McpToolError("not_found", "No studio project has that id.");
+      return { review, project };
+    },
+    summary: ({ review }) =>
+      `${describeReview(review)}. The owner sees it on the project page. Wait for the decision with studio.get_review {studioProjectId: "${review.studioProjectId}", stage: "${review.stage}", waitSeconds: 50}.`,
+    auditData: ({ review }) => ({
+      studioProjectId: review.studioProjectId,
+      reviewId: review.id,
+      stage: review.stage,
+    }),
+  });
+
+  /**
+   * Resolves true when the stage's review is decided (a `studio.review.updated` event with a
+   * decision) and false when `waitMs` passes first. `stop` drops the listener and the timer.
+   */
+  function reviewDecided(
+    studioProjectId: string,
+    stage: StudioStageReview["stage"],
+    waitMs: number,
+  ): { promise: Promise<boolean>; stop(): void } {
+    let stop = () => {};
+    const promise = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), waitMs);
+      const unsubscribe = bus.subscribe("studio.review.updated", (event) => {
+        const { review } = event.payload;
+        if (
+          review.studioProjectId === studioProjectId &&
+          review.stage === stage &&
+          review.state !== "requested"
+        ) {
+          resolve(true);
+        }
+      });
+      stop = () => {
+        clearTimeout(timer);
+        unsubscribe();
+      };
+    });
+    return { promise, stop };
+  }
+
+  const getReview = defineTool(studioTools["studio.get_review"], {
+    resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
+    async handler(input, ctx) {
+      bound(ctx, "studio project");
+      const waitMs = (input.waitSeconds ?? 0) * 1_000;
+      // Listen before reading, so a decision made between the read and the wait is not missed.
+      const decided = waitMs > 0 ? reviewDecided(input.studioProjectId, input.stage, waitMs) : null;
+      try {
+        let review = await studio.reviews.latest(input.studioProjectId, input.stage);
+        if (decided !== null && review?.state === "requested") {
+          if (await decided.promise) {
+            review = (await studio.reviews.latest(input.studioProjectId, input.stage)) ?? review;
+          }
+        }
+        if (review === null) return { review: null, decided: false, comments: [] };
+        return {
+          review,
+          decided: review.state !== "requested",
+          comments: await studio.reviews.commentsSince(review),
+        };
+      } finally {
+        decided?.stop();
+      }
+    },
+    summary: ({ review, decided, comments }) => {
+      if (review === null) {
+        return "No review was asked for on this stage. Ask for one with studio.request_review.";
+      }
+      const lines = [describeReview(review)];
+      if (!decided) {
+        lines.push("Not decided yet: call studio.get_review again with waitSeconds.");
+      } else if (review.state === "changes_requested") {
+        lines.push("Make the changes, then ask again with studio.request_review.");
+      } else {
+        lines.push("Approved: move on to the next stage.");
+      }
+      if (comments.length > 0) {
+        lines.push(`${comments.length} comments since it was asked for:`);
+        lines.push(
+          ...comments
+            .slice(0, SUMMARY_LIMIT)
+            .map(
+              (comment) =>
+                `- ${comment.author.label} on the ${comment.target.type}${
+                  comment.target.id === null ? "" : ` ${comment.target.id}`
+                }: ${comment.body}`,
+            ),
+        );
+      }
+      return lines.join("\n");
+    },
+  });
+
   const deviceCapacity = defineTool(studioTools["device.capacity"], {
     // Devices are the owner's account's, so every caller sees every paired Mac, as
     // `GET /api/devices/capacity` answers.
@@ -846,6 +982,8 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     reviewRun,
     runSkill,
     sendToLibrary,
+    requestReview,
+    getReview,
     deviceCapacity,
   ];
 }

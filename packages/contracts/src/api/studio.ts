@@ -9,6 +9,7 @@ import { StudioNoteSchema } from "../studio/note";
 import { SkillRefSchema, StudioProjectSchema } from "../studio/project";
 import { StudioRunFollowUpSchema, StudioRunSchema } from "../studio/run";
 import { StudioSourceSchema } from "../studio/source";
+import { StudioStageReviewSchema } from "../studio/stage-review";
 import { checkToolArgs, RunnableToolSchema } from "../studio/tools";
 import { StudioSourceUrlSchema } from "../util/source-url";
 import { utf8ByteLength } from "../util/utf8";
@@ -313,6 +314,36 @@ export const CreateStudioCommentRequestSchema = z.object({
 export type CreateStudioCommentRequest = z.infer<typeof CreateStudioCommentRequestSchema>;
 
 /**
+ * `studio.reviews.request`: asks the owner to review a stage before the producer moves on. The
+ * stage becomes active and shows as awaiting review. A stage with an open review has that review
+ * asked again (its summary and artifacts replaced); after a decision a new round starts.
+ * `artifactIds` must be artifacts of the project.
+ */
+export const RequestStudioReviewRequestSchema = z.object({
+  stage: ProgressStepKeySchema,
+  summary: text(STUDIO_LIMITS.reviewSummary),
+  artifactIds: z
+    .array(IdSchema)
+    .max(STUDIO_LIMITS.reviewArtifacts)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "Name each artifact once" })
+    .default([]),
+});
+export type RequestStudioReviewRequest = z.infer<typeof RequestStudioReviewRequestSchema>;
+export type RequestStudioReviewInput = z.input<typeof RequestStudioReviewRequestSchema>;
+
+/** `studio.reviews.approve`: the stage is done (unless reported); an optional note says why. */
+export const ApproveStudioReviewRequestSchema = z.object({
+  note: z.string().trim().max(STUDIO_LIMITS.reviewNote).optional(),
+});
+export type ApproveStudioReviewRequest = z.infer<typeof ApproveStudioReviewRequestSchema>;
+
+/** `studio.reviews.requestChanges`: the stage goes back to active; the note says what to change. */
+export const RequestStudioChangesRequestSchema = z.object({
+  note: text(STUDIO_LIMITS.reviewNote),
+});
+export type RequestStudioChangesRequest = z.infer<typeof RequestStudioChangesRequestSchema>;
+
+/**
  * `GET /api/studio/projects/:id`: everything on the project page. `runs` holds the newest
  * `STUDIO_LIMITS.runsPerDetail`; artifacts come without their text.
  */
@@ -323,6 +354,8 @@ export const StudioProjectDetailSchema = z.object({
   artifacts: z.array(StudioArtifactSchema),
   notes: z.array(StudioNoteSchema),
   comments: z.array(StudioCommentSchema),
+  /** Every stage review, newest first. */
+  reviews: z.array(StudioStageReviewSchema),
   items: z.array(ContentItemSchema),
 });
 export type StudioProjectDetail = z.infer<typeof StudioProjectDetailSchema>;
