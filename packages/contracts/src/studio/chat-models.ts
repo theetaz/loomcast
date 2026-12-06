@@ -94,7 +94,7 @@ export function mentionedChatModels(text: string): ChatModelId[] {
       const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const match = new RegExp(`(^|[^a-z0-9])${escaped}(?![a-z0-9])`).exec(lower);
       if (match !== null) {
-        const at = match.index + match[1]!.length;
+        const at = match.index + (match[1]?.length ?? 0);
         if (first < 0 || at < first) first = at;
       }
     }

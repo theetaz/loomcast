@@ -7,10 +7,10 @@ import {
   chatModelAvailable,
   chatModelById,
   DEFAULT_CHAT_ROUTING,
-  getJobDefinition,
   mentionedChatModels,
   messageModel,
   PostMessageRequestSchema,
+  ProducerChatPayloadSchema,
   planStepProblems,
   resolveChatRouting,
   StudioApproveFromChatInputSchema,
@@ -91,7 +91,7 @@ describe("chat model registry", () => {
       PostMessageRequestSchema.safeParse({ text: "hi", clientMessageId: message, model: "x" })
         .success,
     ).toBe(false);
-    const payload = getJobDefinition("producer.chat").payload.parse({
+    const payload = ProducerChatPayloadSchema.parse({
       conversationId: project,
       workspaceId: project,
       messageId: message,
@@ -99,10 +99,8 @@ describe("chat model registry", () => {
       model: "fable-5.2",
     });
     expect(payload.model).toBe("fable-5.2");
-    expect(messageModel({ text: "", blocks: [{ type: "chat_model", model: "opus-5.5" }] })).toBe(
-      "opus-5.5",
-    );
-    expect(messageModel({ text: "", blocks: [{ type: "chat_model", model: "x" }] })).toBeNull();
+    expect(messageModel({ blocks: [{ type: "chat_model", model: "opus-5.5" }] })).toBe("opus-5.5");
+    expect(messageModel({ blocks: [{ type: "chat_model", model: "x" }] })).toBeNull();
     expect(
       StudioRecordRunInputSchema.parse({
         studioProjectId: project,
