@@ -1,4 +1,8 @@
-import type { StudioProject } from "@loomcast/contracts";
+import {
+  PROGRESS_STEP_LABELS,
+  type ProgressStepKey,
+  type StudioProject,
+} from "@loomcast/contracts";
 import { cn } from "@loomcast/ui/lib/cn";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { lazy, type ReactNode, type Ref, Suspense, useId, useState } from "react";
@@ -28,20 +32,24 @@ export function projectConversationQueryOptions(projectId: string) {
 /**
  * The project's own conversation with the studio agent (spec 3e), in the same thread, streaming
  * and composer as the workspace chat. Its session knows the project and can save script versions
- * and start skill runs, which show on the page as they happen. The thread scrolls inside; the
- * caller sets the height (`h-full` in the Discussion column, a fixed height in the Chat tab).
+ * and start skill runs, which show on the page as they happen. Each message carries the stage the
+ * owner has open, so one chat serves every step. The thread scrolls inside; the caller sets the
+ * height (the side column's sticky height, or a fixed height in the Chat tab).
  */
 export function ProjectChat({
   project,
   className,
   headerAction,
   composerRef,
+  stage,
 }: {
   project: StudioProject;
   className?: string;
   /** Beside the title, such as the Discussion | Chat switch. */
   headerAction?: ReactNode;
   composerRef?: Ref<HTMLTextAreaElement>;
+  /** The stage the owner is looking at: named in the header and sent with each message. */
+  stage?: ProgressStepKey | undefined;
 }) {
   const headingId = useId();
   const conversation = useQuery(projectConversationQueryOptions(project.id));
@@ -65,7 +73,9 @@ export function ProjectChat({
         <h2 id={headingId} className="text-heading text-foreground">
           Chat
         </h2>
-        <span className="min-w-0 truncate text-muted-foreground text-sm">About this project</span>
+        <span data-slot="chat-about" className="min-w-0 truncate text-muted-foreground text-sm">
+          {stage ? `About ${PROGRESS_STEP_LABELS[stage]}` : "About this project"}
+        </span>
         {headerAction ? <div className="ml-auto shrink-0">{headerAction}</div> : null}
       </div>
       {failed ? (
@@ -85,6 +95,8 @@ export function ProjectChat({
             store={store}
             onConversationCreated={noop}
             composerRef={composerRef ?? ownRef}
+            stage={stage}
+            emptyDescription="Ask about any step of this project. Each message tells the studio agent which stage you have open."
           />
         </Suspense>
       ) : (

@@ -1,4 +1,9 @@
-import type { Message } from "@loomcast/contracts";
+import {
+  type Message,
+  messageStage,
+  PROGRESS_STEP_LABELS,
+  type ProgressStepKey,
+} from "@loomcast/contracts";
 import { LoomcastGlyph } from "@loomcast/ui/brand";
 import { Button } from "@loomcast/ui/components/button";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -24,6 +29,8 @@ export interface UserBubbleProps {
   status?: "sending" | "failed" | "sent";
   error?: unknown;
   onRetry?: () => void;
+  /** In a project's chat, the stage the message was written about. */
+  stage?: ProgressStepKey | null | undefined;
 }
 
 /** The user's words, on the right in a muted surface. Stored and pending messages share it. */
@@ -34,6 +41,7 @@ export const UserBubble = memo(function UserBubble({
   status = "sent",
   error,
   onRetry,
+  stage,
 }: UserBubbleProps) {
   return (
     <div
@@ -44,6 +52,14 @@ export const UserBubble = memo(function UserBubble({
       aria-busy={status === "sending" || undefined}
     >
       <h3 className="sr-only">You said</h3>
+      {stage ? (
+        <span
+          data-slot="message-stage"
+          className="inline-flex h-5 items-center rounded-md bg-status-blue/10 px-1.5 text-2xs text-text-2"
+        >
+          {`About: ${PROGRESS_STEP_LABELS[stage]}`}
+        </span>
+      ) : null}
       <div
         title={formatDateTime(createdAt)}
         className={cn(
@@ -160,13 +176,19 @@ export function TimelineEntry({
         status={pending.status}
         error={pending.error}
         onRetry={() => onRetry(pending)}
+        stage={pending.stage}
       />
     );
   }
   const { message } = item;
   if (message.role === "user") {
     return (
-      <UserBubble text={message.content.text} createdAt={message.createdAt} enter={item.enter} />
+      <UserBubble
+        text={message.content.text}
+        createdAt={message.createdAt}
+        enter={item.enter}
+        stage={messageStage(message.content)}
+      />
     );
   }
   if (message.role === "assistant") return <AssistantMessage message={message} />;

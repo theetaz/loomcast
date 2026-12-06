@@ -1,4 +1,4 @@
-import type { Conversation, Message } from "@loomcast/contracts";
+import type { Conversation, Message, ProgressStepKey } from "@loomcast/contracts";
 
 /** Oldest first; messages created in the same millisecond keep a stable order by id. */
 export function compareMessages(a: Message, b: Message): number {
@@ -39,6 +39,8 @@ export interface PendingMessage {
   createdAt: string;
   /** Sending from the keyboard never animates the new message in. */
   via: SendVia;
+  /** In a project's chat, the stage the message is about. */
+  stage?: ProgressStepKey | undefined;
 }
 
 export type TimelineItem =
