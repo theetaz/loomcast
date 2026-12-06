@@ -12,6 +12,7 @@ import {
   progressStage,
 } from "../pipeline/progress";
 import { STUDIO_LIMITS } from "./limits";
+import { StudioPlanSchema } from "./plan";
 import { StudioRunSummarySchema } from "./run";
 import { SkillRefSchema } from "./skill-ref";
 
@@ -140,6 +141,11 @@ export const StudioProjectSchema = z.object({
   counts: StudioProjectCountsSchema,
   /** The newest queued or running run, for the list card. */
   activeRun: StudioRunSummarySchema.nullable(),
+  /**
+   * The project chat's current plan (`studio.set_plan`), or null. Optional until every server
+   * sends it.
+   */
+  plan: StudioPlanSchema.nullable().optional(),
   createdVia: StudioCreatedViaSchema,
   createdBy: IdSchema.nullable(),
   createdAt: TimestampSchema,

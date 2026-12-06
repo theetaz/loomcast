@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
 import { ConcurrencyClassSchema } from "../jobs/concurrency";
+import { ChatRuntimeSchema } from "../studio/chat-models";
 import { DeviceTokenSecretSchema } from "./tokens";
 
 /** Pairing-code characters: digits and capitals without the look-alikes 0, 1, I and O. */
@@ -86,6 +87,11 @@ export const DeviceCapacitySchema = z.object({
   cm: z.object({ version: z.string().max(64) }).nullable(),
   classes: z.record(ConcurrencyClassSchema, DeviceClassLoadSchema),
   running: z.array(DeviceRunningJobSchema),
+  /**
+   * The chat runtimes the Mac reported (`hello.capabilities.runtimes`); null while it is offline
+   * or for an agent that reports none. Optional until every server sends it.
+   */
+  runtimes: z.array(ChatRuntimeSchema).nullable().optional(),
 });
 export type DeviceCapacity = z.infer<typeof DeviceCapacitySchema>;
 

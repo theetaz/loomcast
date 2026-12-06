@@ -7,6 +7,7 @@ import {
   type SkillFile,
   type SkillRef,
   STUDIO_LIMITS,
+  type StudioPlan,
   type StudioRunProgress,
   type StudioSourceFacts,
   type StudioStage,
@@ -82,6 +83,8 @@ export const studioProjects = pgTable(
     status: studioProjectStatus("status").notNull().default("active"),
     pipeline: jsonb("pipeline").$type<StudioStage[]>().notNull(),
     recipe: jsonb("recipe").$type<SkillRef>(),
+    /** The project chat's current plan (`StudioPlan`), set by `studio.set_plan`; null for none. */
+    plan: jsonb("plan").$type<StudioPlan>(),
     seriesId: uuid("series_id").references(() => series.id, { onDelete: "set null" }),
     localPath: text("local_path"),
     conversationId: uuid("conversation_id").references(() => conversations.id, {
@@ -247,6 +250,8 @@ export const studioRuns = pgTable(
     skillDraftId: uuid("skill_draft_id").references((): AnyPgColumn => skillDrafts.id, {
       onDelete: "set null",
     }),
+    /** The chat model (a `CHAT_MODELS` id) that did a delegated step's work. */
+    model: text("model"),
     createdAt: createdAt(),
     startedAt: timestamptz("started_at"),
     finishedAt: timestamptz("finished_at"),
@@ -301,6 +306,8 @@ export const studioArtifacts = pgTable(
     origin: studioArtifactOrigin("origin").notNull(),
     pinned: boolean("pinned").notNull().default(false),
     position: integer("position").notNull().default(0),
+    /** The chat model (a `CHAT_MODELS` id) that made it, for an output of a delegated step. */
+    model: text("model"),
     createdByUser: uuid("created_by_user").references(() => users.id, { onDelete: "set null" }),
     createdByToken: uuid("created_by_token").references(() => apiTokens.id, {
       onDelete: "set null",

@@ -225,6 +225,13 @@
       "when": 1796559966555,
       "tag": "0031_add_artifact_stage",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796568135554,
+      "tag": "0032_add_chat_plan_and_models",
+      "breakpoints": true
     }
   ]
 }

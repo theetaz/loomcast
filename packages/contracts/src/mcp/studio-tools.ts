@@ -26,9 +26,17 @@ import {
   StudioArtifactRoleSchema,
   StudioArtifactSchema,
 } from "../studio/artifact";
+import { ChatModelIdSchema } from "../studio/chat-models";
 import { StudioCommentSchema } from "../studio/comment";
 import { STUDIO_LIMITS } from "../studio/limits";
 import { StudioNoteSchema } from "../studio/note";
+import {
+  PlanStepIdSchema,
+  STUDIO_PLAN_LIMITS,
+  StudioPlanSchema,
+  StudioPlanStepStatusSchema,
+  StudioPlanStepsInputSchema,
+} from "../studio/plan";
 import { SkillRefSchema, StudioProjectSchema, StudioProjectStatusSchema } from "../studio/project";
 import { StudioRunFollowUpSchema, StudioRunSchema, StudioRunStatusSchema } from "../studio/run";
 import { StudioSourceSchema } from "../studio/source";
@@ -233,6 +241,9 @@ export const StudioRecordRunInputSchema = z.object({
   error: JobErrorSchema.pick({ code: true, message: true }).optional(),
   startedAt: TimestampSchema.optional(),
   finishedAt: TimestampSchema.optional(),
+  model: ChatModelIdSchema.optional().describe(
+    "The chat model that did the work, such as fable-5.2 or codex, for a delegated step.",
+  ),
 });
 export const StudioRecordRunOutputSchema = z.object({
   run: StudioRunSchema,
@@ -262,6 +273,9 @@ export const StudioAddArtifactInputSchema = z
       .superRefine((upload, ctx) => checkUploadFile({ ...upload, kind: "studio" }, ctx))
       .optional()
       .describe("A file to upload instead of text."),
+    model: ChatModelIdSchema.optional().describe(
+      "The chat model that made it, such as fable-5.2 or codex, for an output of a delegated step.",
+    ),
   })
   .superRefine((input, ctx) => {
     if ((input.text === undefined) === (input.upload === undefined)) {
@@ -386,6 +400,8 @@ export const StudioChatMessageSchema = z.object({
   text: z.string(),
   /** The pipeline stage the message was written about, if any. */
   stage: ProgressStepKeySchema.nullable(),
+  /** The model the owner chose for the message's turn, if any. Optional until every server sends it. */
+  model: ChatModelIdSchema.nullable().optional(),
   /** The turn's job: on a person's message the turn it started, on a reply the turn it is from. */
   jobId: IdSchema.nullable(),
   createdAt: TimestampSchema,
@@ -423,6 +439,9 @@ export const StudioPostMessageInputSchema = z.object({
   clientMessageId: IdSchema.optional().describe(
     "A UUID you generate; posting it again answers the stored message instead of a second one.",
   ),
+  model: ChatModelIdSchema.optional().describe(
+    "The model the turn runs on (with runAgent): default, fable-5.2, opus-5.5, sonnet-5.5, haiku-5.5 or codex. Without it the Mac's default model leads and may hand steps to others.",
+  ),
 });
 
 export const StudioPostMessageOutputSchema = z.object({
@@ -431,6 +450,62 @@ export const StudioPostMessageOutputSchema = z.object({
   /** The turn that answers it (runAgent), or null. Follow it with studio.read_chat {jobId}. */
   job: JobSummarySchema.nullable(),
 });
+
+export const StudioSetPlanInputSchema = z.object({
+  studioProjectId: ProjectIdInput,
+  goal: text(STUDIO_PLAN_LIMITS.goal).describe("What the owner asked for, in a sentence."),
+  messageId: IdSchema.optional().describe("The owner's message the plan answers."),
+  steps: StudioPlanStepsInputSchema.describe(
+    "The steps, each with an id, a title and optionally its stage, kind, model and the steps it depends on.",
+  ),
+});
+export const StudioPlanOutputSchema = z.object({ plan: StudioPlanSchema.nullable() });
+
+export const StudioUpdatePlanStepInputSchema = z.object({
+  studioProjectId: ProjectIdInput,
+  stepId: PlanStepIdSchema,
+  status: StudioPlanStepStatusSchema,
+  summary: z.string().trim().max(STUDIO_PLAN_LIMITS.summary).optional(),
+  runId: IdSchema.optional().describe("The run recorded for the step."),
+  artifactIds: z
+    .array(IdSchema)
+    .max(STUDIO_PLAN_LIMITS.artifacts)
+    .optional()
+    .describe("The project's artifacts the step made; replaces the step's list."),
+});
+
+export const StudioGetPlanInputSchema = z.object({ studioProjectId: ProjectIdInput });
+
+/** The shortest quote `studio.approve_from_chat` accepts. */
+export const CHAT_APPROVAL_QUOTE_MIN = 8;
+
+export const StudioApproveFromChatInputSchema = z.object({
+  studioProjectId: ProjectIdInput,
+  stage: ProgressStepKeySchema.describe(
+    "The stage whose open review the owner's message approves.",
+  ),
+  messageId: IdSchema.describe("The owner's message that asked for the steps past this gate."),
+  quote: z
+    .string()
+    .trim()
+    .min(CHAT_APPROVAL_QUOTE_MIN)
+    .max(300)
+    .describe(
+      "The owner's exact words in that message that ask for the work past the gate, such as 'create the script and then the voice'.",
+    ),
+});
+export const StudioApproveFromChatOutputSchema = z.object({ review: StudioStageReviewSchema });
+
+/** The prefix of the decision note of a review approved through `studio.approve_from_chat`. */
+export const CHAT_APPROVAL_NOTE_PREFIX = "Approved in chat: ";
+
+/** The owner's quoted words when a review was approved in chat, else null. */
+export function chatApprovalQuote(review: { decisionNote: string | null }): string | null {
+  const note = review.decisionNote;
+  return note?.startsWith(CHAT_APPROVAL_NOTE_PREFIX) === true
+    ? note.slice(CHAT_APPROVAL_NOTE_PREFIX.length)
+    : null;
+}
 
 export const StudioLinkItemInputSchema = z.object({
   studioProjectId: ProjectIdInput,
@@ -661,6 +736,45 @@ export const studioTools = {
       "Post a message to a project's Chat as the token's user, starting the conversation if nobody has opened it. The web app shows it live, marked with where it came from (via and client). With runAgent: true the studio agent answers it as a Chat turn, exactly as when the owner writes in the web app, and the answer names the turn's job; by default the message is only recorded, such as a note of work you did yourself.",
     input: StudioPostMessageInputSchema,
     output: StudioPostMessageOutputSchema,
+  },
+  "studio.set_plan": {
+    name: "studio.set_plan",
+    scope: "mcp:write",
+    jobTokens: "project_chat",
+    workspaceBinding: "input",
+    description:
+      "Set a project's plan for the owner's message: its goal and steps (id, title, stage, kind, model, dependsOn). It replaces the project's plan, starts every step queued and shows live in the chat panel and on the stage map. Among job tokens, only a Chat session in the project's own conversation may set it, for that project.",
+    input: StudioSetPlanInputSchema,
+    output: StudioPlanOutputSchema,
+  },
+  "studio.update_plan_step": {
+    name: "studio.update_plan_step",
+    scope: "mcp:write",
+    jobTokens: "project_chat",
+    workspaceBinding: "input",
+    description:
+      "Move one step of the project's plan to a status (queued, running, waiting_review, done, failed, skipped, cancelled), with a short summary, its run and the artifacts it made. The plan is done once every step has ended. Among job tokens, only a Chat session in the project's own conversation may update it, for that project.",
+    input: StudioUpdatePlanStepInputSchema,
+    output: StudioPlanOutputSchema,
+  },
+  "studio.get_plan": {
+    name: "studio.get_plan",
+    scope: "mcp:read",
+    jobTokens: "project_chat",
+    workspaceBinding: "input",
+    description:
+      "A project's current plan, or null: its steps with their status, model, run and artifacts, and whether the owner asked to stop a step (cancelRequested).",
+    input: StudioGetPlanInputSchema,
+    output: StudioPlanOutputSchema,
+  },
+  "studio.approve_from_chat": {
+    name: "studio.approve_from_chat",
+    scope: "mcp:write",
+    jobTokens: "project_chat",
+    workspaceBinding: "input",
+    description: `Record that the owner's own chat message approved a stage's open review, so the turn can go on past that gate: only when one message explicitly asked for the consecutive steps (such as "create the script and then the voice"). messageId must be the owner's message in this project's chat and quote (at least ${CHAT_APPROVAL_QUOTE_MIN} characters) words that appear in it. The review is approved by the message's author with the note "${"Approved in chat: "}<quote>". Ask with studio.request_review first. Among job tokens, only a Chat session in the project's own conversation may call it, for the message that started its turn.`,
+    input: StudioApproveFromChatInputSchema,
+    output: StudioApproveFromChatOutputSchema,
   },
   "device.capacity": {
     name: "device.capacity",

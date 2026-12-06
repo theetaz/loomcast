@@ -4,6 +4,7 @@ import {
   ApiErrorSchema,
   buildPath,
   ChangePasswordRequestSchema,
+  type ChatModelId,
   CreateTokenRequestSchema,
   CreateTokenResponseSchema,
   CursorPageQuerySchema,
@@ -250,6 +251,7 @@ describe("routes", () => {
       text: string;
       clientMessageId: string;
       stage?: ProgressStepKey | undefined;
+      model?: ChatModelId | undefined;
     }>();
     expectTypeOf<RouteBody<"auth.me">>().toEqualTypeOf<undefined>();
     expectTypeOf<RouteResponse<"auth.logout">>().toEqualTypeOf<undefined>();

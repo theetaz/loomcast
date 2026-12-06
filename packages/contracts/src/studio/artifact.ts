@@ -3,6 +3,7 @@ import { AssetSchema } from "../api/assets";
 import { IdSchema, TimestampSchema } from "../common";
 import { type ProgressStepKey, ProgressStepKeySchema } from "../pipeline/progress";
 import { ActorRefSchema } from "./actor";
+import { ChatModelIdSchema } from "./chat-models";
 import { STUDIO_LIMITS } from "./limits";
 
 /** How an artifact is shown: markdown, a JSON tree, an image, a player, or a download. */
@@ -113,6 +114,11 @@ export const StudioArtifactSchema = z.object({
   pinned: z.boolean(),
   /** Order within its run and role, such as the frames of a run. */
   position: z.number().int().min(0),
+  /**
+   * The chat model that made it (a `CHAT_MODELS` id), when a project chat filed it for a
+   * delegated step. Optional until every server sends it.
+   */
+  model: ChatModelIdSchema.nullable().optional(),
   createdBy: ActorRefSchema,
   createdAt: TimestampSchema,
 });

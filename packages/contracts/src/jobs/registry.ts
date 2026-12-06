@@ -40,6 +40,7 @@ import {
   ResearchToolSchema,
   researchToolRegistry,
 } from "../research/tools";
+import { ChatModelIdSchema } from "../studio/chat-models";
 import { STUDIO_LIMITS } from "../studio/limits";
 import { StudioRunWarningSchema } from "../studio/run";
 import { checkToolArgs, RUNNABLE_TOOLS, toolRegistry } from "../studio/tools";
@@ -139,6 +140,12 @@ export const ProducerChatPayloadSchema = z.object({
       skill: SkillNameSchema.nullable(),
     })
     .optional(),
+  /**
+   * The model the owner chose for the whole turn (a `CHAT_MODELS` id), from the menu beside the
+   * chat box or `--model`. Absent: the Mac's default, and the lead may delegate steps to others.
+   * Agents built before it ignore it.
+   */
+  model: ChatModelIdSchema.optional(),
 });
 export type ProducerChatPayload = z.infer<typeof ProducerChatPayloadSchema>;
 
