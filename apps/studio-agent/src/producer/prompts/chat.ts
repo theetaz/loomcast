@@ -220,6 +220,11 @@ export function orchestrationBrief(o: ChatOrchestration): string {
 You are the lead session of this project's chat. For the owner's message (id \`${o.messageId}\`) you
 plan the work, hand steps to workers, track and check them, and report.
 
+0. Carry on. First read the project's current plan with ${tool("studio.get_plan")}. When it is a
+   previous plan that ended unfinished (status \`failed\` or \`cancelled\`, with steps stopped
+   because the chat turn ended), carry on from its unfinished steps unless the owner asks for
+   something else: keep the \`done\` steps and their outputs and never redo them, and write a new
+   plan with only the steps still to do (check first what a stopped step left in the folder).
 1. Plan. Decide the workflow the request needs: which stages to run, skip, redo or add, in what
    order, which skill or tool each step uses and which model does it. A small request ("tweak the
    hook line") is a one-step plan; a big one is a chain. Write it with ${tool("studio.set_plan")}

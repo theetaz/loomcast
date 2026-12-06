@@ -4,14 +4,21 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import type { StudioPlan, StudioRun } from "@loomcast/contracts";
+import {
+  CHAT_TURN_TIMEOUT_MS,
+  getJobDefinition,
+  type StudioPlan,
+  type StudioRun,
+} from "@loomcast/contracts";
 import { describe, expect, it } from "vitest";
-import { parseChatArgs } from "../src/chat";
+import { DEFAULT_CHAT_TIMEOUT_S, parseChatArgs } from "../src/chat";
 import { setConfigValue, unsetConfigValue } from "../src/config";
 import { silentLogger } from "../src/logger";
 import type { ChatPlatform } from "../src/producer/chat-platform";
 import {
   codexInvocation,
+  createDelegateMcp,
+  DELEGATE_CALL_TIMEOUT_MS,
   type DelegateDeps,
   type DelegateResult,
   type DelegateStep,
@@ -21,6 +28,7 @@ import {
   runCodexWorker,
   runDelegatedSteps,
   type Spawner,
+  WORKER_TIMEOUT_MS,
 } from "../src/producer/delegate";
 import { checkToolUse } from "../src/producer/permissions";
 import { orchestrationBrief } from "../src/producer/prompts/chat";
@@ -241,6 +249,19 @@ describe("the delegate tool", () => {
     expect(steps).toContainEqual(expect.objectContaining({ stepId: "slow", status: "cancelled" }));
   });
 
+  it("lets a hand-off run as long as the turn, which may run 3 hours", () => {
+    expect(CHAT_TURN_TIMEOUT_MS).toBe(3 * 60 * 60_000);
+    expect(getJobDefinition("producer.chat").timeoutMs).toBe(CHAT_TURN_TIMEOUT_MS);
+    expect(DELEGATE_CALL_TIMEOUT_MS).toBe(CHAT_TURN_TIMEOUT_MS);
+    const mcp = createDelegateMcp(deps({}));
+    expect((mcp.server as { timeout?: number }).timeout).toBe(CHAT_TURN_TIMEOUT_MS);
+    // A step on the second runtime keeps its own 30-minute cap.
+    expect(WORKER_TIMEOUT_MS).toBe(30 * 60_000);
+    // The terminal chat waits as long as a turn may run.
+    expect(DEFAULT_CHAT_TIMEOUT_S * 1_000).toBe(CHAT_TURN_TIMEOUT_MS);
+    expect(parseChatArgs(["p"])).toMatchObject({ value: { timeoutMs: CHAT_TURN_TIMEOUT_MS } });
+  });
+
   it("refuses a model the Mac does not have and bad dependencies", () => {
     expect(delegateProblem([step("a", { model: "codex" })], ["claude"])).toMatch(/not installed/);
     expect(delegateProblem([step("a", { dependsOn: ["a"] })], ["claude"])).toMatch(/itself/);
@@ -447,6 +468,18 @@ describe("the lead's brief", () => {
     expect(brief).toContain("Without such words, wait for him");
     expect(brief).toContain("?stage=<stage>");
     expect(brief).not.toContain("not installed");
+  });
+
+  it("carries on from a plan an earlier turn left unfinished", () => {
+    const brief = orchestrationBrief({
+      messageId: "m",
+      mentioned: [],
+      runtimes: ["claude"],
+      routing,
+    });
+    expect(brief).toContain("mcp__loomcast__studio_get_plan");
+    expect(brief).toContain("carry on from its unfinished steps unless the owner asks");
+    expect(brief).toContain("never redo them");
   });
 
   it("follows the menu's model and marks missing runtimes", () => {

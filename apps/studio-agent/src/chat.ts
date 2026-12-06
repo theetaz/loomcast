@@ -4,6 +4,7 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  CHAT_TURN_TIMEOUT_MS,
   type ChatModelId,
   ChatModelIdSchema,
   IdSchema,
@@ -39,14 +40,15 @@ Options:
   --token-file <path>      An env file with LOOMCAST_MCP_TOKEN (default: LOOMCAST_TOKEN, then
                            <agent home>/mcp.env, then ~/.config/loomcast/mcp.env)
   --server <url>           The server (default: the paired server)
-  --timeout <seconds>      How long to wait for a reply (default 1800)
+  --timeout <seconds>      How long to wait for a reply (default 10800, a turn's 3-hour limit)
 
 In the interactive chat, /stage <key> changes the stage, /stage clears it, /quit leaves.
 `;
 
 /** How often the reply is polled, in milliseconds. */
 export const CHAT_POLL_MS = 1_500;
-export const DEFAULT_CHAT_TIMEOUT_S = 1_800;
+/** As long as a turn may run (`CHAT_TURN_TIMEOUT_MS`, 3 hours). */
+export const DEFAULT_CHAT_TIMEOUT_S = CHAT_TURN_TIMEOUT_MS / 1_000;
 
 export interface ChatArgs {
   /** A project id, or words of its title to search for. */

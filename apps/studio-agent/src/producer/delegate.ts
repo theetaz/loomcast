@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import {
+  CHAT_TURN_TIMEOUT_MS,
   type ChatModelId,
   ChatModelIdSchema,
   type ChatRuntime,
@@ -277,8 +278,18 @@ export function codexInvocation(input: {
 /** How a child process is started; tests replace it. */
 export type Spawner = typeof spawn;
 
-/** The longest one step may run. */
+/**
+ * The longest one step on the second runtime may run. A step on the producer runtime has no limit
+ * of its own: it ends with the turn (`CHAT_TURN_TIMEOUT_MS`), whose abort stops every worker.
+ */
 export const WORKER_TIMEOUT_MS = 30 * 60_000;
+
+/**
+ * The `delegate` tool call's limit: as long as the turn, so a call that waits on several steps in
+ * a row is never cut short by the runtime's MCP tool timeout (`MCP_TOOL_TIMEOUT` may be set lower
+ * in the Mac's environment).
+ */
+export const DELEGATE_CALL_TIMEOUT_MS = CHAT_TURN_TIMEOUT_MS;
 
 /**
  * A step on the second runtime: `codex exec` as `codexInvocation` builds it, with the step's
@@ -620,6 +631,7 @@ export function createDelegateMcp(deps: DelegateDeps): LocalMcp {
       name: LOCAL_MCP_SERVER_NAME,
       version: "1.0.0",
       tools: [delegate],
+      timeout: DELEGATE_CALL_TIMEOUT_MS,
     }),
     tools: [DELEGATE_TOOL],
   };
