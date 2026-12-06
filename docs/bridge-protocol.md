@@ -244,6 +244,14 @@ stored events, because the next attempt may run on another agent whose sequence 
 | `system.ping` | producer | 3 | Re-queued |
 | `producer.chat` | producer | 1 | Fails as `interrupted` (retryable); the user retries from the conversation |
 
+Each job type has a time limit (`timeoutMs` in the registry): the agent's runner aborts a job
+that runs past it and fails it with `timeout`. A `producer.chat` turn may run 3 hours
+(`CHAT_TURN_TIMEOUT_MS`), because a production turn records voice, builds scenes and renders
+through worker sessions. The lease does not cap it: every heartbeat (15 s) extends the lease, and
+the job token lives for the time limit plus one lease. When a chat turn fails (an error, a
+timeout, an interrupted agent) or is cancelled while its project plan is still `active`, the
+server closes the plan (see [docs/studio.md](studio.md#models-plans-and-hand-offs)).
+
 Later job types are listed in `jobRegistry` in `packages/contracts/src/jobs/registry.ts`.
 
 **Studio error kinds.** A `tool.run` or `studio.review` job that fails with a code from

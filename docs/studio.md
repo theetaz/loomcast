@@ -486,6 +486,18 @@ can stop one step or the whole plan from the chat panel (`POST
 `cancelRequested` and the studio agent stops its worker, and stopping the whole plan also cancels
 the chat turn.
 
+**A turn's limits and plans left behind.** A turn may run 3 hours (`CHAT_TURN_TIMEOUT_MS`); a
+producer-model worker ends with the turn, a Codex step after 30 minutes. When a turn ends failed
+(an error, a timeout or an interrupted agent) or cancelled while its plan is still `active`, the
+API closes the plan (`closePlanOfJob`, from the `producer.chat` status hook): each `running` or
+`waiting_review` step fails with the summary "Stopped: the chat turn ended (<reason>)", each
+`queued` step is cancelled, and the plan takes the turn's status (`failed` or `cancelled`). The
+project is published again (`studio.project.updated`) and an `event` message with a
+`{type: "studio_plan_end", studioProjectId, jobId, status, unfinishedStepIds}` block tells the
+conversation which steps were done and which were not. Reviews, runs and artifacts are not
+touched. When the owner asks to continue, the next turn's lead reads the old plan with
+`studio.get_plan`, keeps the `done` steps and carries on from the unfinished ones.
+
 **Hand-offs.** The lead calls the studio agent's own `delegate` tool with steps and a
 self-contained brief for each. Steps without unmet dependencies run in parallel (three at a time),
 a step whose dependency did not finish is skipped. A producer-model step runs as a fresh session
