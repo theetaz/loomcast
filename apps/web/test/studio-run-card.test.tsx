@@ -89,24 +89,20 @@ describe("tool runs in the chat thread", () => {
     expect(await within(card).findByText("6 outputs")).toBeVisible();
   });
 
-  it("starts a conversation about a project from Open in Chat", async () => {
-    const { db } = studioSetup();
+  it("opens the project's own conversation from Open in Chat", async () => {
+    const { db, studio } = studioSetup();
     const { user, router } = renderApp(projectPath(ids.tunnel), db);
     await screen.findByRole("heading", { level: 1, name: "How a hole becomes a tunnel" });
     const open = screen.getByRole("link", { name: "Open in Chat" });
     expect(open).toHaveAttribute("href", `${chatPath}?project=${ids.tunnel}`);
 
     await user.click(open);
-    await waitFor(() =>
-      expect(
-        db.conversations.some((entry) => entry.title === "Project: How a hole becomes a tunnel"),
-      ).toBe(true),
-    );
-    const created = db.conversations.find(
-      (entry) => entry.title === "Project: How a hole becomes a tunnel",
-    );
-    await waitFor(() =>
-      expect(currentPath(router)).toBe(`${chatPath}?conversation=${created?.id}`),
-    );
+    const linked = () =>
+      studio.projects.find((project) => project.id === ids.tunnel)?.conversationId ?? null;
+    await waitFor(() => expect(linked()).not.toBeNull());
+    await waitFor(() => expect(currentPath(router)).toBe(`${chatPath}?conversation=${linked()}`));
+    // The same conversation as the project page's Chat, not a new one about it.
+    expect(db.conversations.filter((entry) => entry.id === linked())).toHaveLength(1);
+    expect(db.conversations.some((entry) => entry.title?.startsWith("Project: "))).toBe(false);
   });
 });
