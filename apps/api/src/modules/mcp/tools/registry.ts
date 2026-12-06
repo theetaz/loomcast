@@ -156,7 +156,11 @@ export function defineTool<const C extends McpToolContract>(
   };
 }
 
-/** The token's scope, and for job tokens the contract's job-token policy. */
+/**
+ * The token's scope, and for job tokens the contract's job-token policy. A `project_chat` tool
+ * lets job tokens through to its handler, which allows only a project Chat session's token, for
+ * that project.
+ */
 function authorize(contract: McpToolContract, caller: McpCaller): void {
   if (!hasScopes(caller.token, [contract.scope])) {
     throw new McpToolError(
@@ -164,7 +168,7 @@ function authorize(contract: McpToolContract, caller: McpCaller): void {
       `This tool needs the ${contract.scope} scope, which the token does not have.`,
     );
   }
-  if (caller.token.kind === "job" && contract.jobTokens !== "allow") {
+  if (caller.token.kind === "job" && contract.jobTokens === "deny") {
     throw new McpToolError("forbidden", "Job tokens cannot call this tool.");
   }
 }

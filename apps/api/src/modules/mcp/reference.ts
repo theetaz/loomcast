@@ -144,6 +144,7 @@ function table(schema: JsonSchema | undefined): string {
 const JOB_TOKENS: Record<McpToolContract["jobTokens"], string> = {
   allow: "allowed",
   deny: "not allowed",
+  project_chat: "only a Chat session's, in the project's own conversation and for that project",
 };
 
 const WORKSPACE_BINDING: Record<McpToolContract["workspaceBinding"], string> = {

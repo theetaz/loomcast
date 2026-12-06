@@ -49,6 +49,40 @@ export function messageStage(content: {
   return null;
 }
 
+/** The block on a user message posted from outside the web app, naming where it came from. */
+export const MESSAGE_SOURCE_BLOCK = "message_source";
+
+/**
+ * Where a user message was written: `terminal` for `studio-agent chat` on a Mac, `mcp` for any
+ * other MCP client (such as a local coding session). Messages written in the web app carry no
+ * source block.
+ */
+export const MESSAGE_SOURCE_VIAS = ["terminal", "mcp"] as const;
+export const MessageSourceViaSchema = z.enum(MESSAGE_SOURCE_VIAS);
+export type MessageSourceVia = z.infer<typeof MessageSourceViaSchema>;
+
+/** A short label of the client, such as the Mac's name; shown beside the message. */
+export const MessageSourceClientSchema = z.string().trim().min(1).max(80);
+
+export interface MessageSource {
+  via: MessageSourceVia;
+  client: string | null;
+}
+
+/** Where a message came from (its `message_source` block), or null for the web app. */
+export function messageSource(content: {
+  blocks?: readonly MessageBlock[] | undefined;
+}): MessageSource | null {
+  for (const block of content.blocks ?? []) {
+    if (block.type !== MESSAGE_SOURCE_BLOCK) continue;
+    const via = MessageSourceViaSchema.safeParse((block as { via?: unknown }).via);
+    if (!via.success) continue;
+    const client = MessageSourceClientSchema.safeParse((block as { client?: unknown }).client);
+    return { via: via.data, client: client.success ? client.data : null };
+  }
+  return null;
+}
+
 /** Stored in `messages.content`. */
 export const MessageContentSchema = z.object({
   text: z.string(),
