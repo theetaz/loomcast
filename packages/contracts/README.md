@@ -302,7 +302,7 @@ else if (parsed.message.type === "job.assign") run(parsed.message.payload.job);
 | Type | Payload | Result | Timeout | Attempts | On lease expiry | Class | MCP access |
 |---|---|---|---|---|---|---|---|
 | `system.ping` | `{}` | `{agentVersion, runtime: {node, platform}, producerAvailable}` | 30 s | 3 | `requeue` | `producer` | `none` |
-| `producer.chat` | `{conversationId, workspaceId, messageId, text, producerSessionId?, contentItemId?}` | `{sdkSessionId, finalText, numTurns, durationMs}` | 30 min | 1 | `fail` | `producer` | `read_write` |
+| `producer.chat` | `{conversationId, workspaceId, messageId, text, producerSessionId?, contentItemId?}` | `{sdkSessionId, finalText, numTurns, durationMs}` | 3 h (`CHAT_TURN_TIMEOUT_MS`) | 1 | `fail` | `producer` | `read_write` |
 | `kb.analyze_reference` | `{workspaceId, entryId, url, platform, transcript?, mediaAssetId?, likedReason?}` (a transcript or media) | `{analysis: ReferenceAnalysis, summaryMd, transcript?}` (summary at most 4,000 characters) | 15 min | 2 | `requeue` | `producer` | `read` |
 | `content.write_script` | content fields | `{script, notes?}` | 20 min | 2 | `requeue` | `producer` | `read_write` |
 | `content.storyboard` | content fields | `{storyboard}` | 20 min | 2 | `requeue` | `producer` | `read_write` |

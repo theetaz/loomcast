@@ -3,6 +3,7 @@ import {
   ALIGNMENT_MAX_WORDS,
   allowsEventKind,
   BRIDGE_LIMITS,
+  CHAT_TURN_TIMEOUT_MS,
   CONCURRENCY_CLASSES,
   DEFAULT_FORMAT_RULES,
   isJobType,
@@ -85,7 +86,8 @@ describe("job registry", () => {
   it("fails interrupted chats instead of running them twice", () => {
     const chat = jobRegistry["producer.chat"];
 
-    expect(chat.timeoutMs).toBe(30 * 60 * 1000);
+    expect(chat.timeoutMs).toBe(3 * 60 * 60 * 1000);
+    expect(chat.timeoutMs).toBe(CHAT_TURN_TIMEOUT_MS);
     expect(chat.retry).toEqual({ maxAttempts: 1, onLeaseExpiry: "fail" });
     expect(allowsEventKind("producer.chat", "assistant.message")).toBe(true);
     expect(allowsEventKind("system.ping", "assistant.message")).toBe(false);

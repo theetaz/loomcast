@@ -631,6 +631,13 @@ export const ResearchRunResultSchema = z.object({
 });
 export type ResearchRunResult = z.infer<typeof ResearchRunResultSchema>;
 
+/**
+ * The longest one project chat turn (`producer.chat`) may run. A production turn records the
+ * voice, builds scenes and renders through worker sessions, which takes hours, so the limit is
+ * 3 hours. The agent's runner aborts the turn after it; the lease is kept alive by heartbeats.
+ */
+export const CHAT_TURN_TIMEOUT_MS = 3 * 60 * 60_000;
+
 const PRODUCER_STEP_EVENTS = ["status", "session", "tool.activity", "usage", "log"] as const;
 const RENDER_STEP_EVENTS = ["status", "log"] as const;
 
@@ -652,7 +659,7 @@ export const jobRegistry = {
     payload: ProducerChatPayloadSchema,
     result: ProducerChatResultSchema,
     durableEventKinds: ["status", "session", "tool.activity", "assistant.message", "usage", "log"],
-    timeoutMs: 30 * 60_000,
+    timeoutMs: CHAT_TURN_TIMEOUT_MS,
     retry: { maxAttempts: 1, onLeaseExpiry: "fail" },
     concurrencyClass: "producer",
     mcpAccess: "read_write",
