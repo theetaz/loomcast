@@ -1,4 +1,5 @@
 import {
+  type ChatRuntime,
   CONCURRENCY_CLASSES,
   type ConcurrencyClass,
   type Credits,
@@ -40,6 +41,8 @@ export interface AgentLoad {
   cm: { version: string } | null;
   /** Runnable tools it listed; null for an agent that reports no capabilities (any tool). */
   tools: readonly string[] | null;
+  /** Chat runtimes it listed (`claude`, `codex`); null for an agent that reports none. */
+  runtimes?: readonly ChatRuntime[] | null;
 }
 
 /** Where the live agents come from: the bridge hub of this process. */
@@ -349,6 +352,7 @@ export function createCapacityTracker(deps: CapacityDeps): CapacityTracker {
             label: job.label,
             startedAt: job.startedAt,
           })),
+          ...(agent.runtimes == null ? {} : { runtimes: [...agent.runtimes] }),
         };
       });
     return { devices: result, queued: { ...cache.queued } };

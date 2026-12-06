@@ -218,6 +218,8 @@ export class BridgeSession implements DispatchSession {
       free: target.credits,
       cm: this.#capabilities?.cm ?? null,
       tools: this.#capabilities === null ? null : [...this.#capabilities.tools],
+      runtimes:
+        this.#capabilities?.runtimes === undefined ? null : [...this.#capabilities.runtimes],
     };
   }
 

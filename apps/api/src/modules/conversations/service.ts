@@ -1,4 +1,6 @@
 import {
+  CHAT_MODEL_BLOCK,
+  type ChatModelId,
   type Conversation,
   type CreateConversation,
   type CursorPage,
@@ -96,13 +98,18 @@ export interface ConversationsService {
   readTail(conversationId: string, options: ReadTailOptions): Promise<MessageRow[] | null>;
 }
 
-/** The blocks of a new user message: the stage it is about and where it was written. */
+/**
+ * The blocks of a new user message: the stage it is about, the model its turn runs on and where it
+ * was written.
+ */
 function userBlocks(
   stage: ProgressStepKey | undefined,
   source: MessageSource | undefined,
+  model?: ChatModelId,
 ): MessageBlock[] {
   const blocks: MessageBlock[] = [];
   if (stage !== undefined) blocks.push({ type: STUDIO_STAGE_BLOCK, stage });
+  if (model !== undefined) blocks.push({ type: CHAT_MODEL_BLOCK, model });
   if (source !== undefined) {
     blocks.push({ type: MESSAGE_SOURCE_BLOCK, via: source.via, client: source.client });
   }
@@ -324,7 +331,9 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
         // The stage the person was looking at, kept only in a project's conversation.
         const stage = conversation.studioProjectId === null ? undefined : input.stage;
         const runAgent = input.runAgent ?? true;
-        const blocks = userBlocks(stage, input.source);
+        // The model, like the stage, only applies in a project's conversation.
+        const model = conversation.studioProjectId === null ? undefined : input.model;
+        const blocks = userBlocks(stage, input.source, model);
         const [inserted] = await tx
           .insert(messages)
           .values({
@@ -411,6 +420,8 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
             ...(project === undefined
               ? {}
               : { studioProject: studioProjectOfPayload(project, stage) }),
+            // The model the owner chose for the turn, when one was.
+            ...(model === undefined ? {} : { model }),
           },
           workspaceId: conversation.workspaceId,
           conversationId: conversation.id,

@@ -15,6 +15,7 @@ import { createLibraryService, type LibraryService } from "./library";
 import { NO_CAPACITY, OFFLINE_PRESENCE, type RunLive } from "./live";
 import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
+import { createPlansService, type PlansService } from "./plans";
 import { createProjectsService, type ProjectsService } from "./projects";
 import { createReviewsService, type ReviewsService } from "./reviews";
 import { createRunsService, type RunExecutor, type RunsService } from "./runs";
@@ -37,6 +38,8 @@ export interface StudioServiceDeps {
   jobs?: Pick<JobsService, "enqueue" | "releaseNow">;
   /** Makes Library items for "Send to Library"; without it that answers 503. */
   content?: Pick<ContentService, "create" | "createVersion">;
+  /** Cancels a plan's chat turn when the owner stops the plan; without it nothing is cancelled. */
+  cancelJob?: (jobId: string) => Promise<void>;
 }
 
 /** Leaves every run `queued`, with no job. */
@@ -67,6 +70,8 @@ export interface StudioService {
   scripts: ScriptsService;
   /** Sends a project's video or image to the Library as a draft item. */
   library: LibraryService;
+  /** The project chat's plan: its steps, their status and stopping them. */
+  plans: PlansService;
 }
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
@@ -98,5 +103,6 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     items: createItemsService(ctx, projects.get),
     scripts: createScriptsService(ctx),
     library: createLibraryService(ctx, deps.content ?? null),
+    plans: createPlansService(ctx, deps.cancelJob ?? (async () => {})),
   };
 }

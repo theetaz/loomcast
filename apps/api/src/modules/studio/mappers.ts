@@ -1,5 +1,7 @@
 import {
   ACTIVE_STUDIO_RUN_STATUSES,
+  type ChatModelId,
+  ChatModelIdSchema,
   type ItemPreview,
   isRunnableTool,
   type PostFormat,
@@ -283,6 +285,7 @@ export async function toStudioProjects(
         openComments: 0,
       },
       activeRun: run === undefined ? null : toStudioRunSummary(run),
+      plan: row.plan ?? null,
       createdVia: row.createdVia,
       createdBy: row.createdBy,
       createdAt: iso(row.createdAt),
@@ -349,6 +352,7 @@ export function toStudioRun(
     requestedVia: row.requestedVia,
     requestedBy: toActorRef({ userId: row.requestedByUser, tokenId: row.requestedByToken }, names),
     conversationId: row.conversationId,
+    model: chatModelOf(row.model),
     artifactCount,
   };
 }
@@ -381,9 +385,16 @@ export function toStudioArtifact(
     origin: row.origin,
     pinned: row.pinned,
     position: row.position,
+    model: chatModelOf(row.model),
     createdBy: toActorRef({ userId: row.createdByUser, tokenId: row.createdByToken }, names),
     createdAt: iso(row.createdAt),
   };
+}
+
+/** A stored chat model id, or null for none or one the registry no longer knows. */
+export function chatModelOf(value: string | null | undefined): ChatModelId | null {
+  const parsed = ChatModelIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 export function toStudioArtifactDetail(
