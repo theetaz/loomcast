@@ -1,5 +1,7 @@
 import {
   isTerminalPlanStepStatus,
+  type JobSummary,
+  type MessageContent,
   type StopStudioPlanRequest,
   type StudioPlan,
   type StudioPlanStep,
@@ -7,10 +9,21 @@ import {
   type StudioPlanStepStatus,
   settledPlanStatus,
 } from "@loomcast/contracts";
-import { studioArtifacts, studioProjects, studioRuns } from "@loomcast/db";
-import { and, eq, inArray } from "drizzle-orm";
-import { type Transaction, transaction } from "../../lib/db";
+import {
+  conversations,
+  type Database,
+  messages,
+  studioArtifacts,
+  studioProjects,
+  studioRuns,
+} from "@loomcast/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { EventBus } from "../../lib/bus";
+import type { Clock } from "../../lib/clock";
+import { afterCommit, type Transaction, transaction } from "../../lib/db";
 import { conflict, notFound, validationFailed } from "../../lib/errors";
+import { toMessage } from "../conversations/service";
+import { createStudioChanges } from "./changes";
 import type { StudioContext } from "./context";
 import { findProjectRow, writableProject } from "./projects";
 
@@ -197,4 +210,146 @@ export function createPlansService(
       return plan;
     },
   };
+}
+
+/** Block on the `event` message that says a chat turn ended with its plan unfinished. */
+export const PLAN_END_BLOCK = "studio_plan_end";
+
+/** How a chat turn ended without finishing its plan. */
+export interface PlanTurnEnd {
+  /** `failed` for a failure, a timeout or an interrupted agent; `cancelled` when it was stopped. */
+  status: "failed" | "cancelled";
+  /** A short reason, such as `timeout` or `interrupted`. */
+  reason: string;
+}
+
+/**
+ * The plan once its chat turn ended before the plan did: a step a worker was on (`running`, or
+ * `waiting_review` at a gate) fails with a summary that says why, a step that had not started is
+ * cancelled, and the plan takes the turn's status. Finished steps are kept as they are.
+ */
+export function closeUnfinishedPlan(plan: StudioPlan, end: PlanTurnEnd, now: string): StudioPlan {
+  const steps = plan.steps.map((step): StudioPlanStep => {
+    if (isTerminalPlanStepStatus(step.status)) return step;
+    if (step.status === "queued") {
+      return { ...step, status: "cancelled", finishedAt: now };
+    }
+    return {
+      ...step,
+      status: "failed",
+      summary: `Stopped: the chat turn ended (${end.reason})`,
+      finishedAt: now,
+    };
+  });
+  return { ...plan, steps, status: end.status, updatedAt: now };
+}
+
+/** The `event` message that tells the project conversation which steps finished and which did not. */
+export function planEndMessage(
+  studioProjectId: string,
+  jobId: string,
+  before: StudioPlan,
+  end: PlanTurnEnd,
+): MessageContent {
+  const name = (step: StudioPlanStep) => `"${step.title}"`;
+  const done = before.steps.filter((step) => step.status === "done").map(name);
+  const unfinished = before.steps.filter((step) => !isTerminalPlanStepStatus(step.status));
+  const parts = [`The chat turn ended (${end.reason}) before the plan finished.`];
+  parts.push(done.length === 0 ? "No step was done." : `Done: ${done.join(", ")}.`);
+  parts.push(`Not finished: ${unfinished.map(name).join(", ")}.`);
+  parts.push("Ask the agent to continue and it picks up from the unfinished steps.");
+  return {
+    text: parts.join(" "),
+    blocks: [
+      {
+        type: PLAN_END_BLOCK,
+        studioProjectId,
+        jobId,
+        status: end.status,
+        unfinishedStepIds: unfinished.map((step) => step.id),
+      },
+    ],
+  };
+}
+
+/** The reason a chat turn ended, as `closeUnfinishedPlan` and its message show it. */
+export function planTurnEnd(job: Pick<JobSummary, "status" | "error">): PlanTurnEnd | null {
+  if (job.status === "cancelled") return { status: "cancelled", reason: "cancelled" };
+  if (job.status === "failed") return { status: "failed", reason: job.error?.code ?? "failed" };
+  return null;
+}
+
+export interface ClosePlanDeps {
+  db: Database;
+  bus: EventBus;
+  clock: Clock;
+}
+
+/**
+ * Closes the plan a chat turn left behind: when `job` (a `producer.chat` job) ended failed or
+ * cancelled and a project's plan is still `active` under that job, the plan is closed as
+ * `closeUnfinishedPlan` says, `studio.project.updated` is published, and an `event` message in
+ * the turn's conversation (else the project's) says which steps finished and which did not.
+ * Idempotent: a plan that is no longer active is left alone. Answers the project id, or null.
+ */
+export async function closePlanOfJob(
+  deps: ClosePlanDeps,
+  job: Pick<JobSummary, "id" | "workspaceId" | "conversationId" | "status" | "error">,
+): Promise<string | null> {
+  const end = planTurnEnd(job);
+  if (end === null) return null;
+  const changes = createStudioChanges(deps.bus);
+  return transaction(deps.db, async (tx) => {
+    const [project] = await tx
+      .select({
+        id: studioProjects.id,
+        plan: studioProjects.plan,
+        conversationId: studioProjects.conversationId,
+      })
+      .from(studioProjects)
+      .where(
+        and(
+          eq(studioProjects.workspaceId, job.workspaceId),
+          sql`${studioProjects.plan} ->> 'jobId' = ${job.id}`,
+          sql`${studioProjects.plan} ->> 'status' = 'active'`,
+        ),
+      )
+      .limit(1)
+      .for("update");
+    const plan = project?.plan;
+    if (
+      project === undefined ||
+      plan == null ||
+      plan.status !== "active" ||
+      plan.jobId !== job.id
+    ) {
+      return null;
+    }
+    const closed = closeUnfinishedPlan(plan, end, deps.clock.now().toISOString());
+    await tx.update(studioProjects).set({ plan: closed }).where(eq(studioProjects.id, project.id));
+    await changes.project(tx, project.id);
+    const conversationId = job.conversationId ?? project.conversationId;
+    if (conversationId !== null) {
+      const [message] = await tx
+        .insert(messages)
+        .values({
+          conversationId,
+          role: "event",
+          jobId: job.id,
+          content: planEndMessage(project.id, job.id, plan, end),
+        })
+        .returning();
+      if (message !== undefined) {
+        await tx
+          .update(conversations)
+          .set({ lastMessageAt: message.createdAt })
+          .where(eq(conversations.id, conversationId));
+        const created = toMessage(message);
+        afterCommit(tx, () =>
+          deps.bus.publish({ type: "conversation.message.created", payload: { message: created } }),
+        );
+      }
+    }
+    return project.id;
+  });
 }
