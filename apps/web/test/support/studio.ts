@@ -36,4 +36,6 @@ export function studioSetup(options: { devices?: Device[]; empty?: boolean } = {
 }
 
 export const projectsPath = `/w/${STUDIO_WORKSPACE_SLUG}/studio/projects`;
-export const projectPath = (id: string) => `${projectsPath}/${id}`;
+/** A project's page, opened on `stage` when one is given. */
+export const projectPath = (id: string, stage?: string) =>
+  `${projectsPath}/${id}${stage ? `?stage=${stage}` : ""}`;

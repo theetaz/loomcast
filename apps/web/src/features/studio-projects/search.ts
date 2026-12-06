@@ -108,8 +108,8 @@ export function pageQuery(
 }
 
 /**
- * The project page's tabs. Discussion is a tab only under `lg`, where it has no column; Chat only
- * under `xl`, where the Discussion column switches to it instead.
+ * The project page's tabs. Chat and Discussion are tabs only under `lg`; from `lg` up they share
+ * the side column beside the tabs instead.
  */
 export const PROJECT_TABS = ["workspace", "pipeline", "outputs", "discussion", "chat"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
@@ -118,5 +118,7 @@ export const ProjectSearchSchema = z.object({
   tab: z.enum(PROJECT_TABS).optional().catch(undefined),
   /** An output to open, from a copied link. */
   artifact: IdSchema.optional().catch(undefined),
+  /** The stage open under the stage map; without it, the one waiting for review or the current. */
+  stage: ProgressStepKeySchema.optional().catch(undefined),
 });
 export type ProjectSearch = z.infer<typeof ProjectSearchSchema>;

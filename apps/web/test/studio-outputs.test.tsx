@@ -10,7 +10,7 @@ const chips = () =>
     .map((chip) => chip.textContent);
 
 async function open(db: ReturnType<typeof studioSetup>["db"], projectId: string, title: string) {
-  const view = renderApp(projectPath(projectId), db);
+  const view = renderApp(projectPath(projectId, "research"), db);
   await screen.findByRole("heading", { level: 1, name: title });
   return view;
 }

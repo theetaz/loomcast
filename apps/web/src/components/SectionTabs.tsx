@@ -23,6 +23,8 @@ export interface SectionTabsProps {
   value: string;
   onValueChange: (value: string) => void;
   children: ReactNode;
+  /** Classes for the tabs' root, such as `flex-1` to fill a column. */
+  className?: string;
 }
 
 /**
@@ -30,9 +32,16 @@ export interface SectionTabsProps {
  * a count, read as part of its name ("To review, 6"). The row scrolls sideways on phones rather
  * than wrapping.
  */
-export function SectionTabs({ label, tabs, value, onValueChange, children }: SectionTabsProps) {
+export function SectionTabs({
+  label,
+  tabs,
+  value,
+  onValueChange,
+  children,
+  className,
+}: SectionTabsProps) {
   return (
-    <Tabs value={value} onValueChange={onValueChange} className="gap-(--grid-gap)">
+    <Tabs value={value} onValueChange={onValueChange} className={cn("gap-(--grid-gap)", className)}>
       <ScrollArea orientation="horizontal" className="max-w-full shrink-0 border-border border-b">
         <TabsList variant="line" aria-label={label} className="justify-start pb-1">
           {tabs.map((tab) => (

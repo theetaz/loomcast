@@ -25,7 +25,7 @@ async function openWaiting() {
   const seed = studioRunsSeed(setup.workspace.id);
   setup.studio.runs.push(...Object.values(seed.waiting), seed.review);
   setMockCapacity(setup.db, seed.capacity.two);
-  const view = renderApp(projectPath(ids.b2), setup.db);
+  const view = renderApp(projectPath(ids.b2, "research"), setup.db);
   await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
   // The Macs' load arrives after the project.
   await waitFor(() =>
@@ -142,7 +142,9 @@ describe("the device chip", () => {
     const seed = studioRunsSeed(workspace.id);
     studio.runs.push(seed.review);
     const stream = fakeStream(db);
-    const first = renderApp(projectPath(ids.b2), db, [], { createEventSource: stream.factory });
+    const first = renderApp(projectPath(ids.b2, "research"), db, [], {
+      createEventSource: stream.factory,
+    });
     await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
     const chip = () => runRow(seed.review.id).querySelector<HTMLElement>("[data-slot=device-chip]");
     expect(chip()).toHaveTextContent(MOCK_MAC_MINI.name);
@@ -158,7 +160,7 @@ describe("the device chip", () => {
     await waitFor(() => expect(chip()).not.toHaveAttribute("data-online"));
     first.unmount();
 
-    renderApp(projectPath(ids.gears), db);
+    renderApp(projectPath(ids.gears, "research"), db);
     await screen.findByRole("heading", { level: 1, name: "Why gears have odd teeth" });
     expect(
       runRow(ids.analyzeRecorded).querySelector("[data-slot=device-chip]"),

@@ -41,6 +41,9 @@ export const REVIEW_STATE_LABELS: Record<StudioReviewState, string> = {
   changes_requested: "Changes requested",
 };
 
+/** Says where a reported stage's status comes from; its status control is locked. */
+export const REPORTED_BY = "Reported by content-machine";
+
 export const STAGE_STATUS_LABELS: Record<ProgressStepStatus, string> = {
   pending: "Pending",
   active: "Active",

@@ -86,11 +86,9 @@ export function OutputsCard({
   actions?: (artifact: StudioArtifact) => ReactNode;
 }) {
   const { run, artifacts, artifact, selectArtifact } = useProjectSelection();
-  const update = useUpdateArtifact();
   const review = useReviewRun();
   const navigate = useNavigate();
   const workspace = useOptionalWorkspaceParam();
-  const [sending, setSending] = useState<StudioArtifact | null>(null);
   const checked = run ? checkedState(run, runs) : { state: "none" as const };
   // An analysis (or its review) can become a skill: Skills > Drafts takes it from here.
   const analysis = run && (isAnalysis(run) || run.kind === "review") ? run : null;
@@ -198,69 +196,16 @@ export function OutputsCard({
             </ul>
           ) : null}
           {artifact ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-1.5 border-divider border-b pb-2">
-                <h3 className="mr-auto min-w-0 truncate font-medium text-body">{artifact.title}</h3>
-                {readOnly ? null : (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-pressed={artifact.pinned}
-                    disabled={update.isPending}
-                    onClick={() =>
-                      update.mutate(
-                        { id: artifact.id, body: { pinned: !artifact.pinned } },
-                        { onError: (error) => toast.error(errorMessage(error)) },
-                      )
-                    }
-                  >
-                    {artifact.pinned ? (
-                      <PinOffIcon aria-hidden="true" />
-                    ) : (
-                      <PinIcon aria-hidden="true" />
-                    )}
-                    {artifact.pinned ? "Unpin" : "Pin"}
-                  </Button>
-                )}
-                {actions?.(artifact)}
-                {!readOnly && canSendToLibrary(artifact) ? (
-                  <Button size="xs" variant="ghost" onClick={() => setSending(artifact)}>
-                    <LibraryBigIcon aria-hidden="true" />
-                    Send to Library…
-                  </Button>
-                ) : null}
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    const url = new URL(window.location.href);
-                    url.search = `?artifact=${artifact.id}`;
-                    void navigator.clipboard
-                      ?.writeText(url.toString())
-                      .then(() => toast.success("Link copied"));
-                  }}
-                >
-                  <LinkIcon aria-hidden="true" />
-                  Copy link
-                </Button>
-                <DownloadArtifact artifact={artifact} />
-              </div>
-              <ArtifactViewer key={artifact.id} artifact={artifact} images={images} />
-            </div>
+            <ArtifactPane
+              key={artifact.id}
+              artifact={artifact}
+              images={images}
+              readOnly={readOnly}
+              {...(actions ? { actions } : {})}
+            />
           ) : null}
         </>
       )}
-      {sending ? (
-        <SendToLibraryDialog
-          projectId={sending.studioProjectId}
-          artifacts={[sending]}
-          artifactId={sending.id}
-          open
-          onOpenChange={(open) => {
-            if (!open) setSending(null);
-          }}
-        />
-      ) : null}
     </SectionCard>
   );
 }
@@ -271,5 +216,83 @@ function RunNote({ run, source }: { run: StudioRun; source: StudioSource | undef
       <span className="font-mono text-2xs">{runLabel(run)}</span>
       {source ? ` on ${source.title}` : null}
     </span>
+  );
+}
+
+/**
+ * One artifact open: its title with Pin, the caller's `actions` (such as Comment), Send to
+ * Library, Copy link and Download, then the viewer. `images` are the images the full-size view
+ * steps through.
+ */
+export function ArtifactPane({
+  artifact,
+  images = [],
+  readOnly,
+  actions,
+}: {
+  artifact: StudioArtifact;
+  images?: readonly StudioArtifact[];
+  readOnly: boolean;
+  actions?: (artifact: StudioArtifact) => ReactNode;
+}) {
+  const update = useUpdateArtifact();
+  const [sending, setSending] = useState(false);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-divider border-b pb-2">
+        <h3 className="mr-auto min-w-0 truncate font-medium text-body">{artifact.title}</h3>
+        {readOnly ? null : (
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-pressed={artifact.pinned}
+            disabled={update.isPending}
+            onClick={() =>
+              update.mutate(
+                { id: artifact.id, body: { pinned: !artifact.pinned } },
+                { onError: (error) => toast.error(errorMessage(error)) },
+              )
+            }
+          >
+            {artifact.pinned ? <PinOffIcon aria-hidden="true" /> : <PinIcon aria-hidden="true" />}
+            {artifact.pinned ? "Unpin" : "Pin"}
+          </Button>
+        )}
+        {actions?.(artifact)}
+        {!readOnly && canSendToLibrary(artifact) ? (
+          <Button size="xs" variant="ghost" onClick={() => setSending(true)}>
+            <LibraryBigIcon aria-hidden="true" />
+            Send to Library…
+          </Button>
+        ) : null}
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => {
+            const url = new URL(window.location.href);
+            url.search = `?artifact=${artifact.id}`;
+            void navigator.clipboard
+              ?.writeText(url.toString())
+              .then(() => toast.success("Link copied"));
+          }}
+        >
+          <LinkIcon aria-hidden="true" />
+          Copy link
+        </Button>
+        <DownloadArtifact artifact={artifact} />
+      </div>
+      <ArtifactViewer key={artifact.id} artifact={artifact} images={images} />
+      {sending ? (
+        <SendToLibraryDialog
+          projectId={artifact.studioProjectId}
+          artifacts={[artifact]}
+          artifactId={artifact.id}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSending(false);
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
