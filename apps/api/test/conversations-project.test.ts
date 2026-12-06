@@ -4,9 +4,10 @@ import {
   cursorPageSchema,
   type LiveEvent,
   MessageSchema,
+  PostMessageResponseSchema,
   StudioProjectSchema,
 } from "@loomcast/contracts";
-import { studioArtifacts, studioProjects, workspaces } from "@loomcast/db";
+import { jobs, studioArtifacts, studioProjects, workspaces } from "@loomcast/db";
 import { createTestDb, type TestDb } from "@loomcast/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -124,6 +125,54 @@ describe("a studio project's conversation", () => {
       ).json(),
     );
     expect(after.items).toHaveLength(1);
+  });
+
+  it("keeps the stage a message is about and sends it with the chat job", async () => {
+    const project = await newProject("Stage chat");
+    const conversation = ConversationSchema.parse(await (await open(project.id)).json());
+    const post = (body: Record<string, unknown>) =>
+      send(t.app, "POST", `/api/conversations/${conversation.id}/messages`, { cookie, body });
+
+    const about = await post({
+      text: "Tighten the facts",
+      clientMessageId: randomUUID(),
+      stage: "research",
+    });
+    expect(about.status).toBe(201);
+    const posted = PostMessageResponseSchema.parse(await about.json());
+    expect(posted.message.content).toEqual({
+      text: "Tighten the facts",
+      blocks: [{ type: "studio_stage", stage: "research" }],
+    });
+    const [job] = await testDb.db.select().from(jobs).where(eq(jobs.id, posted.job.id));
+    expect(job?.payload).toMatchObject({ studioProjectId: project.id, stage: "research" });
+
+    const plain = PostMessageResponseSchema.parse(
+      await (await post({ text: "And the hook?", clientMessageId: randomUUID() })).json(),
+    );
+    expect(plain.message.content).toEqual({ text: "And the hook?" });
+    const [plainJob] = await testDb.db.select().from(jobs).where(eq(jobs.id, plain.job.id));
+    expect(plainJob?.payload).not.toHaveProperty("stage");
+
+    expect((await post({ text: "x", clientMessageId: randomUUID(), stage: "edit" })).status).toBe(
+      400,
+    );
+  });
+
+  it("ignores a stage on a conversation outside a project", async () => {
+    const created = await send(t.app, "POST", `/api/workspaces/${workspaceId}/conversations`, {
+      cookie,
+      body: { title: "Loose" },
+    });
+    const conversation = ConversationSchema.parse(await created.json());
+    const response = await send(t.app, "POST", `/api/conversations/${conversation.id}/messages`, {
+      cookie,
+      body: { text: "hi", clientMessageId: randomUUID(), stage: "script" },
+    });
+    const posted = PostMessageResponseSchema.parse(await response.json());
+    expect(posted.message.content).toEqual({ text: "hi" });
+    const [job] = await testDb.db.select().from(jobs).where(eq(jobs.id, posted.job.id));
+    expect(job?.payload).not.toHaveProperty("stage");
   });
 
   it("makes one conversation when two first opens race", async () => {

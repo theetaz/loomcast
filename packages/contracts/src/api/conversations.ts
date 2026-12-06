@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IdSchema, MessageTextSchema, TimestampSchema } from "../common";
 import { MessageRoleSchema } from "../enums";
+import { type ProgressStepKey, ProgressStepKeySchema } from "../pipeline/progress";
 import { JobSummarySchema } from "./jobs";
 
 export const CONVERSATION_TITLE_MAX_LENGTH = 200;
@@ -33,6 +34,21 @@ export const MessageBlockSchema = z.looseObject({
 });
 export type MessageBlock = z.infer<typeof MessageBlockSchema>;
 
+/** The block on a user message in a project conversation naming the stage it is about. */
+export const STUDIO_STAGE_BLOCK = "studio_stage";
+
+/** The stage a message was written about (its `studio_stage` block), or null. */
+export function messageStage(content: {
+  blocks?: readonly MessageBlock[] | undefined;
+}): ProgressStepKey | null {
+  for (const block of content.blocks ?? []) {
+    if (block.type !== STUDIO_STAGE_BLOCK) continue;
+    const parsed = ProgressStepKeySchema.safeParse((block as { stage?: unknown }).stage);
+    if (parsed.success) return parsed.data;
+  }
+  return null;
+}
+
 /** Stored in `messages.content`. */
 export const MessageContentSchema = z.object({
   text: z.string(),
@@ -59,6 +75,12 @@ export type Message = z.infer<typeof MessageSchema>;
 export const PostMessageRequestSchema = z.object({
   text: MessageTextSchema,
   clientMessageId: IdSchema,
+  /**
+   * In a studio project's conversation, the pipeline stage the person was looking at when they
+   * wrote, so the producer session knows which step the message is about. Kept on the message as
+   * a `studio_stage` block and sent with the `producer.chat` job; ignored in other conversations.
+   */
+  stage: ProgressStepKeySchema.optional(),
 });
 export type PostMessageRequest = z.infer<typeof PostMessageRequestSchema>;
 
