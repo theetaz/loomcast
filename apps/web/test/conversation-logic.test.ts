@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { describeJob, laterJob } from "@/features/conversation/job-status";
 import {
   buildTimeline,
+  hasOutsideSources,
+  messageSourceLabel,
   type PendingMessage,
   sortMessages,
   upsertMessage,
@@ -246,5 +248,29 @@ describe("job status", () => {
     expect(laterJob(running, queued)).toBe(running);
     expect(laterJob(running, done)).toBe(done);
     expect(laterJob(undefined, queued)).toBe(queued);
+  });
+});
+
+describe("message sources", () => {
+  it("names the web app, a Mac terminal or an MCP client", () => {
+    expect(messageSourceLabel(null)).toBe("Web");
+    expect(messageSourceLabel({ via: "terminal", client: "studio-agent chat on Studio" })).toBe(
+      "Mac terminal · studio-agent chat on Studio",
+    );
+    expect(messageSourceLabel({ via: "mcp", client: null })).toBe("MCP");
+  });
+
+  it("names every source once a person wrote from outside the web app", () => {
+    const web = mockMessage({ conversationId, role: "user", content: { text: "Hi" } });
+    const terminal = mockMessage({
+      conversationId,
+      role: "user",
+      content: {
+        text: "From the Mac",
+        blocks: [{ type: "message_source", via: "terminal", client: "Studio" }],
+      },
+    });
+    expect(hasOutsideSources([web])).toBe(false);
+    expect(hasOutsideSources([web, terminal])).toBe(true);
   });
 });

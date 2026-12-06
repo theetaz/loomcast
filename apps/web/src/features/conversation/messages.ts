@@ -1,4 +1,10 @@
-import type { Conversation, Message, ProgressStepKey } from "@loomcast/contracts";
+import {
+  type Conversation,
+  type Message,
+  type MessageSource,
+  messageSource,
+  type ProgressStepKey,
+} from "@loomcast/contracts";
 
 /** Oldest first; messages created in the same millisecond keep a stable order by id. */
 export function compareMessages(a: Message, b: Message): number {
@@ -100,4 +106,19 @@ export function conversationTitle(conversation: Conversation): string {
   if (title) return title;
   const time = Date.parse(conversation.createdAt);
   return Number.isNaN(time) ? "Untitled conversation" : `Conversation, ${titleDate.format(time)}`;
+}
+
+/**
+ * Where a person's message was written, as its chip reads: "Web", "Mac terminal" or "MCP", with
+ * the client's label when it has one.
+ */
+export function messageSourceLabel(source: MessageSource | null): string {
+  if (source === null) return "Web";
+  const via = source.via === "terminal" ? "Mac terminal" : "MCP";
+  return source.client === null ? via : `${via} · ${source.client}`;
+}
+
+/** Whether any person's message came from outside the web app, so every message names its source. */
+export function hasOutsideSources(messages: readonly Message[]): boolean {
+  return messages.some((message) => message.role === "user" && messageSource(message.content));
 }
