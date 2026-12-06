@@ -15,15 +15,17 @@ describe("studio mcp tools", () => {
     }
   });
 
-  it("let job tokens do everything but record an outside run, send to the library or use reviews", () => {
-    const denied = Object.values(studioTools)
-      .filter((tool) => tool.jobTokens === "deny")
-      .map((tool) => tool.name);
-    expect(denied).toEqual([
+  it("keep outside runs, reviews and the chat to a project's own chat session among job tokens", () => {
+    const policy = (value: string) =>
+      Object.values(studioTools)
+        .filter((tool) => tool.jobTokens === value)
+        .map((tool) => tool.name);
+    expect(policy("deny")).toEqual(["studio.send_to_library", "studio.post_message"]);
+    expect(policy("project_chat")).toEqual([
       "studio.record_run",
-      "studio.send_to_library",
       "studio.request_review",
       "studio.get_review",
+      "studio.read_chat",
     ]);
   });
 
