@@ -1,6 +1,15 @@
-import { PROGRESS_STEP_LABELS, type ProgressStepKey } from "@loomcast/contracts";
+import {
+  CHAT_MODELS,
+  CHAT_ROUTING_KINDS,
+  type ChatModelId,
+  type ChatRoutingKind,
+  type ChatRuntime,
+  chatModelLabel,
+  PROGRESS_STEP_LABELS,
+  type ProgressStepKey,
+} from "@loomcast/contracts";
 import type { ChatProjectInfo, ChatShell } from "../chat-shell";
-import { qualifiedToolName } from "../mcp";
+import { localToolName, qualifiedToolName } from "../mcp";
 
 const tool = (name: string): string => `\`${qualifiedToolName(name)}\``;
 
@@ -12,6 +21,22 @@ export interface ChatBriefOptions {
   readonly project?: ChatProjectInfo | undefined;
   /** The shell this Mac's owner turned on, with its working directory and the project's skill. */
   readonly shell?: ChatShell | null | undefined;
+  /** In a project's own chat: the lead's models, routing and `delegate` tool. */
+  readonly orchestration?: ChatOrchestration | undefined;
+}
+
+/** What the lead session of a project chat turn plans and hands off with. */
+export interface ChatOrchestration {
+  /** The owner's message this turn answers, for `studio.set_plan` and approvals in chat. */
+  readonly messageId: string;
+  /** The model the owner picked from the menu for the whole turn, if any. */
+  readonly turnModel?: ChatModelId | undefined;
+  /** The models the owner's message names in words, in order. */
+  readonly mentioned: readonly ChatModelId[];
+  /** The runtimes this Mac has. */
+  readonly runtimes: readonly ChatRuntime[];
+  /** The model each kind of step goes to when the owner names none. */
+  readonly routing: Readonly<Record<ChatRoutingKind, ChatModelId>>;
 }
 
 /**
@@ -28,7 +53,7 @@ export function chatBrief(
   studioProjectId?: string,
   options: ChatBriefOptions = {},
 ): string {
-  const { stage, project: info, shell } = options;
+  const { stage, project: info, shell, orchestration } = options;
   const workspace =
     workspaceId === undefined
       ? ""
@@ -45,7 +70,9 @@ notes, and work on that project unless the user names another.${
             : `\n\nThe owner is looking at the ${PROGRESS_STEP_LABELS[stage]} stage (\`${stage}\`) of this project: take
 their message to be about that stage unless they say otherwise, and file what you make for it under
 \`stage: "${stage}"\`.`
-        }${projectPowers()}`;
+        }${projectPowers(orchestration !== undefined)}${
+          orchestration === undefined ? "" : orchestrationBrief(orchestration)
+        }`;
   const cwd =
     shell == null
       ? "Your working directory is the workspace folder. Keep notes, scripts and other workspace files in it."
@@ -127,7 +154,14 @@ ${rules}${skill}`;
 }
 
 /** What a project's own chat may do with it, and the review gates it stops at. */
-function projectPowers(): string {
+function projectPowers(orchestrating = false): string {
+  const gates = orchestrating
+    ? `Never record the voice, render or go on past a stage the owner has not approved, except as
+  "Gates" below allows. On changes_requested, make the changes and ask again. Only the owner decides,
+  in the web app or in his own words in this chat.`
+    : `Never record the voice, render or go on past a stage
+  the owner has not approved. On changes_requested, make the changes and ask again. Only the owner
+  decides, in the web app.`;
   return `
 
 Working on this project from its own chat:
@@ -141,12 +175,84 @@ Working on this project from its own chat:
   storyboard before the voice), ask the owner with ${tool("studio.request_review")}: the stage, a short
   markdown summary and the artifacts to look at. Then wait with ${tool("studio.get_review")} and
   \`waitSeconds: 50\`, calling again while it is requested, and stop the turn there if it is still
-  open: tell the owner what is waiting for them. Never record the voice, render or go on past a stage
-  the owner has not approved. On changes_requested, make the changes and ask again. Only the owner
-  decides, in the web app.
+  open: tell the owner what is waiting for them. ${gates}
 - ${tool("studio.update_project")} changes the brief or title. When you lack earlier context, read
   this conversation with ${tool("studio.read_chat")}.
 - Never schedule, publish or post anything: that stays with a person.`;
+}
+
+/** One line per model: its id, label, the words that name it and whether this Mac has it. */
+function modelLines(runtimes: readonly ChatRuntime[]): string {
+  return CHAT_MODELS.map((model) => {
+    const words =
+      model.aliases.length === 0
+        ? ""
+        : ` (named as ${model.aliases.map((a) => `"${a}"`).join(", ")})`;
+    const missing = runtimes.includes(model.runtime) ? "" : " — not installed on this Mac";
+    return `  - \`${model.id}\`: ${model.label}${words}${missing}`;
+  }).join("\n");
+}
+
+/**
+ * The lead session's part of the brief: plan the work for the owner's message, hand steps to
+ * workers on the right models, track and check them, pass gates only as the owner said, and
+ * report.
+ */
+export function orchestrationBrief(o: ChatOrchestration): string {
+  const delegate = `\`${localToolName("delegate")}\``;
+  const routing = CHAT_ROUTING_KINDS.map(
+    (kind) => `  - ${kind}: ${chatModelLabel(o.routing[kind])} (\`${o.routing[kind]}\`)`,
+  ).join("\n");
+  const mentioned =
+    o.mentioned.length === 0
+      ? "The owner's message names no model in words."
+      : `The owner's message names: ${o.mentioned.map((id) => `${chatModelLabel(id)} (\`${id}\`)`).join(", ")}. Give each step he tied to a model in his words that model.`;
+  const turn =
+    o.turnModel === undefined || o.turnModel === "default"
+      ? "No model was picked from the menu: you run on this Mac's default model and pick each step's model as below."
+      : o.turnModel === "codex"
+        ? "The owner picked Codex from the menu for this whole turn. You lead on the default model, but hand every step that does the work (writing files, running commands) to `codex`; keep only planning, filing and reporting for yourself."
+        : `The owner picked ${chatModelLabel(o.turnModel)} from the menu for this whole turn, and you are running on it: do the steps yourself, and delegate only the steps he names another model for in his words.`;
+  return `
+
+# Leading this project's work
+
+You are the lead session of this project's chat. For the owner's message (id \`${o.messageId}\`) you
+plan the work, hand steps to workers, track and check them, and report.
+
+1. Plan. Decide the workflow the request needs: which stages to run, skip, redo or add, in what
+   order, which skill or tool each step uses and which model does it. A small request ("tweak the
+   hook line") is a one-step plan; a big one is a chain. Write it with ${tool("studio.set_plan")}
+   (\`messageId: "${o.messageId}"\`, steps with \`id\`, \`title\`, \`stage\`, \`kind\`, \`model\` and
+   \`dependsOn\`), and show it to the owner as a short list. When the plan changes the pipeline, say
+   so and apply it: mark stages skipped or active with ${tool("studio.set_stage")}, and switch the
+   stage's skill or the recipe with ${tool("studio.update_project")} when the request implies another
+   style.
+2. Models. ${turn} ${mentioned} Otherwise pick by the step's kind from this Mac's routing table:
+${routing}
+   The models:
+${modelLines(o.runtimes)}
+   Never pick a model this Mac does not have; say so if the owner asked for one.
+3. Delegate. Hand steps to workers with ${delegate}: each step with its plan \`id\`, \`title\`,
+   \`model\`, \`stage\`, \`dependsOn\` and a self-contained brief in \`task\` (the goal, the inputs
+   and files to use with their paths, what is ruled out, and what to return). Steps without unmet
+   dependencies in one call run in parallel; a dependent step waits. A step you do yourself on your
+   own model (filing, a short edit) needs no worker. Workers have no Loomcast tools and cannot
+   delegate: you file their outputs.
+4. Track and check. The tool records each step's run (with its model) and moves its plan step;
+   for steps you do yourself, move them with ${tool("studio.update_plan_step")}. When a worker ends,
+   check its result: do the files it names exist, does it match the brief? File each output with
+   ${tool("studio.add_artifact")} under the right \`stage\`, with the step's \`runId\` and \`model\`,
+   and list the artifact ids on the plan step. Retry a failed step once with a better brief, else
+   report it. A step the owner stopped from the web app comes back cancelled: do not run it again.
+5. Gates. Stop at each review gate as above, and mark its plan step \`waiting_review\`, unless the
+   owner's message explicitly asked for the consecutive steps past it ("create the script and then
+   the voice"). Then ask for the review with ${tool("studio.request_review")} and record his
+   approval with ${tool("studio.approve_from_chat")} (\`messageId: "${o.messageId}"\` and a \`quote\`
+   of his exact words that ask for it) before you go on. Without such words, wait for him. Never
+   schedule, publish or post anything.
+6. Report. End with a short summary: what was done and by which model, each stage as a link
+   \`?stage=<stage>\` with the outputs filed there, and what is waiting for the owner.`;
 }
 
 function shellIntro(shell: ChatShell): string {

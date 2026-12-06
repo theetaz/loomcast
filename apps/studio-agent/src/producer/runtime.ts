@@ -1,3 +1,4 @@
+import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import type { JobEventData } from "@loomcast/contracts";
 import { JobFailure } from "../handlers";
 import type { CommandScope } from "../production/command-guard";
@@ -47,10 +48,20 @@ export interface ProducerRunInput {
    * loads the project settings of its folder, and `pathDirs` go first on its PATH.
    */
   readonly shell?: ProducerShell;
+  /** The producer runtime's model id (such as `claude-fable-5-2`); without it the Mac's default. */
+  readonly model?: string;
+  /** The studio agent's own in-process tools for this turn, such as the lead's `delegate`. */
+  readonly localMcp?: LocalMcp;
   /** Receives durable events in order. */
   readonly onEvent: (event: ProducerEvent) => void;
   /** Receives streamed assistant text, already batched. */
   readonly onDelta: (text: string) => void;
+}
+
+/** An in-process MCP server of the studio agent and the qualified tool names it serves. */
+export interface LocalMcp {
+  readonly server: McpSdkServerConfigWithInstance;
+  readonly tools: readonly string[];
 }
 
 /** What a shell session needs beyond its working directory. */

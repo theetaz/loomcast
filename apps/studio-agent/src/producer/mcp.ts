@@ -9,6 +9,17 @@ import { type McpToolName, mcpTools } from "@loomcast/contracts";
  */
 export const MCP_SERVER_NAME = "loomcast";
 
+/**
+ * The studio agent's own in-process MCP server, which gives a project chat's lead session the
+ * `delegate` tool. Its tools never reach the platform and carry no token.
+ */
+export const LOCAL_MCP_SERVER_NAME = "studio_agent";
+
+/** The qualified name of one of the studio agent's own tools, e.g. `mcp__studio_agent__delegate`. */
+export function localToolName(tool: string): string {
+  return `mcp__${normalizeMcpName(LOCAL_MCP_SERVER_NAME)}__${normalizeMcpName(tool)}`;
+}
+
 /** The job types that run a producer session, which may get the platform's MCP server. */
 export const PRODUCER_JOB_TYPES = [
   "producer.chat",
@@ -78,6 +89,10 @@ export const PROJECT_CHAT_TOOLS = [
   "studio.get_review",
   "studio.update_project",
   "studio.read_chat",
+  "studio.set_plan",
+  "studio.update_plan_step",
+  "studio.get_plan",
+  "studio.approve_from_chat",
 ] as const satisfies readonly McpToolName[];
 
 /** The read-only research and graph tools a job token may call (phases 3 and 4 add them). */

@@ -140,12 +140,37 @@ With it on, and `cmRoot` set to the Content Machine workspace, a turn in a proje
 
 Turn it on only on a Mac you would let the producer session use as you, for projects whose sources you trust. Pairing again turns it off.
 
+### Models and hand-offs in project chat
+
+A project chat turn's session is the lead: it plans the owner's request, writes the plan to the project, and hands steps to worker sessions with its in-process `delegate` tool (an MCP server of the agent itself, `studio_agent`, that never reaches the platform and carries no token). See [docs/studio.md](../../docs/studio.md#models-plans-and-hand-offs).
+
+- **Runtimes.** The producer runtime always; the second runtime (`codex`) when its CLI is found: `codexPath` (an absolute path or a name on PATH), else `codex` on PATH, else `~/.local/bin/codex`. The agent reports them in `hello.capabilities.runtimes` on every connect, so the web app greys out what no online Mac has.
+
+  ```bash
+  studio-agent config set codexPath ~/.local/bin/codex
+  studio-agent config unset codexPath
+  ```
+
+- **Model of a turn.** The menu beside the chat box (or `studio-agent chat --model <id>`) picks `default`, `fable-5.2`, `opus-5.5`, `sonnet-5.5`, `haiku-5.5` or `codex`. A producer model runs the whole turn (the session's `model` option); `codex` keeps the default model as lead and hands it the working steps.
+- **Routing.** Steps the owner named no model for go by kind: research, script, voice, render, review and other to the default model, visuals and 3d to Fable 5.2, code to Codex. Change it per Mac with `studio-agent config set routing.<kind> <model id>` (kinds: research, script, voice, visuals, 3d, code, render, review, other; `config unset routing.<kind>` goes back), or with `<agent home>/routing.json` (`{"code": "opus-5.5"}`); the config wins over the file, the file over the defaults. The table is part of the lead's brief.
+- **Workers.** Up to three steps run at once; dependent steps wait. A producer-model worker is a fresh session with the step's model in the lead's folder, with the lead's tools and rules (a shell only where the lead has one), no platform MCP server and no `delegate`. Each step's run (`agent.delegate`, with its model) and plan status are recorded with the turn's job token by the agent itself; the plan is read every few seconds, and a step the owner stopped in the web app has its worker stopped. Workers stop with the turn.
+- **The second runtime's flags.** A Codex step runs
+
+  ```
+  codex exec --cd <project folder> [--add-dir <cmRoot>] --sandbox workspace-write \
+    -c approval_policy="never" --skip-git-repo-check --ephemeral --ignore-user-config \
+    --color never --output-last-message <temp file> [-m <model>] -
+  ```
+
+  with the step's prompt on stdin, in its own process group (killed when the step is stopped or after 30 minutes). Why: `workspace-write` confines its commands' writes to the project's folder and the Content Machine workspace; with approvals off a command the sandbox refuses fails instead of waiting for a person; `--ignore-user-config` keeps your own MCP servers and hooks out of the run (its login still comes from the runtime's home folder); `--ephemeral` saves no session. Never `--dangerously-bypass-approvals-and-sandbox`. Its environment is the agent's without any `LOOMCAST_*`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `*_CREDENTIALS` or API-key variable and without the producer runtime's own variables, so the job token can never reach it. The sandbox still lets it read what your user can read; give it only work you would run yourself.
+
 ### Chat from the terminal
 
 ```bash
 studio-agent chat b1dc517f-dd7f-481e-9a50-cf2ec196736c            # interactive
 studio-agent chat escalator --stage script                         # find the project by title
 studio-agent chat b1dc517f-… -m "Where are we?"                    # one message, print the reply, exit
+studio-agent chat b1dc517f-… --model fable-5.2 -m "Tweak the hook" # the turn runs on Fable 5.2
 ```
 
 `chat` posts each line to the project's Chat with `studio.post_message` (`runAgent: true`, `via: "terminal"`), so the studio agent answers it as a message written in the web app, and the web app shows it marked as written in the Mac terminal. It then reads the conversation with `studio.read_chat` every 1.5 seconds and prints each reply as it is stored, until the turn's job ends (there is no token-authenticated live stream, so text arrives per reply rather than word by word). In the interactive chat, `/stage <key>` sets the stage the messages are about, `/stage` clears it, `/quit` or end of input leaves, and Ctrl-C stops waiting for a reply (the turn goes on and shows in the web app). With `-m` the exit code is 0 when the turn succeeded and 1 otherwise; usage errors exit 2.

@@ -1,6 +1,21 @@
-import { type ProducerChatResult, parseJobPayload } from "@loomcast/contracts";
+import {
+  type ChatModelId,
+  type ChatRoutingKind,
+  chatModelById,
+  mentionedChatModels,
+  type ProducerChatResult,
+  parseJobPayload,
+  resolveChatRouting,
+} from "@loomcast/contracts";
 import { type Handler, type JobContext, JobFailure } from "../handlers";
+import { type Logger, silentLogger } from "../logger";
+import {
+  type ChatPlatform,
+  type ChatPlatformConnector,
+  mcpChatPlatform,
+} from "../producer/chat-platform";
 import { type ChatShell, type ChatShellConfig, resolveChatShell } from "../producer/chat-shell";
+import { createDelegateMcp } from "../producer/delegate";
 import { chatBrief } from "../producer/prompts/chat";
 import {
   PRODUCER_ERROR_CODES,
@@ -9,6 +24,7 @@ import {
   type ProducerRunResult,
   type ProducerRuntime,
 } from "../producer/runtime";
+import { type ChatRuntimes, detectChatRuntimes, loadChatRouting } from "../producer/runtimes";
 import { SdkProducerRuntime } from "../producer/sdk-runtime";
 import { ProducerSessions } from "../producer/sessions";
 import { ensureWorkspaceWorkspace } from "../producer/workspace";
@@ -32,6 +48,13 @@ export interface ProducerChatOptions {
   readonly shell?: ChatShellConfig;
   /** The agent's state directory, which a shell session's commands may not name. */
   readonly agentHome?: string;
+  /** The runtimes this Mac has; read when each turn starts unless given. */
+  readonly runtimes?: () => ChatRuntimes;
+  /** The routing table the lead picks models from for steps the owner named none for. */
+  readonly routing?: () => Record<ChatRoutingKind, ChatModelId>;
+  /** Opens the platform for the `delegate` tool's records; replaced in tests. */
+  readonly chatPlatform?: ChatPlatformConnector;
+  readonly log?: Logger;
 }
 
 /** The `producer.chat` handler of a running agent: the producer runtime with the guarded tools. */
@@ -46,6 +69,13 @@ export function createProducerChatHandler(deps: HandlerDeps): Handler<"producer.
       cmPath: deps.config.cmPath,
     },
     agentHome: deps.paths.home,
+    runtimes: () => detectChatRuntimes(deps.config),
+    routing: () => {
+      const { routing, problem } = loadChatRouting(deps.paths.home, deps.config.routing);
+      if (problem !== null) deps.log.warn(problem);
+      return routing as Record<ChatRoutingKind, ChatModelId>;
+    },
+    log: deps.log,
   });
 }
 
@@ -87,6 +117,54 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
       ctx.log.info("no job token for this turn; the session runs without the knowledge base");
     }
 
+    // The model the owner picked for the whole turn. A producer model leads the turn itself; the
+    // second runtime cannot hold the platform tools, so the default model leads and hands it the
+    // work.
+    const turnModel = payload.model === undefined ? undefined : chatModelById(payload.model);
+    const leadModel = turnModel?.runtime === "claude" ? (turnModel.model ?? undefined) : undefined;
+    const runtimes = (options.runtimes ?? (() => detectChatRuntimes({})))();
+    const routing = (options.routing ?? (() => resolveChatRouting(undefined)))();
+    const log = options.log ?? silentLogger;
+
+    // The lead's `delegate` tool, in a project's own chat only.
+    let platform: ChatPlatform | null = null;
+    if (studioProjectId !== undefined && mcp !== undefined) {
+      try {
+        platform = await (options.chatPlatform ?? mcpChatPlatform)(mcp);
+      } catch (error) {
+        ctx.log.warn("the platform could not be opened for delegation records", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    const localMcp =
+      studioProjectId === undefined
+        ? undefined
+        : createDelegateMcp({
+            runtime: options.runtime,
+            context: {
+              cwd,
+              jobType: shell === null ? "producer.chat" : "producer.chat_shell",
+              ...(shell === null
+                ? {}
+                : {
+                    shell: {
+                      root: shell.root,
+                      pathDirs: shell.pathDirs,
+                      deniedPaths: shell.deniedPaths,
+                    },
+                  }),
+            },
+            runtimes: runtimes.runtimes,
+            codexPath: runtimes.codexPath,
+            studioProjectId,
+            platform,
+            activity: (summary) =>
+              ctx.emit("tool.activity", { tool: "delegate", summary: summary.slice(0, 500) }),
+            log,
+            signal: ctx.signal,
+          });
+
     const run = (resume: string | undefined): Promise<ProducerRunResult> =>
       options.runtime.run({
         prompt: payload.text,
@@ -99,7 +177,19 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
           stage: payload.stage,
           project: payload.studioProject,
           shell,
+          orchestration:
+            localMcp === undefined
+              ? undefined
+              : {
+                  messageId: payload.messageId,
+                  turnModel: payload.model,
+                  mentioned: mentionedChatModels(payload.text),
+                  runtimes: runtimes.runtimes,
+                  routing,
+                },
         }),
+        ...(leadModel === undefined ? {} : { model: leadModel }),
+        ...(localMcp === undefined ? {} : { localMcp }),
         // The session's project writes are confined to the conversation's own project.
         ...(studioProjectId === undefined ? {} : { mcpScope: { studioProjectId } }),
         ...(shell === null
@@ -113,22 +203,9 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
 
     let result: ProducerRunResult;
     try {
-      result = await run(resumeId);
-    } catch (error) {
-      if (
-        resumeId === undefined ||
-        ctx.signal.aborted ||
-        !(error instanceof ProducerError) ||
-        error.code !== PRODUCER_ERROR_CODES.sessionNotFound
-      ) {
-        throw error;
-      }
-      ctx.log.warn("producer session not found on this Mac; starting a new one");
-      ctx.emit("log", {
-        level: "warn",
-        message: "The earlier producer session was not found on this Mac, so a new one started",
-      });
-      result = await run(undefined);
+      result = await runOrRestart(ctx, run, resumeId);
+    } finally {
+      await platform?.close().catch(() => {});
     }
 
     try {
@@ -149,6 +226,35 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
       durationMs: result.durationMs,
     };
   };
+}
+
+/**
+ * Runs the turn, resuming `resumeId`. When that session is not on this Mac the turn starts a new
+ * one and says so in a `log` event.
+ */
+async function runOrRestart(
+  ctx: JobContext<"producer.chat">,
+  run: (resume: string | undefined) => Promise<ProducerRunResult>,
+  resumeId: string | undefined,
+): Promise<ProducerRunResult> {
+  try {
+    return await run(resumeId);
+  } catch (error) {
+    if (
+      resumeId === undefined ||
+      ctx.signal.aborted ||
+      !(error instanceof ProducerError) ||
+      error.code !== PRODUCER_ERROR_CODES.sessionNotFound
+    ) {
+      throw error;
+    }
+    ctx.log.warn("producer session not found on this Mac; starting a new one");
+    ctx.emit("log", {
+      level: "warn",
+      message: "The earlier producer session was not found on this Mac, so a new one started",
+    });
+    return run(undefined);
+  }
 }
 
 function emitProducerEvent(ctx: JobContext<"producer.chat">, event: ProducerEvent): void {

@@ -29,6 +29,7 @@ describe("chat arguments", () => {
       value: {
         project: PROJECT,
         stage: "script",
+        model: undefined,
         message: "Where are we?",
         tokenFile: "t.env",
         server: undefined,

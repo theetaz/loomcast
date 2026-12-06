@@ -76,7 +76,7 @@ Commands:
   run [--log-level <level>]
                          Connect to the server and run jobs until stopped
   status                 Show the configuration (the device token is redacted)
-  chat <project> [-m <text>] [--stage <key>] [--token-file <path>]
+  chat <project> [-m <text>] [--stage <key>] [--model <id>] [--token-file <path>]
                          Talk to a studio project's Chat from this terminal
   config set <key> <value> | config unset <key>
                          Change a setting: ${CONFIG_KEYS.join(", ")}
@@ -285,6 +285,7 @@ async function chatCommand(args: readonly string[], io: CliIo): Promise<number> 
           studioProjectId: project.id,
           text,
           stage,
+          ...(options.model === undefined ? {} : { model: options.model }),
           client,
           timeoutMs: options.timeoutMs,
           ...(signal === undefined ? {} : { signal }),
