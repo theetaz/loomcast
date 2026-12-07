@@ -58,6 +58,9 @@ async function instagramPage(handle: string) {
 describe("listing an Instagram page through the official API", () => {
   it("stores the account and its posts as an official listing", async () => {
     const page = await instagramPage("interestingengineering");
+    // Adding the page defers its own first listing. Let it settle before this test's listing,
+    // or the breakout extraction that follows it can race the assertions below.
+    await h.research.idle();
     next = {
       username: "interestingengineering",
       name: "Interesting Engineering",
