@@ -1,6 +1,13 @@
-import type { StudioProjectDetail, Workspace } from "@loomcast/contracts";
+import type {
+  ProgressStepKey,
+  StudioArtifact,
+  StudioProjectDetail,
+  StudioRun,
+  Workspace,
+} from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { DropdownMenuItem } from "@loomcast/ui/components/dropdown-menu";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -15,7 +22,7 @@ import {
   MessagesSquareIcon,
   SparklesIcon,
 } from "lucide-react";
-import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -29,7 +36,6 @@ import {
 } from "@/features/devices/queries";
 import { errorMessage, isApiError } from "@/lib/api";
 import { useTitle } from "@/lib/use-title";
-import { BriefCard } from "./BriefCard";
 import { Discussion } from "./Discussion";
 import { NotesCard } from "./NotesCard";
 import { OutputsCard, RunChips } from "./OutputsCard";
@@ -40,10 +46,10 @@ import { projectQueryOptions, useArchiveProject, useNewIdeaFromProject } from ".
 import { ResearchCard } from "./ResearchCard";
 import { ProjectRunRow } from "./RunRow";
 import { isAnalysis, newSkillDraftHref } from "./review";
-import { hasScriptCard, ScriptCard } from "./ScriptCard";
+import { ScriptCard } from "./ScriptCard";
 import { SourcesCard } from "./SourcesCard";
-import { StageReviews } from "./StageReviewCard";
-import { StageStrip } from "./StageStrip";
+import { StageMap } from "./StageMap";
+import { ReviewBanner, StageView } from "./StageView";
 import type { ProjectSearch, ProjectTab } from "./search";
 import {
   focusRun,
@@ -51,12 +57,11 @@ import {
   useProjectSelectionState,
   useProjectShortcuts,
 } from "./selection";
+import { defaultStage, stageRuns } from "./stage-map";
 import { useStudioLive } from "./use-studio-live";
 
-/** Where the Discussion column appears beside the cards (Tailwind's `lg`). */
+/** Where Chat and Discussion share a column beside the tabs (Tailwind's `lg`). */
 export const WIDE_QUERY = "(min-width: 1024px)";
-/** Where the Discussion column can switch to the project's Chat (Tailwind's `xl`). */
-export const CHAT_COLUMN_QUERY = "(min-width: 1280px)";
 
 /** Whether a media query matches, kept current as the window resizes. */
 function useMediaQuery(query: string): boolean {
@@ -76,10 +81,10 @@ export function useWide(): boolean {
   return useMediaQuery(WIDE_QUERY);
 }
 
-/** What the column beside the cards shows at `xl`. */
-type SideColumn = "discussion" | "chat";
+/** What the side column shows: the project's chat first, or the discussion. */
+type SideColumn = "chat" | "discussion";
 
-/** The Discussion | Chat switch in the column's header at `xl`. */
+/** The Chat | Discussion switch in the side column's header. */
 function ColumnSwitch({
   value,
   onChange,
@@ -97,8 +102,13 @@ function ColumnSwitch({
       }}
       aria-label="Show in the column"
     >
-      <ToggleGroupItem value="discussion">Discussion</ToggleGroupItem>
-      <ToggleGroupItem value="chat">Chat</ToggleGroupItem>
+      {/* Each item as wide as its label: equal halves would crowd "Discussion". */}
+      <ToggleGroupItem value="chat" className="flex-none">
+        Chat
+      </ToggleGroupItem>
+      <ToggleGroupItem value="discussion" className="flex-none">
+        Discussion
+      </ToggleGroupItem>
     </ToggleGroup>
   );
 }
@@ -145,6 +155,9 @@ export function ProjectPage({ workspace, projectId, search, onSearchChange }: Pr
   );
 }
 
+/** The id of the stage view, which the stage map's selected node controls. */
+const STAGE_VIEW_ID = "project-stage-view";
+
 function ProjectView({
   workspace,
   detail,
@@ -160,30 +173,35 @@ function ProjectView({
   const archived = project.status === "archived";
   const readOnly = archived || workspace.status !== "active";
   const wide = useWide();
-  const chatColumn = useMediaQuery(CHAT_COLUMN_QUERY);
   const tab: ProjectTab = search.tab ?? "workspace";
-  // At `lg` Discussion is a column, not a tab; at `xl` that column switches to Chat.
-  const [side, setSide] = useState<SideColumn>(tab === "chat" ? "chat" : "discussion");
-  const column: SideColumn = chatColumn ? side : "discussion";
-  const shown: ProjectTab =
-    (wide && tab === "discussion") || (chatColumn && tab === "chat") ? "workspace" : tab;
+  const [side, setSide] = useState<SideColumn>(tab === "discussion" ? "discussion" : "chat");
+  // From `lg` up Chat and Discussion are the side column, not tabs.
+  const shown: ProjectTab = wide && (tab === "discussion" || tab === "chat") ? "workspace" : tab;
+  // The stage open under the map: the address's, else the first awaiting review, else current.
+  const [fallbackStage] = useState(() => defaultStage(detail, search.artifact));
+  const stage: ProgressStepKey = search.stage ?? fallbackStage;
+  const selectStage = (key: ProgressStepKey) =>
+    onSearchChange({
+      ...search,
+      stage: key,
+      // A stage opens on Workspace; Chat stays where it is.
+      tab: shown === "workspace" || (!wide && tab === "chat") ? search.tab : undefined,
+    });
   const tabs: SectionTab[] = [
     { value: "workspace", label: "Workspace" },
     { value: "pipeline", label: "Pipeline" },
     { value: "outputs", label: "Outputs", count: project.itemIds.length },
     ...(wide
       ? []
-      : [{ value: "discussion", label: "Discussion", count: project.counts.openComments }]),
-    ...(chatColumn ? [] : [{ value: "chat", label: "Chat" }]),
+      : [
+          { value: "chat", label: "Chat" },
+          { value: "discussion", label: "Discussion", count: project.counts.openComments },
+        ]),
   ];
-  /** "Ask in chat": the Chat column at `xl`, the Chat tab under it. */
+  /** "Ask in chat": the side column's Chat from `lg` up, the Chat tab under it. */
   const openChat = () => {
-    if (chatColumn) {
-      setSide("chat");
-      if (tab !== "workspace") onSearchChange({ ...search, tab: undefined });
-    } else {
-      onSearchChange({ ...search, tab: "chat" });
-    }
+    if (wide) setSide("chat");
+    else onSearchChange({ ...search, tab: "chat" });
   };
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
@@ -195,8 +213,8 @@ function ProjectView({
   const [linking, setLinking] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const focusComposer = () => {
-    if (!wide && tab !== "discussion") onSearchChange({ ...search, tab: "discussion" });
-    if (chatColumn) setSide("discussion");
+    if (wide) setSide("discussion");
+    else if (tab !== "discussion") onSearchChange({ ...search, tab: "discussion" });
     setFocusRequest((count) => count + 1);
   };
   const devices = useQuery(devicesQueryOptions());
@@ -212,6 +230,102 @@ function ProjectView({
     n: () => addNoteRef.current?.(),
     c: focusComposer,
   });
+
+  const renderRun = (run: StudioRun, chips: boolean) => (
+    <ProjectRunRow
+      key={run.id}
+      run={run}
+      agentOnline={agentOnline}
+      readOnly={readOnly}
+      selected={selection.run?.id === run.id}
+      onSelect={() => selection.selectRun(run.id)}
+    >
+      {chips && run.status === "succeeded" ? (
+        <RunChips artifacts={detail.artifacts.filter((artifact) => artifact.runId === run.id)} />
+      ) : null}
+    </ProjectRunRow>
+  );
+  const commentOnArtifact = (artifact: StudioArtifact) => {
+    selection.setTarget({ type: "artifact", id: artifact.id });
+    focusComposer();
+  };
+  // Research lists every run in its Sources card (with or without a source); other stages here.
+  const ownRuns = stage === "research" ? [] : stageRuns(detail.runs, stage);
+  const scriptCard = (
+    <ScriptCard
+      detail={detail}
+      readOnly={readOnly}
+      onAskInChat={openChat}
+      menuItems={
+        readOnly
+          ? undefined
+          : (_version, text) => (
+              <DropdownMenuItem
+                disabled={text === null || newIdea.isPending}
+                onSelect={() =>
+                  newIdea.mutate(text ?? undefined, {
+                    onSuccess: () =>
+                      toast.success("New idea added to the Library and linked", {
+                        description: "The script is its pitch.",
+                      }),
+                    onError: (error) => toast.error(errorMessage(error)),
+                  })
+                }
+              >
+                <LightbulbIcon aria-hidden="true" />
+                New idea from this script
+              </DropdownMenuItem>
+            )
+      }
+    />
+  );
+  const extra =
+    stage === "research" ? (
+      <>
+        <SourcesCard
+          detail={detail}
+          readOnly={readOnly}
+          renderRun={(run) => renderRun(run, true)}
+        />
+        <OutputsCard
+          sources={detail.sources}
+          runs={detail.runs}
+          readOnly={readOnly}
+          actions={
+            readOnly
+              ? undefined
+              : (artifact) => (
+                  <Button size="xs" variant="ghost" onClick={() => commentOnArtifact(artifact)}>
+                    <MessageSquareIcon aria-hidden="true" />
+                    Comment
+                  </Button>
+                )
+          }
+        />
+      </>
+    ) : stage === "script" ? (
+      scriptCard
+    ) : null;
+
+  const chat = (className: string, headerAction?: ReactNode) => (
+    <ProjectChat
+      project={project}
+      stage={stage}
+      className={className}
+      {...(headerAction ? { headerAction } : {})}
+    />
+  );
+  const discussion = (headerAction?: ReactNode) => (
+    <Discussion
+      detail={detail}
+      readOnly={readOnly}
+      composerRef={composerRef}
+      focusRequest={focusRequest}
+      visible={wide ? side === "discussion" : shown === "discussion"}
+      {...(headerAction ? { headerAction } : {})}
+    />
+  );
+  const switcher = <ColumnSwitch value={side} onChange={setSide} />;
 
   return (
     <ProjectSelectionContext.Provider value={selection}>
@@ -255,139 +369,77 @@ function ProjectView({
         {archived ? (
           <ArchivedBanner projectId={project.id} canRestore={workspace.status === "active"} />
         ) : null}
-        <StageStrip
+        <ReviewBanner detail={detail} selected={stage} onSelect={selectStage} />
+        <StageMap
           pipeline={project.pipeline}
           current={project.stage}
-          runs={detail.runs}
-          readOnly={readOnly}
-          projectId={project.id}
+          selected={stage}
+          onSelect={selectStage}
           reviews={detail.reviews}
+          controls={shown === "workspace" ? STAGE_VIEW_ID : undefined}
         />
-        <SectionTabs
-          label="Project sections"
-          tabs={tabs}
-          value={shown}
-          onValueChange={(value) =>
-            onSearchChange({
-              ...search,
-              tab: value === "workspace" ? undefined : (value as ProjectTab),
-            })
+        <ProjectColumns
+          side={
+            wide ? (side === "chat" ? chat("h-full", switcher) : discussion(switcher)) : undefined
           }
         >
-          {shown === "pipeline" ? (
-            <PipelineTab detail={detail} readOnly={readOnly} />
-          ) : shown === "chat" ? (
-            <ProjectChat project={project} className="h-[min(48rem,calc(100svh-14rem))]" />
-          ) : shown === "outputs" ? (
-            <>
-              <OutputsTab detail={detail} readOnly={readOnly} onLink={() => setLinking(true)} />
-              <ResearchCard projectId={project.id} />
-            </>
-          ) : (
-            <WorkspaceGrid
-              main={
-                <>
-                  <StageReviews detail={detail} readOnly={readOnly} />
-                  <BriefCard project={project} readOnly={readOnly} />
-                  <SourcesCard
-                    detail={detail}
-                    readOnly={readOnly}
-                    renderRun={(run) => (
-                      <ProjectRunRow
-                        key={run.id}
-                        run={run}
-                        agentOnline={agentOnline}
-                        readOnly={readOnly}
-                        selected={selection.run?.id === run.id}
-                        onSelect={() => selection.selectRun(run.id)}
+          <SectionTabs
+            label="Project sections"
+            tabs={tabs}
+            value={shown}
+            className="flex-1"
+            onValueChange={(value) =>
+              onSearchChange({
+                ...search,
+                tab: value === "workspace" ? undefined : (value as ProjectTab),
+              })
+            }
+          >
+            {shown === "pipeline" ? (
+              <PipelineTab detail={detail} readOnly={readOnly} />
+            ) : shown === "chat" ? (
+              chat("h-[min(48rem,calc(100svh-14rem))]")
+            ) : shown === "discussion" ? (
+              discussion()
+            ) : shown === "outputs" ? (
+              <>
+                <OutputsTab detail={detail} readOnly={readOnly} onLink={() => setLinking(true)} />
+                <ResearchCard projectId={project.id} />
+              </>
+            ) : (
+              <>
+                <StageView
+                  key={stage}
+                  id={STAGE_VIEW_ID}
+                  detail={detail}
+                  stage={stage}
+                  readOnly={readOnly}
+                  onSelect={selectStage}
+                  onCommentOnStage={() => {
+                    selection.setTarget({ type: "stage", id: stage });
+                    focusComposer();
+                  }}
+                  {...(readOnly ? {} : { onCommentOnArtifact: commentOnArtifact })}
+                  initialArtifactId={search.artifact}
+                  extra={extra}
+                  runs={
+                    ownRuns.length > 0 ? (
+                      <SectionCard
+                        title="Runs"
+                        note={`${ownRuns.length} filed here`}
+                        data-slot="stage-runs"
+                        contentClassName="flex flex-col gap-1"
                       >
-                        {run.status === "succeeded" ? (
-                          <RunChips
-                            artifacts={detail.artifacts.filter(
-                              (artifact) => artifact.runId === run.id,
-                            )}
-                          />
-                        ) : null}
-                      </ProjectRunRow>
-                    )}
-                  />
-                  <OutputsCard
-                    sources={detail.sources}
-                    runs={detail.runs}
-                    readOnly={readOnly}
-                    actions={
-                      readOnly
-                        ? undefined
-                        : (artifact) => (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() => {
-                                selection.selectArtifact(artifact);
-                                focusComposer();
-                              }}
-                            >
-                              <MessageSquareIcon aria-hidden="true" />
-                              Comment
-                            </Button>
-                          )
-                    }
-                  />
-                  {hasScriptCard(detail) ? (
-                    <ScriptCard
-                      detail={detail}
-                      readOnly={readOnly}
-                      onAskInChat={openChat}
-                      menuItems={
-                        readOnly
-                          ? undefined
-                          : (_version, text) => (
-                              <DropdownMenuItem
-                                disabled={text === null || newIdea.isPending}
-                                onSelect={() =>
-                                  newIdea.mutate(text ?? undefined, {
-                                    onSuccess: () =>
-                                      toast.success("New idea added to the Library and linked", {
-                                        description: "The script is its pitch.",
-                                      }),
-                                    onError: (error) => toast.error(errorMessage(error)),
-                                  })
-                                }
-                              >
-                                <LightbulbIcon aria-hidden="true" />
-                                New idea from this script
-                              </DropdownMenuItem>
-                            )
-                      }
-                    />
-                  ) : null}
-                  <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
-                </>
-              }
-              discussion={
-                column === "chat" ? (
-                  <ProjectChat
-                    project={project}
-                    className="h-full"
-                    headerAction={<ColumnSwitch value={column} onChange={setSide} />}
-                  />
-                ) : (
-                  <Discussion
-                    detail={detail}
-                    readOnly={readOnly}
-                    composerRef={composerRef}
-                    focusRequest={focusRequest}
-                    visible={wide || shown === "discussion"}
-                    {...(chatColumn
-                      ? { headerAction: <ColumnSwitch value={column} onChange={setSide} /> }
-                      : {})}
-                  />
-                )
-              }
-              showDiscussion={shown === "discussion"}
-            />
-          )}
-        </SectionTabs>
+                        {ownRuns.map((run) => renderRun(run, false))}
+                      </SectionCard>
+                    ) : null
+                  }
+                />
+                <NotesCard detail={detail} readOnly={readOnly} addNoteRef={addNoteRef} />
+              </>
+            )}
+          </SectionTabs>
+        </ProjectColumns>
         <LinkItemDialog detail={detail} open={linking} onOpenChange={setLinking} />
       </div>
     </ProjectSelectionContext.Provider>
@@ -395,45 +447,50 @@ function ProjectView({
 }
 
 /**
- * The Workspace tab: a stack of cards and, when there is one, the Discussion column beside it at
- * `lg` and up. The grid stretches both columns to the taller one and the last card of the stack
- * grows to fill, so the two columns always end level. Under `lg` Discussion is its own tab:
- * `showDiscussion` shows it in place of the stack.
+ * The sticky side column's height: the viewport under the top bar, at least 26rem. The tabs'
+ * column is at least as tall, and its last card grows to fill, so the two columns always end
+ * level: when the tabs are short they stretch to the chat, and when they are long the chat
+ * sticks beside them and comes to rest at their end.
  */
-export function WorkspaceGrid({
-  main,
-  discussion,
-  showDiscussion = false,
-}: {
-  main: ReactNode;
-  discussion?: ReactNode;
-  showDiscussion?: boolean;
-}) {
+const COLUMNS_STYLE: CSSProperties & Record<"--stage-h", string> = {
+  "--stage-h": "max(26rem, calc(100svh - var(--topbar-h) - 2 * var(--grid-gap)))",
+};
+
+/**
+ * The tabs and, from `lg` up, the side column beside them (the project's chat or discussion),
+ * sticky under the top bar at the viewport's height.
+ */
+export function ProjectColumns({ children, side }: { children: ReactNode; side?: ReactNode }) {
   return (
     <div
       data-slot="project-grid"
+      style={COLUMNS_STYLE}
       className={cn(
         "grid items-stretch gap-(--grid-gap)",
-        discussion !== undefined &&
-          "lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]",
+        side !== undefined &&
+          "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]",
       )}
     >
       <div
         data-slot="project-main"
         className={cn(
-          "flex min-w-0 flex-col gap-(--grid-gap) *:last:flex-1",
-          showDiscussion && "max-lg:hidden",
+          "flex min-w-0 flex-col",
+          side !== undefined &&
+            "min-h-(--stage-h) [&_[data-slot=tabs-content]>*:last-child]:flex-1",
         )}
       >
-        {main}
+        {children}
       </div>
-      {discussion !== undefined ? (
-        <div
-          data-slot="project-discussion"
-          className={cn("flex min-w-0 flex-col", !showDiscussion && "max-lg:hidden")}
+      {side !== undefined ? (
+        <aside
+          data-slot="project-side"
+          aria-label="Project chat and discussion"
+          className="min-w-0"
         >
-          {discussion}
-        </div>
+          <div className="sticky top-[calc(var(--topbar-h)+var(--grid-gap))] flex h-(--stage-h) flex-col">
+            {side}
+          </div>
+        </aside>
       ) : null}
     </div>
   );
@@ -486,7 +543,7 @@ function ProjectNotFound({ workspace }: { workspace: Workspace }) {
   );
 }
 
-/** The page's placeholder: the header, the stage strip and the cards, at their loaded sizes. */
+/** The page's placeholder: the header, the stage map, the cards and the chat column. */
 export function ProjectPageSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-(--grid-gap)">
@@ -494,10 +551,10 @@ export function ProjectPageSkeleton() {
         <Skeleton className="h-8 w-80 max-w-full" />
         <Skeleton className="h-4 w-56" />
       </div>
-      <Skeleton className="h-10 w-full rounded-lg" />
-      <Skeleton className="h-8 w-72" />
-      <div className="grid gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <Skeleton className="h-18 w-full rounded-xl" />
+      <div className="grid gap-(--grid-gap) lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="flex flex-col gap-(--grid-gap)">
+          <Skeleton className="h-8 w-72" />
           <Skeleton className="h-36 rounded-xl" />
           <Skeleton className="h-64 rounded-xl" />
           <Skeleton className="h-48 rounded-xl" />

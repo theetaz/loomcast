@@ -50,11 +50,10 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
-import { STAGE_STATUS_LABELS } from "./format";
+import { REPORTED_BY, STAGE_STATUS_LABELS } from "./format";
 import { useSetPipeline, useUpdateProject } from "./queries";
 import { runLabel } from "./run-words";
 import { SkillRunDialog } from "./SkillRunDialog";
-import { REPORTED_BY } from "./StagePopover";
 import { activeSkillRun, stageRunnable } from "./skill-runs";
 
 /** The skills catalogue with each skill's stages and tools, for the pipeline's pickers. */

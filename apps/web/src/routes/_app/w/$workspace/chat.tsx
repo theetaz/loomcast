@@ -6,12 +6,12 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { PageHeader } from "@/components/PageHeader";
 import { ConversationPanel } from "@/features/conversation/ConversationPanel";
-import { addConversation } from "@/features/conversation/queries";
-import { projectQueryOptions } from "@/features/studio-projects/queries";
+import { projectConversationQueryOptions } from "@/features/conversation/ProjectChat";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
-import { api, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 
-/** `project`: a studio project to start a conversation about (Open in Chat); it then leaves. */
+/** `project`: a studio project whose conversation to open (Open in Chat); it then leaves. */
 const ChatSearchSchema = z.object({ project: IdSchema.optional().catch(undefined) });
 
 export const Route = createFileRoute("/_app/w/$workspace/chat")({
@@ -20,14 +20,9 @@ export const Route = createFileRoute("/_app/w/$workspace/chat")({
   component: ChatPage,
 });
 
-/** The title of a conversation started from a project, which names it. */
-function projectConversationTitle(title: string): string {
-  return `Project: ${title}`.slice(0, 200);
-}
-
 /**
- * Opens a new conversation about the project in the address, titled with its name, then takes
- * `project` out of the address and opens the conversation.
+ * Opens the project in the address's own conversation (`studio.projects.conversation`, started on
+ * first use), the same one its page's Chat shows, then takes `project` out of the address.
  */
 function useProjectConversation(workspace: Workspace, projectId: string | undefined) {
   const queryClient = useQueryClient();
@@ -38,12 +33,13 @@ function useProjectConversation(workspace: Workspace, projectId: string | undefi
     started.current = projectId;
     void (async () => {
       try {
-        const detail = await queryClient.fetchQuery(projectQueryOptions(projectId));
-        const conversation = await api.request("conversations.create", {
-          params: { workspaceId: workspace.id },
-          body: { title: projectConversationTitle(detail.project.title) },
+        const conversation = await queryClient.fetchQuery(
+          projectConversationQueryOptions(projectId),
+        );
+        // An existing conversation keeps its messages: only the list learns of it.
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.conversations.list(workspace.id),
         });
-        addConversation(queryClient, conversation);
         void navigate({
           search: (previous) => ({
             ...previous,
@@ -53,7 +49,7 @@ function useProjectConversation(workspace: Workspace, projectId: string | undefi
           replace: true,
         });
       } catch (error) {
-        toast.error("Couldn't start a conversation about the project", {
+        toast.error("Couldn't open the project's conversation", {
           description: errorMessage(error),
         });
         void navigate({

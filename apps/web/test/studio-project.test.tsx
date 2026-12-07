@@ -5,23 +5,35 @@ import { renderApp } from "./support/render";
 import { ids, projectPath, studioSetup } from "./support/studio";
 
 describe("studio project page", () => {
-  it("shows the header, the stage strip and the brief", async () => {
+  it("shows the header, the stage map on the current stage, and the brief on Idea", async () => {
     const { db } = studioSetup();
-    renderApp(projectPath(ids.tunnel), db);
+    const { user, router } = renderApp(projectPath(ids.tunnel), db);
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "How a hole becomes a tunnel" }),
     ).toBeInTheDocument();
     expect(screen.getByText("unfolded-explainer-reel")).toBeInTheDocument();
-    const strip = screen.getByRole("list", { name: "Stages" });
-    expect(within(strip).getAllByRole("button")).toHaveLength(10);
-    expect(within(strip).getByRole("button", { name: "Idea, Done" })).toBeInTheDocument();
-    expect(within(strip).getByRole("button", { name: "Research, Active" })).toHaveAttribute(
-      "aria-current",
-      "step",
+    const map = screen.getByRole("tablist", { name: "Stages" });
+    expect(within(map).getAllByRole("tab")).toHaveLength(10);
+    expect(within(map).getByRole("tab", { name: "Idea, Done" })).toHaveAttribute(
+      "aria-selected",
+      "false",
     );
-    const brief = screen.getByRole("region", { name: "Brief" });
+    // Without ?stage the current stage is open.
+    const research = within(map).getByRole("tab", { name: "Research, Active" });
+    expect(research).toHaveAttribute("aria-current", "step");
+    expect(research).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "Research, Active" })).toHaveAttribute(
+      "data-stage",
+      "research",
+    );
+    expect(screen.queryByRole("region", { name: "Brief" })).not.toBeInTheDocument();
+
+    await user.click(within(map).getByRole("tab", { name: "Idea, Done" }));
+    expect(router.state.location.search).toMatchObject({ stage: "idea" });
+    const brief = await screen.findByRole("region", { name: "Brief" });
     expect(within(brief).getByText(/each rung fails on the machine first/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /^How it began/ })).toBeInTheDocument();
     expect(document.title).toBe("How a hole becomes a tunnel · Unfolded Science · Loomcast");
   });
 
@@ -51,7 +63,7 @@ describe("studio project page", () => {
   it("marks the project done and edits the brief", async () => {
     const { db, studio } = studioSetup();
     const requests = recordRequests();
-    const { user } = renderApp(projectPath(ids.tunnel), db);
+    const { user } = renderApp(projectPath(ids.tunnel, "idea"), db);
     await user.click(await screen.findByRole("combobox", { name: "Project status" }));
     await user.click(await screen.findByRole("option", { name: "Done" }));
     await waitFor(() =>
@@ -70,13 +82,13 @@ describe("studio project page", () => {
     expect(await within(brief).findByText("Five rungs at most.")).toBeInTheDocument();
   });
 
-  it("sets a stage's status from the strip and locks a reported one", async () => {
+  it("sets a stage's status in its header and locks a reported one", async () => {
     const { db, studio } = studioSetup();
     const { user, unmount } = renderApp(projectPath(ids.tunnel), db);
-    await user.click(await screen.findByRole("button", { name: "Script, Pending" }));
-    const popover = await screen.findByRole("dialog", { name: "Script stage" });
-    expect(within(popover).getByText("build-ladder")).toBeInTheDocument();
-    await user.click(within(popover).getByRole("combobox", { name: "Status" }));
+    await user.click(await screen.findByRole("tab", { name: "Script, Pending" }));
+    const header = await screen.findByRole("region", { name: "Script stage" });
+    expect(within(header).getByText("build-ladder")).toBeInTheDocument();
+    await user.click(within(header).getByRole("combobox", { name: "Status" }));
     await user.click(await screen.findByRole("option", { name: "Active" }));
     await waitFor(() =>
       expect(
@@ -87,17 +99,16 @@ describe("studio project page", () => {
     );
     unmount();
 
-    renderApp(projectPath(ids.gears), db);
+    renderApp(projectPath(ids.gears, "voice"), db);
     await screen.findByRole("heading", { level: 1, name: "Why gears have odd teeth" });
-    await user.click(screen.getByRole("button", { name: "Voice, Done" }));
-    const reported = await screen.findByRole("dialog", { name: "Voice stage" });
+    const reported = screen.getByRole("region", { name: "Voice stage" });
     expect(within(reported).getByText("Reported by content-machine")).toBeInTheDocument();
     expect(within(reported).getByRole("combobox", { name: "Status" })).toBeDisabled();
   });
 
   it("shows an archived project read-only with Restore", async () => {
     const { db, studio } = studioSetup();
-    const { user } = renderApp(projectPath(ids.archived), db);
+    const { user } = renderApp(projectPath(ids.archived, "idea"), db);
     const banner = await screen.findByRole("status");
     expect(banner).toHaveTextContent("This project is archived.");
     // The title is not a rename button, and the brief has no Edit.

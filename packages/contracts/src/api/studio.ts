@@ -205,6 +205,8 @@ export type CreateStudioSkillRunInput = z.input<typeof CreateStudioSkillRunReque
  */
 export const CreateStudioTextArtifactRequestSchema = z.object({
   role: StudioArtifactRoleSchema,
+  /** The pipeline stage it belongs to; default the stage its role implies. */
+  stage: ProgressStepKeySchema.optional(),
   title: text(STUDIO_LIMITS.artifactTitle),
   text: z.string().refine((value) => utf8ByteLength(value) <= STUDIO_LIMITS.artifactText, {
     message: `An artifact's text is at most ${STUDIO_LIMITS.artifactText} bytes`,
@@ -238,6 +240,8 @@ export type StudioRunDetail = z.infer<typeof StudioRunDetailSchema>;
 export const CreateStudioArtifactUploadRequestSchema = z
   .object({
     title: text(STUDIO_LIMITS.artifactTitle).optional(),
+    /** The pipeline stage the file belongs to; default none. */
+    stage: ProgressStepKeySchema.optional(),
     filename: UploadFileFields.filename,
     mime: UploadFileFields.mime,
     bytes: UploadFileFields.bytes,

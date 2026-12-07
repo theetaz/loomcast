@@ -5,9 +5,8 @@ import { recordRequests } from "./support/kb";
 import { renderApp } from "./support/render";
 import { ids, projectPath, studioSetup } from "./support/studio";
 
-// No browser here: the Chat tab and the Discussion | Chat column are asserted by structure and
-// class. Under `xl` Chat is a tab; at `xl` and up the Discussion column switches to it, keeping
-// the column's height rule so both columns end level.
+// No browser here: the Chat tab and the side column are asserted by structure and class. Under
+// `lg` Chat is a tab; from `lg` up it is the side column beside every tab and stage.
 
 const original = window.matchMedia;
 
@@ -27,10 +26,10 @@ const slot = (name: string) => {
   return element;
 };
 
-async function openB2() {
+async function openB2(stage?: string) {
   const setup = studioSetup();
   setup.studio.artifacts.push(...studioRunsSeed(setup.workspace.id).scripts);
-  const view = renderApp(projectPath(ids.b2), setup.db);
+  const view = renderApp(projectPath(ids.b2, stage), setup.db);
   await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
   return { ...setup, ...view };
 }
@@ -40,12 +39,11 @@ describe("chat on a project", () => {
     window.matchMedia = original;
   });
 
-  it("is a tab under xl that opens the project's own conversation", async () => {
-    setWidth(1100);
+  it("is a tab under lg that opens the project's own conversation", async () => {
+    setWidth(900);
     const requests = recordRequests();
     const { user, db, studio } = await openB2();
     const tabs = screen.getByRole("tablist", { name: "Project sections" });
-    expect(within(tabs).queryByRole("tab", { name: /Discussion/ })).not.toBeInTheDocument();
     await user.click(within(tabs).getByRole("tab", { name: "Chat" }));
     const chat = await screen.findByRole("region", { name: "Chat" });
     expect(await within(chat).findByText("No messages yet")).toBeVisible();
@@ -60,39 +58,46 @@ describe("chat on a project", () => {
     );
   });
 
-  it("switches the Discussion column to Chat at xl, keeping the column's height rule", async () => {
+  it("is the side column from lg up, and sends the open stage with each message", async () => {
     setWidth(1440);
-    const { user } = await openB2();
-    const tabs = screen.getByRole("tablist", { name: "Project sections" });
-    expect(within(tabs).queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
-    const column = slot("project-discussion");
-    const toggle = within(column).getByRole("radiogroup", { name: "Show in the column" });
-    expect(within(toggle).getByRole("radio", { name: "Discussion" })).toBeChecked();
-    await user.click(within(toggle).getByRole("radio", { name: "Chat" }));
+    const requests = recordRequests();
+    const { user } = await openB2("research");
+    const chat = within(slot("project-side")).getByRole("region", { name: "Chat" });
+    expect(within(chat).getByText("About Research")).toBeVisible();
+    await within(chat).findByText("No messages yet");
 
-    const chat = await within(column).findByRole("region", { name: "Chat" });
-    expect(chat).toHaveClass("flex", "h-full", "min-h-110", "flex-col");
-    expect(slot("project-grid")).toHaveClass("grid", "items-stretch");
-    expect(within(column).queryByRole("region", { name: "Discussion" })).not.toBeInTheDocument();
-    // Back to Discussion, which keeps its own height rule.
-    await user.click(within(chat).getByRole("radio", { name: "Discussion" }));
-    expect(slot("discussion")).toHaveClass("flex", "h-full", "flex-col");
+    await user.type(within(chat).getByRole("textbox"), "Which facts are weakest?");
+    await user.click(within(chat).getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(
+        requests.find((request) => request.method === "POST" && request.path.endsWith("/messages"))
+          ?.body,
+      ).toMatchObject({
+        text: "Which facts are weakest?",
+        stage: "research",
+      }),
+    );
+    const bubble = await within(chat).findByText("Which facts are weakest?");
+    const sent = bubble.closest("div.flex-col");
+    expect(within(sent as HTMLElement).getByText("About: Research")).toBeVisible();
+
+    // Another stage: the header and the next message follow it.
+    await user.click(screen.getByRole("tab", { name: /^Script, / }));
+    expect(within(chat).getByText("About Script")).toBeVisible();
   });
 
   it("opens Chat from the Script card's Ask in chat", async () => {
     setWidth(1440);
-    const { user } = await openB2();
+    const { user } = await openB2("script");
+    await user.click(within(slot("project-side")).getByRole("radio", { name: "Discussion" }));
     const script = screen.getByRole("region", { name: "Script" });
     await user.click(within(script).getByRole("button", { name: "Ask in chat" }));
-    expect(
-      await within(slot("project-discussion")).findByRole("region", { name: "Chat" }),
-    ).toBeVisible();
+    expect(await within(slot("project-side")).findByRole("region", { name: "Chat" })).toBeVisible();
   });
 
-  it("opens the Chat tab from Ask in chat under xl", async () => {
+  it("opens the Chat tab from Ask in chat under lg", async () => {
     setWidth(800);
-    const { user, router } = await openB2();
-    await user.click(screen.getByRole("tab", { name: "Workspace" }));
+    const { user, router } = await openB2("script");
     const script = screen.getByRole("region", { name: "Script" });
     await user.click(within(script).getByRole("button", { name: "Ask in chat" }));
     await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "chat" }));

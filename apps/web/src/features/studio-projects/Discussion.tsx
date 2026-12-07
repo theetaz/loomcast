@@ -6,6 +6,8 @@ import {
   type StudioProjectDetail,
 } from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
+import { ScrollArea } from "@loomcast/ui/components/scroll-area";
+import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Textarea } from "@loomcast/ui/components/textarea";
 import { cn } from "@loomcast/ui/lib/cn";
 import { CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
@@ -63,8 +65,9 @@ const TARGET_SELECTORS: Partial<Record<StudioTargetRef["type"], string>> = {
 
 /**
  * The project's discussion in one card: comments first (oldest first, resolved ones folded
- * away), then the activity feed (newest first). The composer sticks to the bottom of the card, so
- * it stays on screen wherever the page is scrolled, and comments on the current selection.
+ * away), then the activity feed (newest first), scrolling inside the card when the card has a
+ * height (the side column). The composer sticks to the bottom of the card, so it stays on screen
+ * wherever the page is scrolled, and comments on the current selection.
  * `focusRequest` focuses it each time it changes (the `c` shortcut).
  */
 export function Discussion({
@@ -139,7 +142,7 @@ export function Discussion({
     <section
       aria-labelledby={headingId}
       data-slot="discussion"
-      className="flex h-full min-w-0 flex-col rounded-xl bg-card text-card-foreground shadow-card"
+      className="flex h-full min-h-0 min-w-0 flex-col rounded-xl bg-card text-card-foreground shadow-card"
     >
       <div className="flex min-h-(--control-h-sm) items-center gap-2.5 px-(--card-pad) pt-(--card-pad) pb-2">
         <h2 id={headingId} className="text-heading text-foreground">
@@ -153,70 +156,72 @@ export function Discussion({
         {headerAction ? <div className="ml-auto shrink-0">{headerAction}</div> : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 px-(--card-pad) pb-3">
-        {open.length === 0 && resolved.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            Comment on the project, or select a run, an output or a note to comment on it.
-          </p>
-        ) : null}
-        {open.length > 0 ? (
-          <ol aria-label="Comments" className="flex flex-col divide-y divide-divider">
-            {open.map(renderComment)}
-          </ol>
-        ) : null}
-        {resolved.length > 0 ? (
-          <div className="flex flex-col gap-1">
-            <Button
-              variant="ghost"
-              size="xs"
-              className="self-start tabular-nums"
-              aria-expanded={showResolved}
-              onClick={() => setShowResolved((shown) => !shown)}
-            >
-              {`${resolved.length} resolved`}
-            </Button>
-            {showResolved ? (
-              <ol
-                aria-label="Resolved comments"
-                className="flex flex-col divide-y divide-divider opacity-80"
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:min-h-full">
+        <div className="flex flex-col gap-3 px-(--card-pad) pb-3">
+          {open.length === 0 && resolved.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              Comment on the project, or select a run, an output or a note to comment on it.
+            </p>
+          ) : null}
+          {open.length > 0 ? (
+            <ol aria-label="Comments" className="flex flex-col divide-y divide-divider">
+              {open.map(renderComment)}
+            </ol>
+          ) : null}
+          {resolved.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <Button
+                variant="ghost"
+                size="xs"
+                className="self-start tabular-nums"
+                aria-expanded={showResolved}
+                onClick={() => setShowResolved((shown) => !shown)}
               >
-                {resolved.map(renderComment)}
-              </ol>
+                {`${resolved.length} resolved`}
+              </Button>
+              {showResolved ? (
+                <ol
+                  aria-label="Resolved comments"
+                  className="flex flex-col divide-y divide-divider opacity-80"
+                >
+                  {resolved.map(renderComment)}
+                </ol>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-2 border-divider border-t pt-3">
+            <h3 className="text-small text-muted-foreground">Activity</h3>
+            <ol aria-label="Activity" className="flex flex-col gap-2.5">
+              {activity.slice(0, activityShown).map((entry) => (
+                <li key={entry.id} className="flex gap-2 text-small">
+                  <span
+                    aria-hidden="true"
+                    className="mt-1.5 size-1.5 shrink-0 rounded-full bg-border"
+                  />
+                  <span className="min-w-0">
+                    <span className="text-text-2">{entry.text}</span>
+                    <span className="block text-muted-foreground">
+                      <RelativeTime value={entry.at} format="relative" />
+                      {entry.by ? ` · ${entry.by}` : ""}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {activity.length > activityShown ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="self-start"
+                onClick={() => setActivityShown((shown) => shown + ACTIVITY_PAGE)}
+              >
+                Show earlier
+              </Button>
             ) : null}
           </div>
-        ) : null}
-
-        <div className="flex flex-col gap-2 border-divider border-t pt-3">
-          <h3 className="text-small text-muted-foreground">Activity</h3>
-          <ol aria-label="Activity" className="flex flex-col gap-2.5">
-            {activity.slice(0, activityShown).map((entry) => (
-              <li key={entry.id} className="flex gap-2 text-small">
-                <span
-                  aria-hidden="true"
-                  className="mt-1.5 size-1.5 shrink-0 rounded-full bg-border"
-                />
-                <span className="min-w-0">
-                  <span className="text-text-2">{entry.text}</span>
-                  <span className="block text-muted-foreground">
-                    <RelativeTime value={entry.at} format="relative" />
-                    {entry.by ? ` · ${entry.by}` : ""}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ol>
-          {activity.length > activityShown ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="self-start"
-              onClick={() => setActivityShown((shown) => shown + ACTIVITY_PAGE)}
-            >
-              Show earlier
-            </Button>
-          ) : null}
         </div>
-      </div>
+      </ScrollArea>
 
       {readOnly ? null : <Composer detail={detail} composerRef={composerRef} />}
     </section>
@@ -372,5 +377,45 @@ function Composer({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The comments on one stage, in the stage view: each with Resolve. */
+export function StageComments({
+  detail,
+  comments,
+  readOnly,
+}: {
+  detail: StudioProjectDetail;
+  comments: readonly StudioComment[];
+  readOnly: boolean;
+}) {
+  const resolve = useResolveComment();
+  const open = comments.filter((comment) => comment.resolvedAt === null).length;
+  return (
+    <SectionCard
+      title="Comments"
+      note={open > 0 ? plural(open, "open comment", "open comments") : "All resolved"}
+      data-slot="stage-comments"
+    >
+      <ol aria-label="Comments on the stage" className="flex flex-col divide-y divide-divider">
+        {comments.map((comment) => (
+          <CommentItem
+            key={comment.id}
+            comment={comment}
+            label={null}
+            readOnly={readOnly || detail.project.status === "archived"}
+            pending={resolve.isPending && resolve.variables?.id === comment.id}
+            onSelectTarget={() => {}}
+            onResolve={(action) =>
+              resolve.mutate(
+                { id: comment.id, action },
+                { onError: (error) => toast.error(errorMessage(error)) },
+              )
+            }
+          />
+        ))}
+      </ol>
+    </SectionCard>
   );
 }

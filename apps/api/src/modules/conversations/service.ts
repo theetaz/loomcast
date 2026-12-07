@@ -6,6 +6,7 @@ import {
   IdSchema,
   type Message,
   type PostMessageRequest,
+  STUDIO_STAGE_BLOCK,
 } from "@loomcast/contracts";
 import {
   type ConversationRow,
@@ -224,6 +225,8 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
           throw notFound("Conversation not found.");
         }
 
+        // The stage the person was looking at, kept only in a project's conversation.
+        const stage = conversation.studioProjectId === null ? undefined : input.stage;
         const [inserted] = await tx
           .insert(messages)
           .values({
@@ -231,7 +234,10 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
             role: "user",
             authorUserId: input.userId,
             clientMessageId: input.clientMessageId,
-            content: { text: input.text },
+            content:
+              stage === undefined
+                ? { text: input.text }
+                : { text: input.text, blocks: [{ type: STUDIO_STAGE_BLOCK, stage }] },
           })
           .onConflictDoNothing({ target: [messages.conversationId, messages.clientMessageId] })
           .returning();
@@ -276,6 +282,8 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
             ...(conversation.studioProjectId === null
               ? {}
               : { studioProjectId: conversation.studioProjectId }),
+            // The step of the project the message is about, when one was selected.
+            ...(stage === undefined ? {} : { stage }),
           },
           workspaceId: conversation.workspaceId,
           conversationId: conversation.id,

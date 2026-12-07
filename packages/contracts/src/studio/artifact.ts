@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AssetSchema } from "../api/assets";
 import { IdSchema, TimestampSchema } from "../common";
+import { type ProgressStepKey, ProgressStepKeySchema } from "../pipeline/progress";
 import { ActorRefSchema } from "./actor";
 import { STUDIO_LIMITS } from "./limits";
 
@@ -39,6 +40,45 @@ export const STUDIO_SCRIPT_DRAFT_ROLE = "script.draft";
 export const STUDIO_SCRIPT_FINAL_ROLE = "script.final";
 
 /**
+ * Role prefixes and the pipeline stage their artifacts belong to. A role matches a prefix when it
+ * is the prefix itself or starts with it and a dot (`storyboard` and `storyboard.beats` alike).
+ */
+export const STUDIO_ARTIFACT_STAGE_PREFIXES: ReadonlyArray<readonly [string, ProgressStepKey]> = [
+  ["analysis", "research"],
+  ["research", "research"],
+  ["script", "script"],
+  ["storyboard", "script"],
+  ["voice", "voice"],
+  ["visuals", "visuals"],
+  ["look", "visuals"],
+  ["still", "visuals"],
+  ["render", "render"],
+  ["checks", "checks"],
+  ["reelcheck", "checks"],
+];
+
+/** The stage an artifact role belongs to by its prefix, or null when no prefix is known. */
+export function stageOfArtifactRole(role: string): ProgressStepKey | null {
+  for (const [prefix, stage] of STUDIO_ARTIFACT_STAGE_PREFIXES) {
+    if (role === prefix || role.startsWith(`${prefix}.`)) return stage;
+  }
+  return null;
+}
+
+/**
+ * The stage an artifact is filed under when its writer names none: the stage of the run it came
+ * from, else the stage its role belongs to (`stageOfArtifactRole`), else null.
+ */
+export function deriveArtifactStage(input: {
+  role: string;
+  runStage?: string | null | undefined;
+}): ProgressStepKey | null {
+  const fromRun = ProgressStepKeySchema.safeParse(input.runStage);
+  if (fromRun.success) return fromRun.data;
+  return stageOfArtifactRole(input.role);
+}
+
+/**
  * Whether a Chat session's token may add a text artifact with `role`: script versions and notes
  * (`notes.*`) only. Job tokens of a run and people are not limited by it.
  */
@@ -57,6 +97,12 @@ export const StudioArtifactSchema = z.object({
   sourceId: IdSchema.nullable(),
   kind: StudioArtifactKindSchema,
   role: z.string(),
+  /**
+   * The pipeline stage the artifact belongs to: the one its writer named, else the stage of its
+   * run, else the one its role implies (`deriveArtifactStage`). Null when none applies. Optional
+   * until every server sends it.
+   */
+  stage: ProgressStepKeySchema.nullable().optional(),
   title: z.string(),
   hasText: z.boolean(),
   /** UTF-8 size of the text, when it has text. */

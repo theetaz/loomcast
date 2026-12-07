@@ -121,6 +121,11 @@ export const ProducerChatPayloadSchema = z.object({
    * conversation; agents built before it ignore it.
    */
   studioProjectId: IdSchema.nullable().optional(),
+  /**
+   * In a project's conversation, the pipeline stage the person was looking at when they wrote,
+   * such as `research`. Absent when none was selected; agents built before it ignore it.
+   */
+  stage: ProgressStepKeySchema.optional(),
 });
 export type ProducerChatPayload = z.infer<typeof ProducerChatPayloadSchema>;
 

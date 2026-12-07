@@ -218,6 +218,13 @@
       "when": 1796554622489,
       "tag": "0030_add_studio_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796559966555,
+      "tag": "0031_add_artifact_stage",
+      "breakpoints": true
     }
   ]
 }

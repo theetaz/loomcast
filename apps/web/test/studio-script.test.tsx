@@ -22,7 +22,7 @@ async function openB2(options: { scripts?: boolean; stream?: boolean } = {}) {
     setup.studio.runs.push(seed.skill);
   }
   const stream = fakeStream(setup.db);
-  const view = renderApp(projectPath(ids.b2), setup.db, [], {
+  const view = renderApp(projectPath(ids.b2, "script"), setup.db, [], {
     createEventSource: options.stream ? stream.factory : null,
   });
   await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
@@ -53,16 +53,14 @@ function addDraft(db: MockDb, studio: ReturnType<typeof studioSetup>["studio"], 
 }
 
 describe("the Script card", () => {
-  it("sits between Outputs and Notes once there is an analysis, and not before", async () => {
+  it("shows on the Script stage, before the project's notes, and nowhere else", async () => {
     const { unmount } = await openB2({ scripts: false });
-    const main = document.querySelector("[data-slot=project-main]");
-    const titles = Array.from(main?.children ?? []).map((card) =>
-      card.getAttribute("aria-labelledby")
-        ? document.getElementById(card.getAttribute("aria-labelledby") ?? "")?.textContent
-        : null,
-    );
-    expect(titles.slice(-3)).toEqual(["Outputs", "Script", "Notes & files"]);
+    const view = document.querySelector<HTMLElement>("[data-slot=stage-view]");
+    expect(view).toHaveAttribute("data-stage", "script");
+    expect(within(view as HTMLElement).getByRole("region", { name: "Script" })).toBe(scriptCard());
     expect(within(scriptCard()).getByText(/No script yet/)).toBeVisible();
+    const content = document.querySelector("[data-slot=tabs-content]");
+    expect(content?.lastElementChild).toHaveAccessibleName(/^Notes & files/);
     unmount();
 
     const { db } = studioSetup();

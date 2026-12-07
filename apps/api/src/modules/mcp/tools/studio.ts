@@ -638,7 +638,12 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
         const artifact = await mapErrors(() =>
           scripts.createText(
             input.studioProjectId,
-            { role: input.role, title: input.title, text },
+            {
+              role: input.role,
+              ...(input.stage === undefined ? {} : { stage: input.stage }),
+              title: input.title,
+              text,
+            },
             actor,
           ),
         );
@@ -649,6 +654,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
         ...(input.runId === undefined ? {} : { runId: input.runId }),
         kind: input.kind,
         role: input.role,
+        ...(input.stage === undefined ? {} : { stage: input.stage }),
         title: input.title,
       };
       const added = await mapErrors(() =>

@@ -3,6 +3,8 @@ import {
   type ItemPreview,
   isRunnableTool,
   type PostFormat,
+  type ProgressStepKey,
+  ProgressStepKeySchema,
   STUDIO_LIMITS,
   STUDIO_REVIEW_LABEL,
   type StudioArtifact,
@@ -369,6 +371,9 @@ export function toStudioArtifact(
     sourceId: row.sourceId,
     kind: row.kind,
     role: row.role,
+    stage: ProgressStepKeySchema.safeParse(row.stage).success
+      ? (row.stage as ProgressStepKey)
+      : null,
     title: row.title,
     hasText: textBytes !== null,
     textBytes,

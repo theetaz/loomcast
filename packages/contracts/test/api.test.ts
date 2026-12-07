@@ -20,6 +20,7 @@ import {
   type PathParams,
   PostMessageRequestSchema,
   PostMessageResponseSchema,
+  type ProgressStepKey,
   type RouteBody,
   type RouteResponse,
   routes,
@@ -248,6 +249,7 @@ describe("routes", () => {
     expectTypeOf<RouteBody<"messages.post">>().toEqualTypeOf<{
       text: string;
       clientMessageId: string;
+      stage?: ProgressStepKey | undefined;
     }>();
     expectTypeOf<RouteBody<"auth.me">>().toEqualTypeOf<undefined>();
     expectTypeOf<RouteResponse<"auth.logout">>().toEqualTypeOf<undefined>();

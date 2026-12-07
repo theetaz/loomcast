@@ -220,7 +220,7 @@ describe("studio project runs", () => {
 
   it("shows the phase when a tool gives no fraction", async () => {
     const { db } = studioSetup();
-    renderApp(projectPath(ids.b2), db);
+    renderApp(projectPath(ids.b2, "research"), db);
     await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
     const row = runRow(ids.decodePhase);
     expect(within(row).getByText("transcribe 2/5")).toBeVisible();
@@ -255,14 +255,14 @@ describe("studio project runs", () => {
 
   it("offers Run again on a cancelled run and tags a recorded one", async () => {
     const { db } = studioSetup();
-    const first = renderApp(projectPath(ids.b2), db);
+    const first = renderApp(projectPath(ids.b2, "research"), db);
     await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
     const cancelled = runRow(ids.decodeCancelled);
     expect(within(cancelled).getByText("Cancelled")).toBeVisible();
     expect(within(cancelled).getByRole("button", { name: "Run again" })).toBeVisible();
     first.unmount();
 
-    renderApp(projectPath(ids.gears), db);
+    renderApp(projectPath(ids.gears, "research"), db);
     await screen.findByRole("heading", { level: 1, name: "Why gears have odd teeth" });
     expect(within(runRow(ids.analyzeRecorded)).getByText("recorded · Claude Code")).toBeVisible();
   });

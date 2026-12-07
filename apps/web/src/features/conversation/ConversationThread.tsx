@@ -1,4 +1,10 @@
-import type { Conversation, JobSummary, Message, Workspace } from "@loomcast/contracts";
+import type {
+  Conversation,
+  JobSummary,
+  Message,
+  ProgressStepKey,
+  Workspace,
+} from "@loomcast/contracts";
 import { Button } from "@loomcast/ui/components/button";
 import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -72,6 +78,10 @@ export interface ConversationThreadProps {
   store: ConversationStore;
   onConversationCreated: (conversation: Conversation) => void;
   composerRef: Ref<HTMLTextAreaElement>;
+  /** In a project's chat, the stage the owner is looking at; sent with each message. */
+  stage?: ProgressStepKey | undefined;
+  /** Shown when the thread has no messages yet. */
+  emptyDescription?: string;
 }
 
 /** One conversation: its messages, the streaming reply, the job status and the composer. */
@@ -81,6 +91,8 @@ export function ConversationThread({
   store,
   onConversationCreated,
   composerRef,
+  stage,
+  emptyDescription = "Ask the studio agent anything about this workspace. Replies stream in here.",
 }: ConversationThreadProps) {
   const queryClient = useQueryClient();
   const conversationId = conversation?.id ?? "";
@@ -155,7 +167,11 @@ export function ConversationThread({
         }
         const result = await api.request("messages.post", {
           params: { id: targetId },
-          body: { text: message.text, clientMessageId: message.clientMessageId },
+          body: {
+            text: message.text,
+            clientMessageId: message.clientMessageId,
+            ...(message.stage ? { stage: message.stage } : {}),
+          },
         });
         cacheMessage(queryClient, result.message);
         cacheJob(queryClient, result.job);
@@ -183,12 +199,13 @@ export function ConversationThread({
         status: "sending",
         createdAt: new Date().toISOString(),
         via,
+        ...(stage ? { stage } : {}),
       };
       store.addPending(message);
       scrollToBottom();
       void post(message);
     },
-    [conversationId, post, store, scrollToBottom],
+    [conversationId, post, store, scrollToBottom, stage],
   );
 
   /** A message the API never stored goes again with the same id, so it cannot be stored twice. */
@@ -237,7 +254,7 @@ export function ConversationThread({
         size="compact"
         icon={MessagesSquareIcon}
         title="No messages yet"
-        description="Ask the studio agent anything about this workspace. Replies stream in here."
+        description={emptyDescription}
         className="flex-1"
       />
     ) : (

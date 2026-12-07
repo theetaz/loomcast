@@ -8,6 +8,7 @@ import {
   type Message,
   PostMessageRequestSchema,
   routes,
+  STUDIO_STAGE_BLOCK,
   TERMINAL_JOB_STATUSES,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
@@ -297,7 +298,7 @@ export function createConversationHandlers(db: MockDb) {
       if (!conversation) return notFound();
       const parsed = PostMessageRequestSchema.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return apiError(400, "validation_failed", "Check the message.");
-      const { text, clientMessageId } = parsed.data;
+      const { text, clientMessageId, stage } = parsed.data;
 
       const existing = db.messages.find(
         (message) =>
@@ -320,7 +321,7 @@ export function createConversationHandlers(db: MockDb) {
         authorUserId: db.user.id,
         clientMessageId,
         jobId: job.id,
-        content: { text },
+        content: stage ? { text, blocks: [{ type: STUDIO_STAGE_BLOCK, stage }] } : { text },
         createdAt: job.createdAt,
       });
       db.jobs.push(job);

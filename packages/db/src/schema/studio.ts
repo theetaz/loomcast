@@ -290,6 +290,11 @@ export const studioArtifacts = pgTable(
     sourceId: uuid("source_id").references(() => studioSources.id, { onDelete: "set null" }),
     kind: studioArtifactKind("kind").notNull(),
     role: text("role").notNull(),
+    /**
+     * A `PROGRESS_STEPS` key: the stage the artifact belongs to. Set when it is written (named,
+     * else the run's stage, else the one its role implies); null when none applies.
+     */
+    stage: text("stage"),
     title: text("title").notNull(),
     text: text("text"),
     assetId: uuid("asset_id").references(() => assets.id, { onDelete: "cascade" }),
@@ -310,6 +315,10 @@ export const studioArtifacts = pgTable(
     check("studio_artifacts_content_ck", sql`(${t.text} is null) <> (${t.assetId} is null)`),
     check("studio_artifacts_role_ck", sql`length(${t.role}) between 1 and 80`),
     check("studio_artifacts_position_ck", sql`${t.position} >= 0`),
+    check(
+      "studio_artifacts_stage_ck",
+      sql`${t.stage} is null or ${t.stage} in (${inList(PROGRESS_STEPS)})`,
+    ),
   ],
 );
 

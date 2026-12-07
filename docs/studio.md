@@ -361,10 +361,69 @@ storyboard, then *the owner approves*, then voiceover, visuals and render. The r
 - **Live.** Every ask and decision publishes `studio.review.updated` with the review, then
   `studio.project.updated`.
 
-In the web app, a stage whose newest round is open wears an amber eye and ring on the stage strip
-("Needs your review"), its popover shows the newest round, and the Workspace tab opens with a
-review card per waiting stage: the summary, the outputs to open (a storyboard opens large), Approve,
-Request changes with a required note, and the stage's earlier rounds.
+In the web app, a stage whose newest round is open wears an amber eye on the stage map ("Needs
+your review") and is listed in the "Waiting for your review" banner over the map; a banner button
+opens that stage. The stage view shows its review card: the summary, the outputs to open (a
+storyboard opens large), Approve, Request changes with a required note, and the stage's earlier
+rounds. Once decided, the stage header shows the newest round in one line.
+
+## Stage map and stage view
+
+The project page draws the ten stages as a **stage map**: nodes on one line joined by connectors.
+A node shows the stage's status (done, active, failed, skipped, pending) or an amber eye while a
+review waits; the connector after a done or skipped stage is filled. The map is one tab stop (a
+`tablist`): the arrow keys, Home and End move the selection, and on a phone it scrolls sideways
+with the selected stage in view. The node of the project's current stage carries
+`aria-current="step"`.
+
+Selecting a node opens that stage under the map, on the Workspace tab, and puts it in the address
+as `?stage=<key>`. Without it the page opens on the stage of the artifact a copied `?artifact=`
+link names, else the first stage waiting for review, else the project's current stage.
+
+The **stage view** shows, in order:
+
+- **The header:** the stage's name and mark, Previous and Next, its status (a select, locked with
+  "Reported by content-machine" when a progress report sets it), its skill and tool, when it started
+  and finished, its newest decided review, its note (edited in place) and Comment, which aims the
+  Discussion composer at the stage.
+- **The review card**, while one waits on the stage.
+- **What the stage itself shows:** on Idea, how the project began (when and how it was started, the
+  recipe, its sources as links, the first message in the project's chat) and the brief; on
+  Research, the Sources card with every run and the run Outputs card; on Script, the Script card.
+- **Stage outputs:** the artifacts filed under the stage (see below), pinned first, drawn by kind
+  (documents as markdown, a storyboard as beat cards, images, players). Research leaves out run
+  outputs (the run Outputs card opens them) and Script leaves out script versions (the Script card
+  shows them).
+- **Runs** filed under the stage (`run.stage`), newest first, except on Research.
+- **Comments** on the stage (`target {type: "stage", id: <key>}`).
+
+A stage with nothing yet says in one line what will show there. The project's Notes & files card
+follows the stage view on every stage.
+
+### Artifact stage
+
+Every artifact carries a nullable `stage`. Whoever writes it may name one (`stage` on
+`studio.add_artifact`, `studio.artifacts.createText` and `studio.artifacts.createUpload`); when
+they do not, `deriveArtifactStage` in the contracts decides: the stage of the run it came from,
+else the stage its role implies (`analysis.*`, `research.*` → research; `script.*`, `storyboard*`
+→ script; `voice.*` → voice; `visuals.*`, `look.*`, `still.*` → visuals; `render.*` → render;
+`checks.*`, `reelcheck.*` → checks), else null. A final script copies its draft's stage. Migration
+`0031_add_artifact_stage` added the column and filled it with the same rule. Sources belong to
+Idea.
+
+## Project chat
+
+Every project has one conversation (`studio_projects.conversation_id`, started on first open by
+`POST /api/studio/projects/:id/conversation`), shared by every stage. From `lg` up it is the side
+column beside the tabs, sticky under the top bar at the viewport's height, with Discussion as its
+second view (Chat | Discussion); under `lg` both are tabs. The column's header names the open
+stage ("About Research").
+
+Each message posted to a project conversation may carry `stage`, the stage the owner has open. The
+API keeps it on the message as a `{type: "studio_stage", stage}` block, which the thread shows as a
+small "About: Research" chip, and sends it as `stage` in the `producer.chat` payload; other
+conversations ignore it. **Open in Chat** opens this same conversation on the Chat page rather than
+starting a new one.
 
 ## Storyboards
 
@@ -404,8 +463,8 @@ The viewer draws a compact timeline (each beat as wide as it is long; a click br
 view) and a grid of beat cards: the reference frame and our sketch side by side at the storyboard's
 shape, the time range, the voiceover line, the on-screen text, the shot, camera, environment and
 effects. The grid follows its container: one column on a phone, up to four in the large view, with
-the cards of a row stretched to the tallest. A storyboard opens from the Outputs card (with an
-"Open storyboard" button for the large view) and from a review card that lists it.
+the cards of a row stretched to the tallest. A storyboard opens from the Outputs and Stage outputs cards
+(with an "Open storyboard" button for the large view) and from a review card that lists it.
 
 ## Failures
 

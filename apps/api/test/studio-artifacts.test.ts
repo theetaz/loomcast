@@ -131,6 +131,64 @@ describe("files as project artifacts", () => {
     expect(next.artifact.position).toBe(1);
   });
 
+  it("files each artifact under a stage: named, the run's, else its role's", async () => {
+    const project = await createProject(h, workspaceId);
+    const source = await json<StudioSource>(
+      await call(h, "POST", `/api/studio/projects/${project.id}/sources`, { url: LINK }),
+    );
+    const studio = createStudioService({
+      ...h.deps,
+      runExecutor: {
+        async enqueue() {
+          const [job] = await h.db
+            .insert(jobs)
+            .values({ type: "tool.run", workspaceId, payload: {}, createdBy: h.userId })
+            .returning();
+          return { jobId: job?.id ?? null };
+        },
+        async cancel() {},
+      },
+    });
+    const run: StudioRun = await studio.runs.create(
+      { studioProjectId: project.id, tool: "cm.decode", sourceId: source.id, stage: "visuals" },
+      studioUser(h),
+    );
+    const add = (input: { role: string; runId?: string; stage?: "voice" }) =>
+      studio.artifacts.add(
+        { studioProjectId: project.id, kind: "document", title: input.role, text: "x", ...input },
+        studioUser(h),
+      );
+    expect((await add({ role: "decode.transcript", runId: run.id })).artifact.stage).toBe(
+      "visuals",
+    );
+    expect((await add({ role: "analysis.workflow" })).artifact.stage).toBe("research");
+    expect((await add({ role: "storyboard" })).artifact.stage).toBe("script");
+    expect((await add({ role: "decode.frames" })).artifact.stage).toBeNull();
+    expect((await add({ role: "analysis.notes", stage: "voice" })).artifact.stage).toBe("voice");
+
+    const text = await call(h, "POST", `/api/studio/projects/${project.id}/artifacts/text`, {
+      role: "notes.look",
+      title: "Look notes",
+      text: "Warm, low sun",
+      stage: "visuals",
+    });
+    expect(text.status).toBe(201);
+    expect((await json<StudioArtifact>(text)).stage).toBe("visuals");
+    const script = await call(h, "POST", `/api/studio/projects/${project.id}/artifacts/text`, {
+      role: "script.draft",
+      title: "Script",
+      text: "Line one",
+    });
+    expect((await json<StudioArtifact>(script)).stage).toBe("script");
+
+    const detail = await json<StudioProjectDetail>(
+      await call(h, "GET", `/api/studio/projects/${project.id}`),
+    );
+    expect(detail.artifacts.map((artifact) => artifact.stage).sort()).toEqual(
+      [null, "research", "script", "script", "visuals", "visuals", "voice"].sort(),
+    );
+  });
+
   it("refuses files over the cap or of another type, and unknown projects", async () => {
     const project = await createProject(h, workspaceId);
     const file = randomFile(1024);

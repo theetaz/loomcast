@@ -82,7 +82,7 @@ describe("New idea from this script", () => {
     const setup = studioSetup();
     const seed = studioRunsSeed(setup.workspace.id);
     setup.studio.artifacts.push(...seed.scripts);
-    const { user } = renderApp(projectPath(ids.b2), setup.db);
+    const { user } = renderApp(projectPath(ids.b2, "script"), setup.db);
     await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
     const script = screen.getByRole("region", { name: "Script" });
     await within(script).findByRole("region", { name: "Script v3" });

@@ -1,6 +1,8 @@
 import {
   type AssetMimeType,
+  deriveArtifactStage,
   IdSchema,
+  type ProgressStepKey,
   STUDIO_LIMITS,
   STUDIO_SCRIPT_DRAFT_ROLE,
   STUDIO_SCRIPT_FINAL_ROLE,
@@ -38,6 +40,8 @@ export interface AddArtifactInput {
   kind: StudioArtifactKind;
   /** Such as `analysis.workflow` or `decode.frames`. */
   role: string;
+  /** The stage it belongs to; default the run's stage, else the one its role implies. */
+  stage?: ProgressStepKey;
   title: string;
   /** The text of a document or data artifact, at most `STUDIO_LIMITS.artifactText` bytes. */
   text: string;
@@ -57,6 +61,8 @@ export interface UploadArtifactInput {
   kind?: StudioArtifactKind;
   /** Default `upload`. */
   role?: string;
+  /** The stage it belongs to; default the run's stage, else the one its role implies. */
+  stage?: ProgressStepKey;
   /** Default: the file name. */
   title?: string;
   filename: string;
@@ -278,6 +284,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
             sourceId: input.sourceId ?? run?.sourceId ?? null,
             kind: input.kind,
             role: input.role,
+            stage: input.stage ?? deriveArtifactStage({ role: input.role, runStage: run?.stage }),
             title: input.title,
             text: input.text,
             origin: input.origin ?? defaultOrigin(run, actor),
@@ -338,6 +345,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
             sourceId: input.sourceId ?? run?.sourceId ?? null,
             kind: input.kind ?? artifactKindOf(input.mime),
             role,
+            stage: input.stage ?? deriveArtifactStage({ role, runStage: run?.stage }),
             title: (input.title ?? input.filename).slice(0, STUDIO_LIMITS.artifactTitle),
             assetId: asset.id,
             origin: input.origin ?? defaultOrigin(run, actor),

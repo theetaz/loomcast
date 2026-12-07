@@ -103,14 +103,25 @@ async function open(options: { reviews?: StudioStageReview[]; path?: string; str
 const reviewCard = () => screen.getByRole("region", { name: "Needs your review: Script" });
 
 describe("stage reviews", () => {
-  it("marks the stage that waits for the owner on the strip", async () => {
-    await open({});
-    const strip = screen.getByRole("list", { name: "Stages" });
-    const script = within(strip).getByRole("button", { name: /^Script, .*needs your review$/ });
+  it("opens on the stage that waits for the owner, marked on the map and in the banner", async () => {
+    const { user, router } = await open({});
+    const map = screen.getByRole("tablist", { name: "Stages" });
+    const script = within(map).getByRole("tab", { name: /^Script, .*needs your review$/ });
     expect(script).toHaveAttribute("data-review", "requested");
-    expect(within(strip).getByRole("button", { name: /^Voice, / })).not.toHaveAttribute(
-      "data-review",
-    );
+    expect(script).toHaveAttribute("data-state", "review");
+    expect(script).toHaveAttribute("aria-selected", "true");
+    expect(within(map).getByRole("tab", { name: /^Voice, / })).not.toHaveAttribute("data-review");
+    expect(reviewCard()).toBeInTheDocument();
+
+    // The banner lists it and opens it from another stage.
+    await user.click(within(map).getByRole("tab", { name: "Idea, Done" }));
+    expect(
+      screen.queryByRole("region", { name: "Needs your review: Script" }),
+    ).not.toBeInTheDocument();
+    const banner = screen.getByRole("region", { name: "Waiting for your review" });
+    await user.click(within(banner).getByRole("button", { name: /Script/ }));
+    expect(router.state.location.search).toMatchObject({ stage: "script" });
+    expect(await screen.findByRole("region", { name: "Needs your review: Script" })).toBeVisible();
   });
 
   it("shows the review card with the summary, the outputs and the earlier rounds", async () => {
@@ -141,10 +152,13 @@ describe("stage reviews", () => {
       path: `/api/studio/reviews/${REVIEW_ID}/approve`,
       body: {},
     });
-    const strip = screen.getByRole("list", { name: "Stages" });
+    const map = screen.getByRole("tablist", { name: "Stages" });
     await waitFor(() =>
-      expect(within(strip).getByRole("button", { name: "Script, Done" })).toBeInTheDocument(),
+      expect(within(map).getByRole("tab", { name: "Script, Done" })).toBeInTheDocument(),
     );
+    expect(
+      screen.queryByRole("region", { name: "Waiting for your review" }),
+    ).not.toBeInTheDocument();
   });
 
   it("asks for changes only with a note, and shows the decision on the stage", async () => {
@@ -170,16 +184,18 @@ describe("stage reviews", () => {
       body: { note: "Cut beat 2." },
     });
 
-    const strip = screen.getByRole("list", { name: "Stages" });
-    await user.click(within(strip).getByRole("button", { name: "Script, Active" }));
-    const popover = await screen.findByRole("dialog", { name: "Script stage" });
-    const latest = popover.querySelector("[data-slot=stage-review-latest]");
-    expect(latest).toHaveTextContent("Changes requested· round 2");
+    const map = screen.getByRole("tablist", { name: "Stages" });
+    await waitFor(() =>
+      expect(within(map).getByRole("tab", { name: "Script, Active" })).toBeInTheDocument(),
+    );
+    const header = screen.getByRole("region", { name: "Script stage" });
+    const latest = header.querySelector("[data-slot=stage-review-latest]");
+    expect(latest).toHaveTextContent("Changes requested · round 2");
     expect(latest).toHaveTextContent(": Cut beat 2.");
   });
 
   it("shows a review asked for while the page is open, over the live stream", async () => {
-    const { db, studio } = await open({ reviews: [], stream: true });
+    const { db, studio, user } = await open({ reviews: [], stream: true });
     expect(
       screen.queryByRole("region", { name: "Needs your review: Script" }),
     ).not.toBeInTheDocument();
@@ -189,6 +205,9 @@ describe("stage reviews", () => {
       type: "studio.review.updated",
       payload: { workspaceId: studio.projects[0]?.workspaceId ?? "", review: asked },
     });
+    // The page stays on the stage it was on; the banner says what waits.
+    const banner = await screen.findByRole("region", { name: "Waiting for your review" });
+    await user.click(within(banner).getByRole("button", { name: /Script/ }));
     expect(
       await screen.findByRole("region", { name: "Needs your review: Script" }),
     ).toBeInTheDocument();

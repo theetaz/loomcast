@@ -37,7 +37,7 @@ async function openFailed() {
   const setup = studioSetup();
   const seed = studioRunsSeed(setup.workspace.id);
   setup.studio.runs.push(...Object.values(seed.failed), seed.withWarnings);
-  const view = renderApp(projectPath(ids.b2), setup.db);
+  const view = renderApp(projectPath(ids.b2, "research"), setup.db);
   await screen.findByRole("heading", { level: 1, name: "B-2 Spirit build ladder" });
   return { ...setup, ...view, seed };
 }

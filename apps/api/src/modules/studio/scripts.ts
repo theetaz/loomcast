@@ -1,5 +1,6 @@
 import {
   type CreateStudioTextArtifactRequest,
+  deriveArtifactStage,
   isChatArtifactRole,
   STUDIO_LIMITS,
   STUDIO_SCRIPT_DRAFT_ROLE,
@@ -137,6 +138,7 @@ export function createScriptsService(ctx: StudioContext): ScriptsService {
             sourceId: run?.sourceId ?? null,
             kind: "document",
             role: input.role,
+            stage: input.stage ?? deriveArtifactStage({ role: input.role, runStage: run?.stage }),
             title: input.title,
             text: input.text,
             origin: run !== null ? "run" : actor.kind === "user" ? "user" : "agent",
@@ -181,6 +183,7 @@ export function createScriptsService(ctx: StudioContext): ScriptsService {
             sourceId: draft.sourceId,
             kind: "document",
             role: STUDIO_SCRIPT_FINAL_ROLE,
+            stage: draft.stage ?? "script",
             title: `${draft.title} (final)`.slice(0, STUDIO_LIMITS.artifactTitle),
             text: draft.text,
             origin: actor.kind === "user" ? "user" : "agent",

@@ -8,7 +8,7 @@ import { ids, projectPath, studioSetup } from "./support/studio";
 
 const original = window.matchMedia;
 
-/** A window at least `lg` wide, where Discussion is a column beside the cards. */
+/** A window at least `lg` wide, where Discussion shares the side column with Chat. */
 function wideWindow() {
   window.matchMedia = (query: string) =>
     ({
@@ -29,6 +29,8 @@ describe("studio project discussion", () => {
   async function openTunnel(db: ReturnType<typeof studioSetup>["db"]) {
     const view = renderApp(projectPath(ids.tunnel), db);
     await screen.findByRole("heading", { level: 1, name: "How a hole becomes a tunnel" });
+    // The side column opens on the project's chat; Discussion is its second view.
+    await view.user.click(screen.getByRole("radio", { name: "Discussion" }));
     return view;
   }
 
@@ -95,6 +97,7 @@ describe("studio project discussion", () => {
       ),
     ]);
     await screen.findByRole("heading", { level: 1, name: "How a hole becomes a tunnel" });
+    await view.user.click(screen.getByRole("radio", { name: "Discussion" }));
     await view.user.type(composer(), "Does this send?");
     await view.user.click(within(discussion()).getByRole("button", { name: "Send" }));
     expect(await within(discussion()).findByRole("alert")).toHaveTextContent(/^Not sent\./);
