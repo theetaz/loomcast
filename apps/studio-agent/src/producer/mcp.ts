@@ -28,6 +28,7 @@ export const PRODUCER_JOB_TYPES = [
   "producer.chat_shell",
   "kb.analyze_reference",
   "kb.competitor_report",
+  "research.refine_ideas",
   "content.write_script",
   "content.storyboard",
   "content.revise",
@@ -170,6 +171,8 @@ export const MCP_TOOL_ALLOW_LIST = {
   "producer.chat_shell": CHAT_TOOLS,
   "kb.analyze_reference": ["kb.search", "kb.get", "workspace.get"],
   "kb.competitor_report": ["kb.search", "kb.get", "workspace.get"],
+  // Everything is in the prompt: no MCP server at all.
+  "research.refine_ideas": [],
   "content.write_script": PRODUCTION_READS,
   "content.storyboard": PRODUCTION_READS,
   "content.revise": PRODUCTION_READS,

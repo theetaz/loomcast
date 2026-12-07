@@ -47,6 +47,10 @@ const optionalHandlers: readonly OptionalHandler[] = [
     async () => (await import("./kb-competitor-report")).createKbCompetitorReportHandler,
   ),
   optionalHandler(
+    "research.refine_ideas",
+    async () => (await import("./research-refine-ideas")).createResearchRefineIdeasHandler,
+  ),
+  optionalHandler(
     "content.write_script",
     async () => (await import("./content-write-script")).createContentWriteScriptHandler,
   ),
