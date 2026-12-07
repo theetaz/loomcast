@@ -9,7 +9,7 @@ function tabs() {
 }
 
 describe("research area", () => {
-  it("opens on Landscape under Plan, with a tab for each view", async () => {
+  it("opens on Ideas under Plan, with a tab for each view", async () => {
     const { db } = researchSetup();
     renderApp(researchBase, db);
 
@@ -20,13 +20,15 @@ describe("research area", () => {
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
     ).toEqual([
+      // Today's open ideas.
+      expect.stringMatching(/^Ideas/),
       "Landscape",
       // Tracked pages (active and paused) and their listed posts; queued and running tasks.
       expect.stringMatching(/^Pages/),
       expect.stringMatching(/^Posts/),
       expect.stringMatching(/^Activity/),
     ]);
-    expect(within(list).getByRole("tab", { name: "Landscape" })).toHaveAttribute(
+    expect(within(list).getByRole("tab", { name: /^Ideas/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -72,11 +74,15 @@ describe("research area", () => {
     await waitFor(() => expect(currentPath(router)).toBe(`${researchBase}/activity`));
 
     await user.click(within(tabs()).getByRole("tab", { name: "Landscape" }));
+    await waitFor(() => expect(currentPath(router)).toBe(`${researchBase}/landscape`));
+
+    await user.click(within(tabs()).getByRole("tab", { name: /^Ideas/ }));
     await waitFor(() => expect(currentPath(router)).toBe(researchBase));
   });
 
   it("names each tab's address, the posts list by path", () => {
-    expect(researchTabPath(RESEARCH_WORKSPACE_SLUG, "landscape")).toBe(researchBase);
+    expect(researchTabPath(RESEARCH_WORKSPACE_SLUG, "ideas")).toBe(researchBase);
+    expect(researchTabPath(RESEARCH_WORKSPACE_SLUG, "landscape")).toBe(`${researchBase}/landscape`);
     expect(researchTabPath(RESEARCH_WORKSPACE_SLUG, "posts")).toBe(`${researchBase}/posts`);
   });
 

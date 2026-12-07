@@ -4,8 +4,8 @@ import type { ResearchLengthBucket } from "@loomcast/contracts";
 // and join the route tree with it; their addresses are fixed by the spec (5a), so the rest of
 // Research links to them by path.
 
-/** The tabs of Research, in their order. Patterns arrives with the graph (phase 4). */
-export const RESEARCH_TABS = ["landscape", "pages", "posts", "activity"] as const;
+/** The tabs of Research, in their order; Research opens on Ideas. Patterns arrives with the graph. */
+export const RESEARCH_TABS = ["ideas", "landscape", "pages", "posts", "activity"] as const;
 export type ResearchTab = (typeof RESEARCH_TABS)[number];
 
 function query(search: Readonly<Record<string, string | number | boolean | undefined>> = {}) {
@@ -17,9 +17,9 @@ function query(search: Readonly<Record<string, string | number | boolean | undef
   return text ? `?${text}` : "";
 }
 
-/** `/w/<workspace>/research`, or one of its tabs. */
+/** `/w/<workspace>/research` (Ideas), or one of its other tabs. */
 export function researchTabPath(workspace: string, tab: ResearchTab): string {
-  return tab === "landscape" ? `/w/${workspace}/research` : `/w/${workspace}/research/${tab}`;
+  return tab === "ideas" ? `/w/${workspace}/research` : `/w/${workspace}/research/${tab}`;
 }
 
 /** A page's profile; `legacyScan` opens an old competitor scan beside it. */

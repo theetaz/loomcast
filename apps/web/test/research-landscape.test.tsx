@@ -90,14 +90,14 @@ describe("the map's geometry", () => {
 describe("landscape", () => {
   it("maps tracked pages with a legend, a table and a ring for recent breakouts", async () => {
     const { db, seed } = researchSetup();
-    renderApp(researchBase, db);
+    renderApp(`${researchBase}/landscape`, db);
 
     const map = await screen.findByRole("figure", {
       name: "Pages by relevance to the niche and median views",
     });
     const tiktok = within(map).getByRole("link", { name: /^@mildly\.elsewhere \(TikTok\)/ });
     expect(tiktok).toHaveAccessibleName(
-      "@mildly.elsewhere (TikTok): Relevance 91 · median views 17K · 412K followers",
+      "@mildly.elsewhere (TikTok): Relevance 91 · median views 17K · 412K followers · in today's ideas",
     );
     expect(tiktok).toHaveAttribute("data-ring");
     // Pages without relevance or views are not drawn; archived and suggested pages never are.
@@ -122,6 +122,7 @@ describe("landscape", () => {
       "Threads",
       "X",
       "Ring: breakout in the last 14 days",
+      "In today's ideas",
       "Size: followers",
     ]);
 
@@ -139,7 +140,7 @@ describe("landscape", () => {
 
   it("switches the axis up the map", async () => {
     const { db } = researchSetup();
-    const { user } = renderApp(researchBase, db);
+    const { user } = renderApp(`${researchBase}/landscape`, db);
     await screen.findByRole("figure", { name: /median views/ });
 
     await user.click(screen.getByRole("radio", { name: "Breakout rate" }));
@@ -147,14 +148,14 @@ describe("landscape", () => {
       name: "Pages by relevance to the niche and breakout rate",
     });
     expect(within(map).getByRole("link", { name: /^@mildly\.elsewhere/ })).toHaveAccessibleName(
-      "@mildly.elsewhere (TikTok): Relevance 91 · breakout rate 23% · 412K followers",
+      "@mildly.elsewhere (TikTok): Relevance 91 · breakout rate 23% · 412K followers · in today's ideas",
     );
     expect(screen.getByRole("columnheader", { name: "Breakout rate" })).toBeVisible();
   });
 
   it("shows a page's card on focus and opens the page with Enter", async () => {
     const { db, seed } = researchSetup();
-    const { router } = renderApp(researchBase, db);
+    const { router } = renderApp(`${researchBase}/landscape`, db);
     const map = await screen.findByRole("figure", { name: /median views/ });
     const bubble = within(map).getByRole("link", { name: /^@animagraffs/ });
 
@@ -166,23 +167,29 @@ describe("landscape", () => {
     );
   });
 
-  it("lists what to study first and what moved this week", async () => {
+  it("lists today's ideas and what moved this week, and rings the ideas' pages", async () => {
     const { db, seed } = researchSetup();
-    renderApp(researchBase, db);
+    renderApp(`${researchBase}/landscape`, db);
 
-    const study = await screen.findByRole("list", { name: "Study first" });
-    const rows = within(study).getAllByRole("listitem");
-    expect(
-      within(rows[0] as HTMLElement).getByRole("link", { name: "@animagraffs (YouTube)" }),
-    ).toBeVisible();
-    expect(rows[0]).toHaveTextContent("Relevance 84 · median 310K");
-    const tiktok = rows.find((row) => row.textContent?.includes("@mildly.elsewhere"));
-    expect(tiktok).toHaveTextContent("Relevance 91 · median 17K · breakout on Nov 25, 2026");
-    expect(
-      within(tiktok as HTMLElement).getByRole("link", {
-        name: /Last breakout of @mildly.elsewhere, 47×/,
-      }),
-    ).toHaveAttribute("href", `${researchBase}/posts/${seed.posts.done.id}`);
+    const ideas = await screen.findByRole("list", { name: "Today's ideas" });
+    const rows = within(ideas).getAllByRole("listitem");
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
+      "How a car engine works",
+      "How a nuclear power plant makes electricity",
+      "What happens if an elevator cable snaps",
+    ]);
+    expect(rows[0]).toHaveTextContent("Proven + trending");
+    expect(within(rows[0] as HTMLElement).getByRole("link")).toHaveAttribute("href", researchBase);
+
+    // The pages behind today's proven ideas are ringed on the map.
+    const map = await screen.findByRole("figure", {
+      name: "Pages by relevance to the niche and median views",
+    });
+    const ringed = within(map)
+      .getAllByRole("link")
+      .filter((link) => link.hasAttribute("data-in-ideas"));
+    expect(ringed.length).toBeGreaterThan(0);
+    expect(screen.getByText("In today's ideas")).toBeVisible();
 
     const week = screen.getByRole("list", { name: "This week" });
     expect(
@@ -205,11 +212,11 @@ describe("landscape", () => {
 
   it("keeps the two columns level", async () => {
     const { db } = researchSetup();
-    renderApp(researchBase, db);
-    await screen.findByRole("list", { name: "Study first" });
+    renderApp(`${researchBase}/landscape`, db);
+    await screen.findByRole("list", { name: "Today's ideas" });
     const grid = document.querySelector("[data-slot='landscape-grid']");
     expect(grid).toHaveClass("items-stretch", "lg:grid-cols-[minmax(0,1fr)_22rem]");
-    const study = screen.getByRole("region", { name: "Study first" });
+    const study = screen.getByRole("region", { name: "Today's ideas" });
     expect(study).toHaveClass("h-full", "lg:absolute", "lg:inset-0");
     expect(screen.getByRole("region", { name: "Landscape" })).toHaveClass("h-full");
     expect(document.querySelector("[data-slot='landscape-map']")).toHaveClass(
@@ -220,7 +227,7 @@ describe("landscape", () => {
 
   it("starts an empty workspace with its niche and its first page", async () => {
     const { db } = researchSetup({ empty: true });
-    renderApp(researchBase, db);
+    renderApp(`${researchBase}/landscape`, db);
     expect(await screen.findByRole("region", { name: "Start with your niche" })).toBeVisible();
     expect(screen.getByText("Add your first page")).toBeVisible();
   });

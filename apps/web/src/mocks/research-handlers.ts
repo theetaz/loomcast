@@ -46,6 +46,7 @@ import {
   mockResearchUsage,
   researchSeed,
 } from "./research";
+import { seedIdeas } from "./research-ideas-handlers";
 
 // The mock API of Research (spec 9a) over the fixtures in `research.ts`: the niche, the
 // landscape, pages with their profile, the posts a page profile lists, tasks, scans and usage.
@@ -153,6 +154,14 @@ export function seedResearch(db: MockDb, workspaceId: string, seed: MockResearch
   store.events.push(...seed.events);
   store.usage.set(workspaceId, seed.usage);
   store.thisWeek.set(workspaceId, seed.landscape.thisWeek);
+  // Today's ideas, from the strongest posts.
+  seedIdeas(
+    db,
+    workspaceId,
+    Object.values(seed.posts)
+      .filter((post) => (post.outlierScore ?? 0) >= 3)
+      .sort((a, b) => (b.outlierScore ?? 0) - (a.outlierScore ?? 0)),
+  );
   return store;
 }
 

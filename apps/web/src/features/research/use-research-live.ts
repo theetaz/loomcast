@@ -6,6 +6,7 @@ import {
 } from "@loomcast/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLiveEvent, useLiveReconnect } from "@/lib/live";
+import { ideasKeys } from "./ideas/queries";
 import { cachePage, researchKeys } from "./queries";
 
 /**
@@ -61,6 +62,11 @@ export function useResearchLive(workspaceId: string) {
   useLiveEvent("research.usage.changed", ({ payload }) => {
     if (!mine(payload.workspaceId)) return;
     queryClient.setQueryData<ResearchUsage>(researchKeys.usage(workspaceId), payload.usage);
+  });
+
+  useLiveEvent("research.ideas.updated", ({ payload }) => {
+    if (!mine(payload.workspaceId)) return;
+    void queryClient.invalidateQueries({ queryKey: ideasKeys.all(workspaceId) });
   });
 
   // Events may have been missed while the stream was down.

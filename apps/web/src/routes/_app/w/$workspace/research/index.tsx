@@ -1,26 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LandscapeTab } from "@/features/research/landscape/LandscapeTab";
+import { IdeasTab } from "@/features/research/ideas/IdeasTab";
 import { AddPageButton } from "@/features/research/pages/PagesTab";
 import { ResearchShell } from "@/features/research/shell/ResearchShell";
 import { WorkspacePage } from "@/features/workspace/WorkspaceLayout";
 
 export const Route = createFileRoute("/_app/w/$workspace/research/")({
-  component: LandscapeRoute,
+  component: IdeasRoute,
 });
 
-/** Research > Landscape: the map of pages, "Study first" and what changed this week. */
-function LandscapeRoute() {
+/** Research > Ideas, where Research opens: today's best ideas for the next videos. */
+function IdeasRoute() {
   return (
     <WorkspacePage title="Research">
       {(workspace) => (
         <ResearchShell
           workspace={workspace}
-          tab="landscape"
+          tab="ideas"
           actions={
             workspace.status === "active" ? <AddPageButton workspaceId={workspace.id} /> : null
           }
         >
-          <LandscapeTab
+          <IdeasTab
             workspace={workspace}
             addPage={<AddPageButton workspaceId={workspace.id} variant="outline" />}
           />
