@@ -1,4 +1,5 @@
 import type { ResearchIdeasResponse, ResearchLandscape } from "@loomcast/contracts";
+import { ScrollArea } from "@loomcast/ui/components/scroll-area";
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import { cn } from "@loomcast/ui/lib/cn";
@@ -13,8 +14,8 @@ export const PANEL_IDEAS = 5;
 
 /**
  * The right column of Landscape: today's best ideas (each linking to the Ideas tab), then what
- * moved this week. The card stretches to the map's height (`h-full`); the week's list takes the
- * rest and scrolls.
+ * moved this week. The card stretches to the map's height (`h-full`) and its content scrolls
+ * inside it, so the two columns end level.
  */
 export function TodayIdeas({
   ideas,
@@ -40,50 +41,58 @@ export function TodayIdeas({
         </HrefLink>
       }
       className={cn("h-full", className)}
-      contentClassName="flex min-h-0 flex-1 flex-col gap-4"
+      contentClassName="flex min-h-0 flex-1 flex-col"
     >
-      {ideas === undefined ? (
-        <div aria-hidden="true" className="flex flex-col gap-3">
-          {Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-10 w-full" />
-          ))}
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-4">
+          {ideas === undefined ? (
+            <div aria-hidden="true" className="flex flex-col gap-3">
+              {Array.from({ length: 3 }, (_, index) => (
+                <Skeleton key={index} className="h-10 w-full" />
+              ))}
+            </div>
+          ) : open.length === 0 ? (
+            <p className="text-pretty text-muted-foreground text-sm">
+              {ideas.run === null
+                ? "Today's ideas show here after the daily run: topics several of your pages broke out with, and what is trending in your niche."
+                : "No idea cleared the bar today."}{" "}
+              <HrefLink href={ideasPath} className="text-primary hover:underline">
+                {ideas.run === null ? "Run it now" : "See why"}
+              </HrefLink>
+            </p>
+          ) : (
+            <ol aria-label="Today's ideas" className="flex flex-col gap-3">
+              {open.map((idea) => (
+                <li key={idea.id} className="flex min-w-0 items-start gap-2.5">
+                  <span className="mt-0.5 w-5 shrink-0 text-muted-foreground text-xs tabular-nums">
+                    #{idea.rank}
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <HrefLink
+                      href={ideasPath}
+                      className="line-clamp-2 font-medium text-foreground text-sm hover:underline"
+                    >
+                      {idea.title}
+                    </HrefLink>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs tabular-nums">
+                      <IdeaTypeBadge type={idea.type} />
+                      {ideaNumbers(idea).slice(0, 2).join(" · ")}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-semibold text-foreground text-sm tabular-nums">
+                    {Math.round(idea.score)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <ThisWeek
+            landscape={landscape}
+            workspaceSlug={workspaceSlug}
+            title="What moved this week"
+          />
         </div>
-      ) : open.length === 0 ? (
-        <p className="text-pretty text-muted-foreground text-sm">
-          {ideas.run === null
-            ? "Today's ideas show here after the daily run: topics several of your pages broke out with, and what is trending in your niche."
-            : "No idea cleared the bar today."}{" "}
-          <HrefLink href={ideasPath} className="text-primary hover:underline">
-            {ideas.run === null ? "Run it now" : "See why"}
-          </HrefLink>
-        </p>
-      ) : (
-        <ol aria-label="Today's ideas" className="flex flex-col gap-3">
-          {open.map((idea) => (
-            <li key={idea.id} className="flex min-w-0 items-start gap-2.5">
-              <span className="mt-0.5 w-5 shrink-0 text-muted-foreground text-xs tabular-nums">
-                #{idea.rank}
-              </span>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <HrefLink
-                  href={ideasPath}
-                  className="line-clamp-2 font-medium text-foreground text-sm hover:underline"
-                >
-                  {idea.title}
-                </HrefLink>
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs tabular-nums">
-                  <IdeaTypeBadge type={idea.type} />
-                  {ideaNumbers(idea).slice(0, 2).join(" · ")}
-                </span>
-              </div>
-              <span className="shrink-0 font-semibold text-foreground text-sm tabular-nums">
-                {Math.round(idea.score)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <ThisWeek landscape={landscape} workspaceSlug={workspaceSlug} title="What moved this week" />
+      </ScrollArea>
     </SectionCard>
   );
 }
