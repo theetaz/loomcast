@@ -96,7 +96,7 @@ export function mockIdeas(
     views: post.views,
     outlier: post.outlierScore,
     postedAt: post.postedAt,
-    coverUrl: null,
+    coverUrl: post.thumbnailUrl ?? post.coverUrl,
   }));
   const thread = (id: string, community: string, title: string, score: number) => ({
     kind: "thread" as const,

@@ -163,7 +163,10 @@ export const ResearchIdeaPostEvidenceSchema = z.object({
   views: count.nullable(),
   outlier: z.number().min(0).nullable(),
   postedAt: TimestampSchema.nullable(),
-  /** A short-lived signed cover frame, filled in when read; null before an extraction kept one. */
+  /**
+   * A short-lived signed picture, filled in when read: the post's stored thumbnail, else the cover
+   * frame its extraction kept; null while it has neither.
+   */
   coverUrl: z.string().nullable(),
 });
 export type ResearchIdeaPostEvidence = z.infer<typeof ResearchIdeaPostEvidenceSchema>;

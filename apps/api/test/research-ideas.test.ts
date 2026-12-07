@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import {
+  assets,
   jobs,
   researchAccounts,
   researchIdeaRuns,
@@ -11,6 +13,7 @@ import { createTestDb, type TestDb } from "@loomcast/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { transaction } from "../src/lib/db";
+import { createS3Storage } from "../src/lib/storage/s3";
 import { nextRunAt } from "../src/modules/research/ideas/service";
 import type { FetchLike } from "../src/modules/research/ideas/sources";
 import {
@@ -20,6 +23,7 @@ import {
   redditThreads,
 } from "../src/modules/research/ideas/sources";
 import { type ResearchHarness, researchHarness, T0 } from "./research-support";
+import { fakeStorageTarget, type StorageTarget } from "./storage-support";
 
 const DAY = 24 * 60 * 60_000;
 const HOUR = 60 * 60_000;
@@ -147,6 +151,7 @@ describe("idea sources", () => {
 // The service
 
 let testDb: TestDb;
+let target: StorageTarget;
 let h: ResearchHarness;
 let hnHits: Record<string, unknown>[] = [];
 const fetched: string[] = [];
@@ -159,12 +164,15 @@ const fakeFetch: FetchLike = async (url) => {
 
 beforeAll(async () => {
   testDb = await createTestDb();
+  target = await fakeStorageTarget();
   h = await researchHarness(testDb.db, {
+    storage: createS3Storage(target.config),
     overrides: { ideas: { fetch: fakeFetch, wait: noWait, reddit: null } },
   });
 });
 
 afterAll(async () => {
+  await target.close();
   await testDb.drop();
 });
 
@@ -207,6 +215,30 @@ async function video(accountId: string, caption: string, outlier: number, daysAg
   return row;
 }
 
+/** A stored thumbnail of `videoId`, as the `research.media` backfill keeps it. */
+async function storeThumbnail(videoId: string) {
+  const name = `thumb-${videoId}`;
+  const [asset] = await testDb.db
+    .insert(assets)
+    .values({
+      workspaceId: h.workspaceId,
+      kind: "research_media",
+      status: "ready",
+      bucket: target.config.bucket,
+      storageKey: `research/media/${name}.jpg`,
+      filename: `${name}.jpg`,
+      mime: "image/jpeg",
+      bytes: 2_048,
+      sha256: createHash("sha256").update(name).digest("hex"),
+    })
+    .returning({ id: assets.id });
+  if (asset === undefined) throw new Error("no asset");
+  await testDb.db
+    .update(researchVideos)
+    .set({ thumbnailAssetId: asset.id, thumbnailStatus: "stored" })
+    .where(eq(researchVideos.id, videoId));
+}
+
 async function runIdeas() {
   const run = await h.research.ideas.runNow(h.workspaceId, h.actor);
   await h.research.idle();
@@ -229,7 +261,8 @@ describe("the daily ideas", () => {
     const a = await page("engine.lab");
     const b = await page("motor.facts");
     const c = await page("gear.heads");
-    await video(a.id, "How a car engine works, piston by piston", 40);
+    const engine = await video(a.id, "How a car engine works, piston by piston", 40);
+    await storeThumbnail(engine.id);
     await video(b.id, "The car engine explained: pistons and crankshaft", 25);
     await video(c.id, "Inside a car engine in 60 seconds", 15);
     await video(a.id, "How a nuclear reactor makes steam", 30, 2);
@@ -289,6 +322,15 @@ describe("the daily ideas", () => {
     };
     expect(payload.candidates.map((candidate) => candidate.id)).toEqual(["c1", "c2"]);
     expect(payload.niche.exclusions).toEqual(["politics"]);
+
+    // A post with a stored thumbnail shows it; one without either picture shows none.
+    const posts = ideas.flatMap((idea) =>
+      idea.evidence.flatMap((item) => (item.kind === "post" ? [item] : [])),
+    );
+    const stored = posts.find((item) => item.caption?.startsWith("How a car engine works"));
+    expect(stored?.coverUrl).toContain(target.config.endpoint);
+    expect(stored?.coverUrl).toContain("research/media/");
+    expect(posts.filter((item) => item.coverUrl === null).length).toBeGreaterThan(0);
   });
 
   it("refuses a second run while one collects", async () => {

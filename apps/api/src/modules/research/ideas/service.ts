@@ -51,7 +51,6 @@ import { toStudioProjects } from "../../studio/mappers";
 import { archivedWorkspace, isId, type ResearchContext } from "../context";
 import { postedOrSeen } from "../mappers";
 import { loadNiche } from "../niche";
-import { frameUrl } from "../posts";
 import { addDays, localTime, nextLocalMidnight } from "../time";
 import {
   type IdeaPost,
@@ -411,7 +410,10 @@ export function createIdeasService(ctx: ResearchContext, deps: IdeasDeps = {}): 
     });
   }
 
-  /** Signed cover URLs for the posts of these ideas, from their intel's cover frame. */
+  /**
+   * Signed picture URLs for the posts of these ideas: the post's stored thumbnail, else the cover
+   * frame its extraction kept.
+   */
   async function withCovers(executor: Executor, ideas: ResearchIdea[]): Promise<ResearchIdea[]> {
     const ids = [
       ...new Set(
@@ -422,12 +424,19 @@ export function createIdeasService(ctx: ResearchContext, deps: IdeasDeps = {}): 
     ];
     if (ids.length === 0) return ideas;
     const rows = await executor
-      .select({ videoId: researchPostIntel.videoId, coverAssetId: researchPostIntel.coverAssetId })
-      .from(researchPostIntel)
-      .where(inArray(researchPostIntel.videoId, ids));
+      .select({
+        videoId: researchVideos.id,
+        thumbnailAssetId: researchVideos.thumbnailAssetId,
+        coverAssetId: researchPostIntel.coverAssetId,
+      })
+      .from(researchVideos)
+      .leftJoin(researchPostIntel, eq(researchPostIntel.videoId, researchVideos.id))
+      .where(inArray(researchVideos.id, ids));
     const urls = new Map<string, string | null>();
     await Promise.all(
-      rows.map(async (row) => urls.set(row.videoId, await frameUrl(ctx, row.coverAssetId))),
+      rows.map(async (row) =>
+        urls.set(row.videoId, await ctx.sign(row.thumbnailAssetId ?? row.coverAssetId)),
+      ),
     );
     return ideas.map((idea) => ({
       ...idea,
