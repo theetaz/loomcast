@@ -358,11 +358,18 @@ function NoIdeas({
 export function IdeasTab({
   workspace,
   addPage,
+  day: shownDay,
+  onDay,
 }: {
   workspace: Pick<Workspace, "id" | "slug">;
   addPage?: ReactNode;
+  /** The day shown (null for today), when the page's address holds it; kept here otherwise. */
+  day?: string | null;
+  onDay?: (day: string | null) => void;
 }) {
-  const [day, setDay] = useState<string | null>(null);
+  const [ownDay, setOwnDay] = useState<string | null>(null);
+  const day = shownDay !== undefined ? shownDay : ownDay;
+  const setDay = onDay ?? setOwnDay;
   const [type, setType] = useState<TypeFilter>("all");
   const [status, setStatus] = useState<StatusFilter>("open");
   const ideas = useQuery(ideasQueryOptions(workspace.id, day));

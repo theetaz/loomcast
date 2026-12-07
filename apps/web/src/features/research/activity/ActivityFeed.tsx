@@ -40,7 +40,7 @@ import { devicesCapacityQueryOptions } from "@/features/devices/queries";
 import { useLiveEvent, useLiveReconnect } from "@/lib/live";
 import { PageAvatar } from "../pages/PageBits";
 import { handleText, RESEARCH_PLATFORM_LABELS } from "../posts/format";
-import { PathLink, researchPageHref, researchPostsHref } from "../posts/links";
+import { PathLink, researchIdeasHref, researchPageHref, researchPostsHref } from "../posts/links";
 import { researchPagesQueryOptions } from "../queries";
 import { dayLabel, EVENT_GROUP_LABELS, type EventTone, eventText, groupByDay } from "./event-words";
 import {
@@ -88,7 +88,7 @@ const time = new Intl.DateTimeFormat(undefined, {
 
 /** Words for each filter while it is empty, so the empty feed says what will show. */
 const EMPTY_WORDS: Record<ResearchEventGroup | "all", string> = {
-  all: "Pages you add, pause or remove, every listing and refresh (with the Mac or API that ran it), breakouts, extractions, budgets reached and thumbnail fetches show here as they happen.",
+  all: "Pages you add, pause or remove, every listing and refresh (with the Mac or API that ran it), breakouts, extractions, budgets reached, thumbnail fetches and each day's ideas show here as they happen.",
   pages: "Pages added, paused, resumed, removed or given a new refresh cadence show here.",
   listings:
     "Each listing and refresh shows here with the Mac or official API that ran it, the new posts it found, or why it failed.",
@@ -96,7 +96,8 @@ const EMPTY_WORDS: Record<ResearchEventGroup | "all", string> = {
   extractions: "Extractions queued, done and failed show here, with the reason for a failure.",
   budgets: "A daily listings or extractions cap reached, or a full frames budget, shows here.",
   media: "Thumbnail and profile picture fetches show their progress here.",
-  ideas: "Ideas written from your research show here.",
+  ideas:
+    "Each day's ideas show here once they are ranked, and again once a studio Mac refines them.",
 };
 
 export function ActivityFeed({ workspace }: { workspace: Pick<Workspace, "id" | "slug"> }) {
@@ -226,6 +227,8 @@ function EventRow({ event, workspaceSlug }: { event: ResearchEvent; workspaceSlu
   const words = eventText(event);
   const Icon = ICONS[event.kind] ?? NewspaperIcon;
   const thumb = event.post?.thumbnailUrl ?? null;
+  const ideasDay =
+    event.kind === "ideas_generated" && typeof event.data.day === "string" ? event.data.day : null;
   return (
     <li
       data-event-kind={event.kind}
@@ -262,6 +265,18 @@ function EventRow({ event, workspaceSlug }: { event: ResearchEvent; workspaceSlu
               >
                 <PageAvatar page={event.page} className="size-4 text-[0.5rem]" />
                 <span className="truncate">{event.page.displayName ?? event.page.handle}</span>
+              </PathLink>
+            </>
+          ) : null}
+          {ideasDay ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <PathLink
+                href={researchIdeasHref(workspaceSlug, ideasDay)}
+                className="inline-flex items-center gap-1 rounded-sm text-text-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <LightbulbIcon aria-hidden="true" className="size-3" />
+                See the ideas
               </PathLink>
             </>
           ) : null}

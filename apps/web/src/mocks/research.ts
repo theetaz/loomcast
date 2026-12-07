@@ -1123,6 +1123,15 @@ export function mockResearchEvents(
       { page: ref(tiktok), post: postRef(posts.done) },
     ),
     event(40, "thumbnails_backfilled", { stored: 54, failed: 2, avatars: 3, remaining: 11 }),
+    event(70, "ideas_generated", {
+      ideas: 3,
+      day: new Date(now).toISOString().slice(0, 10),
+      runId: hexId("f6475869-7a8b-4c9d-8eef-", 1),
+      trigger: "schedule",
+      method: "model",
+      refining: false,
+      top: { title: "How a car engine works", score: 86.4, type: "proven" },
+    }),
     event(
       95,
       "listing_failed",

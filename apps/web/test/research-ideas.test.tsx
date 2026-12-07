@@ -142,6 +142,18 @@ describe("the Ideas tab", () => {
     );
   });
 
+  it("opens the day its address names, as the Activity feed links it", async () => {
+    const { db } = researchSetup();
+    const { user, router } = renderApp(`${researchBase}?day=2026-12-01`, db);
+    expect(await screen.findByText("No ideas were collected on Tue 1 Dec")).toBeVisible();
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+
+    await user.click(screen.getByRole("combobox", { name: "Day" }));
+    await user.click(await screen.findByRole("option", { name: /Today/ }));
+    await screen.findByRole("heading", { name: "How a car engine works", level: 3 });
+    expect(router.state.location.search).toEqual({});
+  });
+
   it("explains an empty day and how ideas will appear", async () => {
     const { db } = researchSetup({ empty: true });
     renderApp(researchBase, db);

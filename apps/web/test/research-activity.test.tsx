@@ -174,7 +174,7 @@ describe("the activity feed", () => {
     expect(screen.getByText(/@old.channel removed by Nadia Perera, with 42 posts/)).toBeVisible();
   });
 
-  it("filters by kind, and says what will show when nothing matches", async () => {
+  it("filters by kind", async () => {
     const { db } = researchSetup({ now: Date.parse(NOW) });
     const { user } = renderApp(ACTIVITY, db);
     await screen.findByRole("region", { name: "Today" });
@@ -187,9 +187,28 @@ describe("the activity feed", () => {
           .map((row) => row.dataset.eventKind),
       ).toEqual(["breakout_detected"]),
     );
+  });
+
+  it("tells the day's ideas and links to them", async () => {
+    const { db } = researchSetup({ now: Date.parse(NOW) });
+    const { user } = renderApp(ACTIVITY, db);
+    await screen.findByRole("region", { name: "Today" });
     await user.click(feedRegion().getByRole("combobox", { name: "Kind" }));
     await user.click(await screen.findByRole("option", { name: "Ideas" }));
-    expect(await screen.findByText("Ideas written from your research show here.")).toBeVisible();
+    await waitFor(() =>
+      expect(
+        feedRegion()
+          .getAllByRole("listitem")
+          .map((row) => row.dataset.eventKind),
+      ).toEqual(["ideas_generated"]),
+    );
+    const row = feedRegion().getByRole("listitem");
+    expect(row).toHaveTextContent("3 ideas for today, refined");
+    expect(row).toHaveTextContent("Top: “How a car engine works” (86, proven).");
+    expect(within(row).getByRole("link", { name: "See the ideas" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/\/research\?day=2026-12-04$/),
+    );
   });
 
   it("puts a new event at the top as it happens", async () => {
@@ -214,6 +233,56 @@ describe("the activity feed", () => {
         "Today's extractions are used up (150)",
       ),
     );
+  });
+
+  it("words the ideas of a day: ranked, refined, run by hand or empty", () => {
+    const ideas = (data: Record<string, unknown>, extra: Partial<ResearchEvent> = {}) =>
+      eventText({
+        id: "x",
+        workspaceId: "w",
+        kind: "ideas_generated",
+        at: NOW,
+        page: null,
+        post: null,
+        device: null,
+        actor: null,
+        taskId: null,
+        data: {
+          ideas: 5,
+          day: "2026-12-04",
+          runId: "f6475869-7a8b-4c9d-8eef-000000000001",
+          trigger: "schedule",
+          method: "rules",
+          refining: true,
+          top: { title: "How a nuclear power plant makes electricity", score: 91.6, type: "both" },
+          ...data,
+        },
+        ...extra,
+      });
+    expect(ideas({})).toEqual({
+      text: "5 ideas for today",
+      detail:
+        "Top: “How a nuclear power plant makes electricity” (92, proven + trending). A studio Mac refines them next.",
+      tone: "good",
+    });
+    expect(
+      ideas(
+        { trigger: "manual", method: "model", refining: false, day: "2026-12-03" },
+        {
+          actor: { id: "u", name: "Nadia Perera" },
+        },
+      ),
+    ).toMatchObject({
+      text: "5 ideas for yesterday, refined",
+      detail: expect.stringContaining("Run by Nadia Perera."),
+    });
+    expect(ideas({ ideas: 0, top: null, refining: false })).toEqual({
+      text: "No ideas for today",
+      detail: "Nothing in the niche broke out or trended.",
+      tone: "neutral",
+    });
+    // An older shape still reads.
+    expect(ideas({ day: undefined }).text).toBe("5 ideas ranked");
   });
 
   it("words a kind it does not know as a plain line", () => {

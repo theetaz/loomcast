@@ -8,6 +8,7 @@ import {
   type ResearchRefreshCadence,
 } from "@loomcast/contracts";
 import { CADENCE_LABELS, plural, RESEARCH_SOURCE_LABELS } from "../format";
+import { IDEA_TYPE_LABELS, dayLabel as ideaDayLabel } from "../ideas/words";
 import { formatCount, formatOutlier, handleText, RESEARCH_PLATFORM_LABELS } from "../posts/format";
 
 // The activity feed in words: one sentence per event, with an optional second line (the reason a
@@ -98,6 +99,14 @@ function quoted(caption: string | null | undefined): string | null {
   if (!caption) return null;
   const line = caption.replace(/\s+/g, " ").trim();
   return line ? `“${line.length > 140 ? `${line.slice(0, 139)}…` : line}”` : null;
+}
+
+/** "today" when the ideas are of the day the event happened, "yesterday", else "Mon 1 Dec". */
+function ideasDay(day: string, at: string): string {
+  const date = new Date(at);
+  const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const label = ideaDayLabel(day, local);
+  return label === "Today" || label === "Yesterday" ? label.toLowerCase() : label;
 }
 
 /** "Page added", for a kind this app does not know yet. */
@@ -235,12 +244,29 @@ export function eventText(event: ResearchEvent): EventWords {
       );
     }
     case "ideas_generated": {
-      const ideas = typeof event.data.ideas === "number" ? event.data.ideas : null;
+      const data = dataOf(event, "ideas_generated");
+      if (!data) {
+        const ideas = typeof event.data.ideas === "number" ? event.data.ideas : null;
+        return line(
+          ideas === null ? "Ideas ranked from research" : `${plural(ideas, "idea")} ranked`,
+          null,
+          ideas === 0 ? "neutral" : "good",
+        );
+      }
+      const day = ideasDay(data.day, event.at);
+      const who = data.trigger === "manual" && event.actor ? ` Run by ${event.actor.name}.` : "";
+      if (data.ideas === 0 || data.top === null) {
+        return line(
+          `No ideas for ${day}`,
+          `Nothing in the niche broke out or trended.${who}`,
+          "neutral",
+        );
+      }
+      const refined = data.method === "model" ? ", refined" : "";
+      const next = data.refining ? " A studio Mac refines them next." : "";
       return line(
-        ideas === null
-          ? "Ideas written from research"
-          : `${plural(ideas, "idea")} written from research`,
-        null,
+        `${plural(data.ideas, "idea")} for ${day}${refined}`,
+        `Top: ${quoted(data.top.title)} (${Math.round(data.top.score)}, ${IDEA_TYPE_LABELS[data.top.type].toLowerCase()}).${next}${who}`,
         "good",
       );
     }
