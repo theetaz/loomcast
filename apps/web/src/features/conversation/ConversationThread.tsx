@@ -22,7 +22,7 @@ import { JobStatusLine } from "./JobStatusLine";
 import { describeJob, isTerminal, type StudioAvailability } from "./job-status";
 import { DraftMessage, TimelineEntry } from "./MessageItem";
 import { MessagesSkeleton } from "./MessagesSkeleton";
-import { buildTimeline, type PendingMessage, type SendVia } from "./messages";
+import { buildTimeline, hasOutsideSources, type PendingMessage, type SendVia } from "./messages";
 import {
   addConversation,
   cacheJob,
@@ -116,6 +116,8 @@ export function ConversationThread({
     () => buildTimeline(messages, pending, sentVia),
     [messages, pending, sentVia],
   );
+  // Once someone writes from a Mac terminal or an MCP client, every message names its source.
+  const showWeb = useMemo(() => hasOutsideSources(messages), [messages]);
   const threadDrafts = useMemo(
     () => Object.values(drafts).filter((draft) => draft.conversationId === conversationId),
     [drafts, conversationId],
@@ -286,7 +288,7 @@ export function ConversationThread({
               <ol className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-5 md:px-6">
                 {timeline.map((item) => (
                   <li key={item.key}>
-                    <TimelineEntry item={item} onRetry={resend} />
+                    <TimelineEntry item={item} onRetry={resend} showWeb={showWeb} />
                   </li>
                 ))}
                 {threadDrafts.map((draft) => (

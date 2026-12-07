@@ -1,5 +1,6 @@
 import { type ProducerChatResult, parseJobPayload } from "@loomcast/contracts";
 import { type Handler, type JobContext, JobFailure } from "../handlers";
+import { type ChatShell, type ChatShellConfig, resolveChatShell } from "../producer/chat-shell";
 import { chatBrief } from "../producer/prompts/chat";
 import {
   PRODUCER_ERROR_CODES,
@@ -24,6 +25,13 @@ export interface ProducerChatOptions {
   readonly sessions: SessionCache;
   /** Producer sessions work in `<workspaceRoot>/projects/<workspaceId>`. */
   readonly workspaceRoot: string;
+  /**
+   * The owner's shell opt-in (`chatShell`) and the Content Machine workspace. Without it, or with
+   * `chatShell` off, every turn runs as before: no shell, the workspace folder.
+   */
+  readonly shell?: ChatShellConfig;
+  /** The agent's state directory, which a shell session's commands may not name. */
+  readonly agentHome?: string;
 }
 
 /** The `producer.chat` handler of a running agent: the producer runtime with the guarded tools. */
@@ -32,6 +40,12 @@ export function createProducerChatHandler(deps: HandlerDeps): Handler<"producer.
     runtime: new SdkProducerRuntime({ protectedDirs: [deps.paths.home], log: deps.log }),
     sessions: new ProducerSessions(deps.paths),
     workspaceRoot: deps.config.workspaceRoot,
+    shell: {
+      chatShell: deps.config.chatShell,
+      cmRoot: deps.config.cmRoot,
+      cmPath: deps.config.cmPath,
+    },
+    agentHome: deps.paths.home,
   });
 }
 
@@ -55,6 +69,18 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
 
     ctx.emit("status", { state: "starting" });
     const workspace = await ensureWorkspaceWorkspace(options.workspaceRoot, payload.workspaceId);
+    const studioProjectId = payload.studioProjectId ?? undefined;
+    const shell: ChatShell | null =
+      studioProjectId === undefined || options.shell === undefined
+        ? null
+        : await resolveChatShell(options.shell, payload.studioProject, options.agentHome ?? "");
+    if (options.shell?.chatShell === true && studioProjectId !== undefined && shell === null) {
+      ctx.log.warn("chatShell is on but cmRoot is missing or not a folder; no shell this turn");
+    }
+    if (shell !== null) {
+      ctx.log.info("chat turn with a shell", { cwd: shell.cwd, skill: shell.skill?.name ?? null });
+    }
+    const cwd = shell?.cwd ?? workspace.dir;
     const resumeId = payload.producerSessionId ?? options.sessions.get(payload.conversationId);
     const mcp = ctx.credentials.mcp;
     if (mcp === undefined) {
@@ -65,11 +91,22 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
       options.runtime.run({
         prompt: payload.text,
         resumeId: resume,
-        cwd: workspace.dir,
+        cwd,
         signal: ctx.signal,
-        jobType: "producer.chat",
+        jobType: shell === null ? "producer.chat" : "producer.chat_shell",
         mcp,
-        brief: chatBrief(payload.workspaceId, payload.studioProjectId ?? undefined),
+        brief: chatBrief(payload.workspaceId, studioProjectId, {
+          stage: payload.stage,
+          project: payload.studioProject,
+          shell,
+        }),
+        // The session's project writes are confined to the conversation's own project.
+        ...(studioProjectId === undefined ? {} : { mcpScope: { studioProjectId } }),
+        ...(shell === null
+          ? {}
+          : {
+              shell: { root: shell.root, pathDirs: shell.pathDirs, deniedPaths: shell.deniedPaths },
+            }),
         onEvent: (event) => emitProducerEvent(ctx, event),
         onDelta: (text) => ctx.stream(text),
       });

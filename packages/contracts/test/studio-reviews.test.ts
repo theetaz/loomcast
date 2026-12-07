@@ -84,12 +84,15 @@ describe("stage review contracts", () => {
     );
   });
 
-  it("offers the producer request_review and get_review, never to a job token", () => {
+  it("offers the producer request_review and get_review, among job tokens a project chat's only", () => {
     expect(mcpTools["studio.request_review"]).toMatchObject({
       scope: "mcp:write",
-      jobTokens: "deny",
+      jobTokens: "project_chat",
     });
-    expect(mcpTools["studio.get_review"]).toMatchObject({ scope: "mcp:read", jobTokens: "deny" });
+    expect(mcpTools["studio.get_review"]).toMatchObject({
+      scope: "mcp:read",
+      jobTokens: "project_chat",
+    });
     expect(
       StudioRequestReviewInputSchema.safeParse({
         studioProjectId: ids.studioProject,

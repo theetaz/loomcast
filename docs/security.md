@@ -24,6 +24,12 @@ producer session (Mac) ──POST /mcp (job token)──┘
   memory caps (`infra/compose/compose.prod.yml`). The host runs other production apps; nothing in
   Loomcast prunes, reloads or reconfigures anything outside its own compose project and nginx site.
 
+- A studio agent whose owner set `chatShell` gives chat turns in a studio project's conversation
+  an unsandboxed shell as the Mac's user, in the project's folder under the Content Machine
+  workspace. Such a session can read whatever that user can, including the agent's device token,
+  and can see its own job token in the process list. It is off by default, per Mac, and pairing
+  again turns it off; see `apps/studio-agent/README.md`, "Chat shell".
+
 ## Who can call what
 
 | Surface | Credential | Notes |

@@ -5,6 +5,8 @@ import { createUsersService } from "../../auth/users";
 import { calendarServiceFor } from "../../calendar";
 import { listChannels } from "../../channels/mappers";
 import { contentServiceFor } from "../../content";
+import { createProjectConversations } from "../../conversations/project";
+import { createConversationsService } from "../../conversations/service";
 import { formatsServiceFor } from "../../formats";
 import { progressServiceFor } from "../../progress";
 import { researchCoreFor, researchServiceFor } from "../../research";
@@ -31,6 +33,7 @@ import { type ResearchIntelPort, researchIntelFromCore } from "./research-seam";
 import { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts";
 import { createSkillTools } from "./skills";
 import { createStudioTools, type StudioToolsDeps } from "./studio";
+import { createStudioChatTools } from "./studio-chat";
 import { createWorkspaceTools } from "./workspaces";
 
 export { type AdminToolsDeps, createAdminTools } from "./admin";
@@ -66,9 +69,13 @@ export { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts"
 export { createSkillTools, type SkillToolsDeps } from "./skills";
 export {
   createStudioTools,
+  type ProjectChat,
+  projectChatOf,
+  projectChatPower,
   type RunRequestOrigin,
   type StudioToolsDeps,
 } from "./studio";
+export { createStudioChatTools, type StudioChatToolsDeps } from "./studio-chat";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
 
 /** Services a test puts in place of the app's own. */
@@ -146,6 +153,12 @@ export function createMcpTools(
       scripts: overrides.scripts ?? studio.scripts,
       library: overrides.library ?? studio.library,
       capacity: overrides.capacity ?? deps.capacity,
+    }),
+    ...createStudioChatTools({
+      db,
+      conversations: createConversationsService(deps),
+      projectConversations: createProjectConversations(deps),
+      jobs: deps.jobs,
     }),
     ...createSkillDraftTools({
       db,

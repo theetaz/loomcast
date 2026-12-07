@@ -72,7 +72,11 @@ with the job; the session (or the studio agent itself) uses it as its bearer tok
   below. Calling any other tool (`workspace.create`, `kb.save_session_summary`, `skill.publish`,
   `admin.create_user`) fails with `forbidden`. Some allowed tools narrow this further: the four
   research ingest tools take only the job token of the task's own `research.run` job (see
-  [Research tools](#research-tools)), and `research.extract_posts` only a Chat session's.
+  [Research tools](#research-tools)), and `research.extract_posts` only a Chat session's. Tools
+  marked "only a Chat session's, in the project's own conversation and for that project"
+  (`studio.record_run`, `studio.request_review`, `studio.get_review`, `studio.read_chat`) take a
+  job token only from a chat turn in a studio project's conversation, and only for that project
+  (see [Project Chat sessions](#project-chat-sessions)).
 - **Workspace binding.** Each tool's reference says how its input names a workspace:
   - "the input names the workspace": the workspace comes from `workspaceId`, `idOrSlug`, or the record
     the input names (`kb.get` takes it from `entryId`, `format.get_rules` from `seriesId`, the
@@ -294,7 +298,7 @@ stages:
 - Only a signed-in person decides, in the web app (`approve`, or `changes_requested` with a
   note). Approving sets the stage done; asking for changes sets it active again with the note as
   the stage's note. A stage whose status comes from a progress report keeps its reported status.
-  Job tokens cannot call either tool.
+  Among job tokens only a project Chat session's may call either tool, for its own project.
 
 ```
 studio.add_artifact {studioProjectId, kind: "data", role: "storyboard", title, text}
@@ -329,6 +333,48 @@ conversation per project (`POST /api/studio/projects/:id/conversation`, made on 
 first `system` message names the project and its pinned artifacts. A turn in it may carry `stage`
 in the `producer.chat` payload: the stage the owner had open when they wrote (see
 [studio.md](studio.md#project-chat)).
+
+### Project Chat sessions
+
+A chat turn in a studio project's own conversation works on that project like an outside
+producer. Its job token may, for that project only:
+
+- add any output with `studio.add_artifact` (any valid role, text or a file, to any of the
+  project's runs) and finish uploads with `studio.finalize_artifact`;
+- record the tools it ran itself with `studio.record_run`;
+- ask for a stage review with `studio.request_review` and wait for it with `studio.get_review`;
+- change the brief, title or recipe with `studio.update_project`;
+- read the conversation with `studio.read_chat`.
+
+The project is the one whose `conversation_id` is the job's conversation. The same calls on any
+other project fail with `forbidden`, and so do they from a workspace conversation's turn or from
+any other job's token. These writes act as the token's user, so the project page shows them as the
+agent's. Scheduling and publishing stay closed: `studio.send_to_library` and the calendar tools
+still refuse job tokens. A turn in a project conversation also carries `studioProject` in its
+`producer.chat` payload (the title, `localPath` and the skill of the selected stage, else the
+project's recipe), so the studio agent can open the project's folder.
+
+### Chat from an MCP client
+
+- **`studio.post_message`** `{studioProjectId, text, stage?, runAgent?, via?, client?,
+  clientMessageId?}` posts to a project's Chat as the token's user, starting the conversation if
+  nobody has opened it. The message keeps a `message_source` block (`via`: `mcp`, or `terminal`
+  for `studio-agent chat`; `client`: a short label, by default the token's name) and the web app
+  shows it live with a chip naming where it came from. With `runAgent: true` the studio agent
+  answers it exactly as a message written in the web app (a `producer.chat` turn, answered as
+  `job`); by default the message is only recorded, so a coding session can note what it did
+  without starting a turn. Job tokens cannot post.
+- **`studio.read_chat`** `{studioProjectId, after?, limit?, jobId?}` answers the messages oldest
+  first: each with its `kind` (`user`, `assistant`, `system`, `event`), `author`, `source`, `text`,
+  `stage`, `jobId` and `createdAt`, plus `cursor` (the last message id). Without `after` it answers
+  the newest `limit` (default 50, at most 200); pass the last `cursor` as `after` to read only what
+  arrived since. With `jobId` it also answers that turn's job, so a client can follow a reply until
+  the job ends:
+
+```
+studio.post_message {studioProjectId, text: "Where are we?", runAgent: true}   → {message, job}
+studio.read_chat {studioProjectId, after: message.id, jobId: job.id}            (repeat until job ends)
+```
 
 ## Skill draft tools
 
@@ -3481,7 +3527,7 @@ Replace a draft's files. skill.json must be a valid manifest; the answer carries
 
 ### `studio.add_artifact`
 
-Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only; a Chat session may add text with the role script.draft or notes.* only.
+Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only; a Chat session may add text with the role script.draft or notes.* only, except in a project's own conversation, where it may add any output of that project.
 
 - **Scope:** `mcp:write`
 - **Job tokens:** allowed
@@ -4048,7 +4094,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 A stage's newest review: requested, approved or changes_requested, with the owner's note and the comments made since it was asked for on the stage or its artifacts. With waitSeconds (0 to 50) the answer waits until the review is decided or the time passes; call again while it is requested. Only a person decides, in the web app. On changes_requested, make the changes and ask again with studio.request_review.
 
 - **Scope:** `mcp:read`
-- **Job tokens:** not allowed
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
 - **Workspace binding:** the input names the workspace
 
 **Input**
@@ -4278,12 +4324,86 @@ List a workspace's studio projects, most recently updated first, each with its s
 | `items[].archivedAt` | string (date-time) \| null | yes |  |
 | `nextCursor` | string \| null | yes |  |
 
-### `studio.record_run`
+### `studio.post_message`
 
-Record a tool you ran yourself (for example cm analyze on your own machine) as an external run of a project, or update it by runId. tool is any catalogue tool id. Add its outputs with studio.add_artifact.
+Post a message to a project's Chat as the token's user, starting the conversation if nobody has opened it. The web app shows it live, marked with where it came from (via and client). With runAgent: true the studio agent answers it as a Chat turn, exactly as when the owner writes in the web app, and the answer names the turn's job; by default the message is only recorded, such as a note of work you did yourself.
 
 - **Scope:** `mcp:write`
 - **Job tokens:** not allowed
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+| `text` | string | yes | at most 20000 characters |
+| `stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | no | The pipeline stage the message is about, such as script. |
+| `runAgent` | boolean | no | true: the studio agent answers, as when the owner writes in the web app. Default false: the message is only recorded, such as a note of what you did. |
+| `via` | "terminal" \| "mcp" | no | Where it was written: terminal for studio-agent chat, else mcp (the default). |
+| `client` | string | no | 1 to 80 characters; A short label of the client shown beside the message, such as the Mac's name. Default: the token's name. |
+| `clientMessageId` | string (uuid) | no | A UUID you generate; posting it again answers the stored message instead of a second one. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `conversationId` | string (uuid) | yes |  |
+| `message` | object | yes |  |
+| `message.id` | string (uuid) | yes |  |
+| `message.conversationId` | string (uuid) | yes |  |
+| `message.role` | "user" \| "assistant" \| "system" \| "event" | yes |  |
+| `message.authorUserId` | string (uuid) \| null | yes |  |
+| `message.jobId` | string (uuid) \| null | yes |  |
+| `message.clientMessageId` | string (uuid) \| null | yes |  |
+| `message.content` | object | yes |  |
+| `message.content.text` | string | yes |  |
+| `message.content.blocks` | object[] | no |  |
+| `message.content.blocks[].type` | string | yes | at least 1 characters |
+| `message.createdAt` | string (date-time) | yes |  |
+| `job` | object \| null | yes |  |
+
+### `studio.read_chat`
+
+A project's Chat: its messages oldest first, each with its kind (user, assistant, system, event), author, where it was written (web app, Mac terminal or an MCP client), text, stage and turn. Without after, the newest messages (default 50, at most 200); with after (the last cursor), only newer ones. With jobId, also that turn's job status, so you can follow a reply until the job ends.
+
+- **Scope:** `mcp:read`
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+| `after` | string (uuid) | no | A message id (the cursor of the last call): answer only the messages after it, oldest first. Without it, the newest messages. |
+| `limit` | integer | no | at least 1; at most 200; At most this many messages (default 50). |
+| `jobId` | string (uuid) | no | A turn's job, as studio.post_message answered it: its status comes back as job. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `conversationId` | string (uuid) \| null | yes |  |
+| `messages` | object[] | yes |  |
+| `messages[].id` | string (uuid) | yes |  |
+| `messages[].kind` | "user" \| "assistant" \| "system" \| "event" | yes |  |
+| `messages[].author` | string | yes |  |
+| `messages[].authorUserId` | string (uuid) \| null | yes |  |
+| `messages[].source` | object \| null | yes |  |
+| `messages[].text` | string | yes |  |
+| `messages[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
+| `messages[].jobId` | string (uuid) \| null | yes |  |
+| `messages[].createdAt` | string (date-time) | yes |  |
+| `cursor` | string (uuid) \| null | yes |  |
+| `job` | object \| null | yes |  |
+
+### `studio.record_run`
+
+Record a tool you ran yourself (for example cm analyze on your own machine) as an external run of a project, or update it by runId. tool is any catalogue tool id. Add its outputs with studio.add_artifact. Among job tokens, only a Chat session in the project's own conversation may record runs, of that project.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
 - **Workspace binding:** the input names the workspace
 
 **Input**
@@ -4350,10 +4470,10 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 
 ### `studio.request_review`
 
-Ask the owner to review a stage before you move on, such as the script and storyboard before the voiceover. The stage becomes active and shows as awaiting review in the project, with your summary (markdown) and the listed artifacts. Asking again while the review is open replaces its summary and artifacts; after a decision it starts a new round. Then wait for the decision with studio.get_review.
+Ask the owner to review a stage before you move on, such as the script and storyboard before the voiceover. The stage becomes active and shows as awaiting review in the project, with your summary (markdown) and the listed artifacts. Asking again while the review is open replaces its summary and artifacts; after a decision it starts a new round. Then wait for the decision with studio.get_review. Among job tokens, only a Chat session in the project's own conversation may ask, for that project.
 
 - **Scope:** `mcp:write`
-- **Job tokens:** not allowed
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
 - **Workspace binding:** the input names the workspace
 
 **Input**

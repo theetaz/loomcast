@@ -6,14 +6,20 @@ import {
   UploadInstructionsSchema,
 } from "../api/assets";
 import { ContentItemSchema } from "../api/content";
+import {
+  MessageSchema,
+  MessageSourceClientSchema,
+  MessageSourceViaSchema,
+} from "../api/conversations";
 import { DevicesCapacitySchema } from "../api/devices";
-import { JobErrorSchema } from "../api/jobs";
+import { JobErrorSchema, JobSummarySchema } from "../api/jobs";
 import {
   CreateStudioLibraryItemRequestSchema,
   CreateStudioSkillRunRequestSchema,
   StudioCommentTargetInputSchema,
 } from "../api/studio";
-import { IdSchema, JsonObjectSchema, TimestampSchema } from "../common";
+import { IdSchema, JsonObjectSchema, MessageTextSchema, TimestampSchema } from "../common";
+import { MessageRoleSchema } from "../enums";
 import { ProgressStepKeySchema, ProgressStepStatusSchema } from "../pipeline/progress";
 import {
   StudioArtifactKindSchema,
@@ -347,6 +353,85 @@ export const StudioGetReviewOutputSchema = z.object({
   comments: z.array(StudioCommentSchema),
 });
 
+export const STUDIO_CHAT_READ_DEFAULT = 50;
+export const STUDIO_CHAT_READ_MAX = 200;
+
+export const StudioReadChatInputSchema = z.object({
+  studioProjectId: ProjectIdInput,
+  after: IdSchema.optional().describe(
+    "A message id (the cursor of the last call): answer only the messages after it, oldest first. Without it, the newest messages.",
+  ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(STUDIO_CHAT_READ_MAX)
+    .optional()
+    .describe(`At most this many messages (default ${STUDIO_CHAT_READ_DEFAULT}).`),
+  jobId: IdSchema.optional().describe(
+    "A turn's job, as studio.post_message answered it: its status comes back as job.",
+  ),
+});
+
+/** One message of a project's Chat, as `studio.read_chat` answers it. */
+export const StudioChatMessageSchema = z.object({
+  id: IdSchema,
+  /** `user` (a person), `assistant` (the studio agent), `system` or `event` (Loomcast). */
+  kind: MessageRoleSchema,
+  /** Who wrote it: a person's name, "Studio agent" or "Loomcast". */
+  author: z.string(),
+  authorUserId: IdSchema.nullable(),
+  /** Where a person's message was written outside the web app; null for the web app. */
+  source: z.object({ via: MessageSourceViaSchema, client: z.string().nullable() }).nullable(),
+  text: z.string(),
+  /** The pipeline stage the message was written about, if any. */
+  stage: ProgressStepKeySchema.nullable(),
+  /** The turn's job: on a person's message the turn it started, on a reply the turn it is from. */
+  jobId: IdSchema.nullable(),
+  createdAt: TimestampSchema,
+});
+export type StudioChatMessage = z.infer<typeof StudioChatMessageSchema>;
+
+export const StudioReadChatOutputSchema = z.object({
+  /** The project's conversation, or null when nobody has opened its Chat yet. */
+  conversationId: IdSchema.nullable(),
+  messages: z.array(StudioChatMessageSchema),
+  /** Pass as `after` to read only what arrives next. Null when there are no messages. */
+  cursor: IdSchema.nullable(),
+  /** The job named by `jobId`, when it is a turn of this conversation. */
+  job: JobSummarySchema.nullable(),
+});
+
+export const StudioPostMessageInputSchema = z.object({
+  studioProjectId: ProjectIdInput,
+  text: MessageTextSchema,
+  stage: ProgressStepKeySchema.optional().describe(
+    "The pipeline stage the message is about, such as script.",
+  ),
+  runAgent: z
+    .boolean()
+    .optional()
+    .describe(
+      "true: the studio agent answers, as when the owner writes in the web app. Default false: the message is only recorded, such as a note of what you did.",
+    ),
+  via: MessageSourceViaSchema.optional().describe(
+    "Where it was written: terminal for studio-agent chat, else mcp (the default).",
+  ),
+  client: MessageSourceClientSchema.optional().describe(
+    "A short label of the client shown beside the message, such as the Mac's name. Default: the token's name.",
+  ),
+  clientMessageId: IdSchema.optional().describe(
+    "A UUID you generate; posting it again answers the stored message instead of a second one.",
+  ),
+});
+
+export const StudioPostMessageOutputSchema = z.object({
+  conversationId: IdSchema,
+  message: MessageSchema,
+  /** The turn that answers it (runAgent), or null. Follow it with studio.read_chat {jobId}. */
+  job: JobSummarySchema.nullable(),
+});
+
 export const StudioLinkItemInputSchema = z.object({
   studioProjectId: ProjectIdInput,
   itemId: IdSchema,
@@ -444,10 +529,10 @@ export const studioTools = {
   "studio.record_run": {
     name: "studio.record_run",
     scope: "mcp:write",
-    jobTokens: "deny",
+    jobTokens: "project_chat",
     workspaceBinding: "input",
     description:
-      "Record a tool you ran yourself (for example cm analyze on your own machine) as an external run of a project, or update it by runId. tool is any catalogue tool id. Add its outputs with studio.add_artifact.",
+      "Record a tool you ran yourself (for example cm analyze on your own machine) as an external run of a project, or update it by runId. tool is any catalogue tool id. Add its outputs with studio.add_artifact. Among job tokens, only a Chat session in the project's own conversation may record runs, of that project.",
     input: StudioRecordRunInputSchema,
     output: StudioRecordRunOutputSchema,
   },
@@ -457,7 +542,7 @@ export const studioTools = {
     jobTokens: "allow",
     workspaceBinding: "input",
     description:
-      "Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only; a Chat session may add text with the role script.draft or notes.* only.",
+      "Add an output to a project, optionally to one of its runs: text (a document or data, at most 512 KiB) or a file to upload. For a file, PUT the bytes to the returned URL with exactly the returned headers, then call studio.finalize_artifact. A job token may add artifacts to its own run only; a Chat session may add text with the role script.draft or notes.* only, except in a project's own conversation, where it may add any output of that project.",
     input: StudioAddArtifactInputSchema,
     output: StudioAddArtifactOutputSchema,
   },
@@ -542,21 +627,40 @@ export const studioTools = {
   "studio.request_review": {
     name: "studio.request_review",
     scope: "mcp:write",
-    jobTokens: "deny",
+    jobTokens: "project_chat",
     workspaceBinding: "input",
     description:
-      "Ask the owner to review a stage before you move on, such as the script and storyboard before the voiceover. The stage becomes active and shows as awaiting review in the project, with your summary (markdown) and the listed artifacts. Asking again while the review is open replaces its summary and artifacts; after a decision it starts a new round. Then wait for the decision with studio.get_review.",
+      "Ask the owner to review a stage before you move on, such as the script and storyboard before the voiceover. The stage becomes active and shows as awaiting review in the project, with your summary (markdown) and the listed artifacts. Asking again while the review is open replaces its summary and artifacts; after a decision it starts a new round. Then wait for the decision with studio.get_review. Among job tokens, only a Chat session in the project's own conversation may ask, for that project.",
     input: StudioRequestReviewInputSchema,
     output: StudioRequestReviewOutputSchema,
   },
   "studio.get_review": {
     name: "studio.get_review",
     scope: "mcp:read",
-    jobTokens: "deny",
+    jobTokens: "project_chat",
     workspaceBinding: "input",
     description: `A stage's newest review: requested, approved or changes_requested, with the owner's note and the comments made since it was asked for on the stage or its artifacts. With waitSeconds (0 to ${STUDIO_MCP_WAIT_MAX_SECONDS}) the answer waits until the review is decided or the time passes; call again while it is requested. Only a person decides, in the web app. On changes_requested, make the changes and ask again with studio.request_review.`,
     input: StudioGetReviewInputSchema,
     output: StudioGetReviewOutputSchema,
+  },
+  "studio.read_chat": {
+    name: "studio.read_chat",
+    scope: "mcp:read",
+    jobTokens: "project_chat",
+    workspaceBinding: "input",
+    description: `A project's Chat: its messages oldest first, each with its kind (user, assistant, system, event), author, where it was written (web app, Mac terminal or an MCP client), text, stage and turn. Without after, the newest messages (default ${STUDIO_CHAT_READ_DEFAULT}, at most ${STUDIO_CHAT_READ_MAX}); with after (the last cursor), only newer ones. With jobId, also that turn's job status, so you can follow a reply until the job ends.`,
+    input: StudioReadChatInputSchema,
+    output: StudioReadChatOutputSchema,
+  },
+  "studio.post_message": {
+    name: "studio.post_message",
+    scope: "mcp:write",
+    jobTokens: "deny",
+    workspaceBinding: "input",
+    description:
+      "Post a message to a project's Chat as the token's user, starting the conversation if nobody has opened it. The web app shows it live, marked with where it came from (via and client). With runAgent: true the studio agent answers it as a Chat turn, exactly as when the owner writes in the web app, and the answer names the turn's job; by default the message is only recorded, such as a note of work you did yourself.",
+    input: StudioPostMessageInputSchema,
+    output: StudioPostMessageOutputSchema,
   },
   "device.capacity": {
     name: "device.capacity",

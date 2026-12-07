@@ -194,7 +194,12 @@ describe("platform MCP tool names", () => {
   it("allow-lists only tools that job tokens may call, and only reads for analysis", () => {
     for (const [jobType, tools] of Object.entries(MCP_TOOL_ALLOW_LIST)) {
       for (const tool of tools) {
-        expect(mcpTools[tool].jobTokens, `${jobType}: ${tool}`).toBe("allow");
+        const policy = mcpTools[tool].jobTokens;
+        // `project_chat` tools reach only chat sessions, which the server holds to their project.
+        expect(
+          policy === "allow" || (policy === "project_chat" && jobType.startsWith("producer.chat")),
+          `${jobType}: ${tool}`,
+        ).toBe(true);
       }
     }
     for (const tool of MCP_TOOL_ALLOW_LIST["kb.analyze_reference"]) {
@@ -252,6 +257,15 @@ describe("permission matrix per job type", () => {
     "research.usage",
     "research.extract_posts",
   ];
+  // In a project's own chat, for that project only (the guard and the server check the id).
+  const projectChatMcp = [
+    "studio.record_run",
+    "studio.finalize_artifact",
+    "studio.request_review",
+    "studio.get_review",
+    "studio.update_project",
+    "studio.read_chat",
+  ];
   const chatMcp = [
     "kb.search",
     "kb.get",
@@ -261,6 +275,7 @@ describe("permission matrix per job type", () => {
     "workspace.get",
     ...studioMcp,
     ...chatResearchMcp,
+    ...projectChatMcp,
   ];
   const analysisMcp = ["kb.search", "kb.get", "workspace.get"];
   const productionMcp = ["content.get", "format.get_rules", "kb.search", "kb.get", "workspace.get"];
@@ -297,6 +312,7 @@ describe("permission matrix per job type", () => {
   it("allows exactly the allow-listed platform tools for each job type", async () => {
     const matrix: Record<ProducerJobType, readonly string[]> = {
       "producer.chat": chatMcp,
+      "producer.chat_shell": chatMcp,
       "kb.analyze_reference": analysisMcp,
       "kb.competitor_report": analysisMcp,
       "content.write_script": productionMcp,
@@ -331,18 +347,16 @@ describe("permission matrix per job type", () => {
       const elsewhere = [...skillRunMcp, ...skillDraftMcp];
       for (const tool of studioMcp.filter((name) => !elsewhere.includes(name))) {
         expect(await decide(jobType, qualifiedToolName(tool), {}, PLATFORM), tool).toBe(
-          jobType === "producer.chat" ? "allow" : "deny",
+          jobType === "producer.chat" || jobType === "producer.chat_shell" ? "allow" : "deny",
         );
       }
     }
     const chatDenied = [
-      "studio.record_run",
-      "studio.finalize_artifact",
       "studio.send_to_library",
+      "studio.post_message",
       "skill.save_draft",
       "skill.publish_draft",
       "studio.cancel_run",
-      "studio.update_project",
       "studio.link_item",
       "tool.publish_catalog",
       "research.set_niche",

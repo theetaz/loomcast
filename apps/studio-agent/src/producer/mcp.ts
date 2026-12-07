@@ -12,6 +12,9 @@ export const MCP_SERVER_NAME = "loomcast";
 /** The job types that run a producer session, which may get the platform's MCP server. */
 export const PRODUCER_JOB_TYPES = [
   "producer.chat",
+  // Not a job type of its own: a `producer.chat` turn on a Mac whose owner turned on `chatShell`,
+  // in a studio project's conversation. Its session gets a shell in the project's folder.
+  "producer.chat_shell",
   "kb.analyze_reference",
   "kb.competitor_report",
   "content.write_script",
@@ -60,6 +63,21 @@ export const CHAT_STUDIO_TOOLS = [
   "skill.create_draft",
   "tool.list",
   "skill.list",
+] as const satisfies readonly McpToolName[];
+
+/**
+ * What a chat turn in a studio project's own conversation may also do, for that project only:
+ * record the tools it ran, finish file uploads, ask for and wait for a stage review, change the
+ * brief and read the conversation. The server refuses them for any other project, and the
+ * permission guard checks the project id first. `studio.add_artifact` takes any role there.
+ */
+export const PROJECT_CHAT_TOOLS = [
+  "studio.record_run",
+  "studio.finalize_artifact",
+  "studio.request_review",
+  "studio.get_review",
+  "studio.update_project",
+  "studio.read_chat",
 ] as const satisfies readonly McpToolName[];
 
 /** The read-only research and graph tools a job token may call (phases 3 and 4 add them). */
@@ -120,17 +138,21 @@ export const SKILL_DRAFT_TOOLS: readonly McpToolName[] = [
  * is returned to the studio agent, which hands it to the server, so a session never submits
  * versions or uploads assets itself.
  */
+const CHAT_TOOLS: readonly McpToolName[] = [
+  "kb.search",
+  "kb.get",
+  "kb.save_brainstorm",
+  "kb.add_decision",
+  "kb.add_reference",
+  "workspace.get",
+  ...CHAT_STUDIO_TOOLS,
+  ...CHAT_RESEARCH_TOOLS,
+  ...PROJECT_CHAT_TOOLS,
+];
+
 export const MCP_TOOL_ALLOW_LIST = {
-  "producer.chat": [
-    "kb.search",
-    "kb.get",
-    "kb.save_brainstorm",
-    "kb.add_decision",
-    "kb.add_reference",
-    "workspace.get",
-    ...CHAT_STUDIO_TOOLS,
-    ...CHAT_RESEARCH_TOOLS,
-  ],
+  "producer.chat": CHAT_TOOLS,
+  "producer.chat_shell": CHAT_TOOLS,
   "kb.analyze_reference": ["kb.search", "kb.get", "workspace.get"],
   "kb.competitor_report": ["kb.search", "kb.get", "workspace.get"],
   "content.write_script": PRODUCTION_READS,

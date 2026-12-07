@@ -42,10 +42,25 @@ export interface ProducerRunInput {
   readonly commandScope?: CommandScope;
   /** The project, run and draft a skill run's MCP calls are confined to. */
   readonly mcpScope?: McpScope;
+  /**
+   * A shell session (`producer.chat_shell`): writes may land anywhere in `root`, the session
+   * loads the project settings of its folder, and `pathDirs` go first on its PATH.
+   */
+  readonly shell?: ProducerShell;
   /** Receives durable events in order. */
   readonly onEvent: (event: ProducerEvent) => void;
   /** Receives streamed assistant text, already batched. */
   readonly onDelta: (text: string) => void;
+}
+
+/** What a shell session needs beyond its working directory. */
+export interface ProducerShell {
+  /** The Content Machine workspace: the only place writes and edits may land. */
+  readonly root: string;
+  /** Directories put first on PATH, such as the folder of the pinned `cm`. */
+  readonly pathDirs: readonly string[];
+  /** Paths commands may not name: the agent's state directory and the token folder. */
+  readonly deniedPaths: readonly string[];
 }
 
 export interface ProducerRunResult {

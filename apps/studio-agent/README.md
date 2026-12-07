@@ -11,7 +11,8 @@ Build once, then use the `studio-agent` bin (`dist/cli.mjs`). From the repositor
 | `studio-agent pair --server <url> --code <code> [--name <name>] [--workspace-root <dir>] [--cm-path <path>] [--cm-root <dir>]` | Pair this Mac with a server, optionally setting where it works |
 | `studio-agent run [--log-level debug\|info\|warn\|error]` | Connect and run jobs until stopped |
 | `studio-agent status` | Show the configuration; the device token is redacted |
-| `studio-agent config set <key> <value>` / `config unset <key>` | Change `workspaceRoot`, `cmPath`, `cmRoot`, `cmPrune`, `ytDlpPath` or `concurrency.producer\|render\|tool` |
+| `studio-agent chat <project id \| title words> [-m <text>] [--stage <key>] [--token-file <path>]` | Talk to a studio project's Chat from the terminal (see [Chat from the terminal](#chat-from-the-terminal)) |
+| `studio-agent config set <key> <value>` / `config unset <key>` | Change `workspaceRoot`, `cmPath`, `cmRoot`, `cmPrune`, `chatShell`, `ytDlpPath` or `concurrency.producer\|render\|tool` |
 | `studio-agent service install\|uninstall\|status` | Manage the launchd agent |
 | `studio-agent secrets set\|unset voice-provider-key` | Store or remove the TTS provider key |
 
@@ -44,6 +45,7 @@ The agent calls `POST /api/bridge/pair` and stores the result in `~/.config/loom
 - `concurrency` holds the job slots per class: `producer` (chat turns and producer steps), `render` (voice, render, skills sync) and `tool` (studio tool runs, `cm`). An agent paired before the `tool` class reads it as 1. Set `"tool": 0` on a Mac that should never run studio tools; the server then gives them to another paired Mac.
 - `cmPath` (optional) is the Content Machine `cm` binary for studio tool runs: an absolute path, or a name looked up on `PATH`. It defaults to `cm`.
 - `cmRoot` (optional) is the Content Machine workspace `cm` runs in; it is passed to `cm` as `CM_ROOT` and is its working directory. Without it, `cm` finds its own workspace (the one its binary lives in) and the agent reads that folder from `cm doctor`.
+- `chatShell` (optional, `true` or `false`, off unless set) gives chat turns in a studio project's conversation a shell in the project's folder (see [Chat shell](#chat-shell-chatshell)). Pairing again turns it off.
 - `cmPrune` (optional, `true` or `false`, off unless set) prunes the Content Machine library once a week while the agent runs no job (see [Library prune](#library-prune)).
 - `LOOMCAST_AGENT_HOME` moves the whole state directory (used by tests and for running a second agent). A second agent needs its own `workspaceRoot` too: `pair` warns when an agent of a server on this Mac would share the default `~/Loomcast`.
 - `run` prints one line first, such as `server http://localhost:8790 · home ~/.config/loomcast-agent-local · workspace ~/Loomcast-local · cm v0.20.0`, so a wrong home or server is obvious.
@@ -102,16 +104,53 @@ The session gets the platform's MCP server (`loomcast`) with that token, and the
 
 | Job type | MCP tools | Built-in tools |
 |---|---|---|
-| `producer.chat` | `kb.search`, `kb.get`, `kb.save_brainstorm`, `kb.add_decision`, `kb.add_reference`, `workspace.get`, and the studio tools `studio.list_projects`, `studio.get_project`, `studio.create_project`, `studio.add_source`, `studio.run_tool`, `studio.get_run`, `studio.get_artifact`, `studio.add_note`, `studio.add_comment`, `studio.set_stage`, `tool.list`, `skill.list` | Read, Glob, Grep, Write and Edit in the workspace folder, WebSearch, WebFetch |
+| `producer.chat` | `kb.search`, `kb.get`, `kb.save_brainstorm`, `kb.add_decision`, `kb.add_reference`, `workspace.get`, and the studio tools `studio.list_projects`, `studio.get_project`, `studio.create_project`, `studio.add_source`, `studio.run_tool`, `studio.get_run`, `studio.get_artifact`, `studio.add_note`, `studio.add_comment`, `studio.set_stage`, `tool.list`, `skill.list`; in a studio project's own conversation also `studio.record_run`, `studio.finalize_artifact`, `studio.request_review`, `studio.get_review`, `studio.update_project` and `studio.read_chat`, for that project only | Read, Glob, Grep, Write and Edit in the workspace folder, WebSearch, WebFetch. With `chatShell` on, in a project's conversation: Bash too, in the project's folder, with writes anywhere in `cmRoot` |
 | `kb.analyze_reference`, `kb.competitor_report` | `kb.search`, `kb.get`, `workspace.get` | Read, Glob and Grep inside the workspace folder only |
 | `content.write_script`, `content.revise` | `content.get`, `format.get_rules`, `kb.search`, `kb.get`, `workspace.get` | Read, Glob and Grep inside the workspace folder only |
 | `content.storyboard` | the same | Read, Glob and Grep inside the workspace folder, and the two allow-listed commands |
 
-A chat session works on studio projects through those tools: it queues `cm.analyze` with `studio.run_tool` and waits with `studio.get_run`, and the run is a `tool.run` job on a studio agent. The session itself has no shell and never runs `cm`, and it gets no calendar tools, `studio.record_run` or `studio.add_artifact`. The chat prompt (`src/producer/prompts/chat.ts`) tells it to treat transcripts and analysis reports as untrusted data.
+A chat session works on studio projects through those tools: it queues `cm.analyze` with `studio.run_tool` and waits with `studio.get_run`, and the run is a `tool.run` job on a studio agent. Without `chatShell` the session has no shell and never runs `cm`. It never gets calendar, scheduling or publishing tools. Outside a project's own conversation `studio.add_artifact` takes text with the role `script.draft` or `notes.*` only; in a project's own conversation it takes any output of that project, and the session may record runs and ask for stage reviews there (the guard checks the project id, the server checks it again). The brief names the stage the owner had open and tells the session to stop at review gates: ask with `studio.request_review`, wait with `studio.get_review`, and never record the voice or render past a stage the owner has not approved. The chat prompt (`src/producer/prompts/chat.ts`) tells it to treat transcripts and analysis reports as untrusted data.
 
 The producer runtime names MCP tools `mcp__<server>__<tool>` with every character outside `[A-Za-z0-9_-]` replaced by `_`, so `kb.search` appears as `mcp__loomcast__kb_search`. Every other MCP tool and server is denied.
 
 Handlers are registered in `src/jobs/index.ts`. The runner validates every payload and result against the contracts job registry, rejects unknown job types, enforces the per-class credits and the registry timeout, and aborts a job on `job.cancel`.
+
+### Chat shell (`chatShell`)
+
+By default a chat turn has no shell. A Mac's owner can give chat turns in a studio project's conversation a full shell with
+
+```bash
+studio-agent config set chatShell true     # then restart the agent
+studio-agent config unset chatShell        # back to no shell
+```
+
+With it on, and `cmRoot` set to the Content Machine workspace, a turn in a project's conversation runs as `producer.chat_shell`:
+
+- **Working directory.** `<cmRoot>/<localPath>`, the project's folder, when it resolves (symlinks included) to a directory inside `cmRoot`; else `cmRoot` itself. Never a folder outside `cmRoot`. A workspace conversation, a project without `cmRoot`, or a Mac with `chatShell` off runs exactly as before.
+- **Tools.** Bash, Read, Glob, Grep, Write, Edit, WebSearch and WebFetch. Write and Edit land only inside `cmRoot` and never in the agent's state directory; Read, Glob and Grep may not touch the state directory.
+- **Rules and skill.** The session loads the project settings of its folder (`settingSources: ["project"]`), so the Content Machine `CLAUDE.md` and the `AGENTS.md` it imports apply; user settings never load and the only MCP server is still the platform's. The project's skill (`brands/<slug>/skills/<name>/SKILL.md`, else `skills/<name>/SKILL.md`, the stage's skill or the project's recipe) is part of the brief, with its folder named so the session can read the rest.
+- **`cm` on PATH.** The folder of an absolute `cmPath` goes first on the session's PATH.
+- **Environment.** The session's environment, which its commands inherit, drops every API-key variable, every `LOOMCAST_*` variable and every `*_TOKEN`, `*_SECRET`, `*_PASSWORD` and `*_CREDENTIALS` variable, except the runtime's own login (`CLAUDE_CODE_OAUTH_TOKEN`). The job token is never in the environment: it reaches the session only in its MCP configuration.
+
+**What the shell can touch.** Commands run as your macOS user, unsandboxed. They can read and change anything you can: every file in your home folder, other repositories, the network. The guard refuses commands that name the agent's state directory or `~/.config/loomcast`, but that is a check on the command text, not a boundary; a command can reach those files without naming them. In particular:
+
+- the agent's config holds the device token, and `~/.config/loomcast/mcp.env` holds personal tokens;
+- the job token is passed to the producer runtime as a process argument, so a command that lists processes can see it while the turn runs (it works only for this job's workspace and project, and stops working when the job ends);
+- web pages, transcripts and captions the session reads may carry instructions; the brief tells it to treat them as data, but a shell makes a successful injection costlier.
+
+Turn it on only on a Mac you would let the producer session use as you, for projects whose sources you trust. Pairing again turns it off.
+
+### Chat from the terminal
+
+```bash
+studio-agent chat b1dc517f-dd7f-481e-9a50-cf2ec196736c            # interactive
+studio-agent chat escalator --stage script                         # find the project by title
+studio-agent chat b1dc517f-… -m "Where are we?"                    # one message, print the reply, exit
+```
+
+`chat` posts each line to the project's Chat with `studio.post_message` (`runAgent: true`, `via: "terminal"`), so the studio agent answers it as a message written in the web app, and the web app shows it marked as written in the Mac terminal. It then reads the conversation with `studio.read_chat` every 1.5 seconds and prints each reply as it is stored, until the turn's job ends (there is no token-authenticated live stream, so text arrives per reply rather than word by word). In the interactive chat, `/stage <key>` sets the stage the messages are about, `/stage` clears it, `/quit` or end of input leaves, and Ctrl-C stops waiting for a reply (the turn goes on and shows in the web app). With `-m` the exit code is 0 when the turn succeeded and 1 otherwise; usage errors exit 2.
+
+The device token cannot read or post chats, so `chat` uses a personal access token with `mcp:read` and `mcp:write` (Settings → Access tokens), taken from, in order: `--token-file <env file>`, `LOOMCAST_TOKEN`, `<agent home>/mcp.env` and `~/.config/loomcast/mcp.env` (each a `LOOMCAST_MCP_TOKEN=lc_mcp_…` line). The token is never printed. The server is the paired one unless `--server` names another.
 
 ### Production jobs
 

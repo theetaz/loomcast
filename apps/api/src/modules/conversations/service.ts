@@ -4,8 +4,13 @@ import {
   type CursorPage,
   DEFAULT_PAGE_LIMIT,
   IdSchema,
+  MESSAGE_SOURCE_BLOCK,
   type Message,
+  type MessageBlock,
+  type MessageSource,
   type PostMessageRequest,
+  type ProducerChatPayload,
+  type ProgressStepKey,
   STUDIO_STAGE_BLOCK,
 } from "@loomcast/contracts";
 import {
@@ -39,13 +44,27 @@ export interface ListMessagesOptions {
 export interface PostMessageInput extends PostMessageRequest {
   conversationId: string;
   userId: string;
+  /**
+   * Whether the studio agent answers (a `producer.chat` job). The web app always asks for an
+   * answer; an MCP client may only record a message. Default true.
+   */
+  runAgent?: boolean;
+  /** Where a message written outside the web app came from; kept as a `message_source` block. */
+  source?: MessageSource;
 }
 
 export interface PostMessageResult {
   message: MessageRow;
-  job: JobRow;
+  /** The turn that answers the message; null when `runAgent` was false. */
+  job: JobRow | null;
   /** False when `clientMessageId` was posted before and the stored message was returned. */
   created: boolean;
+}
+
+export interface ReadTailOptions {
+  /** A message id: only the messages after it. Without it, the newest `limit` messages. */
+  after?: string;
+  limit: number;
 }
 
 export interface ConversationsService {
@@ -70,6 +89,46 @@ export interface ConversationsService {
    * `clientMessageId` returns the stored message and its job without enqueuing again.
    */
   postMessage(input: PostMessageInput): Promise<PostMessageResult>;
+  /**
+   * Messages oldest first: those after `after`, or the newest `limit` without it. Null when the
+   * conversation is unknown; a 422 for an `after` that is not a message of it.
+   */
+  readTail(conversationId: string, options: ReadTailOptions): Promise<MessageRow[] | null>;
+}
+
+/** The blocks of a new user message: the stage it is about and where it was written. */
+function userBlocks(
+  stage: ProgressStepKey | undefined,
+  source: MessageSource | undefined,
+): MessageBlock[] {
+  const blocks: MessageBlock[] = [];
+  if (stage !== undefined) blocks.push({ type: STUDIO_STAGE_BLOCK, stage });
+  if (source !== undefined) {
+    blocks.push({ type: MESSAGE_SOURCE_BLOCK, via: source.via, client: source.client });
+  }
+  return blocks;
+}
+
+/**
+ * What a chat turn in a project's conversation tells the studio agent about the project: its
+ * folder and the skill of the stage the person has open, else the project's recipe.
+ */
+export function studioProjectOfPayload(
+  project: {
+    title: string;
+    localPath: string | null;
+    recipe: { name: string } | null;
+    pipeline: readonly { key: string; skill?: { name: string } | null }[];
+  },
+  stage: ProgressStepKey | undefined,
+): NonNullable<ProducerChatPayload["studioProject"]> {
+  const stageSkill =
+    stage === undefined ? null : (project.pipeline.find((row) => row.key === stage)?.skill ?? null);
+  return {
+    title: project.title,
+    localPath: project.localPath,
+    skill: stageSkill?.name ?? project.recipe?.name ?? null,
+  };
 }
 
 export function toConversation(row: ConversationRow): Conversation {
@@ -199,6 +258,43 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
       return { items, nextCursor };
     },
 
+    async readTail(conversationId, options) {
+      if ((await get(conversationId)) === null) {
+        return null;
+      }
+      const { after, limit } = options;
+      if (after !== undefined) {
+        const [anchor] = IdSchema.safeParse(after).success
+          ? await db
+              .select({ id: messages.id })
+              .from(messages)
+              .where(and(eq(messages.id, after), eq(messages.conversationId, conversationId)))
+              .limit(1)
+          : [];
+        if (anchor === undefined) {
+          throw validationFailed([{ path: "after", message: "Unknown message id" }]);
+        }
+        return db
+          .select()
+          .from(messages)
+          .where(
+            and(
+              eq(messages.conversationId, conversationId),
+              sql`(${messages.createdAt}, ${messages.id}) > (select m.created_at, m.id from ${messages} m where m.id = ${after})`,
+            ),
+          )
+          .orderBy(asc(messages.createdAt), asc(messages.id))
+          .limit(limit);
+      }
+      const newest = await db
+        .select()
+        .from(messages)
+        .where(eq(messages.conversationId, conversationId))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(limit);
+      return newest.reverse();
+    },
+
     async postMessage(input) {
       return transaction(db, async (tx) => {
         // Locking the conversation serialises posts to it, so each job sees the session and the
@@ -227,6 +323,8 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
 
         // The stage the person was looking at, kept only in a project's conversation.
         const stage = conversation.studioProjectId === null ? undefined : input.stage;
+        const runAgent = input.runAgent ?? true;
+        const blocks = userBlocks(stage, input.source);
         const [inserted] = await tx
           .insert(messages)
           .values({
@@ -234,10 +332,7 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
             role: "user",
             authorUserId: input.userId,
             clientMessageId: input.clientMessageId,
-            content:
-              stage === undefined
-                ? { text: input.text }
-                : { text: input.text, blocks: [{ type: STUDIO_STAGE_BLOCK, stage }] },
+            content: blocks.length === 0 ? { text: input.text } : { text: input.text, blocks },
           })
           .onConflictDoNothing({ target: [messages.conversationId, messages.clientMessageId] })
           .returning();
@@ -253,6 +348,9 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
               ),
             )
             .limit(1);
+          if (existing !== undefined && existing.jobId === null && !runAgent) {
+            return { message: existing, job: null, created: false };
+          }
           const job = existing?.jobId == null ? null : await jobs.get(existing.jobId, tx);
           if (existing === undefined || job === null) {
             throw conflict("This message was already posted.", { field: "clientMessageId" });
@@ -263,6 +361,31 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
         if (conversation.workspaceStatus === "archived") {
           throw archivedWorkspace();
         }
+
+        if (!runAgent) {
+          // Only recorded: no turn, so the producer session and its device stay as they were.
+          await tx
+            .update(conversations)
+            .set({ lastMessageAt: inserted.createdAt })
+            .where(eq(conversations.id, conversation.id));
+          const payload = { message: toMessage(inserted) };
+          afterCommit(tx, () => bus.publish({ type: "conversation.message.created", payload }));
+          return { message: inserted, job: null, created: true };
+        }
+
+        const [project] =
+          conversation.studioProjectId === null
+            ? []
+            : await tx
+                .select({
+                  title: studioProjects.title,
+                  localPath: studioProjects.localPath,
+                  recipe: studioProjects.recipe,
+                  pipeline: studioProjects.pipeline,
+                })
+                .from(studioProjects)
+                .where(eq(studioProjects.id, conversation.studioProjectId))
+                .limit(1);
 
         const { job } = await jobs.enqueue(tx, {
           type: "producer.chat",
@@ -284,6 +407,10 @@ export function createConversationsService(deps: ConversationsServiceDeps): Conv
               : { studioProjectId: conversation.studioProjectId }),
             // The step of the project the message is about, when one was selected.
             ...(stage === undefined ? {} : { stage }),
+            // The project's folder and skill, so a studio agent can set the session up.
+            ...(project === undefined
+              ? {}
+              : { studioProject: studioProjectOfPayload(project, stage) }),
           },
           workspaceId: conversation.workspaceId,
           conversationId: conversation.id,

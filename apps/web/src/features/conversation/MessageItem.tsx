@@ -1,5 +1,7 @@
 import {
   type Message,
+  type MessageSource,
+  messageSource,
   messageStage,
   PROGRESS_STEP_LABELS,
   type ProgressStepKey,
@@ -7,13 +9,18 @@ import {
 import { LoomcastGlyph } from "@loomcast/ui/brand";
 import { Button } from "@loomcast/ui/components/button";
 import { cn } from "@loomcast/ui/lib/cn";
-import { RotateCwIcon } from "lucide-react";
+import { GlobeIcon, PlugIcon, RotateCwIcon, TerminalIcon } from "lucide-react";
 import { memo } from "react";
 import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { ResearchCards } from "./cards/ResearchCards";
 import { Markdown } from "./Markdown";
-import type { PendingMessage, SendVia, TimelineItem } from "./messages";
+import {
+  messageSourceLabel,
+  type PendingMessage,
+  type SendVia,
+  type TimelineItem,
+} from "./messages";
 import { RunCard, runRefs } from "./RunCard";
 
 /**
@@ -31,6 +38,28 @@ export interface UserBubbleProps {
   onRetry?: () => void;
   /** In a project's chat, the stage the message was written about. */
   stage?: ProgressStepKey | null | undefined;
+  /**
+   * Where the message was written: null for the web app. Messages from a Mac terminal or an MCP
+   * client always show it; web messages only when `showWeb` (the thread has others).
+   */
+  source?: MessageSource | null | undefined;
+  showWeb?: boolean | undefined;
+}
+
+/** "Web", "Mac terminal · …" or "MCP · …", with an icon. */
+function SourceChip({ source }: { source: MessageSource | null }) {
+  const Icon = source === null ? GlobeIcon : source.via === "terminal" ? TerminalIcon : PlugIcon;
+  const label = messageSourceLabel(source);
+  return (
+    <span
+      data-slot="message-source"
+      title={`Written in ${label}`}
+      className="inline-flex h-5 max-w-full items-center gap-1 truncate rounded-md bg-secondary px-1.5 text-2xs text-text-2 ring-1 ring-border"
+    >
+      <Icon aria-hidden="true" className="size-3 shrink-0" />
+      <span className="truncate">{label}</span>
+    </span>
+  );
 }
 
 /** The user's words, on the right in a muted surface. Stored and pending messages share it. */
@@ -42,7 +71,10 @@ export const UserBubble = memo(function UserBubble({
   error,
   onRetry,
   stage,
+  source,
+  showWeb,
 }: UserBubbleProps) {
+  const showSource = source != null || showWeb === true;
   return (
     <div
       className={cn(
@@ -52,13 +84,18 @@ export const UserBubble = memo(function UserBubble({
       aria-busy={status === "sending" || undefined}
     >
       <h3 className="sr-only">You said</h3>
-      {stage ? (
-        <span
-          data-slot="message-stage"
-          className="inline-flex h-5 items-center rounded-md bg-status-blue/10 px-1.5 text-2xs text-text-2"
-        >
-          {`About: ${PROGRESS_STEP_LABELS[stage]}`}
-        </span>
+      {stage || showSource ? (
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
+          {showSource ? <SourceChip source={source ?? null} /> : null}
+          {stage ? (
+            <span
+              data-slot="message-stage"
+              className="inline-flex h-5 items-center rounded-md bg-status-blue/10 px-1.5 text-2xs text-text-2"
+            >
+              {`About: ${PROGRESS_STEP_LABELS[stage]}`}
+            </span>
+          ) : null}
+        </div>
       ) : null}
       <div
         title={formatDateTime(createdAt)}
@@ -162,9 +199,12 @@ export const EventMessage = memo(function EventMessage({ message }: { message: M
 export function TimelineEntry({
   item,
   onRetry,
+  showWeb,
 }: {
   item: TimelineItem;
   onRetry: (pending: PendingMessage) => void;
+  /** Name the web app on web messages too, because the thread has messages from elsewhere. */
+  showWeb?: boolean;
 }) {
   if (item.kind === "pending") {
     const { pending } = item;
@@ -177,6 +217,7 @@ export function TimelineEntry({
         error={pending.error}
         onRetry={() => onRetry(pending)}
         stage={pending.stage}
+        showWeb={showWeb}
       />
     );
   }
@@ -188,6 +229,8 @@ export function TimelineEntry({
         createdAt={message.createdAt}
         enter={item.enter}
         stage={messageStage(message.content)}
+        source={messageSource(message.content)}
+        showWeb={showWeb}
       />
     );
   }

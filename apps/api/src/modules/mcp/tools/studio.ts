@@ -20,7 +20,7 @@ import {
   studioProjects,
   studioRuns,
 } from "@loomcast/db";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type { CapacityReader } from "../../../deps";
 import type { EventBus } from "../../../lib/bus";
 import { HttpError } from "../../../lib/errors";
@@ -128,6 +128,82 @@ export async function chatConversationOf(db: Database, caller: McpCaller): Promi
     .from(jobs)
     .where(eq(jobs.id, caller.jobId));
   return job?.type === "producer.chat" ? job.conversationId : null;
+}
+
+/** A Chat turn in a studio project's own conversation, which a job token was minted for. */
+export interface ProjectChat {
+  conversationId: string;
+  studioProjectId: string;
+}
+
+/**
+ * The project a job token's Chat session works in: the `producer.chat` job's conversation is a
+ * project's own (`studio_projects.conversation_id`, the oldest such project). Null for any other
+ * caller, including a Chat session in a workspace conversation.
+ */
+export async function projectChatOf(db: Database, caller: McpCaller): Promise<ProjectChat | null> {
+  const conversationId = await chatConversationOf(db, caller);
+  if (conversationId === null) return null;
+  const [project] = await db
+    .select({ id: studioProjects.id })
+    .from(studioProjects)
+    .where(eq(studioProjects.conversationId, conversationId))
+    .orderBy(asc(studioProjects.createdAt), asc(studioProjects.id))
+    .limit(1);
+  return project === undefined ? null : { conversationId, studioProjectId: project.id };
+}
+
+/**
+ * The actor of a Chat session working on its own project: the token's user without the job, so
+ * it writes the project's runs, artifacts and reviews as the owner's agent would with a personal
+ * token. Only for the project the job's conversation belongs to.
+ */
+function projectChatActor(caller: McpCaller): StudioActor {
+  return { kind: "token", tokenId: caller.token.id, userId: caller.token.user.id, jobId: null };
+}
+
+const notThisProject = (chat: ProjectChat) =>
+  new McpToolError(
+    "forbidden",
+    `This Chat session may act only on its own project, ${chat.studioProjectId}.`,
+  );
+
+/**
+ * Who acts in a tool whose job-token policy is `project_chat`: a person's token as itself, a
+ * project Chat session's job token on its own project as its user; every other job token, and a
+ * Chat session on another project, is refused.
+ */
+export async function projectChatPower(
+  db: Database,
+  caller: McpCaller,
+  studioProjectId: string,
+): Promise<StudioActor> {
+  if (caller.jobId === null) return studioActor(caller);
+  const chat = await projectChatOf(db, caller);
+  if (chat === null) {
+    throw new McpToolError(
+      "forbidden",
+      "Among job tokens, only a Chat session in a studio project's conversation may call this tool.",
+    );
+  }
+  if (chat.studioProjectId !== studioProjectId) throw notThisProject(chat);
+  return projectChatActor(caller);
+}
+
+/**
+ * Who acts in a tool every job token may call but a Chat session only on its own project: a
+ * project Chat session on its own project acts as its user, a Chat session elsewhere is refused,
+ * and anyone else acts as usual.
+ */
+async function scopedChatActor(
+  db: Database,
+  caller: McpCaller,
+  studioProjectId: string,
+): Promise<StudioActor> {
+  if (caller.jobId === null || (await chatConversationOf(db, caller)) === null) {
+    return studioActor(caller);
+  }
+  return projectChatPower(db, caller, studioProjectId);
 }
 
 /**
@@ -406,7 +482,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
     async handler(input, ctx) {
       bound(ctx, "studio project");
-      const actor = studioActor(ctx.caller);
+      const actor = await scopedChatActor(db, ctx.caller, input.studioProjectId);
       const id = input.studioProjectId;
       const current = await studio.projects.get(id);
       if (current === null) throw new McpToolError("not_found", "No studio project has that id.");
@@ -593,6 +669,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
     async handler(input, ctx) {
       bound(ctx, "studio project");
+      const actor = await projectChatPower(db, ctx.caller, input.studioProjectId);
       return mapErrors(() =>
         studio.runs.record(
           {
@@ -609,7 +686,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
             ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
             ...(input.finishedAt === undefined ? {} : { finishedAt: input.finishedAt }),
           },
-          studioActor(ctx.caller),
+          actor,
         ),
       );
     },
@@ -622,8 +699,12 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
     async handler(input, ctx) {
       bound(ctx, "studio project");
-      const actor = studioActor(ctx.caller);
-      if ((await chatOf(ctx.caller)) !== null) {
+      let actor = studioActor(ctx.caller);
+      const chat = await projectChatOf(db, ctx.caller);
+      if (chat !== null && chat.studioProjectId === input.studioProjectId) {
+        // A Chat session in the project's own conversation adds any output of that project.
+        actor = projectChatActor(ctx.caller);
+      } else if ((await chatOf(ctx.caller)) !== null) {
         // A Chat session writes script versions and notes as text, never files or run outputs.
         if (input.text === undefined || input.runId !== undefined) {
           throw new McpToolError("forbidden", "A Chat session may add text to the project only.");
@@ -679,9 +760,10 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => artifactWorkspace(input.artifactId),
     async handler(input, ctx) {
       bound(ctx, "studio artifact");
-      const artifact = await mapErrors(() =>
-        studio.artifacts.finalize(input.artifactId, studioActor(ctx.caller)),
-      );
+      const found = await studio.artifacts.get(input.artifactId);
+      if (found === null) throw new McpToolError("not_found", "No studio artifact has that id.");
+      const actor = await scopedChatActor(db, ctx.caller, found.studioProjectId);
+      const artifact = await mapErrors(() => studio.artifacts.finalize(input.artifactId, actor));
       return { artifact };
     },
     summary: ({ artifact }) =>
@@ -856,11 +938,12 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
     async handler(input, ctx) {
       bound(ctx, "studio project");
+      const actor = await projectChatPower(db, ctx.caller, input.studioProjectId);
       const { review } = await mapErrors(() =>
         studio.reviews.request(
           input.studioProjectId,
           { stage: input.stage, summary: input.summary, artifactIds: input.artifactIds ?? [] },
-          studioActor(ctx.caller),
+          actor,
         ),
       );
       const project = await studio.projects.get(input.studioProjectId);
@@ -910,6 +993,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
     resolveWorkspace: (input) => projectWorkspace(input.studioProjectId),
     async handler(input, ctx) {
       bound(ctx, "studio project");
+      await projectChatPower(db, ctx.caller, input.studioProjectId);
       const waitMs = (input.waitSeconds ?? 0) * 1_000;
       // Listen before reading, so a decision made between the read and the wait is not missed.
       const decided = waitMs > 0 ? reviewDecided(input.studioProjectId, input.stage, waitMs) : null;

@@ -28,6 +28,7 @@ import {
   type ProducerRunInput,
   type ProducerRunResult,
   type ProducerRuntime,
+  type ProducerShell,
   producerNotAuthenticated,
 } from "./runtime";
 
@@ -94,7 +95,15 @@ export class SdkProducerRuntime implements ProducerRuntime {
   options(
     input: Pick<
       ProducerRunInput,
-      "cwd" | "resumeId" | "jobType" | "mcp" | "brief" | "skills" | "commandScope" | "mcpScope"
+      | "cwd"
+      | "resumeId"
+      | "jobType"
+      | "mcp"
+      | "brief"
+      | "skills"
+      | "commandScope"
+      | "mcpScope"
+      | "shell"
     >,
     abort: AbortController,
   ): Options {
@@ -105,13 +114,18 @@ export class SdkProducerRuntime implements ProducerRuntime {
       jobType,
       commandScope: input.commandScope,
       ...(input.mcpScope === undefined ? {} : { mcpScope: input.mcpScope }),
+      ...(input.shell === undefined
+        ? {}
+        : { writeRoot: input.shell.root, shellDeniedPaths: input.shell.deniedPaths }),
     };
     return {
       cwd: input.cwd,
       ...(input.resumeId === undefined ? {} : { resume: input.resumeId }),
       abortController: abort,
-      env: producerEnv(this.#env),
-      settingSources: [],
+      env: producerEnv(this.#env, input.shell),
+      // A shell session loads the project settings of its folder, so the Content Machine
+      // workspace's CLAUDE.md (and the AGENTS.md it imports) apply. User settings never load.
+      settingSources: input.shell === undefined ? [] : ["project"],
       systemPrompt: {
         type: "preset",
         preset: "claude_code",
@@ -393,16 +407,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * The session's environment: the agent's environment without API-key variables, so the runtime
  * uses the subscription the Mac is logged in with. Only variable names are inspected.
+ *
+ * A shell session's commands inherit it, so it also loses every `LOOMCAST_*` variable and every
+ * token or secret variable (except the runtime's own login), and `shell.pathDirs` go first on
+ * PATH. The job token is never in the environment: it reaches the session only in its MCP
+ * configuration.
  */
-export function producerEnv(source: NodeJS.ProcessEnv): Record<string, string> {
+export function producerEnv(
+  source: NodeJS.ProcessEnv,
+  shell?: Pick<ProducerShell, "pathDirs">,
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
-    if (value !== undefined && !isStrippedVariable(name)) {
+    if (
+      value !== undefined &&
+      !isStrippedVariable(name) &&
+      !(shell !== undefined && isShellStrippedVariable(name))
+    ) {
       env[name] = value;
     }
   }
+  if (shell !== undefined && shell.pathDirs.length > 0) {
+    env.PATH = [...shell.pathDirs, ...(env.PATH ?? "").split(":").filter(Boolean)].join(":");
+  }
   env.CLAUDE_AGENT_SDK_CLIENT_APP = `loomcast-studio-agent/${AGENT_VERSION}`;
   return env;
+}
+
+/** The runtime's own login, which the session needs even with a shell. */
+const SHELL_KEPT_VARIABLES = new Set(["CLAUDE_CODE_OAUTH_TOKEN"]);
+
+function isShellStrippedVariable(name: string): boolean {
+  const upper = name.toUpperCase();
+  if (SHELL_KEPT_VARIABLES.has(upper)) return false;
+  return upper.startsWith("LOOMCAST_") || /(^|_)(TOKEN|SECRET|PASSWORD|CREDENTIALS?)$/.test(upper);
 }
 
 const STRIPPED_VARIABLES = new Set([

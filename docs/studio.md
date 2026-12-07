@@ -425,6 +425,26 @@ small "About: Research" chip, and sends it as `stage` in the `producer.chat` pay
 conversations ignore it. **Open in Chat** opens this same conversation on the Chat page rather than
 starting a new one.
 
+A turn in a project conversation also carries `studioProject` in its payload (the title, the
+project's `localPath` and the skill of the selected stage, else the project's recipe), and its
+job token gets the project's powers for that project only: any output with
+`studio.add_artifact`, `studio.record_run`, `studio.finalize_artifact`, `studio.update_project`,
+`studio.request_review`, `studio.get_review` and `studio.read_chat` (see
+[mcp.md](mcp.md#project-chat-sessions)). The brief names the open stage and tells the session to
+file its outputs under it, record the tools it ran and stop at each review gate until the owner
+decides; it never schedules or publishes.
+
+On a Mac whose owner set `chatShell`, such a turn also gets a shell in the project's folder
+(`<cmRoot>/<localPath>`), with the Content Machine rules and the project's skill loaded. That is an
+opt-in per Mac with real risk: commands run as the Mac's user. See the studio agent's README,
+"Chat shell".
+
+Messages can come from outside the web app too. `studio.post_message` posts as the token's user
+with a `{type: "message_source", via, client}` block (`via` is `terminal` for `studio-agent chat`
+or `mcp` for any other client), which the thread shows as a "Mac terminal" or "MCP" chip with the
+client's label; with `runAgent: true` the studio agent answers it as usual. `studio-agent chat`
+uses it to give the project's Chat a terminal on the Mac.
+
 ## Storyboards
 
 A storyboard is a `data` artifact with the role `storyboard` (or `storyboard.<name>`) whose text is

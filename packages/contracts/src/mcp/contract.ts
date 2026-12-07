@@ -7,8 +7,13 @@ export const MCP_PATH = "/mcp";
 /**
  * Whether a job token (`lc_job_…`, handed to a producer session for one job) may call a tool.
  * User MCP tokens are governed by `scope` alone.
+ *
+ * - `allow`: any job token.
+ * - `deny`: no job token.
+ * - `project_chat`: only the job token of a chat turn (`producer.chat`) in a studio project's
+ *   conversation, and only for that project. The tool checks the project.
  */
-export const MCP_JOB_TOKEN_POLICIES = ["allow", "deny"] as const;
+export const MCP_JOB_TOKEN_POLICIES = ["allow", "deny", "project_chat"] as const;
 export const McpJobTokenPolicySchema = z.enum(MCP_JOB_TOKEN_POLICIES);
 export type McpJobTokenPolicy = (typeof MCP_JOB_TOKEN_POLICIES)[number];
 

@@ -126,6 +126,19 @@ export const ProducerChatPayloadSchema = z.object({
    * such as `research`. Absent when none was selected; agents built before it ignore it.
    */
   stage: ProgressStepKeySchema.optional(),
+  /**
+   * In a project's conversation, what the studio agent needs to set the session up: the title,
+   * the project's folder relative to the Content Machine workspace (`localPath`) and the skill
+   * that drives it (the selected stage's skill, else the project's recipe). Agents built before
+   * it ignore it.
+   */
+  studioProject: z
+    .object({
+      title: z.string().min(1).max(200),
+      localPath: z.string().min(1).max(1_000).nullable(),
+      skill: SkillNameSchema.nullable(),
+    })
+    .optional(),
 });
 export type ProducerChatPayload = z.infer<typeof ProducerChatPayloadSchema>;
 

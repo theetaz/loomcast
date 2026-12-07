@@ -38,6 +38,8 @@ export {
   type ListMessagesOptions,
   type PostMessageInput,
   type PostMessageResult,
+  type ReadTailOptions,
+  studioProjectOfPayload,
   toConversation,
   toMessage,
 } from "./service";
@@ -98,6 +100,9 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const conversationId = idParam(c);
     const input = await readJson(c, PostMessageRequestSchema);
     const result = await service.postMessage({ ...input, conversationId, userId: user.id });
+    if (result.job === null) {
+      throw new Error("a web post always starts a turn");
+    }
     const body: PostMessageResponse = {
       message: toMessage(result.message),
       job: toJobSummary(result.job),
