@@ -41,8 +41,10 @@ import { messagesQueryOptions } from "@/features/conversation/queries";
 import { SkillName } from "@/features/skills/links";
 import { errorMessage } from "@/lib/api";
 import { BriefCard } from "./BriefCard";
+import { ReviewDecisionNote } from "./ChatApproval";
 import { StageComments } from "./Discussion";
 import { REPORTED_BY, REVIEW_STATE_LABELS, STAGE_STATUS_LABELS } from "./format";
+import { ModelChip } from "./ModelChip";
 import { ArtifactPane } from "./OutputsCard";
 import { useSetPipeline } from "./queries";
 import { SOURCE_PLATFORM_LABELS } from "./run-words";
@@ -141,7 +143,7 @@ function DecidedReview({ review }: { review: StudioStageReview }) {
           <RelativeTime value={review.decidedAt} className="text-muted-foreground" />
         </>
       ) : null}
-      {review.decisionNote ? `: ${review.decisionNote}` : null}
+      <ReviewDecisionNote review={review} inline />
     </p>
   );
 }
@@ -495,6 +497,7 @@ function StageOutputs({
                   <PinIcon aria-label="Pinned" className="size-3 shrink-0 text-muted-foreground" />
                 ) : null}
                 <span className="truncate">{entry.title}</span>
+                <ModelChip model={entry.model} className="h-4" />
               </button>
             </li>
           ))}

@@ -1,4 +1,5 @@
 import type {
+  ChatModelId,
   Conversation,
   JobSummary,
   Message,
@@ -82,6 +83,10 @@ export interface ConversationThreadProps {
   stage?: ProgressStepKey | undefined;
   /** Shown when the thread has no messages yet. */
   emptyDescription?: string;
+  /** In a project's chat, the model chosen for the next turns; `default` sends none. */
+  model?: ChatModelId | undefined;
+  /** Beside the send button, such as the model menu. */
+  composerTools?: ReactNode;
 }
 
 /** One conversation: its messages, the streaming reply, the job status and the composer. */
@@ -92,6 +97,8 @@ export function ConversationThread({
   onConversationCreated,
   composerRef,
   stage,
+  model,
+  composerTools,
   emptyDescription = "Ask the studio agent anything about this workspace. Replies stream in here.",
 }: ConversationThreadProps) {
   const queryClient = useQueryClient();
@@ -173,6 +180,7 @@ export function ConversationThread({
             text: message.text,
             clientMessageId: message.clientMessageId,
             ...(message.stage ? { stage: message.stage } : {}),
+            ...(message.model ? { model: message.model } : {}),
           },
         });
         cacheMessage(queryClient, result.message);
@@ -202,12 +210,13 @@ export function ConversationThread({
         createdAt: new Date().toISOString(),
         via,
         ...(stage ? { stage } : {}),
+        ...(model && model !== "default" ? { model } : {}),
       };
       store.addPending(message);
       scrollToBottom();
       void post(message);
     },
-    [conversationId, post, store, scrollToBottom, stage],
+    [conversationId, post, store, scrollToBottom, stage, model],
   );
 
   /** A message the API never stored goes again with the same id, so it cannot be stored twice. */
@@ -308,6 +317,7 @@ export function ConversationThread({
           onSend={send}
           sending={sending}
           textareaRef={composerRef}
+          tools={composerTools}
           status={
             view && !view.hidden ? (
               <JobStatusLine

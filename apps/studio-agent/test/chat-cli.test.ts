@@ -29,10 +29,11 @@ describe("chat arguments", () => {
       value: {
         project: PROJECT,
         stage: "script",
+        model: undefined,
         message: "Where are we?",
         tokenFile: "t.env",
         server: undefined,
-        timeoutMs: 1_800_000,
+        timeoutMs: 3 * 60 * 60_000,
       },
     });
     const search = parseChatArgs(["escalator", "toon", "--timeout", "60"]);

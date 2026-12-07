@@ -344,7 +344,30 @@ producer. Its job token may, for that project only:
 - record the tools it ran itself with `studio.record_run`;
 - ask for a stage review with `studio.request_review` and wait for it with `studio.get_review`;
 - change the brief, title or recipe with `studio.update_project`;
-- read the conversation with `studio.read_chat`.
+- read the conversation with `studio.read_chat`;
+- set, follow and update the project's plan with `studio.set_plan`, `studio.get_plan` and
+  `studio.update_plan_step`;
+- record that the owner's message approved a review gate with `studio.approve_from_chat`.
+
+`studio.set_plan` `{studioProjectId, goal, messageId?, steps}` replaces the project's plan (steps
+`{id, title, stage?, kind?, model?, dependsOn?}`, ids unique, dependencies known and acyclic); every
+step starts `queued` and the plan remembers the turn's job, so stopping the plan in the web app
+cancels the turn. `studio.update_plan_step` `{studioProjectId, stepId, status, summary?, runId?,
+artifactIds?}` moves one step; the run and artifacts must be the project's, and a step the owner
+stopped stays `cancelled`. `studio.get_plan` answers the plan, with `cancelRequested` on steps the
+owner asked to stop.
+
+`studio.approve_from_chat` `{studioProjectId, stage, messageId, quote}` approves the stage's open
+review on the owner's word: `messageId` must be a person's message in this project's chat, written
+by the token's user and, for a Chat session, the message that started its turn; `quote` (at least
+8 characters) must appear in it, ignoring case and spacing. The review is decided by that person
+with the note `Approved in chat: <quote>`. It answers `not_found` for a message of another chat,
+`forbidden` for someone else's message, the studio agent's reply or another turn's message,
+`invalid_input` for a quote the message lacks and `no_open_review` when nothing waits.
+
+`studio.record_run` and `studio.add_artifact` take an optional `model` (a `CHAT_MODELS` id such as
+`fable-5.2` or `codex`): the chat model that did a delegated step. An artifact added to a run
+without one takes the run's.
 
 The project is the one whose `conversation_id` is the job's conversation. The same calls on any
 other project fail with `forbidden`, and so do they from a workspace conversation's turn or from
@@ -356,14 +379,16 @@ project's recipe), so the studio agent can open the project's folder.
 
 ### Chat from an MCP client
 
-- **`studio.post_message`** `{studioProjectId, text, stage?, runAgent?, via?, client?,
+- **`studio.post_message`** `{studioProjectId, text, stage?, model?, runAgent?, via?, client?,
   clientMessageId?}` posts to a project's Chat as the token's user, starting the conversation if
   nobody has opened it. The message keeps a `message_source` block (`via`: `mcp`, or `terminal`
   for `studio-agent chat`; `client`: a short label, by default the token's name) and the web app
   shows it live with a chip naming where it came from. With `runAgent: true` the studio agent
   answers it exactly as a message written in the web app (a `producer.chat` turn, answered as
   `job`); by default the message is only recorded, so a coding session can note what it did
-  without starting a turn. Job tokens cannot post.
+  without starting a turn. `model` (`default`, `fable-5.2`, `opus-5.5`, `sonnet-5.5`,
+  `haiku-5.5` or `codex`) is the model the turn runs on, kept on the message as a `chat_model`
+  block. Job tokens cannot post.
 - **`studio.read_chat`** `{studioProjectId, after?, limit?, jobId?}` answers the messages oldest
   first: each with its `kind` (`user`, `assistant`, `system`, `event`), `author`, `source`, `text`,
   `stage`, `jobId` and `createdAt`, plus `cursor` (the last message id). Without `after` it answers
@@ -1387,6 +1412,7 @@ None.
 | `devices[].running[].runId` | string (uuid) \| null | yes |  |
 | `devices[].running[].label` | string | yes | at most 200 characters |
 | `devices[].running[].startedAt` | string (date-time) | yes |  |
+| `devices[].runtimes` | ("claude" \| "codex")[] \| null | no |  |
 | `queued` | object | yes |  |
 
 ### `format.get_rules`
@@ -3235,6 +3261,7 @@ Draft a new skill from a project's artifacts, such as its reviewed analysis and 
 | `run.requestedBy.userId` | string (uuid) \| null | yes |  |
 | `run.requestedBy.label` | string | yes |  |
 | `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `run.artifactCount` | integer | yes | at least 0 |
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
@@ -3549,6 +3576,7 @@ Add an output to a project, optionally to one of its runs: text (a document or d
 | `upload.mime` | "video/mp4" \| "video/quicktime" \| "audio/mpeg" \| "audio/wav" \| "audio/x-wav" \| "audio/mp4" \| "audio/x-m4a" \| "image/jpeg" \| "image/png" \| "image/webp" \| "text/plain" | yes |  |
 | `upload.bytes` | integer | yes | at least 1 |
 | `upload.sha256` | string | yes | matches `^[a-f0-9]{64}$` |
+| `model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" | no | The chat model that made it, such as fable-5.2 or codex, for an output of a delegated step. |
 
 **Output** (`structuredContent`)
 
@@ -3569,6 +3597,7 @@ Add an output to a project, optionally to one of its runs: text (a document or d
 | `artifact.origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifact.pinned` | boolean | yes |  |
 | `artifact.position` | integer | yes | at least 0 |
+| `artifact.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `artifact.createdBy` | object | yes |  |
 | `artifact.createdBy.kind` | "user" \| "agent" \| "system" | yes |  |
 | `artifact.createdBy.userId` | string (uuid) \| null | yes |  |
@@ -3700,6 +3729,44 @@ Add a source to a project: a public Instagram, Facebook, Threads, TikTok, YouTub
 | `source.createdAt` | string (date-time) | yes |  |
 | `created` | boolean | yes |  |
 
+### `studio.approve_from_chat`
+
+Record that the owner's own chat message approved a stage's open review, so the turn can go on past that gate: only when one message explicitly asked for the consecutive steps (such as "create the script and then the voice"). messageId must be the owner's message in this project's chat and quote (at least 8 characters) words that appear in it. The review is approved by the message's author with the note "Approved in chat: <quote>". Ask with studio.request_review first. Among job tokens, only a Chat session in the project's own conversation may call it, for the message that started its turn.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+| `stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes | The stage whose open review the owner's message approves. |
+| `messageId` | string (uuid) | yes | The owner's message that asked for the steps past this gate. |
+| `quote` | string | yes | 8 to 300 characters; The owner's exact words in that message that ask for the work past the gate, such as 'create the script and then the voice'. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `review` | object | yes |  |
+| `review.id` | string (uuid) | yes |  |
+| `review.studioProjectId` | string (uuid) | yes |  |
+| `review.stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | yes |  |
+| `review.round` | integer | yes | at least 1 |
+| `review.state` | "requested" \| "approved" \| "changes_requested" | yes |  |
+| `review.summary` | string | yes |  |
+| `review.artifactIds` | string (uuid)[] | yes |  |
+| `review.requestedBy` | object | yes |  |
+| `review.requestedBy.kind` | "user" \| "agent" \| "system" | yes |  |
+| `review.requestedBy.userId` | string (uuid) \| null | yes |  |
+| `review.requestedBy.label` | string | yes |  |
+| `review.requestedAt` | string (date-time) | yes |  |
+| `review.decidedBy` | object \| null | yes |  |
+| `review.decidedAt` | string (date-time) \| null | yes |  |
+| `review.decisionNote` | string \| null | yes |  |
+
 ### `studio.cancel_run`
 
 Cancel a queued or running run; the studio Mac stops the tool.
@@ -3751,6 +3818,7 @@ Cancel a queued or running run; the studio Mac stops the tool.
 | `run.requestedBy.userId` | string (uuid) \| null | yes |  |
 | `run.requestedBy.label` | string | yes |  |
 | `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `run.artifactCount` | integer | yes | at least 0 |
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
@@ -3815,6 +3883,7 @@ Create a studio project (one production, from a base idea to a scheduled post) w
 | `project.counts.notes` | integer | yes | at least 0 |
 | `project.counts.openComments` | integer | yes | at least 0 |
 | `project.activeRun` | object \| null | yes |  |
+| `project.plan` | object \| null | no |  |
 | `project.createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
 | `project.createdBy` | string (uuid) \| null | yes |  |
 | `project.createdAt` | string (date-time) | yes |  |
@@ -3856,6 +3925,7 @@ Finish an artifact's upload: the server checks the size and SHA-256. A job token
 | `artifact.origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifact.pinned` | boolean | yes |  |
 | `artifact.position` | integer | yes | at least 0 |
+| `artifact.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `artifact.createdBy` | object | yes |  |
 | `artifact.createdBy.kind` | "user" \| "agent" \| "system" | yes |  |
 | `artifact.createdBy.userId` | string (uuid) \| null | yes |  |
@@ -3895,6 +3965,7 @@ One artifact: its text in full, or a short-lived download link for a file. Trans
 | `artifact.origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifact.pinned` | boolean | yes |  |
 | `artifact.position` | integer | yes | at least 0 |
+| `artifact.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `artifact.createdBy` | object | yes |  |
 | `artifact.createdBy.kind` | "user" \| "agent" \| "system" | yes |  |
 | `artifact.createdBy.userId` | string (uuid) \| null | yes |  |
@@ -3903,6 +3974,26 @@ One artifact: its text in full, or a short-lived download link for a file. Trans
 | `text` | string \| null | yes |  |
 | `untrusted` | boolean | yes |  |
 | `download` | object \| null | yes |  |
+
+### `studio.get_plan`
+
+A project's current plan, or null: its steps with their status, model, run and artifacts, and whether the owner asked to stop a step (cancelRequested).
+
+- **Scope:** `mcp:read`
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `plan` | object \| null | yes |  |
 
 ### `studio.get_project`
 
@@ -3955,6 +4046,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `project.counts.notes` | integer | yes | at least 0 |
 | `project.counts.openComments` | integer | yes | at least 0 |
 | `project.activeRun` | object \| null | yes |  |
+| `project.plan` | object \| null | no |  |
 | `project.createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
 | `project.createdBy` | string (uuid) \| null | yes |  |
 | `project.createdAt` | string (date-time) | yes |  |
@@ -4023,6 +4115,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `runs[].requestedBy.userId` | string (uuid) \| null | yes |  |
 | `runs[].requestedBy.label` | string | yes |  |
 | `runs[].conversationId` | string (uuid) \| null | yes |  |
+| `runs[].model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `runs[].artifactCount` | integer | yes | at least 0 |
 | `runs[].createdAt` | string (date-time) | yes |  |
 | `runs[].startedAt` | string (date-time) \| null | yes |  |
@@ -4042,6 +4135,7 @@ One project with everything an agent needs: its brief and ten-stage pipeline, so
 | `artifacts[].origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifacts[].pinned` | boolean | yes |  |
 | `artifacts[].position` | integer | yes | at least 0 |
+| `artifacts[].model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `artifacts[].createdBy` | object | yes |  |
 | `artifacts[].createdBy.kind` | "user" \| "agent" \| "system" | yes |  |
 | `artifacts[].createdBy.userId` | string (uuid) \| null | yes |  |
@@ -4177,6 +4271,7 @@ A run with its status, progress, summary, data and artifact index, the studio Ma
 | `run.requestedBy.userId` | string (uuid) \| null | yes |  |
 | `run.requestedBy.label` | string | yes |  |
 | `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `run.artifactCount` | integer | yes | at least 0 |
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
@@ -4196,6 +4291,7 @@ A run with its status, progress, summary, data and artifact index, the studio Ma
 | `artifacts[].origin` | "run" \| "upload" \| "agent" \| "user" | yes |  |
 | `artifacts[].pinned` | boolean | yes |  |
 | `artifacts[].position` | integer | yes | at least 0 |
+| `artifacts[].model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `artifacts[].createdBy` | object | yes |  |
 | `artifacts[].createdBy.kind` | "user" \| "agent" \| "system" | yes |  |
 | `artifacts[].createdBy.userId` | string (uuid) \| null | yes |  |
@@ -4255,6 +4351,7 @@ Link a Library item of the workspace to a project as an output; the first linked
 | `project.counts.notes` | integer | yes | at least 0 |
 | `project.counts.openComments` | integer | yes | at least 0 |
 | `project.activeRun` | object \| null | yes |  |
+| `project.plan` | object \| null | no |  |
 | `project.createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
 | `project.createdBy` | string (uuid) \| null | yes |  |
 | `project.createdAt` | string (date-time) | yes |  |
@@ -4317,6 +4414,7 @@ List a workspace's studio projects, most recently updated first, each with its s
 | `items[].counts.notes` | integer | yes | at least 0 |
 | `items[].counts.openComments` | integer | yes | at least 0 |
 | `items[].activeRun` | object \| null | yes |  |
+| `items[].plan` | object \| null | no |  |
 | `items[].createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
 | `items[].createdBy` | string (uuid) \| null | yes |  |
 | `items[].createdAt` | string (date-time) | yes |  |
@@ -4343,6 +4441,7 @@ Post a message to a project's Chat as the token's user, starting the conversatio
 | `via` | "terminal" \| "mcp" | no | Where it was written: terminal for studio-agent chat, else mcp (the default). |
 | `client` | string | no | 1 to 80 characters; A short label of the client shown beside the message, such as the Mac's name. Default: the token's name. |
 | `clientMessageId` | string (uuid) | no | A UUID you generate; posting it again answers the stored message instead of a second one. |
+| `model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" | no | The model the turn runs on (with runAgent): default, fable-5.2, opus-5.5, sonnet-5.5, haiku-5.5 or codex. Without it the Mac's default model leads and may hand steps to others. |
 
 **Output** (`structuredContent`)
 
@@ -4393,6 +4492,7 @@ A project's Chat: its messages oldest first, each with its kind (user, assistant
 | `messages[].source` | object \| null | yes |  |
 | `messages[].text` | string | yes |  |
 | `messages[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" \| null | yes |  |
+| `messages[].model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `messages[].jobId` | string (uuid) \| null | yes |  |
 | `messages[].createdAt` | string (date-time) | yes |  |
 | `cursor` | string (uuid) \| null | yes |  |
@@ -4424,6 +4524,7 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 | `error.message` | string | yes | at most 2000 characters |
 | `startedAt` | string (date-time) | no |  |
 | `finishedAt` | string (date-time) | no |  |
+| `model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" | no | The chat model that did the work, such as fable-5.2 or codex, for a delegated step. |
 
 **Output** (`structuredContent`)
 
@@ -4462,6 +4563,7 @@ Record a tool you ran yourself (for example cm analyze on your own machine) as a
 | `run.requestedBy.userId` | string (uuid) \| null | yes |  |
 | `run.requestedBy.label` | string | yes |  |
 | `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `run.artifactCount` | integer | yes | at least 0 |
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
@@ -4538,6 +4640,7 @@ Ask the owner to review a stage before you move on, such as the script and story
 | `project.counts.notes` | integer | yes | at least 0 |
 | `project.counts.openComments` | integer | yes | at least 0 |
 | `project.activeRun` | object \| null | yes |  |
+| `project.plan` | object \| null | no |  |
 | `project.createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
 | `project.createdBy` | string (uuid) \| null | yes |  |
 | `project.createdAt` | string (date-time) | yes |  |
@@ -4595,6 +4698,7 @@ Queue the eye review of a succeeded cm.analyze run: on the studio Mac that holds
 | `run.requestedBy.userId` | string (uuid) \| null | yes |  |
 | `run.requestedBy.label` | string | yes |  |
 | `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `run.artifactCount` | integer | yes | at least 0 |
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
@@ -4657,6 +4761,7 @@ Queue a text stage's skill (script, ideas, analysis or research) on a project's 
 | `run.requestedBy.userId` | string (uuid) \| null | yes |  |
 | `run.requestedBy.label` | string | yes |  |
 | `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `run.artifactCount` | integer | yes | at least 0 |
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
@@ -4719,6 +4824,7 @@ Queue a runnable tool (cm.download, cm.decode or cm.analyze) on a project's sour
 | `run.requestedBy.userId` | string (uuid) \| null | yes |  |
 | `run.requestedBy.label` | string | yes |  |
 | `run.conversationId` | string (uuid) \| null | yes |  |
+| `run.model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" \| null | no |  |
 | `run.artifactCount` | integer | yes | at least 0 |
 | `run.createdAt` | string (date-time) | yes |  |
 | `run.startedAt` | string (date-time) \| null | yes |  |
@@ -4767,6 +4873,35 @@ Make a draft Library item from a video or image artifact of a project, on the sa
 | `item.createdAt` | string (date-time) | yes |  |
 | `item.updatedAt` | string (date-time) | yes |  |
 | `item.archivedAt` | string (date-time) \| null | yes |  |
+
+### `studio.set_plan`
+
+Set a project's plan for the owner's message: its goal and steps (id, title, stage, kind, model, dependsOn). It replaces the project's plan, starts every step queued and shows live in the chat panel and on the stage map. Among job tokens, only a Chat session in the project's own conversation may set it, for that project.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+| `goal` | string | yes | 1 to 500 characters; What the owner asked for, in a sentence. |
+| `messageId` | string (uuid) | no | The owner's message the plan answers. |
+| `steps` | object[] | yes | at least 1 items; at most 20 items; The steps, each with an id, a title and optionally its stage, kind, model and the steps it depends on. |
+| `steps[].id` | string | yes | matches `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `steps[].title` | string | yes | 1 to 200 characters |
+| `steps[].stage` | "idea" \| "research" \| "script" \| "voice" \| "visuals" \| "render" \| "checks" \| "ready" \| "scheduled" \| "published" | no | The pipeline stage the step works on. |
+| `steps[].kind` | "research" \| "script" \| "voice" \| "visuals" \| "3d" \| "code" \| "render" \| "review" \| "other" | no | What the work is, for the routing table: research, script, voice, visuals, 3d, code, render, review or other. |
+| `steps[].model` | "default" \| "fable-5.2" \| "opus-5.5" \| "sonnet-5.5" \| "haiku-5.5" \| "codex" | no | The model that does the step: the one the owner named, else the routing table's pick for its kind. |
+| `steps[].dependsOn` | string[] | no | at most 20 items; Steps that must be done first; steps without unmet dependencies run in parallel. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `plan` | object \| null | yes |  |
 
 ### `studio.set_stage`
 
@@ -4823,11 +4958,37 @@ Set one stage of a project's pipeline: its status (pending, active, done, failed
 | `project.counts.notes` | integer | yes | at least 0 |
 | `project.counts.openComments` | integer | yes | at least 0 |
 | `project.activeRun` | object \| null | yes |  |
+| `project.plan` | object \| null | no |  |
 | `project.createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
 | `project.createdBy` | string (uuid) \| null | yes |  |
 | `project.createdAt` | string (date-time) | yes |  |
 | `project.updatedAt` | string (date-time) | yes |  |
 | `project.archivedAt` | string (date-time) \| null | yes |  |
+
+### `studio.update_plan_step`
+
+Move one step of the project's plan to a status (queued, running, waiting_review, done, failed, skipped, cancelled), with a short summary, its run and the artifacts it made. The plan is done once every step has ended. Among job tokens, only a Chat session in the project's own conversation may update it, for that project.
+
+- **Scope:** `mcp:write`
+- **Job tokens:** only a Chat session's, in the project's own conversation and for that project
+- **Workspace binding:** the input names the workspace
+
+**Input**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `studioProjectId` | string (uuid) | yes | The project's id, as studio.list_projects shows it. |
+| `stepId` | string | yes | matches `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `status` | "queued" \| "running" \| "waiting_review" \| "done" \| "failed" \| "skipped" \| "cancelled" | yes |  |
+| `summary` | string | no | at most 2000 characters |
+| `runId` | string (uuid) | no | The run recorded for the step. |
+| `artifactIds` | string (uuid)[] | no | at most 20 items; The project's artifacts the step made; replaces the step's list. |
+
+**Output** (`structuredContent`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `plan` | object \| null | yes |  |
 
 ### `studio.update_project`
 
@@ -4884,6 +5045,7 @@ Change a project's title, brief, status (active, done or archived) or recipe. An
 | `project.counts.notes` | integer | yes | at least 0 |
 | `project.counts.openComments` | integer | yes | at least 0 |
 | `project.activeRun` | object \| null | yes |  |
+| `project.plan` | object \| null | no |  |
 | `project.createdVia` | "ui" \| "mcp" \| "producer" | yes |  |
 | `project.createdBy` | string (uuid) \| null | yes |  |
 | `project.createdAt` | string (date-time) | yes |  |

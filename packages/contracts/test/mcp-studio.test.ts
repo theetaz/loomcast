@@ -26,6 +26,10 @@ describe("studio mcp tools", () => {
       "studio.request_review",
       "studio.get_review",
       "studio.read_chat",
+      "studio.set_plan",
+      "studio.update_plan_step",
+      "studio.get_plan",
+      "studio.approve_from_chat",
     ]);
   });
 

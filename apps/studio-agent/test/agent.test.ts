@@ -70,7 +70,12 @@ describe("studio agent over the bridge", () => {
       credits: { producer: 1, render: 1, tool: 0 },
       resume: [],
       // No working cm: the slots are reported, cm is null and no runnable tool is taken.
-      capabilities: { slots: { producer: 1, render: 1, tool: 0 }, cm: null, tools: [] },
+      capabilities: {
+        slots: { producer: 1, render: 1, tool: 0 },
+        cm: null,
+        tools: [],
+        runtimes: ["claude"],
+      },
     });
 
     bridge.autoAck = true;
@@ -108,6 +113,8 @@ describe("studio agent over the bridge", () => {
       cm: { version: "0.20.0" },
       // The breakdown engine is missing, so cm.analyze is left out.
       tools: ["cm.download", "cm.decode"],
+      // The second runtime's CLI is not installed (testConfig points it nowhere).
+      runtimes: ["claude"],
     });
   });
 

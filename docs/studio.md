@@ -445,6 +445,79 @@ or `mcp` for any other client), which the thread shows as a "Mac terminal" or "M
 client's label; with `runAgent: true` the studio agent answers it as usual. `studio-agent chat`
 uses it to give the project's Chat a terminal on the Mac.
 
+### Models, plans and hand-offs
+
+The project chat is an orchestrator: the turn's producer session is the **lead**. For each owner
+message it plans the work, hands steps to worker sessions on the right models, tracks and checks
+them, passes review gates only as the owner said, and reports.
+
+**Model choice.** The models are a registry in the contracts (`CHAT_MODELS`): Default (the Mac's
+default model), Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5 (the producer runtime) and Codex (a
+second producer runtime, when the Mac has it). The owner picks one in two ways:
+
+- the **menu** beside the chat box (remembered per project in the browser; a model whose runtime
+  no online Mac reports is greyed out). The choice travels as `model` on the post, is kept on the
+  message as a `{type: "chat_model", model}` block (shown as a chip) and is sent in the
+  `producer.chat` payload. A producer model then runs the whole turn; Codex makes the default
+  model lead and hand every working step to Codex;
+- **words** in the message ("using Fable 5.2 write the script", "with Codex fix the scene", "ask
+  Opus"). The studio agent finds the named models (`mentionedChatModels`) and the lead gives each
+  such step that model.
+
+A step the owner named no model for gets one from the Mac's routing table by its kind
+(`DEFAULT_CHAT_ROUTING`, changed per Mac, see the studio agent's README):
+
+| Kind | Default model |
+|------|---------------|
+| research, script, voice, render, review, other | Default |
+| visuals, 3d | Fable 5.2 |
+| code | Codex |
+
+**The plan.** The lead writes a plan with `studio.set_plan`: a goal and up to 20 steps, each
+`{id, title, stage, kind, model, dependsOn}`. It is stored on the project
+(`studio_projects.plan`, migration 0032), every change publishes `studio.project.updated`, and the
+web app draws it live in the chat panel (status, model chip, stage link) and as a "running:
+<model>" marker on the stage map node a worker is busy on. A plan can change the pipeline (stages
+skipped or added with `studio.set_stage`, the skill or recipe switched with
+`studio.update_project`). Step statuses are `queued`, `running`, `waiting_review`, `done`,
+`failed`, `skipped` and `cancelled`; the plan is `active` until every step has ended. The owner
+can stop one step or the whole plan from the chat panel (`POST
+/api/studio/projects/:id/plan/stop`): a queued step is cancelled at once, a running one is marked
+`cancelRequested` and the studio agent stops its worker, and stopping the whole plan also cancels
+the chat turn.
+
+**A turn's limits and plans left behind.** A turn may run 3 hours (`CHAT_TURN_TIMEOUT_MS`); a
+producer-model worker ends with the turn, a Codex step after 30 minutes. When a turn ends failed
+(an error, a timeout or an interrupted agent) or cancelled while its plan is still `active`, the
+API closes the plan (`closePlanOfJob`, from the `producer.chat` status hook): each `running` or
+`waiting_review` step fails with the summary "Stopped: the chat turn ended (<reason>)", each
+`queued` step is cancelled, and the plan takes the turn's status (`failed` or `cancelled`). The
+project is published again (`studio.project.updated`) and an `event` message with a
+`{type: "studio_plan_end", studioProjectId, jobId, status, unfinishedStepIds}` block tells the
+conversation which steps were done and which were not. Reviews, runs and artifacts are not
+touched. When the owner asks to continue, the next turn's lead reads the old plan with
+`studio.get_plan`, keeps the `done` steps and carries on from the unfinished ones.
+
+**Hand-offs.** The lead calls the studio agent's own `delegate` tool with steps and a
+self-contained brief for each. Steps without unmet dependencies run in parallel (three at a time),
+a step whose dependency did not finish is skipped. A producer-model step runs as a fresh session
+with that model in the lead's folder and with the lead's tool rules, but with no Loomcast tools and
+no `delegate`; a Codex step runs `codex exec` in the same folder (see the README for its flags).
+For each step the tool records a run (`tool: "agent.delegate"`, its stage and `model`), moves the
+plan step, and streams an activity line ("Fable 5.2 is working on: the script") to the chat. The
+lead then checks the result, files each output with `studio.add_artifact` under its stage, with
+the run and the model (an artifact of a run takes the run's model), retries a failed step once and
+ends with a summary that links each stage (`?stage=`) and names the model that did each step. The
+stage view shows the model on runs and outputs.
+
+**Approval in chat.** Gates still stop the turn, except when the owner's single message explicitly
+asked for the consecutive steps ("create the script and then the voice"). Then the lead asks for
+the review and records the approval with `studio.approve_from_chat {stage, messageId, quote}`. The
+server accepts it only for the owner's own message in this project's chat that started the turn,
+and only when the message contains the quote (case and spacing ignored); the review is approved
+by the message's author with the note "Approved in chat: <quote>", which the review card shows as
+"Approved in chat" with the quote. Nothing schedules or publishes.
+
 ## Storyboards
 
 A storyboard is a `data` artifact with the role `storyboard` (or `storyboard.<name>`) whose text is

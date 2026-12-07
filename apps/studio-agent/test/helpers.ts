@@ -48,6 +48,8 @@ export function testConfig(overrides: Partial<AgentConfig> = {}): AgentConfig {
     concurrency: { producer: 1, render: 1, tool: 0 },
     // Never the real Content Machine CLI: tests that need `cm` write a fake one.
     cmPath: "/nonexistent/loomcast-test/cm",
+    // Never the Mac's own second runtime: tests that need it pass a fake.
+    codexPath: "/nonexistent/loomcast-test/codex",
     ...overrides,
   };
 }

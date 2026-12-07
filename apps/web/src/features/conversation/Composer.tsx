@@ -33,6 +33,8 @@ export interface ComposerProps {
   status?: ReactNode;
   textareaRef?: Ref<HTMLTextAreaElement>;
   placeholder?: string;
+  /** Beside the send button, such as the model menu of a project's chat. */
+  tools?: ReactNode;
 }
 
 /**
@@ -46,6 +48,7 @@ export function Composer({
   sending,
   status,
   textareaRef,
+  tools,
   placeholder = "Ask the studio agent to research a topic, draft a script or plan a video…",
 }: ComposerProps) {
   const [text, setText] = useState("");
@@ -134,16 +137,19 @@ export function Composer({
               </span>
             )}
           </p>
-          <Button
-            type="button"
-            size="sm"
-            onClick={onClick}
-            disabled={!canSend}
-            aria-label={sending ? "Sending" : "Send message"}
-          >
-            <ArrowUpIcon aria-hidden="true" />
-            <span aria-hidden="true">Send</span>
-          </Button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {tools}
+            <Button
+              type="button"
+              size="sm"
+              onClick={onClick}
+              disabled={!canSend}
+              aria-label={sending ? "Sending" : "Send message"}
+            >
+              <ArrowUpIcon aria-hidden="true" />
+              <span aria-hidden="true">Send</span>
+            </Button>
+          </div>
         </div>
       </form>
     </div>

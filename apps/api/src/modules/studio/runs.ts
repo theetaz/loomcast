@@ -1,5 +1,6 @@
 import {
   ACTIVE_STUDIO_RUN_STATUSES,
+  type ChatModelId,
   CmItemSchema,
   DEFAULT_SKILL_RUN_CONTEXT_ROLES,
   IdSchema,
@@ -142,6 +143,8 @@ export interface RecordRunInput {
   finishedAt?: string;
   /** Default `mcp`. */
   requestedVia?: StudioRequestedVia;
+  /** The chat model that did the work, for a delegated step. */
+  model?: ChatModelId;
 }
 
 /**
@@ -857,7 +860,17 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
           if (row === null || row.studioProjectId !== project.id || row.executor !== "external") {
             throw runNotFound();
           }
-          return { run: await mapped(tx, await applyPatch(tx, row, patch)), created: false };
+          const current =
+            input.model === undefined || input.model === row.model
+              ? row
+              : ((
+                  await tx
+                    .update(studioRuns)
+                    .set({ model: input.model })
+                    .where(eq(studioRuns.id, row.id))
+                    .returning()
+                )[0] ?? row);
+          return { run: await mapped(tx, await applyPatch(tx, current, patch)), created: false };
         }
         const author = actorColumns(actor);
         const [inserted] = await tx
@@ -874,6 +887,7 @@ export function createRunsService(ctx: StudioContext, executor: RunExecutor): Ru
             requestedVia: input.requestedVia ?? "mcp",
             requestedByUser: author.userId,
             requestedByToken: author.tokenId,
+            model: input.model ?? null,
           })
           .returning();
         if (inserted === undefined) throw new Error("the run was not inserted");

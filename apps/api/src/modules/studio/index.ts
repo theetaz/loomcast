@@ -14,6 +14,7 @@ import {
   RequestStudioReviewRequestSchema,
   routes,
   SetStudioPipelineRequestSchema,
+  StopStudioPlanRequestSchema,
   UpdateStudioArtifactRequestSchema,
   UpdateStudioNoteRequestSchema,
   UpdateStudioProjectRequestSchema,
@@ -26,6 +27,7 @@ import { idParam, issueDetails, readJson } from "../../lib/http";
 import type { AppEnv } from "../../types";
 import { contentServiceFor } from "../content";
 import { serviceFor } from "../content/support";
+import { createJobLifecycle } from "../jobs/lifecycle";
 import { userStudioActor } from "./actor";
 import { createRunExecutor } from "./executor";
 import { createStudioService, type StudioService } from "./service";
@@ -51,6 +53,7 @@ export { createRunExecutor } from "./executor";
 export { type ItemsService, linkItemTx } from "./items";
 export { type NotesService, noteNotFound, type UpdateNoteOptions } from "./notes";
 export type { PipelineService } from "./pipeline";
+export type { PlansService, SetPlanInput, UpdatePlanStepInput } from "./plans";
 export {
   archivedProject,
   type CreateProjectOptions,
@@ -89,6 +92,9 @@ export function studioServiceFor(deps: ModuleDeps): StudioService {
       ...deps,
       runExecutor: createRunExecutor(deps),
       content: contentServiceFor(deps),
+      cancelJob: async (jobId) => {
+        await createJobLifecycle(deps).requestCancel(jobId);
+      },
     }),
   );
 }
@@ -302,6 +308,12 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     const actor = userStudioActor(c);
     const input = await readJson(c, ApproveStudioReviewRequestSchema);
     return c.json(await studio.reviews.approve(idParam(c), input, actor), 200);
+  });
+
+  router.post(routes["studio.projects.stopPlan"].path, async (c) => {
+    userStudioActor(c);
+    const input = await readJson(c, StopStudioPlanRequestSchema);
+    return c.json(await studio.plans.stop(idParam(c), input), 200);
   });
 
   router.post(routes["studio.reviews.requestChanges"].path, async (c) => {

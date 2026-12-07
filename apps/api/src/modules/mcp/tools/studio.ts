@@ -685,6 +685,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
             ...(input.error === undefined ? {} : { error: input.error }),
             ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
             ...(input.finishedAt === undefined ? {} : { finishedAt: input.finishedAt }),
+            ...(input.model === undefined ? {} : { model: input.model }),
           },
           actor,
         ),
@@ -736,6 +737,7 @@ export function createStudioTools(deps: StudioToolsDeps): ToolDefinition[] {
         kind: input.kind,
         role: input.role,
         ...(input.stage === undefined ? {} : { stage: input.stage }),
+        ...(input.model === undefined ? {} : { model: input.model }),
         title: input.title,
       };
       const added = await mapErrors(() =>

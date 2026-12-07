@@ -1,5 +1,6 @@
 import {
   type MessageSource,
+  messageModel,
   messageSource,
   messageStage,
   STUDIO_CHAT_READ_DEFAULT,
@@ -56,6 +57,7 @@ async function chatMessages(
     source: messageSource(row.content),
     text: row.content.text,
     stage: messageStage(row.content),
+    model: messageModel(row.content),
     jobId: row.jobId,
     createdAt: row.createdAt.toISOString(),
   }));
@@ -70,7 +72,8 @@ function describeMessage(message: StudioChatMessage): string {
           message.source.client === null ? "" : `, ${message.source.client}`
         })`;
   const stage = message.stage === null ? "" : ` [${message.stage}]`;
-  return `- ${message.author}${from}${stage}: ${message.text}`;
+  const model = message.model == null ? "" : ` {model: ${message.model}}`;
+  return `- ${message.author}${from}${stage}${model} (${message.id}): ${message.text}`;
 }
 
 /**
@@ -154,6 +157,7 @@ export function createStudioChatTools(deps: StudioChatToolsDeps): ToolDefinition
         text: input.text,
         clientMessageId: input.clientMessageId ?? crypto.randomUUID(),
         ...(input.stage === undefined ? {} : { stage: input.stage }),
+        ...(input.model === undefined ? {} : { model: input.model }),
         runAgent: input.runAgent ?? false,
         source,
       });

@@ -3,6 +3,7 @@ import { JobErrorSchema } from "../api/jobs";
 import { IdSchema, JsonObjectSchema, TimestampSchema } from "../common";
 import { ProgressStepKeySchema } from "../pipeline/progress";
 import { ActorRefSchema } from "./actor";
+import { ChatModelIdSchema } from "./chat-models";
 import { SkillRefSchema } from "./skill-ref";
 
 /**
@@ -183,6 +184,11 @@ export const StudioRunSchema = z.object({
   requestedBy: ActorRefSchema,
   /** The conversation it was asked for in, when it was asked for in Chat. */
   conversationId: IdSchema.nullable(),
+  /**
+   * The chat model that did the work (a `CHAT_MODELS` id, such as `fable-5.2`), for a run a
+   * project chat recorded for a delegated step. Optional until every server sends it.
+   */
+  model: ChatModelIdSchema.nullable().optional(),
   artifactCount: z.number().int().min(0),
   createdAt: TimestampSchema,
   startedAt: TimestampSchema.nullable(),

@@ -12,7 +12,7 @@ import { AGENT_VERSION } from "../agent-info";
 import { type Logger, silentLogger } from "../logger";
 import type { SkillPackEntry } from "../production/skills";
 import { summarizeToolUse } from "./activity";
-import { deniedMcpTools, mcpServersFor } from "./mcp";
+import { deniedMcpTools, LOCAL_MCP_SERVER_NAME, mcpServersFor } from "./mcp";
 import {
   builtinToolsFor,
   checkToolUse,
@@ -104,6 +104,8 @@ export class SdkProducerRuntime implements ProducerRuntime {
       | "commandScope"
       | "mcpScope"
       | "shell"
+      | "model"
+      | "localMcp"
     >,
     abort: AbortController,
   ): Options {
@@ -117,10 +119,12 @@ export class SdkProducerRuntime implements ProducerRuntime {
       ...(input.shell === undefined
         ? {}
         : { writeRoot: input.shell.root, shellDeniedPaths: input.shell.deniedPaths }),
+      ...(input.localMcp === undefined ? {} : { localMcpTools: input.localMcp.tools }),
     };
     return {
       cwd: input.cwd,
       ...(input.resumeId === undefined ? {} : { resume: input.resumeId }),
+      ...(input.model === undefined ? {} : { model: input.model }),
       abortController: abort,
       env: producerEnv(this.#env, input.shell),
       // A shell session loads the project settings of its folder, so the Content Machine
@@ -140,7 +144,10 @@ export class SdkProducerRuntime implements ProducerRuntime {
       permissionMode: "default",
       canUseTool: createToolGuard(guard),
       hooks: { PreToolUse: [{ hooks: [preToolUseGuard(guard)] }] },
-      mcpServers: mcpServersFor(input.mcp),
+      mcpServers: {
+        ...mcpServersFor(input.mcp),
+        ...(input.localMcp === undefined ? {} : { [LOCAL_MCP_SERVER_NAME]: input.localMcp.server }),
+      },
       strictMcpConfig: true,
       includePartialMessages: true,
     };

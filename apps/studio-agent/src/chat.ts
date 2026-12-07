@@ -4,6 +4,9 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  CHAT_TURN_TIMEOUT_MS,
+  type ChatModelId,
+  ChatModelIdSchema,
   IdSchema,
   MCP_PATH,
   type ProgressStepKey,
@@ -32,22 +35,26 @@ as in the web app, and the web app shows it as written in the Mac terminal.
 Options:
   -m, --message <text>     Send one message, print the reply and exit
   --stage <key>            The stage the messages are about (idea, research, script, voice, …)
+  --model <id>             The model the turns run on: default, fable-5.2, opus-5.5, sonnet-5.5,
+                           haiku-5.5 or codex (default: the Mac's default, which may delegate)
   --token-file <path>      An env file with LOOMCAST_MCP_TOKEN (default: LOOMCAST_TOKEN, then
                            <agent home>/mcp.env, then ~/.config/loomcast/mcp.env)
   --server <url>           The server (default: the paired server)
-  --timeout <seconds>      How long to wait for a reply (default 1800)
+  --timeout <seconds>      How long to wait for a reply (default 10800, a turn's 3-hour limit)
 
 In the interactive chat, /stage <key> changes the stage, /stage clears it, /quit leaves.
 `;
 
 /** How often the reply is polled, in milliseconds. */
 export const CHAT_POLL_MS = 1_500;
-export const DEFAULT_CHAT_TIMEOUT_S = 1_800;
+/** As long as a turn may run (`CHAT_TURN_TIMEOUT_MS`, 3 hours). */
+export const DEFAULT_CHAT_TIMEOUT_S = CHAT_TURN_TIMEOUT_MS / 1_000;
 
 export interface ChatArgs {
   /** A project id, or words of its title to search for. */
   readonly project: string;
   readonly stage: ProgressStepKey | undefined;
+  readonly model: ChatModelId | undefined;
   readonly message: string | undefined;
   readonly tokenFile: string | undefined;
   readonly server: string | undefined;
@@ -80,6 +87,17 @@ export function parseChatArgs(
     }
     stage = result.data;
   }
+  let model: ChatModelId | undefined;
+  if (values.model !== undefined) {
+    const result = ChatModelIdSchema.safeParse(values.model);
+    if (!result.success) {
+      return {
+        ok: false,
+        error: `Unknown model "${values.model}"; use one of ${ChatModelIdSchema.options.join(", ")}.`,
+      };
+    }
+    model = result.data;
+  }
   if (values.message !== undefined && values.message.trim().length === 0) {
     return { ok: false, error: "The message is empty." };
   }
@@ -96,6 +114,7 @@ export function parseChatArgs(
     value: {
       project,
       stage,
+      model,
       message: values.message,
       tokenFile: values["token-file"],
       server: values.server,
@@ -110,6 +129,7 @@ function parse(args: readonly string[]) {
     options: {
       message: { type: "string", short: "m" },
       stage: { type: "string" },
+      model: { type: "string" },
       "token-file": { type: "string" },
       server: { type: "string" },
       timeout: { type: "string" },
@@ -295,6 +315,7 @@ export async function runChatTurn(
     readonly studioProjectId: string;
     readonly text: string;
     readonly stage: ProgressStepKey | undefined;
+    readonly model?: ChatModelId | undefined;
     readonly client: string;
     readonly timeoutMs: number;
     readonly signal?: AbortSignal;
@@ -305,6 +326,7 @@ export async function runChatTurn(
     studioProjectId: input.studioProjectId,
     text: input.text,
     ...(input.stage === undefined ? {} : { stage: input.stage }),
+    ...(input.model === undefined ? {} : { model: input.model }),
     runAgent: true,
     via: "terminal",
     client: input.client,

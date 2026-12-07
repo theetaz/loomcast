@@ -2,6 +2,10 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
+  CHAT_ROUTING_KINDS,
+  ChatModelIdSchema,
+  type ChatRoutingKind,
+  ChatRoutingSchema,
   type Credits,
   CreditsSchema,
   DeviceTokenSecretSchema,
@@ -72,6 +76,16 @@ export const AgentConfigSchema = z.object({
    * Mac's user. Off unless set; with it off (or without `cmRoot`) chat has no shell.
    */
   chatShell: z.boolean().optional(),
+  /**
+   * The second producer runtime's CLI (`codex`): an absolute path, or a name looked up on PATH.
+   * Defaults to `codex` on PATH; without it the Mac does not offer that runtime.
+   */
+  codexPath: z.string().min(1).max(1_000).optional(),
+  /**
+   * Which chat model does each kind of delegated step unless the owner names one, on top of the
+   * default routing (`DEFAULT_CHAT_ROUTING`) and `<agent home>/routing.json`.
+   */
+  routing: ChatRoutingSchema.optional(),
 });
 export type AgentConfig = z.output<typeof AgentConfigSchema>;
 
@@ -128,9 +142,15 @@ export function expandHome(path: string, home: string = homedir()): string {
   return path.startsWith("~/") ? join(home, path.slice(2)) : path;
 }
 
+/** `routing.<kind>`: the model one kind of delegated step goes to. */
+export const ROUTING_CONFIG_KEYS = CHAT_ROUTING_KINDS.map((kind) => `routing.${kind}` as const);
+type RoutingConfigKey = (typeof ROUTING_CONFIG_KEYS)[number];
+
 /** The settings `config set` takes. */
 export const CONFIG_KEYS = [
   "workspaceRoot",
+  "codexPath",
+  ...ROUTING_CONFIG_KEYS,
   "cmPath",
   "cmRoot",
   "cmPrune",
@@ -144,6 +164,8 @@ export type ConfigKey = (typeof CONFIG_KEYS)[number];
 
 /** The settings `config unset` takes: the optional ones, which then fall back to their default. */
 export const UNSETTABLE_CONFIG_KEYS = [
+  "codexPath",
+  ...ROUTING_CONFIG_KEYS,
   "cmPath",
   "cmRoot",
   "cmPrune",
@@ -189,6 +211,7 @@ export function setConfigValue(config: AgentConfig, key: ConfigKey, value: strin
       return { ...config, [key]: folderSetting(key, value) };
     case "cmPath":
     case "ytDlpPath":
+    case "codexPath":
       return { ...config, [key]: programSetting(key, value) };
     case "cmPrune":
     case "chatShell": {
@@ -208,12 +231,29 @@ export function setConfigValue(config: AgentConfig, key: ConfigKey, value: strin
       const concurrencyClass = key.slice("concurrency.".length) as keyof AgentConfig["concurrency"];
       return { ...config, concurrency: { ...config.concurrency, [concurrencyClass]: slots } };
     }
+    default: {
+      const kind = routingKindOf(key);
+      const model = ChatModelIdSchema.safeParse(value.trim());
+      if (!model.success) {
+        throw new ConfigError(`${key} must be one of ${ChatModelIdSchema.options.join(", ")}`);
+      }
+      return { ...config, routing: { ...config.routing, [kind]: model.data } };
+    }
   }
+}
+
+function routingKindOf(key: RoutingConfigKey): ChatRoutingKind {
+  return key.slice("routing.".length) as ChatRoutingKind;
 }
 
 /** The config without an optional setting. */
 export function unsetConfigValue(config: AgentConfig, key: UnsettableConfigKey): AgentConfig {
-  const { [key]: _removed, ...rest } = config;
+  if (key.startsWith("routing.")) {
+    const { [routingKindOf(key as RoutingConfigKey)]: _gone, ...routing } = config.routing ?? {};
+    const { routing: _old, ...rest } = config;
+    return (Object.keys(routing).length === 0 ? rest : { ...rest, routing }) as AgentConfig;
+  }
+  const { [key as keyof AgentConfig]: _removed, ...rest } = config;
   return rest as AgentConfig;
 }
 

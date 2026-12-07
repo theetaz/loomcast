@@ -1,5 +1,6 @@
 import {
   type ApproveStudioReviewRequest,
+  CHAT_APPROVAL_NOTE_PREFIX,
   IdSchema,
   type ProgressStepKey,
   type ProgressStepStatus,
@@ -61,6 +62,17 @@ export interface ReviewsService {
     id: string,
     input: ApproveStudioReviewRequest,
     actor: StudioActor,
+  ): Promise<StudioStageReview>;
+  /**
+   * Approves the stage's open review on the owner's word in the project chat: the review is
+   * decided by `deciderUserId` (the author of the message the caller checked) with the note
+   * "Approved in chat: <quote>". 409 when the stage has no open review.
+   */
+  approveFromChat(
+    studioProjectId: string,
+    stage: ProgressStepKey,
+    deciderUserId: string,
+    quote: string,
   ): Promise<StudioStageReview>;
   /** A person asks for changes on an open review, with a note; 403 and 409 as `approve`. */
   requestChanges(
@@ -130,6 +142,15 @@ export function createReviewsService(ctx: StudioContext): ReviewsService {
     if (actor.kind !== "user") {
       throw forbidden("Only a person decides a stage review, in the web app.");
     }
+    return decideAs(id, actor.userId, state, note);
+  }
+
+  async function decideAs(
+    id: string,
+    deciderUserId: string,
+    state: "approved" | "changes_requested",
+    note: string | null,
+  ): Promise<StudioStageReview> {
     return transaction(db, async (tx) => {
       const found = await findReviewRow(tx, id);
       if (found === null) throw reviewNotFound();
@@ -149,7 +170,7 @@ export function createReviewsService(ctx: StudioContext): ReviewsService {
       }
       const [updated] = await tx
         .update(studioReviews)
-        .set({ state, decidedBy: actor.userId, decidedAt: sql`now()`, decisionNote: note })
+        .set({ state, decidedBy: deciderUserId, decidedAt: sql`now()`, decisionNote: note })
         .where(eq(studioReviews.id, id))
         .returning();
       if (updated === undefined) throw reviewNotFound();
@@ -268,6 +289,28 @@ export function createReviewsService(ctx: StudioContext): ReviewsService {
     },
 
     approve: (id, input, actor) => decide(id, actor, "approved", input.note || null),
+
+    async approveFromChat(studioProjectId, stage, deciderUserId, quote) {
+      if (!IdSchema.safeParse(studioProjectId).success) throw reviewNotFound();
+      const [open] = await db
+        .select({ id: studioReviews.id })
+        .from(studioReviews)
+        .where(
+          and(
+            eq(studioReviews.studioProjectId, studioProjectId),
+            eq(studioReviews.stage, stage),
+            eq(studioReviews.state, "requested"),
+          ),
+        )
+        .limit(1);
+      if (open === undefined) {
+        throw conflict("This stage has no open review; ask for one with studio.request_review.", {
+          reason: "no_open_review",
+        });
+      }
+      const note = `${CHAT_APPROVAL_NOTE_PREFIX}${quote}`.slice(0, STUDIO_LIMITS.reviewNote);
+      return decideAs(open.id, deciderUserId, "approved", note);
+    },
     requestChanges: (id, input, actor) => decide(id, actor, "changes_requested", input.note),
 
     async commentsSince(review) {

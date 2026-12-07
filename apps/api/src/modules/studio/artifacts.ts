@@ -1,5 +1,6 @@
 import {
   type AssetMimeType,
+  type ChatModelId,
   deriveArtifactStage,
   IdSchema,
   type ProgressStepKey,
@@ -49,6 +50,8 @@ export interface AddArtifactInput {
   position?: number;
   /** Default `run` with a run, else `upload` for a person and `agent` for a token. */
   origin?: StudioArtifactOrigin;
+  /** The chat model that made it; default the run's. */
+  model?: ChatModelId;
 }
 
 export interface UploadArtifactInput {
@@ -72,6 +75,8 @@ export interface UploadArtifactInput {
   sha256: string;
   position?: number;
   origin?: StudioArtifactOrigin;
+  /** The chat model that made it; default the run's. */
+  model?: ChatModelId;
 }
 
 export interface AddedArtifact {
@@ -288,6 +293,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
             title: input.title,
             text: input.text,
             origin: input.origin ?? defaultOrigin(run, actor),
+            model: input.model ?? run?.model ?? null,
             position:
               input.position ?? (await nextPosition(tx, run?.id ?? null, input.role, project.id)),
             createdByUser: author.userId,
@@ -349,6 +355,7 @@ export function createArtifactsService(ctx: StudioContext): ArtifactsService {
             title: (input.title ?? input.filename).slice(0, STUDIO_LIMITS.artifactTitle),
             assetId: asset.id,
             origin: input.origin ?? defaultOrigin(run, actor),
+            model: input.model ?? run?.model ?? null,
             position: input.position ?? (await nextPosition(tx, run?.id ?? null, role)),
             createdByUser: author.userId,
             createdByToken: author.tokenId,

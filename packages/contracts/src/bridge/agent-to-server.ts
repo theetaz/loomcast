@@ -4,6 +4,7 @@ import { IdSchema, JsonObjectSchema } from "../common";
 import { JobTypeSchema } from "../enums";
 import { CreditsSchema } from "../jobs/concurrency";
 import { JobEventSchema } from "../jobs/durable-events";
+import { ChatRuntimeSchema } from "../studio/chat-models";
 import { ToolIdSchema } from "../studio/tools";
 import { BRIDGE_LIMITS, PROTOCOL_VERSION } from "./constants";
 import { bridgeMessage } from "./envelope";
@@ -29,6 +30,11 @@ export const AgentCapabilitiesSchema = z.object({
     .array(ToolIdSchema)
     .max(BRIDGE_LIMITS.maxTools)
     .refine((tools) => new Set(tools).size === tools.length, { message: "Tools must not repeat" }),
+  /**
+   * The chat runtimes this Mac can run turns and delegated steps on (`claude` always, `codex`
+   * when installed). Agents built before it send none; they run the default runtime only.
+   */
+  runtimes: z.array(ChatRuntimeSchema).max(8).optional(),
 });
 export type AgentCapabilities = z.infer<typeof AgentCapabilitiesSchema>;
 export type AgentCapabilitiesInput = z.input<typeof AgentCapabilitiesSchema>;

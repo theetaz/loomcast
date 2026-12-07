@@ -6,6 +6,7 @@ import { type CommandScope, checkCommand } from "../production/command-guard";
 import {
   allowedMcpTools,
   isMcpToolName,
+  LOCAL_MCP_SERVER_NAME,
   MCP_SERVER_NAME,
   type ProducerJobType,
   platformToolOf,
@@ -117,6 +118,11 @@ export interface ToolGuardOptions {
   readonly commandScope?: CommandScope;
   /** The project, run and draft a skill run's MCP writes are confined to. */
   readonly mcpScope?: McpScope;
+  /**
+   * The studio agent's own in-process tools this session may call (qualified names, such as
+   * `mcp__studio_agent__delegate`), served by `LOCAL_MCP_SERVER_NAME`. No other server's tools.
+   */
+  readonly localMcpTools?: readonly string[];
 }
 
 /**
@@ -179,6 +185,12 @@ export async function checkToolUse(
   const jobType = options.jobType ?? "producer.chat";
   const label = SESSION_LABELS[jobType];
   if (isMcpToolName(toolName)) {
+    if (
+      options.localMcpTools?.includes(toolName) === true &&
+      (mcpServer === undefined || mcpServer.name === LOCAL_MCP_SERVER_NAME)
+    ) {
+      return allow(input);
+    }
     const decision = checkMcp(jobType, label, toolName, input, mcpServer);
     return decision.behavior === "allow"
       ? checkMcpInput(jobType, toolName, input, options.mcpScope)
@@ -295,6 +307,10 @@ function isChatJob(jobType: ProducerJobType): boolean {
 /** Tools a Chat session may call on its own project only; their input names the project. */
 const OWN_PROJECT_TOOLS: ReadonlySet<string> = new Set([
   "studio.record_run",
+  "studio.set_plan",
+  "studio.update_plan_step",
+  "studio.get_plan",
+  "studio.approve_from_chat",
   "studio.request_review",
   "studio.get_review",
   "studio.update_project",

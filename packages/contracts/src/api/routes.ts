@@ -17,6 +17,7 @@ import { ResearchTaskSchema } from "../research/task";
 import { StudioArtifactDetailSchema, StudioArtifactSchema } from "../studio/artifact";
 import { StudioCommentSchema } from "../studio/comment";
 import { StudioNoteSchema } from "../studio/note";
+import { StopStudioPlanRequestSchema, StudioPlanSchema } from "../studio/plan";
 import { StudioProjectSchema } from "../studio/project";
 import { StudioRunSchema } from "../studio/run";
 import { SkillDraftSchema, SkillDraftSummarySchema } from "../studio/skill-draft";
@@ -1630,6 +1631,20 @@ export const routes = {
     auth: "session",
     params: IdParamsSchema,
     response: ConversationSchema,
+    status: 200,
+  }),
+  /**
+   * Stops the project chat's plan: one step (`stepId`) or, without it, the whole plan and the chat
+   * turn that runs it. A queued step is cancelled at once; a running one is marked
+   * `cancelRequested` and the studio agent stops its worker. 409 when the project has no plan.
+   */
+  "studio.projects.stopPlan": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/plan/stop",
+    auth: "session",
+    params: IdParamsSchema,
+    body: StopStudioPlanRequestSchema,
+    response: StudioPlanSchema,
     status: 200,
   }),
   "studio.notes.create": route({

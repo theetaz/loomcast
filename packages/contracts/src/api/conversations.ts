@@ -2,6 +2,7 @@ import { z } from "zod";
 import { IdSchema, MessageTextSchema, TimestampSchema } from "../common";
 import { MessageRoleSchema } from "../enums";
 import { type ProgressStepKey, ProgressStepKeySchema } from "../pipeline/progress";
+import { type ChatModelId, ChatModelIdSchema } from "../studio/chat-models";
 import { JobSummarySchema } from "./jobs";
 
 export const CONVERSATION_TITLE_MAX_LENGTH = 200;
@@ -44,6 +45,21 @@ export function messageStage(content: {
   for (const block of content.blocks ?? []) {
     if (block.type !== STUDIO_STAGE_BLOCK) continue;
     const parsed = ProgressStepKeySchema.safeParse((block as { stage?: unknown }).stage);
+    if (parsed.success) return parsed.data;
+  }
+  return null;
+}
+
+/** The block on a user message naming the model the owner chose for its turn. */
+export const CHAT_MODEL_BLOCK = "chat_model";
+
+/** The model a message's turn was asked to run on (its `chat_model` block), or null. */
+export function messageModel(content: {
+  blocks?: readonly MessageBlock[] | undefined;
+}): ChatModelId | null {
+  for (const block of content.blocks ?? []) {
+    if (block.type !== CHAT_MODEL_BLOCK) continue;
+    const parsed = ChatModelIdSchema.safeParse((block as { model?: unknown }).model);
     if (parsed.success) return parsed.data;
   }
   return null;
@@ -115,6 +131,11 @@ export const PostMessageRequestSchema = z.object({
    * a `studio_stage` block and sent with the `producer.chat` job; ignored in other conversations.
    */
   stage: ProgressStepKeySchema.optional(),
+  /**
+   * In a studio project's conversation, the model the turn runs on (a `CHAT_MODELS` id). Kept
+   * on the message as a `chat_model` block and sent with the `producer.chat` job.
+   */
+  model: ChatModelIdSchema.optional(),
 });
 export type PostMessageRequest = z.infer<typeof PostMessageRequestSchema>;
 

@@ -34,6 +34,7 @@ import { createSkillDraftTools, type SkillDraftToolsDeps } from "./skill-drafts"
 import { createSkillTools } from "./skills";
 import { createStudioTools, type StudioToolsDeps } from "./studio";
 import { createStudioChatTools } from "./studio-chat";
+import { createStudioPlanTools } from "./studio-plan";
 import { createWorkspaceTools } from "./workspaces";
 
 export { type AdminToolsDeps, createAdminTools } from "./admin";
@@ -76,6 +77,13 @@ export {
   type StudioToolsDeps,
 } from "./studio";
 export { createStudioChatTools, type StudioChatToolsDeps } from "./studio-chat";
+export {
+  chatApprovalProblem,
+  createStudioPlanTools,
+  describePlan,
+  normalizeQuote,
+  type StudioPlanToolsDeps,
+} from "./studio-plan";
 export { createWorkspaceTools, type WorkspaceToolsDeps, workspaceUrl } from "./workspaces";
 
 /** Services a test puts in place of the app's own. */
@@ -160,6 +168,7 @@ export function createMcpTools(
       projectConversations: createProjectConversations(deps),
       jobs: deps.jobs,
     }),
+    ...createStudioPlanTools({ db, plans: studio.plans, reviews: studio.reviews }),
     ...createSkillDraftTools({
       db,
       workspaces,

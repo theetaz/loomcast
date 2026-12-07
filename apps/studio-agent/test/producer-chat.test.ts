@@ -177,8 +177,12 @@ describe("producer.chat handler", () => {
     // The payload's own studioProjectId names the project; a chat without one gets none.
     await handler(chatContext({ studioProjectId: project }).ctx);
     await handler(chatContext({ studioProjectId: null }).ctx);
-    expect(runtime.inputs[0]?.brief).toBe(chatBrief(ids.workspace, project));
+    // A project's chat also leads: its brief has the orchestration part after the project's.
+    expect(runtime.inputs[0]?.brief).toContain("# Leading this project's work");
+    expect(runtime.inputs[0]?.brief).toContain(`belongs to the studio project \`${project}\``);
+    expect(runtime.inputs[0]?.localMcp?.tools).toEqual(["mcp__studio_agent__delegate"]);
     expect(runtime.inputs[1]?.brief).toBe(chatBrief(ids.workspace));
+    expect(runtime.inputs[1]?.localMcp).toBeUndefined();
     const brief = chatBrief(ids.workspace, project);
     expect(brief).toContain(`belongs to the studio project \`${project}\``);
     expect(brief).toContain("mcp__loomcast__studio_get_project");

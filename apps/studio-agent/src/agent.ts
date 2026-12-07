@@ -10,6 +10,7 @@ import type { Logger } from "./logger";
 import { Outbox } from "./outbox";
 import type { AgentPaths } from "./paths";
 import { ensurePrivateDir } from "./private-fs";
+import { detectChatRuntimes } from "./producer/runtimes";
 import { type BridgeTransport, JobRunner, type RunnerOptions } from "./runner";
 import { bridgeUrl } from "./server-url";
 import { agentCapabilities } from "./tools/availability";
@@ -83,7 +84,11 @@ export function startAgent(options: AgentOptions): RunningAgent {
         jobTypes: runner.jobTypes(),
         credits: runner.credits(),
         resume: runner.resume(),
-        capabilities: agentCapabilities(config.concurrency, options.handlers.cm),
+        capabilities: {
+          ...agentCapabilities(config.concurrency, options.handlers.cm),
+          // Read on every hello, so installing the second runtime shows after a reconnect.
+          runtimes: [...detectChatRuntimes(config).runtimes],
+        },
       }),
       ready: () => runner.connected(),
       message: (message) => runner.handle(message),

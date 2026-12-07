@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { useOptionalWorkspaceParam } from "@/features/workspace/current";
 import { errorMessage } from "@/lib/api";
 import { ArtifactViewer, DownloadArtifact } from "./ArtifactViewer";
+import { ModelChip } from "./ModelChip";
 import { useReviewRun, useUpdateArtifact } from "./queries";
 import { canCheckByEye, checkedState, isAnalysis, newSkillDraftHref } from "./review";
 import { runLabel } from "./run-words";
@@ -240,7 +241,9 @@ export function ArtifactPane({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1.5 border-divider border-b pb-2">
-        <h3 className="mr-auto min-w-0 truncate font-medium text-body">{artifact.title}</h3>
+        <h3 className="min-w-0 truncate font-medium text-body">{artifact.title}</h3>
+        <ModelChip model={artifact.model} />
+        <span aria-hidden="true" className="mr-auto" />
         {readOnly ? null : (
           <Button
             size="xs"

@@ -311,6 +311,7 @@ function ProjectView({
     <ProjectChat
       project={project}
       stage={stage}
+      onSelectStage={selectStage}
       className={className}
       {...(headerAction ? { headerAction } : {})}
     />
@@ -376,6 +377,7 @@ function ProjectView({
           selected={stage}
           onSelect={selectStage}
           reviews={detail.reviews}
+          plan={project.plan}
           controls={shown === "workspace" ? STAGE_VIEW_ID : undefined}
         />
         <ProjectColumns

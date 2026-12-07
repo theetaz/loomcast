@@ -519,18 +519,17 @@ export async function insertOAuthConnection(db: Writer, values: OAuthConnectionF
   return connection;
 }
 
-/** A studio project with ten pending stages. Its table is unchanged since it was added (0022). */
+/**
+ * A studio project with ten pending stages, written as SQL with the columns it has had since it
+ * was added (0022), so it also works on a database of an earlier release (the plan came in 0032).
+ */
 export async function insertStudioProject(db: Database, workspaceId: string, createdBy: string) {
-  const [project] = await db
-    .insert(studioProjects)
-    .values({
-      workspaceId,
-      title: "How a hole becomes a tunnel",
-      pipeline: emptyStudioPipeline(),
-      createdVia: "ui",
-      createdBy,
-    })
-    .returning();
+  const { rows } = await db.execute<{ id: string }>(sql`
+    insert into ${studioProjects} (workspace_id, title, pipeline, created_via, created_by)
+    values (${workspaceId}, 'How a hole becomes a tunnel',
+      ${JSON.stringify(emptyStudioPipeline())}::jsonb, 'ui', ${createdBy})
+    returning id`);
+  const project = rows[0];
   if (project === undefined) throw new Error("project was not inserted");
   return project;
 }
