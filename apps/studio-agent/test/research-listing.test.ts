@@ -30,6 +30,7 @@ describe("listingFromCm", () => {
       posts: 326,
       strategy: "native:tiktok-item-list",
       limits: [],
+      avatarUrl: null,
     });
     expect(listing.listed).toHaveLength(3);
     expect(listing.listed[2]).toMatchObject({ kind: "carousel", durationS: null, width: null });
@@ -63,6 +64,21 @@ describe("listingFromCm", () => {
         message: "3 listed posts were left out: no id, link or known kind, a repeat, or past 200.",
       },
     ]);
+  });
+
+  it("passes on the thumbnail and profile picture addresses cm gives, and nothing else", () => {
+    const output = golden();
+    const profile = output.profile as Record<string, unknown>;
+    profile.avatarUrl = "https://p16-sign-va.tiktokcdn.com/avatar.jpeg";
+    const listed = output.listed as Record<string, unknown>[];
+    (listed[0] as Record<string, unknown>).thumbnailUrl =
+      "https://p16-sign-va.tiktokcdn.com/c.jpeg";
+    (listed[1] as Record<string, unknown>).thumbnail = "javascript:alert(1)";
+    const { listing } = listingFromCm(output, page);
+    expect(ProfileListingSchema.safeParse(listing).success).toBe(true);
+    expect(listing.profile.avatarUrl).toBe("https://p16-sign-va.tiktokcdn.com/avatar.jpeg");
+    expect(listing.listed[0]?.thumbnailUrl).toBe("https://p16-sign-va.tiktokcdn.com/c.jpeg");
+    expect(listing.listed[1]?.thumbnailUrl ?? null).toBeNull();
   });
 
   it("keeps at most 200 posts", () => {

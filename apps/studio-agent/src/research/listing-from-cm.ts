@@ -42,6 +42,17 @@ function textOrNull(value: unknown, max: number): string | null {
   return text.length <= max ? text : text.slice(0, max);
 }
 
+/**
+ * An https image address no longer than `max`, or null: a thumbnail or profile picture `cm` may
+ * print (`thumbnailUrl`/`thumbnail`, `avatarUrl`/`avatar`). A longer address is dropped, not cut.
+ */
+function imageUrlOrNull(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (text.length === 0 || text.length > max || !text.startsWith("https://")) return null;
+  return text;
+}
+
 function countOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
@@ -133,6 +144,7 @@ export function listingFromCm(
       shares: countOrNull(post.shares),
       saves: countOrNull(post.saves),
       isRepost: post.isRepost === true,
+      thumbnailUrl: imageUrlOrNull(post.thumbnailUrl ?? post.thumbnail, L.url),
     });
   }
 
@@ -157,6 +169,7 @@ export function listingFromCm(
       following: countOrNull(profile.following),
       posts: countOrNull(profile.posts),
       strategy: textOrNull(profile.strategy, L.strategy),
+      avatarUrl: imageUrlOrNull(profile.avatarUrl ?? profile.avatar, L.url),
       limits,
     },
     listed,
