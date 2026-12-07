@@ -22,7 +22,8 @@ part watch watching full episode clip channel page today tomorrow day days week 
 first last next time times people person guy guys man woman thanks thank please check click
 tiktok instagram youtube fyp foryou foryoupage viral trending explore explorepage reelsinstagram
 til eli5 til today learned look looks looking feel amazing awesome incredible insane crazy cool
-best worst real true fact facts lot lots bit little big huge small kind sort type`
+best worst real true fact facts lot lots bit little big huge small kind sort type work works
+working worked hn ask via vs per let lets made build built open data`
     .split(/\s+/)
     .filter((word) => word !== ""),
 );
@@ -38,7 +39,7 @@ const CONCEPTS: Readonly<Record<string, readonly string[]>> = {
   nuclear: ["nuclear", "reactor", "fission", "uranium", "plutonium", "fusion", "radioactiv"],
   tank: ["tank", "armor", "armour", "antitank", "apfsds", "sabot", "abram", "leopard", "t72"],
   missile: ["missile", "rocket", "warhead", "icbm", "hypersonic", "javelin", "stinger"],
-  aircraft: ["aircraft", "airplane", "plane", "jet", "fighter", "airliner", "boeing", "airbus"],
+  aircraft: ["aircraft", "airplane", "plane", "fighter", "airliner", "boeing", "airbus", "stealth"],
   helicopter: ["helicopter", "rotor", "chopper"],
   submarine: ["submarine", "sonar", "torpedo"],
   ship: ["ship", "hull", "carrier", "vessel", "boat", "propeller"],
@@ -83,6 +84,8 @@ export function stem(word: string): string {
     w = w.slice(0, -1);
   if (w.length > 6 && w.endsWith("ing")) w = w.slice(0, -3);
   else if (w.length > 5 && w.endsWith("ed") && !w.endsWith("eed")) w = w.slice(0, -2);
+  // "running" → "run", "stopped" → "stop"; "fall" and "pass" keep theirs.
+  if (/([b-df-hj-np-tv-z])\1$/.test(w) && !/(ll|ss|zz|ff)$/.test(w)) w = w.slice(0, -1);
   return w;
 }
 
@@ -146,9 +149,12 @@ export function cosine(a: Vector, b: Vector): number {
 
 /** Whether a title reads like an explainer question ("how", "why", "what happens"…). */
 export function isExplainerPhrasing(text: string): boolean {
-  return /\b(how|why|what happens|what if|works?|inside|explained|science of|the reason)\b/i.test(
-    text,
-  );
+  return /\b(how|why|what happens|what if|inside|explained|science of|the reason)\b/i.test(text);
+}
+
+/** Whether `features` name any concept of the lexicon (science, engineering, machines). */
+export function hasConcept(featureSet: ReadonlySet<string>): string[] {
+  return [...featureSet].filter((feature) => feature.startsWith("concept:")).map(featureLabel);
 }
 
 /** The first sentence of `text`, cleaned, without hashtags, cut at a word to `max` characters. */
@@ -156,6 +162,7 @@ export function headline(text: string, max = 90): string {
   const clean = cleanText(text)
     .replace(/#[\p{L}\p{N}_]+/gu, " ")
     .replace(/^(til|today i learned)\s*(that|:|,)?\s*/i, "")
+    .replace(/^(ask|show|tell|launch) hn\s*:\s*/i, "")
     .replace(/\s+/g, " ")
     .trim();
   const sentence = /^(.+?[.!?])(\s|$)/.exec(clean)?.[1] ?? clean;

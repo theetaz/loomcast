@@ -85,7 +85,6 @@ describe("idea words", () => {
     expect(stem("boiling")).toBe("boil");
     expect(tokens("How the ENGINES work! #cars https://x.co/abc @someone")).toEqual([
       "engine",
-      "work",
       "car",
     ]);
     expect(concepts(tokens("the motor and its pistons"))).toEqual(["engine"]);
@@ -105,6 +104,7 @@ describe("idea words", () => {
     expect(headline("TIL that the Eiffel Tower grows in summer")).toBe(
       "the Eiffel Tower grows in summer",
     );
+    expect(headline("Ask HN: How do jet engines start?")).toBe("How do jet engines start?");
   });
 
   it("treats the same handle on two platforms as one creator", () => {
@@ -189,7 +189,12 @@ describe("idea scores", () => {
     expect(fit("Celebrity wedding photos").fit).toBe(0);
     expect(fit("Nuclear politics this week").fit).toBe(-1);
     const unnamed = nicheTerms({ statement: null, keywords: [], topics: [], exclusions: [] });
-    expect(nicheFit(unnamed, new Set(), "Why the sky is blue").fit).toBeCloseTo(0.65);
+    const jet = "Why a jet engine is so loud";
+    expect(nicheFit(unnamed, new Set(features(jet)), jet)).toEqual({
+      fit: 0.65,
+      words: ["engine"],
+    });
+    expect(nicheFit(unnamed, new Set(features("A new JavaScript bundler")), "x").fit).toBe(0);
   });
 });
 

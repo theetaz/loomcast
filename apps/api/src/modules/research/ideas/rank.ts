@@ -16,6 +16,7 @@ import {
   cosine,
   featureLabel,
   features,
+  hasConcept,
   headline,
   isExplainerPhrasing,
   tokens,
@@ -211,8 +212,9 @@ export function sumPoints(reasons: readonly ResearchIdeaReason[]): number {
 // Niche fit
 
 /**
- * How well `text` fits the niche, 0 to 1, and the niche words it matched. Without a named niche
- * every topic fits halfway (explainer phrasing a little more). An exclusion makes it -1.
+ * How well `text` fits the niche, 0 to 1, and the niche words it matched. Without a named niche a
+ * topic fits halfway when it names a science or engineering concept of the lexicon (explainer
+ * phrasing a little more), else not at all. An exclusion makes it -1.
  */
 export function nicheFit(
   niche: NicheTerms,
@@ -222,7 +224,11 @@ export function nicheFit(
   for (const excluded of niche.exclusions)
     if (featureSet.has(excluded)) return { fit: -1, words: [] };
   const explainer = isExplainerPhrasing(text) ? 0.15 : 0;
-  if (!niche.named) return { fit: 0.5 + explainer, words: [] };
+  // Without a named niche, the lexicon's science and engineering concepts stand in for it.
+  if (!niche.named) {
+    const found = hasConcept(featureSet);
+    return found.length === 0 ? { fit: 0, words: [] } : { fit: 0.5 + explainer, words: found };
+  }
   const words = new Set<string>();
   for (const [feature, word] of niche.terms) if (featureSet.has(feature)) words.add(word);
   if (words.size === 0) return { fit: 0, words: [] };
@@ -522,7 +528,7 @@ function ruleTitle(
 function ruleAngle(type: ResearchIdeaType, stats: ResearchIdeaStats, terms: readonly string[]) {
   const subject = terms.slice(0, 2).map(featureLabel).join(" and ") || "it";
   if (type === "trending") {
-    return `People are talking about this right now: explain how ${subject} works in our format while it is hot.`;
+    return `People are talking about it right now (${stats.threads} ${stats.threads === 1 ? "thread" : "threads"}): turn it into a how-it-works explainer in our format while it is hot.`;
   }
   const proof = `Broke out on ${stats.pages} pages (${shortCount(stats.views)} views)`;
   return type === "both"
@@ -569,6 +575,16 @@ export function rankIdeas(
     for (const [key, n] of seen) {
       if (n / own.length < BOILERPLATE_SHARE) continue;
       for (const post of own) postCounts.get(post.id)?.delete(key);
+    }
+  }
+  // A page's own name ("#sothatshow", "blueprint") says who posted, not what about.
+  const names = [...byCreator.keys()].filter((key) => key.length >= 4);
+  for (const counts of postCounts.values()) {
+    for (const key of [...counts.keys()]) {
+      const bare = key.replace(/^concept:/, "").replace(/_/g, "");
+      if (names.some((name) => bare.includes(name))) {
+        counts.delete(key);
+      }
     }
   }
   const threadCounts = new Map(fresh.map((thread) => [thread.id, threadFeatures(thread)]));
@@ -753,15 +769,24 @@ export function nicheTerms(niche: {
   exclusions: readonly string[];
 }): NicheTerms {
   const terms = new Map<string, string>();
-  const add = (text: string, generic: boolean) => {
-    for (const feature of features(text)) {
-      // A statement's generic words ("videos", "explainers") say little; keep its nouns.
-      if (generic && GENERIC_NICHE_WORDS.has(feature)) continue;
-      if (!terms.has(feature)) terms.set(feature, featureLabel(feature));
+  const put = (feature: string) => {
+    if (!terms.has(feature)) terms.set(feature, featureLabel(feature));
+  };
+  // A one-word keyword counts as itself; a phrase ("nuclear power") only as its pairs, so its
+  // generic words ("power") match nothing alone. Concepts always count. The statement adds only
+  // its pairs and concepts: its single words are too broad.
+  const add = (text: string, words: boolean) => {
+    const found = features(text);
+    const single = found.filter(
+      (feature) => !feature.includes("_") && !feature.startsWith("concept:"),
+    );
+    for (const feature of found) {
+      if (feature.startsWith("concept:") || feature.includes("_")) put(feature);
+      else if (words && single.length === 1 && !GENERIC_NICHE_WORDS.has(feature)) put(feature);
     }
   };
-  for (const word of [...niche.keywords, ...niche.topics]) add(word, false);
-  if (niche.statement !== null) add(niche.statement, true);
+  for (const word of [...niche.keywords, ...niche.topics]) add(word, true);
+  if (niche.statement !== null) add(niche.statement, false);
   const exclusions = new Set<string>();
   for (const word of niche.exclusions) for (const token of tokens(word)) exclusions.add(token);
   return {

@@ -621,22 +621,12 @@ export function createIdeasService(ctx: ResearchContext, deps: IdeasDeps = {}): 
     return row;
   }
 
-  /** Queues the run's collection: a scheduled task, or (without a scheduler) work after commit. */
-  async function queueRun(tx: Transaction, run: ResearchIdeaRunRow) {
-    if (ctx.deps.scheduler === undefined) {
-      ctx.defer(tx, "research.ideas", () => service.execute(run.id));
-      return;
-    }
-    await ctx.deps.scheduler.enqueue(
-      tx,
-      "research.ideas",
-      { workspaceId: run.workspaceId, runId: run.id },
-      {
-        runAt: ctx.clock.now(),
-        dedupeKey: `research.ideas:run:${run.id}`,
-        onDuplicate: "reschedule",
-      },
-    );
+  /**
+   * Starts the run's collection once `tx` commits, in this process: "Run now" answers at once and
+   * the page follows the run. A run cut off by a restart is picked up by the hourly sweep.
+   */
+  function queueRun(tx: Transaction, run: ResearchIdeaRunRow) {
+    ctx.defer(tx, "research.ideas", () => service.execute(run.id));
   }
 
   async function readSources(
@@ -735,7 +725,7 @@ export function createIdeasService(ctx: ResearchContext, deps: IdeasDeps = {}): 
         if (run === null) {
           throw conflict("Today's ideas are being collected already.", { reason: "running" });
         }
-        await queueRun(tx, run);
+        queueRun(tx, run);
         return toIdeaRun(run);
       });
     },
