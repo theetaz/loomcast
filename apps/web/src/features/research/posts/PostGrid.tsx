@@ -19,11 +19,14 @@ export function PostGrid({
   workspace,
   select,
   action,
+  onOpen,
 }: {
   posts: readonly ResearchPost[];
   workspace: string;
   select?: (post: ResearchPost) => ReactNode;
   action?: (post: ResearchPost) => ReactNode;
+  /** Opens a post in place instead of on its page. */
+  onOpen?: (post: ResearchPost) => void;
 }) {
   return (
     <ul aria-label="Posts" className={POST_GRID_CLASS}>
@@ -36,7 +39,12 @@ export function PostGrid({
               {select ? <div className="absolute top-1.5 right-1.5">{select(post)}</div> : null}
             </div>
             <div className="flex flex-1 flex-col gap-1.5 p-3">
-              <PostTitleLink post={post} workspace={workspace} className="line-clamp-2 text-sm" />
+              <PostTitleLink
+                post={post}
+                workspace={workspace}
+                className="line-clamp-2 text-sm"
+                onOpen={onOpen}
+              />
               <span className="truncate text-muted-foreground text-small">
                 {handleText(post.handle, post.platform)} · {RESEARCH_PLATFORM_LABELS[post.platform]}
               </span>
@@ -45,6 +53,11 @@ export function PostGrid({
                 {post.kind ? <span>{POST_KIND_LABELS[post.kind]}</span> : null}
                 {post.postedAt ? <RelativeTime value={post.postedAt} /> : null}
               </span>
+              {post.metricsAt ? (
+                <span className="text-muted-foreground text-small">
+                  Updated <RelativeTime value={post.metricsAt} format="relative" />
+                </span>
+              ) : null}
               <div className="mt-auto flex min-h-7 items-center gap-2 pt-1">
                 <ExtractPill post={post} />
                 {action ? <div className="ml-auto">{action(post)}</div> : null}

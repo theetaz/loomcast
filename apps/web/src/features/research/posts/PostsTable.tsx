@@ -24,23 +24,48 @@ import { PathLink, researchPostHref } from "./links";
 import { ExtractPill, OutlierBadge, PostCover } from "./PostBits";
 
 const NUMERIC = ["Length", "Views", "Likes", "Comments", "Outlier"] as const;
-const COLUMNS = ["Post", "Kind", ...NUMERIC, "Posted", "Extraction"] as const;
+const COLUMNS = ["Post", "Kind", ...NUMERIC, "Posted", "Updated", "Extraction"] as const;
 
 const titleLink =
   "rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
-/** The post's title as a link to its page. */
+/**
+ * The post's title as a link to its page. With `onOpen`, a plain click opens the post in place
+ * (the Posts tab's dialog); a new tab or window still gets the full page.
+ */
 export function PostTitleLink({
   post,
   workspace,
   className,
+  onOpen,
 }: {
   post: ResearchPost;
   workspace: string;
   className?: string;
+  onOpen?: (post: ResearchPost) => void;
 }) {
   return (
-    <PathLink href={researchPostHref(workspace, post.id)} className={cn(titleLink, className)}>
+    <PathLink
+      href={researchPostHref(workspace, post.id)}
+      className={cn(titleLink, className)}
+      onClick={
+        onOpen
+          ? (event) => {
+              if (
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              ) {
+                return;
+              }
+              event.preventDefault();
+              onOpen(post);
+            }
+          : undefined
+      }
+    >
       {postTitle(post)}
     </PathLink>
   );
@@ -55,12 +80,15 @@ export function PostsTable({
   workspace,
   select,
   action,
+  onOpen,
 }: {
   posts: readonly ResearchPost[];
   /** The workspace's address segment, for links. */
   workspace: string;
   select?: { header: ReactNode; cell: (post: ResearchPost) => ReactNode };
   action?: (post: ResearchPost) => ReactNode;
+  /** Opens a post in place instead of on its page. */
+  onOpen?: (post: ResearchPost) => void;
 }) {
   return (
     <Table aria-label="Posts">
@@ -73,7 +101,12 @@ export function PostsTable({
               <div className="flex min-w-0 items-center gap-3">
                 <PostCover post={post} className="w-9" />
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <PostTitleLink post={post} workspace={workspace} className="truncate" />
+                  <PostTitleLink
+                    post={post}
+                    workspace={workspace}
+                    className="truncate"
+                    onOpen={onOpen}
+                  />
                   <span className="truncate text-muted-foreground text-small">
                     {handleText(post.handle, post.platform)} ·{" "}
                     {RESEARCH_PLATFORM_LABELS[post.platform]}
@@ -105,6 +138,12 @@ export function PostsTable({
               ) : (
                 NO_VALUE
               )}
+            </TableCell>
+            <TableCell
+              className="whitespace-nowrap text-muted-foreground"
+              title={post.metricsAt ? "When its numbers were last read" : undefined}
+            >
+              {post.metricsAt ? <RelativeTime value={post.metricsAt} /> : NO_VALUE}
             </TableCell>
             <TableCell>
               <ExtractPill post={post} />

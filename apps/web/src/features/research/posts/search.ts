@@ -8,10 +8,11 @@ import {
   type ResearchLengthBucket,
   type ResearchPlatform,
   type ResearchPostKind,
+  type ResearchPostsPageQueryInput,
   type ResearchPostsQueryInput,
 } from "@loomcast/contracts";
 import { z } from "zod";
-import { type PageSize, sizeParam } from "@/lib/page-search";
+import { type PageSize, pageParam, sizeParam } from "@/lib/page-search";
 
 // The Posts tab's address: every filter, the sort, the view and the page size. A bad value is
 // dropped rather than failing the page, so an old or edited link still opens.
@@ -78,7 +79,10 @@ export const PostsSearchSchema = z.object({
   extracted: z.enum(EXTRACTED_FILTERS).optional().catch(undefined),
   sort: z.enum(RESEARCH_POST_SORTS).optional().catch(undefined),
   view: z.enum(POSTS_VIEWS).optional().catch(undefined),
+  page: pageParam,
   size: sizeParam,
+  /** The post open in the detail dialog. */
+  post: IdSchema.optional().catch(undefined),
 });
 export type PostsSearch = z.infer<typeof PostsSearchSchema>;
 
@@ -154,6 +158,17 @@ export function hasFilters(filter: PostsFilter): boolean {
     filter.since !== null ||
     filter.extracted !== null
   );
+}
+
+/** The `research.posts.page` query for a filter, one numbered page of `size`. */
+export function postsPageQuery(
+  filter: PostsFilter,
+  size: number,
+  page: number,
+  now: number = Date.now(),
+): ResearchPostsPageQueryInput {
+  const { limit: _limit, ...rest } = postsQuery(filter, size, now);
+  return { ...rest, pageSize: size, ...(page > 1 ? { page } : {}) };
 }
 
 /**

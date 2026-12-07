@@ -6,17 +6,18 @@ import { useState } from "react";
 import { extractState, formatOutlier, isBreakout } from "./format";
 
 /**
- * A post's stored cover frame in a 4:5 box, never the video. Posts without one (not extracted,
- * images, carousels) show their kind's icon in the same box, so rows and cards keep one height.
+ * A post's stored thumbnail (else its extracted cover frame) in a 4:5 box, never the video. Posts
+ * without either show their kind's icon in the same box, so rows and cards keep one height.
  */
 export function PostCover({
   post,
   className,
 }: {
-  post: Pick<ResearchPost, "coverUrl" | "kind">;
+  post: Pick<ResearchPost, "coverUrl" | "kind"> & { thumbnailUrl?: string | null };
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const src = post.thumbnailUrl ?? post.coverUrl;
+  const [broken, setBroken] = useState<string | null>(null);
   const Icon =
     post.kind === "image"
       ? ImageIcon
@@ -33,14 +34,14 @@ export function PostCover({
         className,
       )}
     >
-      {post.coverUrl && !failed ? (
+      {src && broken !== src ? (
         <img
-          src={post.coverUrl}
+          src={src}
           alt=""
           loading="lazy"
           decoding="async"
           className="absolute inset-0 size-full object-cover"
-          onError={() => setFailed(true)}
+          onError={() => setBroken(src)}
         />
       ) : (
         <Icon aria-hidden="true" className="size-4" />

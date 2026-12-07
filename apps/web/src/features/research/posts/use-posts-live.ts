@@ -21,6 +21,11 @@ export function usePostsLive() {
       return { ...detail, task };
     });
   });
+  // A listing or a numbers refresh changed many posts at once: the numbered pages are read again.
+  useLiveEvent("research.event.created", ({ payload: { event } }) => {
+    if (event.kind !== "listing_done" && event.kind !== "breakout_detected") return;
+    void queryClient.invalidateQueries({ queryKey: researchPostKeys.pages(event.workspaceId) });
+  });
   // The intel carries no row: the post is read again.
   useLiveEvent("research.intel.changed", ({ payload: { videoId } }) => {
     void queryClient.invalidateQueries({ queryKey: researchPostKeys.detail(videoId) });
