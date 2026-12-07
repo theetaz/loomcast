@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_app/w/$workspace/research/activity")({
   component: ActivityRoute,
 });
 
-/** Research > Activity: listing and extraction tasks, each with its Mac. */
+/** Research > Activity: budgets, the feed of what happened, and the tasks with their Macs. */
 function ActivityRoute() {
   return (
     <WorkspacePage title="Research activity">

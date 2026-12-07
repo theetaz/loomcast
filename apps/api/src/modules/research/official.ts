@@ -16,7 +16,7 @@ import {
   publicVideoLink,
 } from "../competitors/discovery";
 import type { ResearchContext } from "./context";
-import { type StoredListing, storeListing } from "./listing";
+import { type ListingOrigin, type StoredListing, storeListing } from "./listing";
 
 // Instagram pages listed on the server through the official Graph API's Business Discovery, with a
 // connected Instagram channel's token (spec 6d, 10c). Moved here from competitor scans. Any refusal
@@ -73,6 +73,7 @@ export function officialListing(
       shares: null,
       saves: null,
       isRepost: false,
+      thumbnailUrl: media.pictureUrl?.slice(0, LISTING_LIMITS.url) ?? null,
     });
   }
   return {
@@ -91,6 +92,7 @@ export function officialListing(
       posts: result.mediaCount,
       strategy: "business_discovery",
       limits: result.viewCounts ? [] : ["No views: Instagram did not share them"],
+      avatarUrl: result.profilePictureUrl?.slice(0, LISTING_LIMITS.url) ?? null,
     },
     listed,
   };
@@ -106,6 +108,7 @@ export async function listInstagramOfficially(
   ctx: ResearchContext,
   page: ResearchAccountRow,
   executor?: Executor,
+  origin: Pick<ListingOrigin, "purpose" | "taskId"> = {},
 ): Promise<OfficialListing> {
   if (page.platform !== "instagram") {
     return {
@@ -134,7 +137,8 @@ export async function listInstagramOfficially(
     return { kind: "fallback", reason: error.code, message: error.message };
   }
   const listing = officialListing(page, result);
-  const store = (tx: Executor) => storeListing(ctx, tx, page, listing, { source: "official_api" });
+  const store = (tx: Executor) =>
+    storeListing(ctx, tx, page, listing, { source: "official_api", ...origin });
   const stored = executor === undefined ? await transaction(ctx.db, store) : await store(executor);
   return { kind: "listed", stored };
 }

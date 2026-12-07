@@ -1,4 +1,5 @@
 import type {
+  ResearchAccountSource,
   ResearchListSource,
   ResearchPage,
   ResearchPageRef,
@@ -8,6 +9,7 @@ import type {
 } from "@loomcast/contracts";
 import type { StatusTone } from "@loomcast/ui/components/StatusPill";
 import { formatCount, formatFullCount, NO_VALUE } from "@/features/analytics/format";
+import { formatDateTime } from "@/lib/format";
 
 // Words, numbers and colours every Research screen shares: platform names and colours, relevance
 // on its 0 to 100 scale, the outlier multiple, who listed a page and how often it is refreshed.
@@ -123,6 +125,34 @@ export const SCAN_STATUS: Record<ResearchScanStatus, { label: string; tone: Stat
   failed: { label: "Failed", tone: "red" },
   cancelled: { label: "Cancelled", tone: "gray" },
 };
+
+/** Where a page came from, for the Pages table's Source column. */
+export const RESEARCH_SOURCE_LABELS: Record<ResearchAccountSource, string> = {
+  manual: "Added",
+  tracked: "Followed",
+  discovered: "Discovered",
+  imported: "Imported",
+  studio: "Studio",
+  competitor: "Competitor",
+  ideas: "Ideas",
+};
+
+const SOURCE_DETAIL: Record<ResearchAccountSource, string> = {
+  manual: "Added by hand",
+  tracked: "Followed before sources were recorded",
+  discovered: "Found through another page's posts",
+  imported: "Imported with cm research push",
+  studio: "Suggested by a studio analysis",
+  competitor: "Followed as a competitor",
+  ideas: "Added from Ideas",
+};
+
+/** The Source column's tooltip: how the page came, who added it and when. */
+export function sourceDetail(page: Pick<ResearchPage, "source" | "addedBy" | "createdAt">): string {
+  const when = formatDateTime(page.createdAt);
+  const who = page.addedBy ? ` by ${page.addedBy.name}` : "";
+  return `${SOURCE_DETAIL[page.source]}${who}, ${when}`;
+}
 
 /** `1 post`, `3 posts`. */
 export function plural(count: number, one: string, many = `${one}s`): string {

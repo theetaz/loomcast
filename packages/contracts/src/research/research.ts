@@ -21,10 +21,30 @@ export const ResearchPlatformSchema = z.enum(RESEARCH_PLATFORMS);
 export type ResearchPlatform = (typeof RESEARCH_PLATFORMS)[number];
 
 /**
- * How an account entered research: followed on purpose (`tracked`), or created because a video of
- * it was added (`discovered`). Tracking a discovered account promotes it to `tracked`.
+ * How an account entered research, kept for good once set (the Pages tab's "Source"):
+ *
+ * - `manual`: added by hand in Research ("Add page", or `research.add_page`);
+ * - `imported`: followed through the account tools (`research.track_account`, what
+ *   `cm research push` and older MCP clients call);
+ * - `discovered`: created because a post of it was added (`research.add_videos`), not followed
+ *   on purpose;
+ * - `studio`: created by a studio analysis of one of its posts;
+ * - `competitor`: followed as a competitor (Competitors, and the competitors Research replaced);
+ * - `ideas`: suggested by the ideas pipeline;
+ * - `tracked`: followed on purpose before sources were recorded.
+ *
+ * Following a `discovered` account on purpose records how it was followed instead; every other
+ * source stays. New sources need only an entry here and in the check constraint.
  */
-export const RESEARCH_ACCOUNT_SOURCES = ["tracked", "discovered"] as const;
+export const RESEARCH_ACCOUNT_SOURCES = [
+  "tracked",
+  "discovered",
+  "manual",
+  "imported",
+  "studio",
+  "competitor",
+  "ideas",
+] as const;
 export const ResearchAccountSourceSchema = z.enum(RESEARCH_ACCOUNT_SOURCES);
 export type ResearchAccountSource = (typeof RESEARCH_ACCOUNT_SOURCES)[number];
 

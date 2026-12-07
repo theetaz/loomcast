@@ -1,15 +1,21 @@
 import {
+  CreateProjectFromResearchIdeaRequestSchema,
   CreateProjectFromResearchPostRequestSchema,
   CreateResearchPagesRequestSchema,
   CreateResearchScanRequestSchema,
   DropResearchFramesRequestSchema,
   ExtractResearchPostsRequestSchema,
   PutWorkspaceNicheRequestSchema,
+  ResearchEventsQuerySchema,
+  ResearchIdeasQuerySchema,
   ResearchLandscapeQuerySchema,
   ResearchPagesQuerySchema,
+  ResearchPostsPageQuerySchema,
   ResearchPostsQuerySchema,
   ResearchTasksQuerySchema,
   routes,
+  UpdateResearchIdeaRequestSchema,
+  UpdateResearchIdeaSettingsRequestSchema,
   UpdateResearchPageRequestSchema,
   UpdateResearchSettingsRequestSchema,
 } from "@loomcast/contracts";
@@ -63,6 +69,45 @@ export function registerResearchRoutes(
     const landscape = await research.landscape(idParam(c, "workspaceId"), query);
     if (landscape === null) throw workspaceNotFound();
     return c.json(landscape, 200);
+  });
+
+  router.get(routes["research.ideas.list"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchIdeasQuerySchema);
+    const ideas = await research.ideas.list(idParam(c, "workspaceId"), query);
+    if (ideas === null) throw workspaceNotFound();
+    return c.json(ideas, 200);
+  });
+
+  router.post(routes["research.ideas.run"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const run = await research.ideas.runNow(idParam(c, "workspaceId"), actor);
+    if (run === null) throw workspaceNotFound();
+    return c.json(run, 201);
+  });
+
+  router.patch(routes["research.ideas.settings"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, UpdateResearchIdeaSettingsRequestSchema);
+    const settings = await research.ideas.updateSettings(idParam(c, "workspaceId"), input, actor);
+    if (settings === null) throw workspaceNotFound();
+    return c.json(settings, 200);
+  });
+
+  router.patch(routes["research.ideas.update"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, UpdateResearchIdeaRequestSchema);
+    const idea = await research.ideas.update(idParam(c), input, actor);
+    if (idea === null) throw notFound("No research idea has that id.");
+    return c.json(idea, 200);
+  });
+
+  router.post(routes["research.ideas.toProject"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, CreateProjectFromResearchIdeaRequestSchema);
+    const created = await research.ideas.toProject(idParam(c), input, actor);
+    if (created === null) throw notFound("No research idea has that id.");
+    return c.json(created, 201);
   });
 
   router.get(routes["research.pages.list"].path, async (c) => {
@@ -149,6 +194,22 @@ export function registerResearchRoutes(
     userStudioActor(c);
     const query = readQuery(c, ResearchPostsQuerySchema);
     const page = await research.posts.list(idParam(c, "workspaceId"), query);
+    if (page === null) throw workspaceNotFound();
+    return c.json(page, 200);
+  });
+
+  router.get(routes["research.posts.page"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchPostsPageQuerySchema);
+    const page = await research.posts.page(idParam(c, "workspaceId"), query);
+    if (page === null) throw workspaceNotFound();
+    return c.json(page, 200);
+  });
+
+  router.get(routes["research.events.list"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchEventsQuerySchema);
+    const page = await research.events(idParam(c, "workspaceId"), query);
     if (page === null) throw workspaceNotFound();
     return c.json(page, 200);
   });

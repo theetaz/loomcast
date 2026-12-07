@@ -5,6 +5,8 @@ import {
   type JsonObject,
   parseScheduledTaskPayload,
   RECURRING_TASK_INTERVAL_MS,
+  RESEARCH_MEDIA_TICK_MS,
+  RESEARCH_METRICS_TICK_MS,
   type ScheduledTaskKind,
   type ScheduledTaskPayload,
   scheduledTaskRegistry,
@@ -72,6 +74,9 @@ export const RECURRING_TASKS: Readonly<Partial<Record<ScheduledTaskKind, number>
   "cadence.plan": RECURRING_TASK_INTERVAL_MS,
   "assets.cleanup": RECURRING_TASK_INTERVAL_MS,
   "research.refresh": RECURRING_TASK_INTERVAL_MS,
+  "research.metrics": RESEARCH_METRICS_TICK_MS,
+  "research.media": RESEARCH_MEDIA_TICK_MS,
+  "research.ideas": RECURRING_TASK_INTERVAL_MS,
   "research.thin_snapshots": WEEKLY_TASK_INTERVAL_MS,
 };
 

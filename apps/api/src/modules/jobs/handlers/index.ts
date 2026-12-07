@@ -10,6 +10,7 @@ import type { JobHooks } from "../hooks";
 import { createKbAnalyzeReferenceHooks } from "./kb-analyze-reference";
 import { createKbCompetitorReportHooks } from "./kb-competitor-report";
 import { createProducerChatHooks } from "./producer-chat";
+import { createResearchRefineIdeasHooks } from "./research-refine-ideas";
 import { createResearchRunHooks } from "./research-run";
 import { createStudioReviewHooks } from "./studio-review";
 import { createStudioRunSkillHooks } from "./studio-run-skill";
@@ -52,6 +53,7 @@ export function createJobHooks(deps: JobHandlerDeps): JobHooks {
     "studio.review": createStudioReviewHooks(deps),
     "studio.run_skill": createStudioRunSkillHooks(deps),
     "research.run": createResearchRunHooks(deps),
+    "research.refine_ideas": createResearchRefineIdeasHooks(deps),
     // skills.sync has no server-side side effects: the studio agent only pulls published skills.
   };
 }

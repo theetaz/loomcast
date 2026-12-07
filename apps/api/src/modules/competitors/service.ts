@@ -264,7 +264,7 @@ async function followAsPage(tx: Transaction, row: CompetitorRow): Promise<string
           ? {}
           : {
               status: "active" as const,
-              source: "tracked" as const,
+              ...(existing.source === "discovered" ? { source: "competitor" as const } : {}),
               nextRefreshAt: existing.refreshCadence === "manual" ? null : now,
             }),
         updatedAt: now,
@@ -279,7 +279,7 @@ async function followAsPage(tx: Transaction, row: CompetitorRow): Promise<string
       platform: row.platform,
       handle,
       profileUrl: researchProfileUrl(row.platform, handle),
-      source: "tracked",
+      source: "competitor",
       competitorId: row.id,
       notes: row.notes,
       status: "active",
@@ -816,6 +816,7 @@ export function createCompetitorsService(deps: CompetitorsServiceDeps): Competit
                 followers: discovery.account.followersCount,
                 media: discovery.media,
                 competitorId: locked.id,
+                source: "competitor",
                 syncedAt: new Date(),
               });
             }

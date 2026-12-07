@@ -29,6 +29,7 @@ import {
   workspace,
 } from "./fixtures";
 import {
+  researchEvent,
   researchPage,
   researchPost,
   researchScan,
@@ -196,6 +197,14 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
   "research.usage.changed": {
     type: "research.usage.changed",
     payload: { workspaceId: ids.workspace, usage: researchUsage },
+  },
+  "research.event.created": {
+    type: "research.event.created",
+    payload: { event: researchEvent },
+  },
+  "research.ideas.updated": {
+    type: "research.ideas.updated",
+    payload: { workspaceId: ids.workspace, day: "2026-12-07", run: null },
   },
   "tools.catalog.published": {
     type: "tools.catalog.published",

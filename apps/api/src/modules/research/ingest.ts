@@ -6,7 +6,7 @@ import { conflict, notFound } from "../../lib/errors";
 import type { StudioActor } from "../studio/actor";
 import { isId, type ResearchContext } from "./context";
 import { parseIntel, storeIntel } from "./intel";
-import { parseListing, storeListing } from "./listing";
+import { type ListingPurpose, parseListing, storeListing } from "./listing";
 import type { PagesService } from "./pages";
 import type { PostsService } from "./posts";
 
@@ -110,12 +110,15 @@ export function createIngestService(
         const stored = await storeListing(ctx, tx, page, listing, {
           source: "agent",
           deviceId: await deviceOf(tx, task.jobId),
+          purpose: (task.purpose as ListingPurpose | null) ?? null,
+          taskId: task.id,
         });
         const queuedExtractions = (await service.afterListing?.(tx, task, stored.posts)) ?? 0;
         await pages.announce(tx, [page.id]);
+        // Every listed post: its numbers were read now, even when they did not change.
         await posts.announce(
           tx,
-          stored.posts.filter((post) => post.created || post.snapshot).map((post) => post.id),
+          stored.posts.map((post) => post.id),
         );
         await ctx.scheduleRecompute(tx, page.workspaceId);
         return {

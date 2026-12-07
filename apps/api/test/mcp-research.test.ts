@@ -257,7 +257,7 @@ describe("research tools", () => {
     expect(tiktok.account).toMatchObject({
       workspaceId: workspaceB.id,
       handle: "somecreator",
-      source: "tracked",
+      source: "imported",
       notes: "Posts daily",
     });
     expect(tiktok.sync.status).toBe("skipped");

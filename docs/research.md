@@ -5,8 +5,8 @@ often, which posts break out, and how each extracted post was made. It replaces 
 (the Competitors routes are now a shim, see [below](#competitors)). Knowledge stays the place for
 written entries; the two meet in search.
 
-The web app shows it under **Plan → Research** with five tabs: Landscape, Pages, Posts, Patterns
-(phase 4) and Activity. Producer sessions and MCP clients reach the same data through the
+The web app shows it under **Plan → Research**, opening on [Ideas](#daily-ideas), with the tabs
+Ideas, Landscape, Pages, Posts, Patterns (phase 4) and Activity. Producer sessions and MCP clients reach the same data through the
 `research.*` tools ([mcp.md](mcp.md)).
 
 **Links, not videos.** No third-party video is ever stored by Loomcast. A studio Mac downloads a
@@ -70,6 +70,19 @@ listing waits for its next turn. After a listing, the page's policy picks what t
 At most 20 extractions a listing; images, text posts, unavailable posts and posts without a link are
 left out. A refresh scan applies the policy when its listing ends; a listing outside a scan (a
 page's first) queues the picks itself.
+
+### Numbers refresh
+
+`research.metrics` runs every 15 minutes and keeps the numbers of recent posts fresh between a
+page's scheduled refreshes. An active page (not Facebook, listed at least once, with no listing on
+its way) whose last listing is older than the workspace's `metricsRefreshMinutes` (60 by default; 0
+turns it off; 15 to 1440) and that has a post from the last `metricsWindowDays` days (30 by default,
+up to 90) gets a listing of its 30 newest posts (`purpose: "metrics"`). These listings take at most
+80% of **today's listings cap**, counted with every other listing of the day, so scheduled and
+asked-for listings always keep room. A numbers listing writes counts and snapshots like any other
+(each post's `metricsAt` is when its numbers were last read) but leaves `nextRefreshAt` alone, and
+it stays out of the activity feed unless it found new posts or breakouts. Both settings are part of
+`research.settings` and show in `research.usage.metrics`.
 
 ## Posts and extraction
 
@@ -178,6 +191,105 @@ deleted. Account snapshots are one a day and are kept.
 | Object storage: covers and sprites | about 0.75 GB, 1.4 GB at the caps |
 | The videos themselves (never stored) | 60 to 100 GB avoided |
 
+## Thumbnails and profile pictures
+
+Every listed post should show a thumbnail, and every page its picture, without hotlinking the
+platforms (their image addresses expire and leak the viewer to them). Both are fetched once on the
+server and kept as `research_media` assets in our own storage; a video is never downloaded.
+
+- **Where an image comes from.** The listing's own `thumbnailUrl` (and the profile's `avatarUrl`)
+  when it is on a known image host; Instagram pages listed through the Graph API carry
+  `thumbnail_url`/`media_url` and `profile_picture_url`. Without one, YouTube posts use
+  `i.ytimg.com/vi/<id>/hqdefault.jpg` and TikTok posts their oEmbed `thumbnail_url`; pictures come
+  from a TikTok profile's `avatarLarger` or the `og:image` of a YouTube, Instagram or Threads
+  profile page. Other posts (Instagram without the API, Threads, X, Facebook) need the listing to
+  carry the address: without one they are marked `unavailable` and show their kind's icon (or
+  their extracted cover).
+- **Fetching.** Only images (sniffed from the bytes: JPEG, PNG or WebP) of at most 480 KiB
+  are kept, from an allow-list of image hosts, at least 400 ms apart per host. Identical bytes are
+  one asset (SHA-256). Right after a listing, up to 40 of its posts and the page's picture are
+  fetched in the background; `research.media` (every 5 minutes) backfills the rest, 60 posts and 10
+  pictures a sweep, posts with a listed address first, then newest first.
+- **Retries.** `thumbnailStatus` is `pending → stored | failed | unavailable`. A failed fetch is
+  retried after 10 minutes and then 2 hours; after 3 attempts the post is `failed` and keeps its
+  extracted cover, if any. A page's picture is read again every 30 days (3 days after a failure).
+- **Without storage** (no S3 configured) nothing is fetched and posts stay `pending`.
+- `research.usage.media` counts stored, pending and given-up thumbnails, stored pictures and their
+  bytes; the Activity tab shows it beside the budgets, and each backfill sweep that did something
+  records a `thumbnails_backfilled` event.
+- A post's `thumbnailUrl` (and a page's `avatarUrl`) is a short-lived signed URL of our copy; a
+  post without a stored thumbnail falls back to its extracted cover.
+
+## Activity feed
+
+`research_events` is the feed the Activity tab reads (`research.events.list`, newest first, a cursor
+page at a time, filtered by `groups`, `pageId` and `deviceId`). Each row is written in the
+transaction that made the change and published live as `research.event.created`; it keeps the
+words it needs in `data` (a removed page's handle, a failure's reason) so it still reads after the
+page, post or Mac is gone. Events older than 180 days are deleted by `research.thin_snapshots`.
+
+| Kind | Written when | `data` |
+|---|---|---|
+| `page_added` | a page is added or a suggestion is followed | `handle`, `platform`, `source` |
+| `page_removed` | a page is deleted (before its rows go) | `handle`, `platform`, `posts` |
+| `page_paused`, `page_resumed` | a page's status changes | `handle`, `platform` |
+| `page_cadence_changed` | a page's refresh cadence changes | `from`, `to` |
+| `listing_done` | a listing is stored (not a quiet numbers refresh) | `listedBy`, `purpose`, `created`, `updated`, `breakouts` |
+| `listing_failed` | a listing task fails for good | `listedBy`, `reason` |
+| `breakout_detected` | a post of the last 30 days crosses outlier 3 (at most 5 a listing) | `outlierScore`, `views`, `caption` |
+| `extraction_queued` | extractions are asked for, by a person or a page's policy | `posts`, `depth` |
+| `extraction_done`, `extraction_failed` | an extraction task ends | `caption`, `reason` |
+| `budget_hit` | work waits for a full daily cap (once a cap a day) | `budget`, `cap`, `resetsAt` |
+| `thumbnails_backfilled` | a media sweep stored or gave up on something | `stored`, `failed`, `avatars`, `remaining` |
+| `ideas_generated` | a day's ideas are ranked, and again once a studio Mac refines them | `ideas`, `day`, `runId`, `trigger`, `method`, `refining`, `top` (`title`, `score`, `type`) |
+
+`purpose` says why a listing ran: `first`, `refresh`, `metrics`, `scan` or `manual`. The Mac
+(`device`) and the person (`actor`) are joined in when the event names them.
+
+**Adding a kind** takes no migration (`kind` is plain text): add it to `RESEARCH_EVENT_KINDS`, a
+group of `RESEARCH_EVENT_GROUPS` and its data schema to `RESEARCH_EVENT_DATA`
+(`packages/contracts/src/research/events.ts`); write it with `recordResearchEvent` in the
+transaction that made the change (`apps/api/src/modules/research/events.ts`); and word it in
+`eventText` (`apps/web/src/features/research/activity/event-words.ts`). An older web app shows a
+kind it does not know as a plain line, so the server can ship first.
+
+## Daily ideas
+
+Research > Ideas answers one question every day: what should the next breakout videos be. Each
+workspace with tracked pages gets one run a day (the hourly `research.ideas` sweep starts it at or
+after the workspace's local run hour, 06:00 by default), and "Run now" starts today's run again.
+A run reads two kinds of evidence, ranks them and keeps the best few (5 a day by default):
+
+- **Proven**: the tracked pages' posts of the last `windowDays` (30) that beat their page's median
+  by 3× are clustered by topic (tf-idf over words, word pairs and a small concept lexicon, with each
+  page's sign-off hashtags and own name removed). A topic is proven when `minPages` (2) creators
+  each beat their median by `outlierMin` (10×) with it; one handle on two platforms is one creator.
+- **Trending**: today's top threads of the workspace's subreddits (Reddit's public JSON, or
+  app-only OAuth when `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` are set, since Reddit refuses
+  most anonymous reads) and of Hacker News (Algolia), at most 48 hours old, scored by upvotes an
+  hour and comments. Requests carry a plain `Loomcast/1.0` User-Agent, run one at a time and stop
+  at the first rate limit.
+- **Both**: a trending topic that matches a proven one adds a quarter of its score.
+
+Every idea scores 0 to 100 and lists the reasons that add up to it (pages, views, best outlier,
+freshness, niche fit; or velocity, comments, threads, niche fit). The niche decides what is on
+topic: a niche phrase matches only as a phrase or a concept, exclusions drop a topic, and without
+a named niche a thread must name a science or engineering concept. The day keeps both kinds when
+both exist; a dismissed topic stays out for 30 days, a shortlisted one keeps its status on later
+days, and `daysTrending` counts the days in a row a topic was kept.
+
+The rules' ideas show at once. The ranked candidates then go to a studio Mac as
+`research.refine_ideas`: a read-only session without MCP joins candidates that are one topic,
+drops off-niche ones and writes each title and angle. The server scores the refined ideas again
+from their evidence, so a model never sets a number; a failed or missing refinement leaves the
+rules' ideas. "Start a Studio project" makes a project with the idea as its brief, its posts as
+link sources and a pinned "Idea evidence" document (role `research.idea`). Every change publishes
+`research.ideas.updated`. The Activity feed gets an `ideas_generated` event when the rules store a
+run's ideas and another when a refinement replaces them: how many the day keeps and the best one,
+with a link to that day on the Ideas tab (`/research?day=YYYY-MM-DD`). A post in an idea's
+evidence shows its stored thumbnail, else its extracted cover. Routes: `research.ideas.list`, `.run`,
+`.settings`, `.update` and `.toProject` ([api.md](api.md)).
+
 ## From research to work
 
 - **Start a project from this post** (`research.posts.toProject`): a studio project titled
@@ -211,8 +323,9 @@ hooks.
 |---|---|
 | Niche | `niche.get`, `niche.put` |
 | Pages | `research.landscape`, `research.pages.list/create/get/update/delete/history/schedule/scan/refresh` |
-| Posts | `research.posts.list/get/extract/toKnowledge/toProject`, `studio.projects.research` |
+| Posts | `research.posts.list/page/get/extract/toKnowledge/toProject`, `studio.projects.research` |
 | Tasks and scans | `research.tasks.list/get/cancel/retryNow`, `research.scans.get/cancel` |
+| Activity | `research.events.list` |
 | Budgets | `research.usage`, `research.settings`, `research.frames.drop` |
 
 - **Errors.** Invalid input is `400 validation_failed` with paths; unknown rows are `404`;

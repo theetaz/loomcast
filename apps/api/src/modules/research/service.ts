@@ -26,7 +26,19 @@ import {
   researchVideos,
   scheduledPosts,
 } from "@loomcast/db";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Clock } from "../../lib/clock";
 import { transaction } from "../../lib/db";
 import { HttpError, validationFailed } from "../../lib/errors";
@@ -291,7 +303,12 @@ export function createResearchService(deps: ResearchServiceDeps): ResearchServic
             filter.platform === undefined
               ? undefined
               : eq(researchAccounts.platform, filter.platform),
-            filter.source === undefined ? undefined : eq(researchAccounts.source, filter.source),
+            // `tracked` keeps its first meaning here: every account followed on purpose.
+            filter.source === undefined
+              ? undefined
+              : filter.source === "tracked"
+                ? ne(researchAccounts.source, "discovered")
+                : eq(researchAccounts.source, filter.source),
           ),
         )
         .orderBy(asc(researchAccounts.platform), asc(researchAccounts.handle));
@@ -303,7 +320,7 @@ export function createResearchService(deps: ResearchServiceDeps): ResearchServic
       const account = await upsertAccount(db, workspaceId, {
         platform: input.platform,
         handle,
-        source: "tracked",
+        source: "imported",
         notes: input.notes,
         competitorId: await competitorOf(workspaceId, input.platform, handle),
       });

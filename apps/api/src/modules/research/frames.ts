@@ -18,9 +18,10 @@ import { type Executor, transaction } from "../../lib/db";
 import { conflict, notFound, validationFailed } from "../../lib/errors";
 import type { AssetActor } from "../assets/service";
 import type { StudioActor } from "../studio/actor";
-import { localDay, researchLimits, tasksDue } from "./budget";
+import { localDay, metricsSettings, researchLimits, tasksDue } from "./budget";
 import { archivedWorkspace, type ResearchContext } from "./context";
 import type { IngestService } from "./ingest";
+import { mediaUsage } from "./media";
 import type { PostsService } from "./posts";
 import type { TasksService } from "./tasks";
 
@@ -64,7 +65,7 @@ export interface FramesService {
 
 export interface UsageService {
   get(workspaceId: string, executor?: Executor): Promise<ResearchUsage | null>;
-  /** Research settings: the two daily caps. 409 for an archived workspace. */
+  /** Research settings: the two daily caps and the numbers refresh. 409 for an archived workspace. */
   update(
     workspaceId: string,
     input: UpdateResearchSettingsRequest,
@@ -120,7 +121,7 @@ export function createFramesService(
     if (workspace === null) return null;
     const now = clock.now();
     const day = localDay(now, workspace.timeZone);
-    const [limits, listings, extractions, bytes, pages] = await Promise.all([
+    const [limits, listings, extractions, bytes, pages, metrics, media] = await Promise.all([
       researchLimits(executor, workspaceId),
       tasksDue(executor, workspaceId, "list", day.start, day.end),
       tasksDue(executor, workspaceId, "extract", day.start, day.end),
@@ -134,6 +135,8 @@ export function createFramesService(
             inArray(researchAccounts.status, ["active", "paused"]),
           ),
         ),
+      metricsSettings(executor, workspaceId),
+      mediaUsage(executor, workspaceId),
     ]);
     return {
       listingsToday: listings,
@@ -142,6 +145,8 @@ export function createFramesService(
       pages: pages[0]?.total ?? 0,
       limits,
       resetsAt: day.end.toISOString(),
+      metrics,
+      media,
     };
   }
 
@@ -264,6 +269,12 @@ export function createFramesService(
             ...(input.extractionsPerDay === undefined
               ? {}
               : { extractionsPerDay: input.extractionsPerDay }),
+            ...(input.metricsRefreshMinutes === undefined
+              ? {}
+              : { metricsRefreshMinutes: input.metricsRefreshMinutes }),
+            ...(input.metricsWindowDays === undefined
+              ? {}
+              : { metricsWindowDays: input.metricsWindowDays }),
             updatedAt: clock.now(),
           };
           await tx

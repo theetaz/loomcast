@@ -31,6 +31,56 @@ export const ResearchLimitsSchema = z.object({
 });
 export type ResearchLimits = z.infer<typeof ResearchLimitsSchema>;
 
+/**
+ * The numbers refresh (`research.metrics`): the recent posts of every active page are read again
+ * about every `refreshMinutes` (60 by default; 0 turns it off), for posts of the last `windowDays`
+ * days. Each refresh is one listing of the page's newest posts, so it counts against today's
+ * listings cap and only ever takes `METRICS_SHARE` of it, leaving the rest for scheduled and asked-
+ * for listings.
+ */
+export const RESEARCH_METRICS_DEFAULTS = { refreshMinutes: 60, windowDays: 30 } as const;
+export const RESEARCH_METRICS_LIMITS = {
+  minMinutes: 15,
+  maxMinutes: 24 * 60,
+  maxWindowDays: 90,
+  /** Share of the daily listings cap the numbers refresh may use. */
+  share: 0.8,
+  /** Posts a numbers refresh lists. */
+  scanPosts: 30,
+} as const;
+
+const metricsMinutes = z
+  .number()
+  .int()
+  .refine(
+    (value) =>
+      value === 0 ||
+      (value >= RESEARCH_METRICS_LIMITS.minMinutes && value <= RESEARCH_METRICS_LIMITS.maxMinutes),
+    { message: "Use 0 (off) or 15 to 1440 minutes" },
+  );
+const metricsWindowDays = z.number().int().min(1).max(RESEARCH_METRICS_LIMITS.maxWindowDays);
+
+export const ResearchMetricsSettingsSchema = z.object({
+  /** 0 when the numbers refresh is off. */
+  refreshMinutes: metricsMinutes,
+  windowDays: metricsWindowDays,
+});
+export type ResearchMetricsSettings = z.infer<typeof ResearchMetricsSettingsSchema>;
+
+/**
+ * Thumbnails and profile pictures in our storage (asset kind `research_media`), for the backfill
+ * progress: posts whose thumbnail is stored, still to fetch, and given up on (failed or no address
+ * known), and pages with a stored picture.
+ */
+export const ResearchMediaUsageSchema = z.object({
+  thumbnailsStored: z.number().int().min(0),
+  thumbnailsPending: z.number().int().min(0),
+  thumbnailsMissing: z.number().int().min(0),
+  avatarsStored: z.number().int().min(0),
+  bytes: z.number().int().min(0),
+});
+export type ResearchMediaUsage = z.infer<typeof ResearchMediaUsageSchema>;
+
 /** What a workspace used today (its local day) and in total, against its limits. */
 export const ResearchUsageSchema = z.object({
   listingsToday: z.number().int().min(0),
@@ -40,10 +90,15 @@ export const ResearchUsageSchema = z.object({
   limits: ResearchLimitsSchema,
   /** When the daily counts start again: the workspace's next local midnight. */
   resetsAt: z.iso.datetime({ offset: true }),
+  metrics: ResearchMetricsSettingsSchema,
+  media: ResearchMediaUsageSchema,
 });
 export type ResearchUsage = z.infer<typeof ResearchUsageSchema>;
 
-/** `research.settings`: the two daily caps, within `RESEARCH_BUDGET_MAX`. */
+/**
+ * `research.settings`: the two daily caps, within `RESEARCH_BUDGET_MAX`, and the numbers refresh
+ * (`metricsRefreshMinutes`, 0 or 15 to 1440; `metricsWindowDays`, 1 to 90).
+ */
 export const UpdateResearchSettingsRequestSchema = z
   .object({
     listingsPerDay: z.number().int().min(1).max(RESEARCH_BUDGET_MAX.listingsPerDay).optional(),
@@ -53,9 +108,11 @@ export const UpdateResearchSettingsRequestSchema = z
       .min(1)
       .max(RESEARCH_BUDGET_MAX.extractionsPerDay)
       .optional(),
+    metricsRefreshMinutes: metricsMinutes.optional(),
+    metricsWindowDays: metricsWindowDays.optional(),
   })
-  .refine((body) => body.listingsPerDay !== undefined || body.extractionsPerDay !== undefined, {
-    message: "Give listingsPerDay or extractionsPerDay",
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: "Give at least one setting",
   });
 export type UpdateResearchSettingsRequest = z.infer<typeof UpdateResearchSettingsRequestSchema>;
 

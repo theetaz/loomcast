@@ -209,6 +209,7 @@ export function PostsPage({
       renderAction={rowAction}
       onPostsChange={onPostsChange}
       toolbar={toolbar}
+      readOnly={readOnly}
     />
   );
 }

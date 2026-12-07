@@ -10,6 +10,16 @@ import {
 } from "@loomcast/ui/components/alert-dialog";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import { Checkbox } from "@loomcast/ui/components/checkbox";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@loomcast/ui/components/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@loomcast/ui/components/dropdown-menu";
 import { SectionCard } from "@loomcast/ui/components/section-card";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
 import {
@@ -20,8 +30,16 @@ import {
   TableHeader,
   TableRow,
 } from "@loomcast/ui/components/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@loomcast/ui/components/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { PauseIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import {
+  MoreHorizontalIcon,
+  PauseIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+  UsersIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
@@ -38,7 +56,9 @@ import {
   pageName,
   plural,
   RESEARCH_PLATFORM_LABELS,
+  RESEARCH_SOURCE_LABELS,
   refreshLabel,
+  sourceDetail,
 } from "../format";
 import { researchPagePath } from "../links";
 import {
@@ -49,11 +69,13 @@ import {
 } from "../queries";
 import { HrefLink } from "../shell/HrefLink";
 import { AddPagesDialog } from "./AddPagesDialog";
+import { CONTEXT_KIT, DROPDOWN_KIT, PageMenuItems } from "./PageActions";
 import { PageAvatar, PageStateChip, pageState, TrendSpark } from "./PageBits";
 
 const COLUMNS = [
   { key: "page", label: "Page" },
   { key: "platform", label: "Platform" },
+  { key: "source", label: "Source" },
   { key: "relevance", label: "Relevance", numeric: true },
   { key: "followers", label: "Followers", numeric: true },
   { key: "perWeek", label: "Posts a week", numeric: true },
@@ -61,6 +83,7 @@ const COLUMNS = [
   { key: "breakouts", label: "Breakouts (90 days)", numeric: true },
   { key: "listed", label: "Last listed" },
   { key: "refresh", label: "Refresh" },
+  { key: "actions", label: "Actions", hidden: true },
 ] as const;
 
 /** The "Add page" button, which opens the dialog; the page's primary action. */
@@ -89,6 +112,7 @@ export function AddPageButton({
 export function PagesTab({ workspace }: { workspace: Pick<Workspace, "id" | "slug"> }) {
   const pages = useQuery(researchPagesQueryOptions(workspace.id));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [removing, setRemoving] = useState<ResearchPage | null>(null);
 
   if (pages.data === undefined) {
     return pages.isError ? (
@@ -150,14 +174,20 @@ export function PagesTab({ workspace }: { workspace: Pick<Workspace, "id" | "slu
                 }
               />
             </TableHead>
-            {COLUMNS.map((column) => (
-              <TableHead
-                key={column.key}
-                className={"numeric" in column ? "text-right" : undefined}
-              >
-                {column.label}
-              </TableHead>
-            ))}
+            {COLUMNS.map((column) =>
+              "hidden" in column ? (
+                <TableHead key={column.key} className="w-10">
+                  <span className="sr-only">{column.label}</span>
+                </TableHead>
+              ) : (
+                <TableHead
+                  key={column.key}
+                  className={"numeric" in column ? "text-right" : undefined}
+                >
+                  {column.label}
+                </TableHead>
+              ),
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -168,10 +198,21 @@ export function PagesTab({ workspace }: { workspace: Pick<Workspace, "id" | "slu
               workspaceSlug={workspace.slug}
               selected={selected.has(page.id)}
               onSelect={(on) => toggle(page.id, on)}
+              onRemove={() => setRemoving(page)}
             />
           ))}
         </TableBody>
       </Table>
+      <RemovePagesDialog
+        pages={removing ? [removing] : []}
+        open={removing !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        onRemoved={() => {
+          if (removing) toggle(removing.id, false);
+        }}
+      />
     </SectionCard>
   );
 }
@@ -181,64 +222,113 @@ function PageRow({
   workspaceSlug,
   selected,
   onSelect,
+  onRemove,
 }: {
   page: ResearchPage;
   workspaceSlug: string;
   selected: boolean;
   onSelect: (on: boolean) => void;
+  onRemove: () => void;
 }) {
   const state = pageState(page);
   const source = listSourceLabel(page);
   return (
-    <TableRow data-page-id={page.id} data-state={selected ? "selected" : undefined}>
-      <TableCell>
-        <Checkbox
-          aria-label={`Select ${pageLabel(page)}`}
-          checked={selected}
-          onCheckedChange={(on) => onSelect(on === true)}
-        />
-      </TableCell>
-      <TableCell className="min-w-56">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <PageAvatar page={page} />
-          <div className="flex min-w-0 flex-col">
-            <HrefLink
-              href={researchPagePath(workspaceSlug, page.id)}
-              aria-label={pageLabel(page)}
-              className="truncate font-medium text-foreground hover:underline"
-            >
-              {pageName(page)}
-            </HrefLink>
-            <span className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
-              {page.displayName ? <span className="truncate">{page.displayName}</span> : null}
-              {state ? <PageStateChip state={state} /> : null}
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <TableRow data-page-id={page.id} data-state={selected ? "selected" : undefined}>
+          <TableCell>
+            <Checkbox
+              aria-label={`Select ${pageLabel(page)}`}
+              checked={selected}
+              onCheckedChange={(on) => onSelect(on === true)}
+            />
+          </TableCell>
+          <TableCell className="min-w-56 max-w-80">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <PageAvatar page={page} />
+              <div className="flex min-w-0 flex-col">
+                <HrefLink
+                  href={researchPagePath(workspaceSlug, page.id)}
+                  aria-label={pageLabel(page)}
+                  className="truncate font-medium text-foreground hover:underline"
+                >
+                  {pageName(page)}
+                </HrefLink>
+                {page.displayName ? (
+                  <span className="truncate text-muted-foreground text-xs">{page.displayName}</span>
+                ) : null}
+                {state ? <PageStateChip state={state} /> : null}
+              </div>
+            </div>
+          </TableCell>
+          <TableCell>{RESEARCH_PLATFORM_LABELS[page.platform]}</TableCell>
+          <TableCell>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  data-slot="page-source"
+                  className="cursor-default whitespace-nowrap rounded-sm text-text-2 underline decoration-dotted decoration-border underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {RESEARCH_SOURCE_LABELS[page.source]}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{sourceDetail(page)}</TooltipContent>
+            </Tooltip>
+          </TableCell>
+          <TableCell className="text-right tabular-nums">
+            {formatRelevance(page.relevance)}
+          </TableCell>
+          <TableCell className="text-right">
+            <span className="inline-flex items-center gap-2 tabular-nums">
+              <TrendSpark values={page.followersTrend} />
+              <span title={formatFullCount(page.followers)}>{formatCount(page.followers)}</span>
             </span>
-          </div>
-        </div>
-      </TableCell>
-      <TableCell>{RESEARCH_PLATFORM_LABELS[page.platform]}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatRelevance(page.relevance)}</TableCell>
-      <TableCell className="text-right">
-        <span className="inline-flex items-center gap-2 tabular-nums">
-          <TrendSpark values={page.followersTrend} />
-          <span title={formatFullCount(page.followers)}>{formatCount(page.followers)}</span>
-        </span>
-      </TableCell>
-      <TableCell className="text-right tabular-nums">{formatPerWeek(page.postsPerWeek)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatCount(page.medianViews)}</TableCell>
-      <TableCell className="text-right tabular-nums">{page.breakouts90d}</TableCell>
-      <TableCell className="min-w-28">
-        {page.lastListedAt ? (
-          <span className="flex flex-col">
-            <RelativeTime value={page.lastListedAt} format="relative" />
-            {source ? <span className="text-muted-foreground text-xs">{source}</span> : null}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">Never</span>
-        )}
-      </TableCell>
-      <TableCell>{refreshLabel(page)}</TableCell>
-    </TableRow>
+          </TableCell>
+          <TableCell className="text-right tabular-nums">
+            {formatPerWeek(page.postsPerWeek)}
+          </TableCell>
+          <TableCell className="text-right tabular-nums">{formatCount(page.medianViews)}</TableCell>
+          <TableCell className="text-right tabular-nums">{page.breakouts90d}</TableCell>
+          <TableCell className="min-w-28">
+            {page.lastListedAt ? (
+              <span className="flex flex-col">
+                <RelativeTime value={page.lastListedAt} format="relative" />
+                {source ? <span className="text-muted-foreground text-xs">{source}</span> : null}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Never</span>
+            )}
+          </TableCell>
+          <TableCell>{refreshLabel(page)}</TableCell>
+          <TableCell className="pr-(--card-pad)">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={`More for ${pageLabel(page)}`}>
+                  <MoreHorizontalIcon aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-52">
+                <PageMenuItems
+                  kit={DROPDOWN_KIT}
+                  page={page}
+                  workspaceSlug={workspaceSlug}
+                  onRemove={onRemove}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </TableCell>
+        </TableRow>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="min-w-52">
+        <PageMenuItems
+          kit={CONTEXT_KIT}
+          page={page}
+          workspaceSlug={workspaceSlug}
+          onRemove={onRemove}
+        />
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 

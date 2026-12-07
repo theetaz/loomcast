@@ -2,7 +2,7 @@ import { z } from "zod";
 import { JobErrorSchema } from "../api/jobs";
 import { IdSchema, TimestampSchema } from "../common";
 import { StudioRunDeviceSchema } from "../studio/run";
-import { ResearchPlatformSchema } from "./research";
+import { ResearchAccountSourceSchema, ResearchPlatformSchema } from "./research";
 import { ResearchScanSummarySchema } from "./scan";
 
 // A research page: a creator's or brand's account on one of the six platforms, stored as a
@@ -92,6 +92,15 @@ export const ResearchPageSchema = z.object({
   handle: z.string(),
   profileUrl: z.string(),
   displayName: z.string().nullable(),
+  /**
+   * A short-lived signed URL of the page's profile picture, stored in our storage (never the
+   * platform's expiring address); null until one was fetched, and for platforms that give none.
+   */
+  avatarUrl: z.string().nullable(),
+  /** How the page entered research ("Source"). */
+  source: ResearchAccountSourceSchema,
+  /** Who added it, when a person did; null for the server and for older pages. */
+  addedBy: z.object({ id: IdSchema, name: z.string() }).nullable(),
   bio: z.string().nullable(),
   link: z.string().nullable(),
   category: z.string().nullable(),
@@ -143,6 +152,7 @@ export const ResearchPageRefSchema = ResearchPageSchema.pick({
   platform: true,
   handle: true,
   displayName: true,
+  avatarUrl: true,
   profileUrl: true,
   followers: true,
   medianViews: true,

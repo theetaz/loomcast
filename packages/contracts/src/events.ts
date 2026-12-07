@@ -15,6 +15,8 @@ import { WorkspaceSchema } from "./api/workspaces";
 import { IdSchema, TimestampSchema } from "./common";
 import { PlatformSchema } from "./enums";
 import { ContentProgressSchema } from "./pipeline/progress";
+import { ResearchEventSchema } from "./research/events";
+import { ResearchIdeaRunSchema } from "./research/ideas";
 import { ResearchUsageSchema } from "./research/limits";
 import { ResearchPageSchema } from "./research/page";
 import { ResearchPostSchema } from "./research/post";
@@ -149,10 +151,17 @@ export const LiveEventSchema = z.discriminatedUnion("type", [
   liveEvent("research.task.updated", z.object({ task: ResearchTaskSchema })),
   liveEvent("research.scan.updated", z.object({ scan: ResearchScanSchema })),
   liveEvent("research.intel.changed", z.object({ workspaceId: IdSchema, videoId: IdSchema })),
+  /** A day's ideas run changed: collected, ranked, refined or failed; ideas changed status. */
+  liveEvent(
+    "research.ideas.updated",
+    z.object({ workspaceId: IdSchema, day: z.string(), run: ResearchIdeaRunSchema.nullable() }),
+  ),
   liveEvent(
     "research.usage.changed",
     z.object({ workspaceId: IdSchema, usage: ResearchUsageSchema }),
   ),
+  /** A row was added to the research activity feed. */
+  liveEvent("research.event.created", z.object({ event: ResearchEventSchema })),
   /** A new tools catalogue was published; catalogues are global, not tied to a workspace. */
   liveEvent("tools.catalog.published", z.object({ version: z.string() })),
   /** A scheduled task used up its attempts and moved to the dead-letter list. */

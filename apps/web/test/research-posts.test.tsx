@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXTRACT_MAX, outcomeSummary, selectAll } from "@/features/research/posts/extract";
+import { latestUpdate } from "@/features/research/posts/PostsList";
 import {
   EMPTY_POSTS_FILTER,
   filterFromSearch,
@@ -163,7 +164,7 @@ describe("posts list", () => {
         1 + 7,
       ),
     );
-    const listed = requests.filter((request) => request.path.endsWith("/research/posts"));
+    const listed = requests.filter((request) => request.path.endsWith("/research/posts/paged"));
     expect(listed.at(-1)?.query.get("minOutlier")).toBe("3");
 
     await user.click(screen.getByRole("combobox", { name: "Page" }));
@@ -173,7 +174,7 @@ describe("posts list", () => {
     );
     expect(
       requests
-        .filter((request) => request.path.endsWith("/research/posts"))
+        .filter((request) => request.path.endsWith("/research/posts/paged"))
         .at(-1)
         ?.query.get("pageId"),
     ).toBe(seed.pages.tiktok.id);
@@ -208,7 +209,7 @@ describe("posts list", () => {
     await waitFor(() =>
       expect(
         requests
-          .filter((request) => request.path.endsWith("/research/posts"))
+          .filter((request) => request.path.endsWith("/research/posts/paged"))
           .at(-1)
           ?.query.get("length"),
       ).toBe("60_180s"),
@@ -239,7 +240,7 @@ describe("posts list", () => {
     );
   });
 
-  it("reads more posts with the server's cursor", async () => {
+  it("reads numbered pages the server counted, with the page in the address", async () => {
     const { db, seed, state } = researchPostsSetup(Date.parse(NOW));
     for (let n = 0; n < 12; n += 1) {
       state.posts.push(
@@ -256,19 +257,94 @@ describe("posts list", () => {
         ),
       );
     }
-    const { user } = renderApp(`${postsPath}?size=10`, db, [
+    const requests = recordRequests();
+    const { user, router } = renderApp(`${postsPath}?size=10`, db, [
       pagesListHandler(Object.values(seed.pages)),
     ]);
     const table = await screen.findByRole("table", { name: "Posts" });
     expect(within(table).getAllByRole("row")).toHaveLength(11);
-    expect(screen.getByText("10 posts shown")).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "Show more posts" }));
-    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(21));
-    await user.click(screen.getByRole("button", { name: "Show more posts" }));
-    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(23));
-    expect(screen.queryByRole("button", { name: "Show more posts" })).not.toBeInTheDocument();
     expect(screen.getByText("22 posts")).toBeVisible();
+    const pagination = screen.getByRole("navigation", { name: "Pagination, posts" });
+    expect(within(pagination).getByText("1–10 of 22 posts")).toBeVisible();
+
+    await user.click(
+      within(pagination).getAllByRole("link", { name: "Last page, 3" })[0] as HTMLElement,
+    );
+    await waitFor(() => expect(currentPath(router)).toBe(`${postsPath}?size=10&page=3`));
+    await waitFor(() =>
+      expect(within(screen.getByRole("table", { name: "Posts" })).getAllByRole("row")).toHaveLength(
+        3,
+      ),
+    );
+    const paged = requests.filter((request) => request.path.endsWith("/research/posts/paged"));
+    expect(paged.at(-1)?.query.get("page")).toBe("3");
+    expect(paged.at(-1)?.query.get("pageSize")).toBe("10");
+
+    // A new filter starts again at page 1.
+    await user.click(screen.getByRole("combobox", { name: "Platform" }));
+    await user.click(await screen.findByRole("option", { name: "TikTok" }));
+    await waitFor(() => expect(currentPath(router)).toBe(`${postsPath}?size=10&platform=tiktok`));
+  });
+
+  it("says when the numbers were last read", async () => {
+    const { db, seed, state } = researchPostsSetup(Date.parse(NOW));
+    const at = new Date(Date.parse(NOW) - 12 * 60_000).toISOString();
+    state.posts = state.posts.map((post) =>
+      post.id === seed.posts.done.id ? { ...post, metricsAt: at } : { ...post, metricsAt: null },
+    );
+    renderApp(postsPath, db, [pagesListHandler(Object.values(seed.pages))]);
+    await screen.findByRole("table", { name: "Posts" });
+    expect(await screen.findByText(/^Last updated/)).toHaveTextContent(
+      "Last updated 12 minutes ago",
+    );
+    expect(latestUpdate(null, [{ metricsAt: at }, { metricsAt: null }])).toBe(at);
+    expect(latestUpdate(NOW, [{ metricsAt: at }])).toBe(NOW);
+  });
+
+  it("opens a post in a dialog from its title, and closes it from the keyboard", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    const { user, router } = renderApp(postsPath, db, [
+      pagesListHandler(Object.values(seed.pages)),
+    ]);
+    const table = await screen.findByRole("table", { name: "Posts" });
+    const row = within(table)
+      .getAllByRole("row")
+      .find((candidate) => candidate.dataset.postId === seed.posts.done.id) as HTMLElement;
+    await user.click(within(row).getByRole("link", { name: "How a hole becomes a tunnel" }));
+    await waitFor(() =>
+      expect(currentPath(router)).toBe(`${postsPath}?post=${seed.posts.done.id}`),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "How a hole becomes a tunnel" });
+    const inDialog = within(dialog);
+    expect(await inDialog.findByRole("link", { name: /^Play on TikTok/ })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+    expect(inDialog.getByRole("link", { name: "Open original" })).toHaveAttribute(
+      "href",
+      seed.posts.done.url ?? "",
+    );
+    expect(inDialog.getByRole("link", { name: "Full post page" })).toHaveAttribute(
+      "href",
+      `${postsPath}/${seed.posts.done.id}`,
+    );
+    expect(inDialog.getByRole("link", { name: "@mildly.elsewhere" })).toBeVisible();
+    expect(inDialog.getByText("Views")).toBeVisible();
+    expect(inDialog.getByText(/the page's median/)).toBeVisible();
+    expect(inDialog.getByRole("img", { name: /^Views over 6 readings/ })).toBeVisible();
+    expect(inDialog.getByRole("button", { name: "Extract again" })).toBeVisible();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(currentPath(router)).toBe(postsPath));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens the dialog from the address and says when a post is gone", async () => {
+    const { db, seed } = researchPostsSetup(Date.parse(NOW));
+    renderApp(`${postsPath}?post=f3142536-4758-496a-8bbc-0000000fffff`, db, [
+      pagesListHandler(Object.values(seed.pages)),
+    ]);
+    expect(await screen.findByText("This post is gone")).toBeVisible();
   });
 
   it("explains where posts come from when there are none", async () => {

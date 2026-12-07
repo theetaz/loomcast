@@ -44,6 +44,8 @@ export const BUILTIN_TOOLS = {
   "producer.chat_shell": ["Read", "Glob", "Grep", "Write", "Edit", "Bash", "WebSearch", "WebFetch"],
   "kb.analyze_reference": ["Read", "Glob", "Grep"],
   "kb.competitor_report": ["Read", "Glob", "Grep"],
+  // Reads third-party captions and thread titles: nothing that writes or reaches the web.
+  "research.refine_ideas": ["Read", "Glob", "Grep"],
   "content.write_script": ["Read", "Glob", "Grep"],
   "content.storyboard": ["Read", "Glob", "Grep", "Bash"],
   "content.revise": ["Read", "Glob", "Grep"],
@@ -59,6 +61,7 @@ const SESSION_LABELS: Record<ProducerJobType, string> = {
   "producer.chat_shell": "Loomcast producer session with a shell",
   "kb.analyze_reference": "reference analysis session, which is read-only",
   "kb.competitor_report": "competitor report session, which is read-only",
+  "research.refine_ideas": "ideas session, which is read-only",
   "content.write_script": "script session, which is read-only",
   "content.storyboard": "storyboard session, which is read-only",
   "content.revise": "revision session, which is read-only",
@@ -71,6 +74,7 @@ const SESSION_LABELS: Record<ProducerJobType, string> = {
 const CONFINED_READ_JOBS: ReadonlySet<ProducerJobType> = new Set<ProducerJobType>([
   "kb.analyze_reference",
   "kb.competitor_report",
+  "research.refine_ideas",
   "content.write_script",
   "content.storyboard",
   "content.revise",

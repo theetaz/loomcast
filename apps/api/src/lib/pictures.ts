@@ -24,8 +24,14 @@ export const PICTURE_MAX_AGE_SECONDS = 24 * 60 * 60;
 
 const PICTURE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
-/** The address when it is an https address on a platform image host, otherwise undefined. */
-export function pictureUrlOf(value: unknown): string | undefined {
+/**
+ * The address when it is an https address on one of `hosts` (the platforms' image hosts by
+ * default), otherwise undefined.
+ */
+export function pictureUrlOf(
+  value: unknown,
+  hosts: readonly string[] = PICTURE_HOSTS,
+): string | undefined {
   if (typeof value !== "string" || value.length === 0 || value.length > PICTURE_URL_MAX_LENGTH) {
     return undefined;
   }
@@ -39,7 +45,7 @@ export function pictureUrlOf(value: unknown): string | undefined {
     return undefined;
   }
   const host = url.hostname.toLowerCase();
-  const allowed = PICTURE_HOSTS.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+  const allowed = hosts.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
   return allowed ? url.toString() : undefined;
 }
 
@@ -61,14 +67,20 @@ export interface Picture {
 /**
  * Fetches the picture at `url`. Null when the address is not allowed, the platform does not serve
  * it (an expired address answers 403 or 404), the response is not a known image type, or it is
- * larger than `PICTURE_MAX_BYTES`. Network failures are null too: a missing picture falls back to
- * the initials.
+ * larger than `maxBytes` (`PICTURE_MAX_BYTES`). Network failures are null too: a missing picture
+ * falls back to the initials. `hosts` widens or narrows the allowed image hosts.
  */
 export async function fetchPicture(
   url: string,
-  options: { fetch?: FetchLike; signal?: AbortSignal } = {},
+  options: {
+    fetch?: FetchLike;
+    signal?: AbortSignal;
+    hosts?: readonly string[];
+    maxBytes?: number;
+  } = {},
 ): Promise<Picture | null> {
-  const allowed = pictureUrlOf(url);
+  const allowed = pictureUrlOf(url, options.hosts);
+  const maxBytes = options.maxBytes ?? PICTURE_MAX_BYTES;
   if (allowed === undefined) {
     return null;
   }
@@ -90,7 +102,7 @@ export async function fetchPicture(
     }
     const contentType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
     const declared = Number(response.headers.get("content-length") ?? "0");
-    if (!PICTURE_TYPES.has(contentType.toLowerCase()) || declared > PICTURE_MAX_BYTES) {
+    if (!PICTURE_TYPES.has(contentType.toLowerCase()) || declared > maxBytes) {
       await response.body.cancel();
       return null;
     }
@@ -103,7 +115,7 @@ export async function fetchPicture(
         break;
       }
       size += value.byteLength;
-      if (size > PICTURE_MAX_BYTES) {
+      if (size > maxBytes) {
         await reader.cancel();
         return null;
       }

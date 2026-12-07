@@ -44,6 +44,16 @@ export type ResearchAvailability = (typeof RESEARCH_AVAILABILITY)[number];
 
 const count = z.number().int().min(0);
 
+/**
+ * Where a post's thumbnail stands: `pending` until it is fetched (at ingest, or by the
+ * `research.media` backfill), `stored` once it is in our storage, `failed` after the platform
+ * refused it three times, `unavailable` when no thumbnail address is known for it (platforms that
+ * give none until a listing carries one). Videos are never stored, only one small image.
+ */
+export const RESEARCH_THUMBNAIL_STATUSES = ["pending", "stored", "failed", "unavailable"] as const;
+export const ResearchThumbnailStatusSchema = z.enum(RESEARCH_THUMBNAIL_STATUSES);
+export type ResearchThumbnailStatus = (typeof RESEARCH_THUMBNAIL_STATUSES)[number];
+
 /** A research video with what listing and extraction add. */
 export const ResearchPostSchema = ResearchVideoSchema.extend({
   /** Null for posts stored before listings said what they are. */
@@ -61,6 +71,14 @@ export const ResearchPostSchema = ResearchVideoSchema.extend({
   extractError: JobErrorSchema.nullable(),
   /** A short-lived signed URL of the stored cover frame; null before an extraction kept one. */
   coverUrl: z.string().nullable(),
+  /**
+   * A short-lived signed URL of the post's stored thumbnail (the platform's own, downloaded once),
+   * else the extraction's cover; null when neither is stored yet.
+   */
+  thumbnailUrl: z.string().nullable(),
+  thumbnailStatus: ResearchThumbnailStatusSchema,
+  /** When its numbers were last read from the platform ("Updated 12 min ago"). */
+  metricsAt: TimestampSchema.nullable(),
   hasIntel: z.boolean(),
 });
 export type ResearchPost = z.infer<typeof ResearchPostSchema>;

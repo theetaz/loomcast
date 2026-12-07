@@ -805,7 +805,7 @@ Get a short-lived download URL for a ready asset, with its details.
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" \| "research_media" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -1182,7 +1182,7 @@ Finish an upload: the server checks the size and SHA-256 and stores the media pr
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" \| "research_media" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -1356,7 +1356,7 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `itemId` | string (uuid) | yes |  |
-| `kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
+| `kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" \| "research_media" | yes |  |
 | `filename` | string | yes | 1 to 255 characters |
 | `mime` | "video/mp4" \| "video/quicktime" \| "audio/mpeg" \| "audio/wav" \| "audio/x-wav" \| "audio/mp4" \| "audio/x-m4a" \| "image/jpeg" \| "image/png" \| "image/webp" \| "text/plain" | yes |  |
 | `bytes` | integer | yes | at least 1 |
@@ -1370,7 +1370,7 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | `asset.id` | string (uuid) | yes |  |
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
-| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" | yes |  |
+| `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" \| "research_media" | yes |  |
 | `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
@@ -2159,6 +2159,9 @@ Add a page to a workspace's research from a profile link (Instagram, Facebook, T
 | `page.handle` | string | yes |  |
 | `page.profileUrl` | string | yes |  |
 | `page.displayName` | string \| null | yes |  |
+| `page.avatarUrl` | string \| null | yes |  |
+| `page.source` | "tracked" \| "discovered" \| "manual" \| "imported" \| "studio" \| "competitor" \| "ideas" | yes |  |
+| `page.addedBy` | object \| null | yes |  |
 | `page.bio` | string \| null | yes |  |
 | `page.link` | string \| null | yes |  |
 | `page.category` | string \| null | yes |  |
@@ -2320,6 +2323,9 @@ One research page: its numbers, cadence, breakout rate, relevance with its parts
 | `page.handle` | string | yes |  |
 | `page.profileUrl` | string | yes |  |
 | `page.displayName` | string \| null | yes |  |
+| `page.avatarUrl` | string \| null | yes |  |
+| `page.source` | "tracked" \| "discovered" \| "manual" \| "imported" \| "studio" \| "competitor" \| "ideas" | yes |  |
+| `page.addedBy` | object \| null | yes |  |
 | `page.bio` | string \| null | yes |  |
 | `page.link` | string \| null | yes |  |
 | `page.category` | string \| null | yes |  |
@@ -2421,12 +2427,16 @@ What we know about one research post: its numbers over time, its intel (hook, be
 | `post.extractStatus` | "none" \| "queued" \| "running" \| "done" \| "failed" \| "skipped" | yes |  |
 | `post.extractError` | object \| null | yes |  |
 | `post.coverUrl` | string \| null | yes |  |
+| `post.thumbnailUrl` | string \| null | yes |  |
+| `post.thumbnailStatus` | "pending" \| "stored" \| "failed" \| "unavailable" | yes |  |
+| `post.metricsAt` | string (date-time) \| null | yes |  |
 | `post.hasIntel` | boolean | yes |  |
 | `page` | object | yes |  |
 | `page.id` | string (uuid) | yes |  |
 | `page.platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | yes |  |
 | `page.handle` | string | yes |  |
 | `page.displayName` | string \| null | yes |  |
+| `page.avatarUrl` | string \| null | yes |  |
 | `page.profileUrl` | string | yes |  |
 | `page.followers` | integer \| null | yes | at least 0 |
 | `page.medianViews` | integer \| null | yes | at least 0 |
@@ -2635,6 +2645,7 @@ Research jobs only: store the ProfileListing of the job token's own list task. T
 | `listing.profile.posts` | integer \| null | yes | at least 0 |
 | `listing.profile.strategy` | string \| null | yes | at most 64 characters |
 | `listing.profile.limits` | string[] | yes | at most 10 items |
+| `listing.profile.avatarUrl` | string \| null | no | at most 2048 characters |
 | `listing.listed` | object[] | yes | at most 200 items |
 | `listing.listed[].id` | string | yes | 1 to 200 characters |
 | `listing.listed[].url` | string | yes | 1 to 2048 characters |
@@ -2651,6 +2662,7 @@ Research jobs only: store the ProfileListing of the job token's own list task. T
 | `listing.listed[].shares` | integer \| null | yes | at least 0 |
 | `listing.listed[].saves` | integer \| null | yes | at least 0 |
 | `listing.listed[].isRepost` | boolean | yes |  |
+| `listing.listed[].thumbnailUrl` | string \| null | no | at most 2048 characters |
 
 **Output** (`structuredContent`)
 
@@ -2676,7 +2688,7 @@ List the accounts in a workspace's research with followers, median views, video 
 |---|---|---|---|
 | `workspace` | string | yes | 1 to 64 characters; The workspace's id or slug, as workspace.list shows it. |
 | `platform` | "instagram" \| "tiktok" \| "youtube" \| "facebook" \| "threads" \| "x" | no |  |
-| `source` | "tracked" \| "discovered" | no |  |
+| `source` | "tracked" \| "discovered" \| "manual" \| "imported" \| "studio" \| "competitor" \| "ideas" | no |  |
 
 **Output** (`structuredContent`)
 
@@ -2690,7 +2702,7 @@ List the accounts in a workspace's research with followers, median views, video 
 | `accounts[].displayName` | string \| null | yes |  |
 | `accounts[].followers` | integer \| null | yes | at least 0 |
 | `accounts[].medianViews` | integer \| null | yes | at least 0 |
-| `accounts[].source` | "tracked" \| "discovered" | yes |  |
+| `accounts[].source` | "tracked" \| "discovered" \| "manual" \| "imported" \| "studio" \| "competitor" \| "ideas" | yes |  |
 | `accounts[].competitorId` | string (uuid) \| null | yes |  |
 | `accounts[].lastSyncedAt` | string (date-time) \| null | yes |  |
 | `accounts[].notes` | string \| null | yes |  |
@@ -2726,6 +2738,9 @@ List a workspace's research pages with followers, posts a week, median views, br
 | `pages[].handle` | string | yes |  |
 | `pages[].profileUrl` | string | yes |  |
 | `pages[].displayName` | string \| null | yes |  |
+| `pages[].avatarUrl` | string \| null | yes |  |
+| `pages[].source` | "tracked" \| "discovered" \| "manual" \| "imported" \| "studio" \| "competitor" \| "ideas" | yes |  |
+| `pages[].addedBy` | object \| null | yes |  |
 | `pages[].bio` | string \| null | yes |  |
 | `pages[].link` | string \| null | yes |  |
 | `pages[].category` | string \| null | yes |  |
@@ -2973,6 +2988,9 @@ Search a workspace's research posts: full text over captions, hooks and transcri
 | `posts[].extractStatus` | "none" \| "queued" \| "running" \| "done" \| "failed" \| "skipped" | yes |  |
 | `posts[].extractError` | object \| null | yes |  |
 | `posts[].coverUrl` | string \| null | yes |  |
+| `posts[].thumbnailUrl` | string \| null | yes |  |
+| `posts[].thumbnailStatus` | "pending" \| "stored" \| "failed" \| "unavailable" | yes |  |
+| `posts[].metricsAt` | string (date-time) \| null | yes |  |
 | `posts[].hasIntel` | boolean | yes |  |
 | `nextCursor` | string \| null | yes |  |
 
@@ -3035,7 +3053,7 @@ Owner only. Refresh one Instagram research account (id from research.list_accoun
 | `account.displayName` | string \| null | yes |  |
 | `account.followers` | integer \| null | yes | at least 0 |
 | `account.medianViews` | integer \| null | yes | at least 0 |
-| `account.source` | "tracked" \| "discovered" | yes |  |
+| `account.source` | "tracked" \| "discovered" \| "manual" \| "imported" \| "studio" \| "competitor" \| "ideas" | yes |  |
 | `account.competitorId` | string (uuid) \| null | yes |  |
 | `account.lastSyncedAt` | string (date-time) \| null | yes |  |
 | `account.notes` | string \| null | yes |  |
@@ -3146,7 +3164,7 @@ Owner only. Follow a competitor account in a workspace's research (platform inst
 | `account.displayName` | string \| null | yes |  |
 | `account.followers` | integer \| null | yes | at least 0 |
 | `account.medianViews` | integer \| null | yes | at least 0 |
-| `account.source` | "tracked" \| "discovered" | yes |  |
+| `account.source` | "tracked" \| "discovered" \| "manual" \| "imported" \| "studio" \| "competitor" \| "ideas" | yes |  |
 | `account.competitorId` | string (uuid) \| null | yes |  |
 | `account.lastSyncedAt` | string (date-time) \| null | yes |  |
 | `account.notes` | string \| null | yes |  |
@@ -3185,6 +3203,15 @@ A workspace's research budgets: listings and extractions today against the daily
 | `limits.framesBytes` | integer | yes | at least 0 |
 | `limits.pagesPerWorkspace` | integer | yes | at least 1 |
 | `resetsAt` | string (date-time) | yes |  |
+| `metrics` | object | yes |  |
+| `metrics.refreshMinutes` | integer | yes | at least -9007199254740991 |
+| `metrics.windowDays` | integer | yes | at least 1; at most 90 |
+| `media` | object | yes |  |
+| `media.thumbnailsStored` | integer | yes | at least 0 |
+| `media.thumbnailsPending` | integer | yes | at least 0 |
+| `media.thumbnailsMissing` | integer | yes | at least 0 |
+| `media.avatarsStored` | integer | yes | at least 0 |
+| `media.bytes` | integer | yes | at least 0 |
 
 ### `skill.create_draft`
 

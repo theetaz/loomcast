@@ -10,6 +10,8 @@ import {
   type ResearchPage,
   type ResearchPost,
   type ResearchPostDetail,
+  ResearchPostsPageQuerySchema,
+  type ResearchPostsQuery,
   ResearchPostsQuerySchema,
   type ResearchTask,
   routes,
@@ -247,6 +249,36 @@ const SORTS = {
   views: (a: ResearchPost, b: ResearchPost) => (b.views ?? -1) - (a.views ?? -1),
 };
 
+/** The workspace's posts that pass the list's filters, in its sort. */
+function matchingPosts(
+  rows: MockResearchPosts,
+  workspaceId: string,
+  query: Omit<ResearchPostsQuery, "cursor" | "limit">,
+): ResearchPost[] {
+  const words = query.q;
+  return rows.posts
+    .filter((post) => workspaceOf(rows, post) === workspaceId)
+    .filter((post) => !query.pageId || post.accountId === query.pageId)
+    .filter((post) => !query.platform || post.platform === query.platform)
+    .filter((post) => !query.kind || post.kind === query.kind)
+    .filter((post) => !query.length || query.length.some((bucket) => inBucket(post, bucket)))
+    .filter(
+      (post) =>
+        query.minOutlier === undefined ||
+        (post.outlierScore !== null && post.outlierScore >= query.minOutlier),
+    )
+    .filter((post) => !query.since || (post.postedAt !== null && post.postedAt >= query.since))
+    .filter((post) => query.extracted === undefined || post.hasIntel === query.extracted)
+    .filter(
+      (post) =>
+        !words ||
+        matches(post.caption, words) ||
+        matches(post.hook, words) ||
+        matches(rows.facts[post.id]?.intel?.transcript ?? null, words),
+    )
+    .sort(SORTS[query.sort ?? "recent"]);
+}
+
 export function createResearchPostHandlers(db: MockDb) {
   const state = () => mockResearchPostsOf(db);
 
@@ -257,34 +289,32 @@ export function createResearchPostHandlers(db: MockDb) {
       const parsed = ResearchPostsQuerySchema.safeParse(Object.fromEntries(url.searchParams));
       if (!parsed.success) return invalid(parsed.error);
       const query = parsed.data;
-      const rows = state();
       const offset = query.cursor ? Number.parseInt(query.cursor, 10) || 0 : 0;
       const limit = query.limit ?? 50;
-      const words = query.q;
-      const matching = rows.posts
-        .filter((post) => workspaceOf(rows, post) === params.workspaceId)
-        .filter((post) => !query.pageId || post.accountId === query.pageId)
-        .filter((post) => !query.platform || post.platform === query.platform)
-        .filter((post) => !query.kind || post.kind === query.kind)
-        .filter((post) => !query.length || query.length.some((bucket) => inBucket(post, bucket)))
-        .filter(
-          (post) =>
-            query.minOutlier === undefined ||
-            (post.outlierScore !== null && post.outlierScore >= query.minOutlier),
-        )
-        .filter((post) => !query.since || (post.postedAt !== null && post.postedAt >= query.since))
-        .filter((post) => query.extracted === undefined || post.hasIntel === query.extracted)
-        .filter(
-          (post) =>
-            !words ||
-            matches(post.caption, words) ||
-            matches(post.hook, words) ||
-            matches(rows.facts[post.id]?.intel?.transcript ?? null, words),
-        )
-        .sort(SORTS[query.sort ?? "recent"]);
+      const matching = matchingPosts(state(), String(params.workspaceId), query);
       const items = matching.slice(offset, offset + limit);
       const next = offset + limit < matching.length ? String(offset + limit) : null;
       return HttpResponse.json({ items, nextCursor: next });
+    }),
+
+    http.get(path("research.posts.page"), ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const url = new URL(request.url);
+      const parsed = ResearchPostsPageQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!parsed.success) return invalid(parsed.error);
+      const { page: asked = 1, pageSize = 50, ...query } = parsed.data;
+      const matching = matchingPosts(state(), String(params.workspaceId), query);
+      const total = matching.length;
+      const pageCount = Math.max(1, Math.ceil(total / pageSize));
+      // Past the end answers the last page, as the API does.
+      const page = Math.min(asked, pageCount);
+      const items = matching.slice((page - 1) * pageSize, page * pageSize);
+      const lastUpdatedAt = matching.reduce<string | null>(
+        (latest, post) =>
+          post.metricsAt && (latest === null || post.metricsAt > latest) ? post.metricsAt : latest,
+        null,
+      );
+      return HttpResponse.json({ items, total, page, pageSize, pageCount, lastUpdatedAt });
     }),
 
     http.post(path("research.posts.extract"), async ({ request }) => {

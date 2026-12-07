@@ -161,7 +161,7 @@ describe("studio analyses as research", () => {
     expect(page).toMatchObject({
       handle: "studio.page",
       status: "suggested",
-      source: "discovered",
+      source: "studio",
       nextRefreshAt: null,
     });
     const [intel] = await testDb.db

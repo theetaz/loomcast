@@ -2,6 +2,7 @@ import {
   type PostIntelInput,
   type ProfileListing,
   RESEARCH_BUDGETS,
+  type ResearchEvent,
   type ResearchPage,
   type ResearchPost,
   type ResearchScan,
@@ -24,6 +25,9 @@ export const researchPage: ResearchPage = {
   handle: "mildly.elsewhere",
   profileUrl: "https://www.tiktok.com/@mildly.elsewhere",
   displayName: "mildly elsewhere",
+  avatarUrl: "https://storage.example.com/avatar.jpg?sig=1",
+  source: "manual",
+  addedBy: { id: ids.user, name: "Ada" },
   bio: "How a hole becomes a…",
   link: null,
   category: null,
@@ -91,6 +95,9 @@ export const researchPost: ResearchPost = {
   extractStatus: "done",
   extractError: null,
   coverUrl: "https://storage.example.com/cover.webp?sig=1",
+  thumbnailUrl: "https://storage.example.com/thumb.jpg?sig=1",
+  thumbnailStatus: "stored",
+  metricsAt: at,
   hasIntel: true,
 };
 
@@ -135,6 +142,46 @@ export const researchUsage: ResearchUsage = {
   pages: 9,
   limits: { ...RESEARCH_BUDGETS },
   resetsAt: "2026-10-13T00:00:00.000Z",
+  metrics: { refreshMinutes: 60, windowDays: 30 },
+  media: {
+    thumbnailsStored: 300,
+    thumbnailsPending: 20,
+    thumbnailsMissing: 4,
+    avatarsStored: 8,
+    bytes: 9 * 1024 * 1024,
+  },
+};
+
+export const researchEvent: ResearchEvent = {
+  id: "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a05",
+  workspaceId: ids.workspace,
+  kind: "breakout_detected",
+  at,
+  page: {
+    id: researchIds.page,
+    platform: "tiktok",
+    handle: "mildly.elsewhere",
+    displayName: "mildly elsewhere",
+    avatarUrl: null,
+  },
+  post: {
+    id: researchIds.post,
+    url: "https://www.tiktok.com/@mildly.elsewhere/video/7300000000000000001",
+    caption: "How a hole becomes a tunnel",
+    thumbnailUrl: null,
+    outlierScore: 47.1,
+    views: 801_000,
+  },
+  device: null,
+  actor: null,
+  taskId: null,
+  data: {
+    handle: "mildly.elsewhere",
+    platform: "tiktok",
+    outlierScore: 47.1,
+    views: 801_000,
+    caption: "How a hole becomes a tunnel",
+  },
 };
 
 const hash = "8f3a1c0e5b7d2946";

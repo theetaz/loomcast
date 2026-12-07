@@ -26,6 +26,11 @@ export function researchActivityHref(workspace: string): string {
   return `${base(workspace)}/activity`;
 }
 
+/** Research > Ideas, or one day's ideas (`YYYY-MM-DD`). */
+export function researchIdeasHref(workspace: string, day?: string): string {
+  return day ? `${base(workspace)}?day=${encodeURIComponent(day)}` : base(workspace);
+}
+
 /** A router link to an address built as a string (with its search and hash). */
 export function PathLink({ href, ...props }: { href: string } & Omit<ComponentProps<"a">, "href">) {
   const router = useRouter();

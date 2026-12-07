@@ -117,34 +117,55 @@ export function StudyFirst({
           ))}
         </ol>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 border-divider border-t pt-3">
-        <h3 className="text-muted-foreground text-xs">This week</h3>
-        {landscape.thisWeek.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Nothing moved this week.</p>
-        ) : (
-          <ScrollArea className="min-h-0 flex-1">
-            <ul aria-label="This week" className="flex flex-col gap-2 text-sm">
-              {landscape.thisWeek.map((change) => (
-                <li
-                  key={`${change.kind}-${change.page.id}-${change.at}`}
-                  className="text-pretty text-text-2"
-                >
-                  {change.kind === "breakout" && change.post ? (
-                    <HrefLink
-                      href={researchPostPath(workspaceSlug, change.post.id)}
-                      className="hover:underline"
-                    >
-                      {weekChangeText(change)}
-                    </HrefLink>
-                  ) : (
-                    weekChangeText(change)
-                  )}
-                </li>
-              ))}
-            </ul>
-          </ScrollArea>
-        )}
-      </div>
+      <ThisWeek landscape={landscape} workspaceSlug={workspaceSlug} />
     </SectionCard>
+  );
+}
+
+/**
+ * "This week": new breakouts and pages whose cadence or followers moved, newest first. It takes
+ * the rest of its card's height and scrolls.
+ */
+export function ThisWeek({
+  landscape,
+  workspaceSlug,
+  title = "This week",
+}: {
+  landscape: Pick<ResearchLandscape, "thisWeek">;
+  workspaceSlug: string;
+  title?: string;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2 border-divider border-t pt-3">
+      <h3 className="text-muted-foreground text-xs">{title}</h3>
+      {landscape.thisWeek.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          Nothing moved this week: new breakouts, follower jumps and cadence changes of your pages
+          show here.
+        </p>
+      ) : (
+        <ScrollArea className="min-h-0 flex-1">
+          <ul aria-label="This week" className="flex flex-col gap-2 text-sm">
+            {landscape.thisWeek.map((change) => (
+              <li
+                key={`${change.kind}-${change.page.id}-${change.at}`}
+                className="text-pretty text-text-2"
+              >
+                {change.kind === "breakout" && change.post ? (
+                  <HrefLink
+                    href={researchPostPath(workspaceSlug, change.post.id)}
+                    className="hover:underline"
+                  >
+                    {weekChangeText(change)}
+                  </HrefLink>
+                ) : (
+                  weekChangeText(change)
+                )}
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
+      )}
+    </div>
   );
 }

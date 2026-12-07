@@ -54,7 +54,7 @@ export async function researchLandscape(
         ),
       ),
   ]);
-  const pages = await toResearchPages(db, rows, ctx.live);
+  const pages = await toResearchPages(db, rows, ctx.live, ctx.sign);
   const pageBy = new Map(pages.map((page) => [page.id, page]));
   const ids = pages.map((page) => page.id);
 

@@ -3,6 +3,7 @@ import {
   type PostIntelFrame,
   type PostIntelShot,
   RESEARCH_BUDGETS,
+  type ResearchEvent,
   type ResearchLandscape,
   type ResearchPage,
   type ResearchPageDetail,
@@ -50,6 +51,7 @@ function hexId(prefix: string, index: number): string {
 const pageId = (n: number) => hexId("f2031425-3647-4859-9aab-", n);
 const postId = (n: number) => hexId("f3142536-4758-496a-8bbc-", n);
 const taskId = (n: number) => hexId("f4253647-5869-4a7b-9ccd-", n);
+const eventId = (n: number) => hexId("f5364758-697a-4b8c-adde-", n);
 
 function minutesAgo(minutes: number, now: number): string {
   return new Date(now - minutes * 60_000).toISOString();
@@ -112,6 +114,9 @@ export function mockResearchPage(
   return {
     profileUrl: researchProfileUrl(overrides.platform, overrides.handle),
     displayName: overrides.handle,
+    avatarUrl: null,
+    source: "manual",
+    addedBy: { id: "00000000-0000-4000-8000-0000000000a1", name: "Nadia Perera" },
     bio: null,
     link: null,
     category: null,
@@ -299,6 +304,7 @@ export function toPageRef(page: ResearchPage): ResearchPageRef {
     platform: page.platform,
     handle: page.handle,
     displayName: page.displayName,
+    avatarUrl: page.avatarUrl,
     profileUrl: page.profileUrl,
     followers: page.followers,
     medianViews: page.medianViews,
@@ -358,6 +364,9 @@ export function mockResearchPost(
     extractStatus: "none",
     extractError: null,
     coverUrl: null,
+    thumbnailUrl: overrides.coverUrl ?? null,
+    thumbnailStatus: overrides.coverUrl ? "stored" : "pending",
+    metricsAt: minutesAgo(25, now),
     hasIntel: false,
     ...overrides,
   };
@@ -881,6 +890,14 @@ export function mockResearchUsage(now = Date.now()): ResearchUsage {
     pages: 12,
     limits: { ...RESEARCH_BUDGETS },
     resetsAt: minutesAgo(-6 * 60, now),
+    metrics: { refreshMinutes: 60, windowDays: 30 },
+    media: {
+      thumbnailsStored: 41,
+      thumbnailsPending: 6,
+      thumbnailsMissing: 3,
+      avatarsStored: 9,
+      bytes: 2_400_000,
+    },
   };
 }
 
@@ -917,6 +934,8 @@ export interface MockResearch {
   usage: ResearchUsage;
   usageOverBudget: ResearchUsage;
   landscape: ResearchLandscape;
+  /** The activity feed, newest first. */
+  events: ResearchEvent[];
   /** A project's Research card with nothing, and with the post it started from. */
   projectResearchEmpty: StudioProjectResearch;
   projectResearch: StudioProjectResearch;
@@ -1022,10 +1041,162 @@ export function researchSeed(workspaceId: string, now = Date.now()): MockResearc
         },
       ],
     },
+    events: mockResearchEvents(workspaceId, pages, posts, now),
     projectResearchEmpty: { inspiredBy: [], related: [] },
     projectResearch: {
       inspiredBy: [posts.done],
       related: [posts.doneWithWarnings, posts.unavailable],
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Activity feed
+
+/** A few days of the activity feed, one event of each kind, newest first. */
+export function mockResearchEvents(
+  workspaceId: string,
+  pages: Record<MockPageKey, ResearchPage>,
+  posts: Record<MockPostKey, ResearchPost>,
+  now = Date.now(),
+): ResearchEvent[] {
+  const ref = (page: ResearchPage) => ({
+    id: page.id,
+    platform: page.platform,
+    handle: page.handle,
+    displayName: page.displayName,
+    avatarUrl: page.avatarUrl,
+  });
+  const words = (page: ResearchPage) => ({ handle: page.handle, platform: page.platform });
+  const postRef = (post: ResearchPost) => ({
+    id: post.id,
+    url: post.url,
+    caption: post.caption,
+    thumbnailUrl: post.thumbnailUrl,
+    outlierScore: post.outlierScore,
+    views: post.views,
+  });
+  const owner = { id: RESEARCH_MOCK_IDS.owner, name: "Nadia Perera" };
+  const tiktok = pages.tiktok;
+  let n = 0;
+  const event = (
+    minutes: number,
+    kind: string,
+    data: Record<string, unknown>,
+    extra: Partial<ResearchEvent> = {},
+  ): ResearchEvent => ({
+    id: eventId(++n),
+    workspaceId,
+    kind,
+    at: minutesAgo(minutes, now),
+    page: null,
+    post: null,
+    device: null,
+    actor: null,
+    taskId: null,
+    data,
+    ...extra,
+  });
+  return [
+    event(
+      12,
+      "listing_done",
+      {
+        ...words(tiktok),
+        listedBy: "agent",
+        purpose: "refresh",
+        created: 3,
+        updated: 27,
+        breakouts: 1,
+      },
+      { page: ref(tiktok), device: MOCK_MAC_MINI },
+    ),
+    event(
+      12,
+      "breakout_detected",
+      {
+        ...words(tiktok),
+        outlierScore: posts.done.outlierScore ?? 6,
+        views: posts.done.views,
+        caption: posts.done.caption,
+      },
+      { page: ref(tiktok), post: postRef(posts.done) },
+    ),
+    event(40, "thumbnails_backfilled", { stored: 54, failed: 2, avatars: 3, remaining: 11 }),
+    event(70, "ideas_generated", {
+      ideas: 3,
+      day: new Date(now).toISOString().slice(0, 10),
+      runId: hexId("f6475869-7a8b-4c9d-8eef-", 1),
+      trigger: "schedule",
+      method: "model",
+      refining: false,
+      top: { title: "How a car engine works", score: 86.4, type: "proven" },
+    }),
+    event(
+      95,
+      "listing_failed",
+      {
+        ...words(pages.instagramLimited),
+        listedBy: "agent",
+        reason: { code: "login_required", message: "Instagram asked the studio Mac to sign in." },
+      },
+      { page: ref(pages.instagramLimited), device: MOCK_MAC_MINI },
+    ),
+    event(
+      130,
+      "extraction_done",
+      { ...words(tiktok), caption: posts.done.caption },
+      { page: ref(tiktok), post: postRef(posts.done), device: MOCK_MAC_MINI },
+    ),
+    event(160, "extraction_queued", { posts: 3, depth: "full" }, { actor: owner }),
+    event(
+      26 * 60,
+      "listing_done",
+      {
+        ...words(pages.instagramOfficial),
+        listedBy: "official_api",
+        purpose: "metrics",
+        created: 1,
+        updated: 18,
+        breakouts: 0,
+      },
+      { page: ref(pages.instagramOfficial) },
+    ),
+    event(27 * 60, "budget_hit", {
+      budget: "listings",
+      cap: 40,
+      resetsAt: minutesAgo(24 * 60 - 60, now),
+    }),
+    event(
+      28 * 60,
+      "page_cadence_changed",
+      { ...words(pages.youtube), from: "weekly", to: "daily" },
+      { page: ref(pages.youtube), actor: owner },
+    ),
+    event(3 * 24 * 60, "page_paused", words(pages.paused), {
+      page: ref(pages.paused),
+      actor: owner,
+    }),
+    event(
+      3 * 24 * 60 + 30,
+      "page_added",
+      { ...words(pages.youtube), source: "manual" },
+      { page: ref(pages.youtube), actor: owner },
+    ),
+    event(
+      4 * 24 * 60,
+      "page_removed",
+      { handle: "old.channel", platform: "youtube", posts: 42 },
+      {
+        page: {
+          id: null,
+          platform: "youtube",
+          handle: "old.channel",
+          displayName: null,
+          avatarUrl: null,
+        },
+        actor: owner,
+      },
+    ),
+  ];
 }

@@ -46,7 +46,7 @@ describe("competitors served from research pages", () => {
       handle: "nasa",
       competitorId: nasa.id,
       status: "active",
-      source: "tracked",
+      source: "competitor",
       refreshCadence: "weekly",
     });
     expect((await pageRow(nasa.researchPageId)).nextRefreshAt).not.toBeNull();
@@ -71,7 +71,7 @@ describe("competitors served from research pages", () => {
     expect(threads.researchPageId).toBe(suggested?.id);
     expect(await pageRow(suggested?.id ?? null)).toMatchObject({
       status: "active",
-      source: "tracked",
+      source: "competitor",
       competitorId: threads.id,
     });
   });

@@ -125,6 +125,7 @@ async function storedPost(workspaceId: string) {
       platform: "tiktok",
       handle: "mildly.elsewhere",
       displayName: null,
+      avatarUrl: null,
       profileUrl: "https://www.tiktok.com/@mildly.elsewhere",
       followers: null,
       medianViews: null,

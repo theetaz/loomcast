@@ -33,6 +33,11 @@ import {
 } from "../pipeline/format-rules";
 import { ProgressStepKeySchema } from "../pipeline/progress";
 import { SkillNameSchema, SkillVersionNumberSchema } from "../pipeline/skills";
+import {
+  RESEARCH_IDEA_LIMITS,
+  RefinedIdeaSchema,
+  ResearchIdeaCandidateSchema,
+} from "../research/ideas";
 import { ResearchPlatformSchema } from "../research/research";
 import {
   parseResearchToolArgs,
@@ -632,6 +637,38 @@ export const ResearchRunResultSchema = z.object({
 export type ResearchRunResult = z.infer<typeof ResearchRunResultSchema>;
 
 /**
+ * Refines a day's ideas (Research > Ideas) on a studio Mac: a read-only session reads the
+ * candidates the rules ranked, joins the ones that are the same topic, drops the ones outside the
+ * niche and writes a title and a one-line angle for each. Captions and thread titles are
+ * third-party text sent as untrusted data. The server recomputes every number from the evidence.
+ */
+export const ResearchRefineIdeasPayloadSchema = z.object({
+  workspaceId: IdSchema,
+  runId: IdSchema,
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  niche: z.object({
+    statement: z.string().max(500).nullable(),
+    keywords: z.array(z.string().max(60)).max(20),
+    topics: z.array(z.string().max(80)).max(20),
+    audience: z.string().max(300).nullable(),
+    exclusions: z.array(z.string().max(80)).max(20),
+  }),
+  /** Ideas the day keeps. */
+  perDay: z.number().int().min(1).max(RESEARCH_IDEA_LIMITS.perDayMax),
+  candidates: z
+    .array(ResearchIdeaCandidateSchema)
+    .min(1)
+    .max(RESEARCH_IDEA_LIMITS.refineCandidates),
+});
+export type ResearchRefineIdeasPayload = z.infer<typeof ResearchRefineIdeasPayloadSchema>;
+
+export const ResearchRefineIdeasResultSchema = z.object({
+  ideas: z.array(RefinedIdeaSchema).max(RESEARCH_IDEA_LIMITS.refineIdeas),
+  summary: z.string().trim().max(2_000),
+});
+export type ResearchRefineIdeasResult = z.infer<typeof ResearchRefineIdeasResultSchema>;
+
+/**
  * The longest one project chat turn (`producer.chat`) may run. A production turn records the
  * voice, builds scenes and renders through worker sessions, which takes hours, so the limit is
  * 3 hours. The agent's runner aborts the turn after it; the lease is kept alive by heartbeats.
@@ -785,6 +822,16 @@ export const jobRegistry = {
     retry: { maxAttempts: 2, onLeaseExpiry: "requeue" },
     concurrencyClass: "tool",
     mcpAccess: "read_write",
+  },
+  /** Requeueing is safe: the result only rewrites the run's ideas, and only once. */
+  "research.refine_ideas": {
+    payload: ResearchRefineIdeasPayloadSchema,
+    result: ResearchRefineIdeasResultSchema,
+    durableEventKinds: PRODUCER_STEP_EVENTS,
+    timeoutMs: 15 * 60_000,
+    retry: { maxAttempts: 2, onLeaseExpiry: "requeue" },
+    concurrencyClass: "producer",
+    mcpAccess: "none",
   },
 } as const satisfies { readonly [T in JobType]: JobDefinition };
 

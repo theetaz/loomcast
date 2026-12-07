@@ -1,4 +1,5 @@
 import {
+  PAGE_SIZE_OPTIONS,
   RESEARCH_LENGTH_BUCKETS,
   RESEARCH_PLATFORMS,
   RESEARCH_POST_KINDS,
@@ -8,7 +9,7 @@ import {
   type ResearchPost,
   type ResearchPostKind,
 } from "@loomcast/contracts";
-import { Button, ButtonLabel } from "@loomcast/ui/components/button";
+import { Button } from "@loomcast/ui/components/button";
 import { Input } from "@loomcast/ui/components/input";
 import {
   Select,
@@ -19,12 +20,16 @@ import {
 } from "@loomcast/ui/components/select";
 import { ToggleGroup, ToggleGroupItem } from "@loomcast/ui/components/toggle-group";
 import { cn } from "@loomcast/ui/lib/cn";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { FilterXIcon, LayoutGridIcon, Rows3Icon, SearchIcon, TelescopeIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { RelativeTime } from "@/components/RelativeTime";
+import { TablePagination } from "@/components/TablePagination";
 import { useDebouncedValue } from "@/features/kb/use-debounced-value";
+import { usePagedQuery } from "@/lib/page-search";
 import { useRememberedCount } from "@/lib/remembered-count";
 import {
   handleText,
@@ -34,9 +39,10 @@ import {
   RESEARCH_PLATFORM_LABELS,
 } from "./format";
 import { PathLink, researchPagesHref } from "./links";
+import { PostDialog } from "./PostDialog";
 import { PostGrid, PostGridSkeleton } from "./PostGrid";
 import { PostsTable, PostsTableSkeleton } from "./PostsTable";
-import { filterPagesQueryOptions, postsListQueryOptions } from "./queries";
+import { filterPagesQueryOptions, postsPageQueryOptions } from "./queries";
 import {
   EMPTY_POSTS_FILTER,
   EXTRACTED_FILTERS,
@@ -53,7 +59,7 @@ import {
   type PostsSearch,
   type PostsSort,
   type PostsView,
-  postsQuery,
+  postsPageQuery,
   SINCE_FILTERS,
   SINCE_LABELS,
   type SinceFilter,
@@ -82,12 +88,14 @@ export interface PostsListProps {
   onPostsChange?: (posts: readonly ResearchPost[]) => void;
   /** Shown above the list, such as the bulk bar. */
   toolbar?: ReactNode;
+  /** An archived workspace: the post dialog offers no Extract. */
+  readOnly?: boolean;
 }
 
 /**
- * Every listed post of the workspace as a table or a grid of covers, newest first. Filters, the
- * sort, the view and the page size live in the address; the server filters and reads a page at a
- * time with its cursor ("Show more").
+ * Every listed post of the workspace as a table or a grid of thumbnails, newest first. Filters,
+ * the sort, the view, the page, the page size and the open post live in the address; the server
+ * filters, sorts and counts, and answers one numbered page at a time.
  */
 export function PostsList({
   workspaceId,
@@ -98,13 +106,20 @@ export function PostsList({
   selection,
   onPostsChange,
   toolbar,
+  readOnly = false,
 }: PostsListProps) {
   usePostsLive();
   const filter = filterFromSearch(search);
   const view: PostsView = search.view ?? "table";
   const size = search.size ?? POSTS_PAGE_SIZE_DEFAULT;
-  const query = useInfiniteQuery(postsListQueryOptions(workspaceId, postsQuery(filter, size)));
-  const posts = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const page = search.page ?? 1;
+  const navigate = useNavigate();
+  const query = usePagedQuery(
+    (target) => postsPageQueryOptions(workspaceId, postsPageQuery(filter, size, target)),
+    page,
+  );
+  const posts = query.data?.items ?? [];
+  const lastUpdated = latestUpdate(query.data?.lastUpdatedAt ?? null, posts);
   const placeholders = useRememberedCount(
     `research-posts.${workspaceId}`,
     query.data ? Math.min(posts.length, size) : undefined,
@@ -123,6 +138,18 @@ export function PostsList({
     onSearchChange(searchFromFilter(next, { view: search.view, size: search.size }));
   const changeView = (next: PostsView) =>
     onSearchChange({ ...search, view: next === "table" ? undefined : next });
+  // Opening a post adds to the history, so Back closes it; closing replaces.
+  const openPost = (post: ResearchPost) =>
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, post: post.id }),
+    });
+  const closePost = () =>
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, post: undefined }),
+      replace: true,
+    });
 
   let body: ReactNode;
   if (query.isPending) {
@@ -181,51 +208,66 @@ export function PostsList({
       </div>
     );
   } else {
-    body = (
-      <>
-        {view === "grid" ? (
+    body =
+      view === "grid" ? (
+        <>
           <PostGrid
             posts={posts}
             workspace={workspaceParam}
             select={selection?.cell}
             action={renderAction}
+            onOpen={openPost}
           />
-        ) : (
-          <div className="overflow-hidden rounded-xl bg-card shadow-card">
-            <PostsTable
-              posts={posts}
-              workspace={workspaceParam}
-              select={selection}
-              action={renderAction}
+          {query.data && query.data.total > PAGE_SIZE_OPTIONS[0] ? (
+            <div className="overflow-hidden rounded-xl bg-card shadow-card">
+              <TablePagination
+                page={query.data.page}
+                pageSize={size}
+                defaultSize={POSTS_PAGE_SIZE_DEFAULT}
+                total={query.data.total}
+                pageCount={query.data.pageCount}
+                noun={NOUN}
+                pending={query.isPlaceholderData}
+                className={"border-t-0"}
+              />
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <div className="overflow-hidden rounded-xl bg-card shadow-card">
+          <PostsTable
+            posts={posts}
+            workspace={workspaceParam}
+            select={selection}
+            action={renderAction}
+            onOpen={openPost}
+          />
+          {query.data ? (
+            <TablePagination
+              page={query.data.page}
+              pageSize={size}
+              defaultSize={POSTS_PAGE_SIZE_DEFAULT}
+              total={query.data.total}
+              pageCount={query.data.pageCount}
+              noun={NOUN}
+              pending={query.isPlaceholderData}
             />
-          </div>
-        )}
-        {query.hasNextPage ? (
-          <div className="flex justify-center">
-            <Button
-              variant="outline"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              <ButtonLabel labels={["Show more posts", "Loading…"]}>
-                {query.isFetchingNextPage ? "Loading…" : "Show more posts"}
-              </ButtonLabel>
-            </Button>
-          </div>
-        ) : null}
-      </>
-    );
+          ) : null}
+        </div>
+      );
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <PostsFilters workspaceId={workspaceId} filter={filter} onChange={changeFilter} />
-        <p
-          aria-live="polite"
-          className="ml-auto min-w-20 text-right text-muted-foreground text-sm tabular-nums"
-        >
-          {query.data ? `${plural(posts.length, ...NOUN)}${query.hasNextPage ? " shown" : ""}` : ""}
+        <p className="ml-auto flex min-w-20 flex-col items-end text-right text-muted-foreground text-sm tabular-nums">
+          <span aria-live="polite">{query.data ? plural(query.data.total, ...NOUN) : ""}</span>
+          {lastUpdated ? (
+            <span data-slot="posts-updated" className="text-small">
+              Last updated <RelativeTime value={lastUpdated} format="relative" />
+            </span>
+          ) : null}
         </p>
         <ToggleGroup
           type="single"
@@ -248,13 +290,31 @@ export function PostsList({
       {toolbar}
       <section
         aria-label="Post list"
-        aria-busy={query.isPending || query.isFetchingNextPage || undefined}
+        aria-busy={query.isPending || query.isPlaceholderData || undefined}
         className={cn("flex min-h-57 min-w-0 flex-col gap-4")}
       >
         {body}
       </section>
+      <PostDialog
+        videoId={search.post}
+        workspaceParam={workspaceParam}
+        readOnly={readOnly}
+        onClose={closePost}
+      />
     </div>
   );
+}
+
+/** The newest reading of the numbers: the server's, or a post's that changed live since. */
+export function latestUpdate(
+  server: string | null,
+  posts: readonly Pick<ResearchPost, "metricsAt">[],
+): string | null {
+  let latest = server;
+  for (const post of posts) {
+    if (post.metricsAt && (latest === null || post.metricsAt > latest)) latest = post.metricsAt;
+  }
+  return latest;
 }
 
 function FilterSelect<T extends string>({

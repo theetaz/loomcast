@@ -319,6 +319,7 @@ describe("permission matrix per job type", () => {
       "producer.chat_shell": chatMcp,
       "kb.analyze_reference": analysisMcp,
       "kb.competitor_report": analysisMcp,
+      "research.refine_ideas": [],
       "content.write_script": productionMcp,
       "content.storyboard": productionMcp,
       "content.revise": productionMcp,

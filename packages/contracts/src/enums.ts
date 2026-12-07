@@ -85,6 +85,7 @@ export const JOB_TYPES = [
   "studio.review",
   "studio.run_skill",
   "research.run",
+  "research.refine_ideas",
 ] as const;
 export const JobTypeSchema = z.enum(JOB_TYPES);
 export type JobType = (typeof JOB_TYPES)[number];
@@ -384,7 +385,9 @@ export type PublishingMode = (typeof PUBLISHING_MODES)[number];
  * `media` is a photo or video a post publishes (the items of an image, carousel or story post);
  * `studio` is a file of a studio project (a run's output or an uploaded file), held by the
  * workspace rather than an item; `research_frame` is the cover or the keyframe sprite of an
- * extracted research post, uploaded only through `research.put_frames`.
+ * extracted research post, uploaded only through `research.put_frames`; `research_media` is a
+ * research post's thumbnail or a research page's profile picture, which the server downloads once
+ * from the platform (never a video).
  */
 export const ASSET_KINDS = [
   "voice",
@@ -396,6 +399,7 @@ export const ASSET_KINDS = [
   "media",
   "studio",
   "research_frame",
+  "research_media",
 ] as const;
 export const AssetKindSchema = z.enum(ASSET_KINDS);
 export type AssetKind = (typeof ASSET_KINDS)[number];

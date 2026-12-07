@@ -1,4 +1,8 @@
-import { RESEARCH_BUDGET_MAX, type ResearchUsage } from "@loomcast/contracts";
+import {
+  RESEARCH_BUDGET_MAX,
+  RESEARCH_METRICS_LIMITS,
+  type ResearchUsage,
+} from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
@@ -22,7 +26,7 @@ import { toast } from "sonner";
 import { formatBytes } from "@/features/studio-projects/format";
 import { errorMessage } from "@/lib/api";
 import { researchUsageQueryOptions, useDropFrames, useUpdateResearchSettings } from "../queries";
-import { overBudgetLines, usageMeters } from "./usage-words";
+import { mediaText, metricsText, overBudgetLines, usageMeters } from "./usage-words";
 
 /** "Drop oldest sprites": frees sprites of non-breakout posts; covers stay. */
 function DropFramesButton({ workspaceId, variant }: { workspaceId: string; variant?: "outline" }) {
@@ -134,7 +138,37 @@ export function BudgetsCard({ workspaceId }: { workspaceId: string }) {
           ))}
         </ul>
       )}
+      {usage.data ? <RefreshNotes usage={usage.data} /> : null}
     </SectionCard>
+  );
+}
+
+/** The numbers refresh and the thumbnail backfill, one quiet line each. */
+function RefreshNotes({ usage }: { usage: ResearchUsage }) {
+  const media = mediaText(usage.media);
+  const { thumbnailsStored, thumbnailsPending, thumbnailsMissing } = usage.media;
+  const all = thumbnailsStored + thumbnailsPending + thumbnailsMissing;
+  return (
+    <dl className="mt-4 grid gap-3 border-divider border-t pt-3 text-sm sm:grid-cols-2">
+      <div data-slot="metrics-refresh" className="flex min-w-0 flex-col gap-0.5">
+        <dt className="text-text-2">Numbers refresh</dt>
+        <dd className="text-pretty text-muted-foreground text-small">{metricsText(usage)}</dd>
+      </div>
+      <div data-slot="media-progress" className="flex min-w-0 flex-col gap-1">
+        <dt className="text-text-2">Thumbnails</dt>
+        <dd className="flex flex-col gap-1.5 text-muted-foreground text-small">
+          <span className="text-pretty">{media}</span>
+          {all > 0 ? (
+            <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-muted">
+              <span
+                className="block h-full rounded-full bg-chart-1"
+                style={{ width: `${Math.round((thumbnailsStored / all) * 100)}%` }}
+              />
+            </span>
+          ) : null}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
@@ -148,13 +182,15 @@ function resetTime(usage: ResearchUsage): string {
   return clock.format(new Date(usage.resetsAt));
 }
 
-/** Changes the two daily caps, within the most Research settings accept. */
+/** Changes the two daily caps and the numbers refresh, within what Research settings accept. */
 function CapsDialog({ workspaceId, usage }: { workspaceId: string; usage: ResearchUsage }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const save = useUpdateResearchSettings(workspaceId);
   const [listings, setListings] = useState(String(usage.limits.listingsPerDay));
   const [extractions, setExtractions] = useState(String(usage.limits.extractionsPerDay));
+  const [minutes, setMinutes] = useState(String(usage.metrics.refreshMinutes));
+  const [days, setDays] = useState(String(usage.metrics.windowDays));
   const [problem, setProblem] = useState<string | null>(null);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -177,12 +213,33 @@ function CapsDialog({ workspaceId, usage }: { workspaceId: string; usage: Resear
       setProblem(`Extractions a day go from 1 to ${RESEARCH_BUDGET_MAX.extractionsPerDay}.`);
       return;
     }
+    const metricsRefreshMinutes = Number(minutes);
+    if (
+      !Number.isInteger(metricsRefreshMinutes) ||
+      (metricsRefreshMinutes !== 0 &&
+        (metricsRefreshMinutes < RESEARCH_METRICS_LIMITS.minMinutes ||
+          metricsRefreshMinutes > RESEARCH_METRICS_LIMITS.maxMinutes))
+    ) {
+      setProblem(
+        `Refresh the numbers every ${RESEARCH_METRICS_LIMITS.minMinutes} to ${RESEARCH_METRICS_LIMITS.maxMinutes} minutes, or 0 to turn it off.`,
+      );
+      return;
+    }
+    const metricsWindowDays = Number(days);
+    if (
+      !Number.isInteger(metricsWindowDays) ||
+      metricsWindowDays < 1 ||
+      metricsWindowDays > RESEARCH_METRICS_LIMITS.maxWindowDays
+    ) {
+      setProblem(`Refresh posts of the last 1 to ${RESEARCH_METRICS_LIMITS.maxWindowDays} days.`);
+      return;
+    }
     save.mutate(
-      { listingsPerDay, extractionsPerDay },
+      { listingsPerDay, extractionsPerDay, metricsRefreshMinutes, metricsWindowDays },
       {
         onSuccess: () => {
           setOpen(false);
-          toast.success("Daily budgets saved");
+          toast.success("Budgets saved");
         },
       },
     );
@@ -195,6 +252,8 @@ function CapsDialog({ workspaceId, usage }: { workspaceId: string; usage: Resear
         if (next) {
           setListings(String(usage.limits.listingsPerDay));
           setExtractions(String(usage.limits.extractionsPerDay));
+          setMinutes(String(usage.metrics.refreshMinutes));
+          setDays(String(usage.metrics.windowDays));
           setProblem(null);
           save.reset();
         }
@@ -209,7 +268,7 @@ function CapsDialog({ workspaceId, usage }: { workspaceId: string; usage: Resear
       <DialogContent className="sm:max-w-sm">
         <form noValidate onSubmit={submit} className="grid gap-4">
           <DialogHeader>
-            <DialogTitle>Daily budgets</DialogTitle>
+            <DialogTitle>Budgets</DialogTitle>
             <DialogDescription>
               Work over a cap waits until the next day; nothing is dropped.
             </DialogDescription>
@@ -236,6 +295,36 @@ function CapsDialog({ workspaceId, usage }: { workspaceId: string; usage: Resear
               max={RESEARCH_BUDGET_MAX.extractionsPerDay}
               value={extractions}
               onChange={(event) => setExtractions(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-minutes`}>Refresh recent posts' numbers every (minutes)</Label>
+            <Input
+              id={`${id}-minutes`}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={RESEARCH_METRICS_LIMITS.maxMinutes}
+              step={15}
+              value={minutes}
+              aria-describedby={`${id}-minutes-hint`}
+              onChange={(event) => setMinutes(event.target.value)}
+            />
+            <p id={`${id}-minutes-hint`} className="text-muted-foreground text-small">
+              0 turns it off. It uses at most {Math.round(RESEARCH_METRICS_LIMITS.share * 100)}% of
+              the listings a day.
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${id}-days`}>For posts of the last (days)</Label>
+            <Input
+              id={`${id}-days`}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={RESEARCH_METRICS_LIMITS.maxWindowDays}
+              value={days}
+              onChange={(event) => setDays(event.target.value)}
             />
           </div>
           {problem || save.error ? (

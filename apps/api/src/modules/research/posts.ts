@@ -3,6 +3,8 @@ import {
   RESEARCH_LENGTH_RANGES,
   type ResearchPost,
   type ResearchPostDetail,
+  type ResearchPostsPage,
+  type ResearchPostsPageQuery,
   type ResearchPostsQuery,
 } from "@loomcast/contracts";
 import {
@@ -29,6 +31,7 @@ import {
 } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
 import { validationFailed } from "../../lib/errors";
+import { paginate } from "../../lib/pagination";
 import { isId, type ResearchContext } from "./context";
 import { loadIntel } from "./intel";
 import { iso, postedOrSeen, toPageRef, toResearchPages, toResearchTasks } from "./mappers";
@@ -37,22 +40,15 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
 /** A one-hour URL of a stored frame, or null when it cannot be signed (no storage, not ready). */
-export async function frameUrl(
-  ctx: ResearchContext,
-  assetId: string | null,
-): Promise<string | null> {
-  if (assetId === null) return null;
-  try {
-    return (await ctx.deps.assets.url(assetId))?.url ?? null;
-  } catch {
-    return null;
-  }
+export function frameUrl(ctx: ResearchContext, assetId: string | null): Promise<string | null> {
+  return ctx.sign(assetId);
 }
 
 function toResearchPost(
   row: ResearchVideoRow,
   handle: string,
   coverUrl: string | null,
+  thumbnailUrl: string | null,
   hasIntel: boolean,
 ): ResearchPost {
   return {
@@ -89,6 +85,10 @@ function toResearchPost(
     extractStatus: row.extractStatus,
     extractError: row.extractError,
     coverUrl,
+    // The stored thumbnail, else the extraction's cover: both are our own copies.
+    thumbnailUrl: thumbnailUrl ?? coverUrl,
+    thumbnailStatus: row.thumbnailStatus,
+    metricsAt: iso(row.metricsAt),
     hasIntel,
   };
 }
@@ -114,14 +114,19 @@ export async function toResearchPosts(
   const handleBy = new Map(accounts.map((row) => [row.id, row.handle]));
   const intelBy = new Map(intel.map((row) => [row.videoId, row.coverAssetId]));
   return Promise.all(
-    rows.map(async (row) =>
-      toResearchPost(
+    rows.map(async (row) => {
+      const [cover, thumbnail] = await Promise.all([
+        frameUrl(ctx, intelBy.get(row.id) ?? null),
+        ctx.sign(row.thumbnailAssetId),
+      ]);
+      return toResearchPost(
         row,
         handleBy.get(row.accountId) ?? "",
-        await frameUrl(ctx, intelBy.get(row.id) ?? null),
+        cover,
+        thumbnail,
         intelBy.has(row.id),
-      ),
-    ),
+      );
+    }),
   );
 }
 
@@ -162,6 +167,45 @@ function decode(cursor: string): { value: number; id: string } {
   throw validationFailed([{ path: "cursor", message: "Not a cursor this list gave" }]);
 }
 
+type PostFilters = Omit<ResearchPostsQuery, "cursor" | "limit">;
+
+/** The conditions of a post list (over `research_videos` left-joined to its intel). */
+function postFilters(workspaceId: string, query: PostFilters): (SQL | undefined)[] {
+  const filters: (SQL | undefined)[] = [eq(researchVideos.workspaceId, workspaceId)];
+  if (query.pageId !== undefined) filters.push(eq(researchVideos.accountId, query.pageId));
+  if (query.platform !== undefined) filters.push(eq(researchVideos.platform, query.platform));
+  if (query.kind !== undefined) filters.push(eq(researchVideos.kind, query.kind));
+  if (query.length !== undefined) {
+    filters.push(
+      or(
+        ...query.length.map((bucket) => {
+          const [from, to] = RESEARCH_LENGTH_RANGES[bucket];
+          return and(
+            gte(researchVideos.durationS, from),
+            to === null ? undefined : lt(researchVideos.durationS, to),
+          );
+        }),
+      ),
+    );
+  }
+  if (query.minOutlier !== undefined)
+    filters.push(gte(researchVideos.outlierScore, query.minOutlier));
+  if (query.since !== undefined) filters.push(gte(postedOrSeen, new Date(query.since)));
+  if (query.topic !== undefined) filters.push(eq(researchVideos.topic, query.topic.toLowerCase()));
+  if (query.extracted === true) filters.push(isNotNull(researchPostIntel.videoId));
+  if (query.extracted === false) filters.push(isNull(researchPostIntel.videoId));
+  if (query.q !== undefined) {
+    const tsquery = sql`websearch_to_tsquery('english', ${query.q})`;
+    filters.push(
+      or(
+        sql`${researchVideos.search} @@ ${tsquery}`,
+        sql`${researchPostIntel.search} @@ ${tsquery}`,
+      ),
+    );
+  }
+  return filters;
+}
+
 export interface PostsService {
   /**
    * The "what we know" page of a post: its numbers over time, intel, shots, frames, the signed
@@ -170,6 +214,11 @@ export interface PostsService {
   get(id: string): Promise<ResearchPostDetail | null>;
   /** `research.posts.list`: filters, full-text search and sorts, newest-first ties by id. */
   list(workspaceId: string, query: ResearchPostsQuery): Promise<CursorPage<ResearchPost> | null>;
+  /**
+   * `research.posts.page`: the same filters and sorts in numbered pages, with the total and when
+   * the matching posts' numbers were last read.
+   */
+  page(workspaceId: string, query: ResearchPostsPageQuery): Promise<ResearchPostsPage | null>;
   workspaceOf(id: string): Promise<string | null>;
   row(id: string, executor?: Executor): Promise<ResearchVideoRow | null>;
   /** Publishes `research.post.updated` for `ids` once `executor` commits. */
@@ -202,7 +251,7 @@ export function createPostsService(ctx: ResearchContext): PostsService {
         .where(eq(researchAccounts.id, post.accountId));
       if (account === undefined) return null;
       const [[page], [mapped], stored, snapshots, [task]] = await Promise.all([
-        toResearchPages(db, [account], ctx.live),
+        toResearchPages(db, [account], ctx.live, ctx.sign),
         toResearchPosts(ctx, db, [post]),
         loadIntel(db, post, account.handle),
         db
@@ -244,39 +293,7 @@ export function createPostsService(ctx: ResearchContext): PostsService {
       const limit = Math.min(query.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
       const sort = query.sort ?? "outlier";
       const key = SORT_KEYS[sort];
-      const filters: (SQL | undefined)[] = [eq(researchVideos.workspaceId, workspaceId)];
-      if (query.pageId !== undefined) filters.push(eq(researchVideos.accountId, query.pageId));
-      if (query.platform !== undefined) filters.push(eq(researchVideos.platform, query.platform));
-      if (query.kind !== undefined) filters.push(eq(researchVideos.kind, query.kind));
-      if (query.length !== undefined) {
-        filters.push(
-          or(
-            ...query.length.map((bucket) => {
-              const [from, to] = RESEARCH_LENGTH_RANGES[bucket];
-              return and(
-                gte(researchVideos.durationS, from),
-                to === null ? undefined : lt(researchVideos.durationS, to),
-              );
-            }),
-          ),
-        );
-      }
-      if (query.minOutlier !== undefined)
-        filters.push(gte(researchVideos.outlierScore, query.minOutlier));
-      if (query.since !== undefined) filters.push(gte(postedOrSeen, new Date(query.since)));
-      if (query.topic !== undefined)
-        filters.push(eq(researchVideos.topic, query.topic.toLowerCase()));
-      if (query.extracted === true) filters.push(isNotNull(researchPostIntel.videoId));
-      if (query.extracted === false) filters.push(isNull(researchPostIntel.videoId));
-      if (query.q !== undefined) {
-        const tsquery = sql`websearch_to_tsquery('english', ${query.q})`;
-        filters.push(
-          or(
-            sql`${researchVideos.search} @@ ${tsquery}`,
-            sql`${researchPostIntel.search} @@ ${tsquery}`,
-          ),
-        );
-      }
+      const filters = postFilters(workspaceId, query);
       if (query.cursor !== undefined) {
         const { value, id } = decode(query.cursor);
         filters.push(or(lt(key, value), and(eq(key, value), lt(researchVideos.id, id))));
@@ -298,6 +315,47 @@ export function createPostsService(ctx: ResearchContext): PostsService {
         ),
         nextCursor:
           rows.length > limit && last !== undefined ? encode(last.sortValue, last.post.id) : null,
+      };
+    },
+
+    async page(workspaceId, query) {
+      if ((await ctx.workspace(db, workspaceId)) === null) return null;
+      const key = SORT_KEYS[query.sort ?? "outlier"];
+      const where = and(...postFilters(workspaceId, query));
+      let lastUpdatedAt: string | null = null;
+      const page = await paginate(
+        db,
+        query,
+        async (tx) => {
+          const [counted] = await tx
+            .select({
+              total: sql<number>`count(*)`.mapWith(Number),
+              last: sql<Date | null>`max(${researchVideos.metricsAt})`.mapWith(
+                (value: string | Date | null) => (value === null ? null : new Date(value)),
+              ),
+            })
+            .from(researchVideos)
+            .leftJoin(researchPostIntel, eq(researchPostIntel.videoId, researchVideos.id))
+            .where(where);
+          lastUpdatedAt = iso(counted?.last ?? null);
+          return counted?.total ?? 0;
+        },
+        async (tx, window) => {
+          const rows = await tx
+            .select({ post: researchVideos })
+            .from(researchVideos)
+            .leftJoin(researchPostIntel, eq(researchPostIntel.videoId, researchVideos.id))
+            .where(where)
+            .orderBy(desc(key), desc(researchVideos.id))
+            .limit(window.limit)
+            .offset(window.offset);
+          return rows.map((r) => r.post);
+        },
+      );
+      return {
+        ...page,
+        items: await toResearchPosts(ctx, db, page.items),
+        lastUpdatedAt,
       };
     },
   };

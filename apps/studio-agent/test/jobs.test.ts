@@ -35,6 +35,7 @@ describe("job handlers", () => {
       "kb.analyze_reference",
       "kb.competitor_report",
       "producer.chat",
+      "research.refine_ideas",
       "skills.sync",
       "studio.run_skill",
       "system.ping",

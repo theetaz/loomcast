@@ -66,7 +66,14 @@ function legendPlatforms(points: readonly ResearchLandscapePoint[]): ResearchPla
   return RESEARCH_PLATFORMS.filter((platform) => present.has(platform));
 }
 
-export function MapLegend({ points }: { points: readonly ResearchLandscapePoint[] }) {
+export function MapLegend({
+  points,
+  highlighted = false,
+}: {
+  points: readonly ResearchLandscapePoint[];
+  /** Adds the key of the dashed ring around pages behind today's ideas. */
+  highlighted?: boolean;
+}) {
   return (
     <ul
       aria-label="Legend"
@@ -82,6 +89,15 @@ export function MapLegend({ points }: { points: readonly ResearchLandscapePoint[
         </li>
       ))}
       <li>Ring: breakout in the last 14 days</li>
+      {highlighted ? (
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-2.5 rounded-full border border-primary border-dashed"
+          />
+          In today's ideas
+        </li>
+      ) : null}
       <li>Size: followers</li>
     </ul>
   );
@@ -98,11 +114,14 @@ export function LandscapeMap({
   metric,
   workspaceSlug,
   now,
+  highlight,
 }: {
   points: readonly ResearchLandscapePoint[];
   metric: MapMetric;
   workspaceSlug: string;
   now: number;
+  /** Pages whose posts back today's proven ideas: drawn with a dashed ring. */
+  highlight?: ReadonlySet<string>;
 }) {
   const wide = useWideMap();
   const layout = mapLayout(points, metric, wide ? WIDE_BOX : NARROW_BOX, now);
@@ -129,6 +148,7 @@ export function LandscapeMap({
             key={entry.point.page.id}
             entry={entry}
             metric={metric}
+            inIdeas={highlight?.has(entry.point.page.id) ?? false}
             active={entry.point.page.id === active}
             onShow={() => setActive(entry.point.page.id)}
             onHide={() =>
@@ -139,6 +159,15 @@ export function LandscapeMap({
         ))}
       </svg>
       {shown ? <PageCard entry={shown} layout={layout} metric={metric} /> : null}
+      {layout.points.length === 0 ? (
+        <figcaption className="absolute inset-0 flex items-center justify-center p-6">
+          <span className="max-w-sm text-pretty rounded-lg bg-card/90 p-3 text-center text-muted-foreground text-sm shadow-card">
+            Pages land here once they are scored against your niche and have{" "}
+            {MAP_METRIC_LABELS[metric].toLowerCase()}. Scoring runs a minute after the niche or a
+            listing changes.
+          </span>
+        </figcaption>
+      ) : null}
     </figure>
   );
 }
@@ -213,6 +242,7 @@ function Axes({ layout, metric }: { layout: MapLayout; metric: MapMetric }) {
 function Bubble({
   entry,
   metric,
+  inIdeas,
   active,
   onShow,
   onHide,
@@ -220,6 +250,7 @@ function Bubble({
 }: {
   entry: MapPoint;
   metric: MapMetric;
+  inIdeas: boolean;
   active: boolean;
   onShow: () => void;
   onHide: () => void;
@@ -243,7 +274,8 @@ function Bubble({
       data-y={y.toFixed(1)}
       data-r={r.toFixed(1)}
       data-ring={ring ? "" : undefined}
-      aria-label={`${pageLabel(point.page)}: ${pointSummary(point, metric)}`}
+      data-in-ideas={inIdeas ? "" : undefined}
+      aria-label={`${pageLabel(point.page)}: ${pointSummary(point, metric)}${inIdeas ? " · in today's ideas" : ""}`}
       className="group cursor-pointer outline-none"
       onMouseEnter={onShow}
       onMouseLeave={onHide}
@@ -252,6 +284,17 @@ function Bubble({
       onClick={onOpen}
       onKeyDown={keyDown}
     >
+      {inIdeas ? (
+        <circle
+          cx={x}
+          cy={y}
+          r={r + (ring ? 8 : 5)}
+          fill="none"
+          strokeWidth={1.75}
+          strokeDasharray="3 3"
+          className="stroke-primary"
+        />
+      ) : null}
       {ring ? (
         <circle
           cx={x}
@@ -276,7 +319,7 @@ function Bubble({
       />
       <text
         x={x}
-        y={y - r - (ring ? 8 : 5)}
+        y={y - r - (inIdeas ? (ring ? 12 : 9) : ring ? 8 : 5)}
         textAnchor="middle"
         className="fill-text-2 text-[11px]"
       >

@@ -28,6 +28,7 @@ function media(id: string, values: Partial<DiscoveredMedia> = {}): DiscoveredMed
     viewCount: 0,
     timestamp: "2026-09-01T10:00:00+0000",
     permalink: `https://www.instagram.com/reel/${id}/`,
+    pictureUrl: null,
     ...values,
   };
 }
@@ -135,9 +136,9 @@ describe("insightsMarkdown", () => {
 describe("businessDiscoveryFields", () => {
   it("builds the nested fields expression, with the cursor and without views when asked", () => {
     expect(businessDiscoveryFields("nasa", { viewCount: true })).toBe(
-      "business_discovery.username(nasa){username,name,followers_count,media_count," +
-        "media.limit(50){id,media_type,media_product_type,caption,like_count,comments_count," +
-        "view_count,timestamp,permalink}}",
+      "business_discovery.username(nasa){username,name,profile_picture_url,followers_count," +
+        "media_count,media.limit(50){id,media_type,media_product_type,caption,like_count," +
+        "comments_count,view_count,timestamp,permalink,media_url,thumbnail_url}}",
     );
     const next = businessDiscoveryFields("nasa", { after: "QVFIUk", viewCount: false });
     expect(next).toContain("media.limit(50).after(QVFIUk){");

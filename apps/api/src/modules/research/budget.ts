@@ -1,7 +1,9 @@
 import {
   RESEARCH_BUDGETS,
+  RESEARCH_METRICS_DEFAULTS,
   RESEARCH_PACING,
   type ResearchLimits,
+  type ResearchMetricsSettings,
   type ResearchPlatform,
 } from "@loomcast/contracts";
 import { jobs, researchAccounts, researchSettings, researchTasks } from "@loomcast/db";
@@ -30,6 +32,24 @@ export async function researchLimits(
     extractionsPerDay: row?.extractionsPerDay ?? RESEARCH_BUDGETS.extractionsPerDay,
     framesBytes: row?.framesBudgetBytes ?? RESEARCH_BUDGETS.framesBytes,
     pagesPerWorkspace: RESEARCH_BUDGETS.pagesPerWorkspace,
+  };
+}
+
+/** The numbers refresh of a workspace (`research.metrics`): how often, and over which posts. */
+export async function metricsSettings(
+  executor: Executor,
+  workspaceId: string,
+): Promise<ResearchMetricsSettings> {
+  const [row] = await executor
+    .select({
+      refreshMinutes: researchSettings.metricsRefreshMinutes,
+      windowDays: researchSettings.metricsWindowDays,
+    })
+    .from(researchSettings)
+    .where(eq(researchSettings.workspaceId, workspaceId));
+  return {
+    refreshMinutes: row?.refreshMinutes ?? RESEARCH_METRICS_DEFAULTS.refreshMinutes,
+    windowDays: row?.windowDays ?? RESEARCH_METRICS_DEFAULTS.windowDays,
   };
 }
 

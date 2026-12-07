@@ -112,6 +112,7 @@ describe("pages table", () => {
         .map((cell) => cell.textContent);
     expect(cells(seed.pages.tiktok.id)).toEqual([
       "TikTok",
+      "Added",
       "91",
       "412K",
       "2.5",
@@ -119,11 +120,13 @@ describe("pages table", () => {
       "7",
       "4 days agoMac mini",
       "Weekly",
+      "",
     ]);
     expect(cells(seed.pages.instagramOfficial.id)).toContain("4 days agoOfficial API");
     expect(cells(seed.pages.facebookManual.id)).toContain("4 days agoManual");
     expect(cells(seed.pages.neverListed.id)).toEqual([
       "TikTok",
+      "Added",
       "—",
       "—",
       "—",
@@ -131,9 +134,10 @@ describe("pages table", () => {
       "0",
       "Never",
       "Weekly",
+      "",
     ]);
-    expect(cells(seed.pages.paused.id).at(-1)).toBe("Paused");
-    expect(cells(seed.pages.archived.id).at(-1)).toBe("Archived");
+    expect(cells(seed.pages.paused.id).at(-2)).toBe("Paused");
+    expect(cells(seed.pages.archived.id).at(-2)).toBe("Archived");
     expect(
       within(row(seed.pages.tiktok.id)).getByRole("link", { name: "@mildly.elsewhere (TikTok)" }),
     ).toHaveAttribute("href", `${PAGES}/${seed.pages.tiktok.id}`);
@@ -243,5 +247,81 @@ describe("pages table", () => {
     expect(screen.getByText(/Skipped @mildly.elsewhere/)).toBeVisible();
     const youtube = store.pages.find((page) => page.id === seed.pages.youtube.id);
     expect(youtube?.activeScan?.kind).toBe("refresh");
+  });
+
+  it("acts on one page from its menu: cadence, pause, copy and remove with a confirmation", async () => {
+    const { db, seed, store } = researchSetup();
+    const { user } = renderApp(PAGES, db);
+    const table = await screen.findByRole("table", { name: "Research pages" });
+    const more = () =>
+      within(table).getByRole("button", { name: "More for @animagraffs (YouTube)" });
+
+    await user.click(more());
+    (await screen.findByRole("menuitem", { name: "Refresh cadence" })).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(await screen.findByRole("menuitemradio", { name: "Weekly" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await user.click(screen.getByRole("menuitemradio", { name: "Daily" }));
+    await waitFor(() =>
+      expect(store.pages.find((page) => page.id === seed.pages.youtube.id)?.refreshCadence).toBe(
+        "daily",
+      ),
+    );
+
+    await user.click(more());
+    await user.click(await screen.findByRole("menuitem", { name: "Pause" }));
+    await waitFor(() =>
+      expect(store.pages.find((page) => page.id === seed.pages.youtube.id)?.status).toBe("paused"),
+    );
+
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await user.click(more());
+    await user.click(await screen.findByRole("menuitem", { name: "Copy link" }));
+    expect(writeText).toHaveBeenCalledWith(seed.pages.youtube.profileUrl);
+
+    await user.click(more());
+    await user.click(await screen.findByRole("menuitem", { name: "Remove…" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove @animagraffs?" });
+    await user.click(within(confirm).getByRole("button", { name: "Keep" }));
+    expect(store.pages.some((page) => page.id === seed.pages.youtube.id)).toBe(true);
+
+    await user.click(more());
+    await user.click(await screen.findByRole("menuitem", { name: "Remove…" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog", { name: "Remove @animagraffs?" })).getByRole(
+        "button",
+        { name: "Remove" },
+      ),
+    );
+    await waitFor(() =>
+      expect(store.pages.some((page) => page.id === seed.pages.youtube.id)).toBe(false),
+    );
+  });
+
+  it("opens the same menu on a right-click of the row", async () => {
+    const { db, seed } = researchSetup();
+    const { user } = renderApp(PAGES, db);
+    const table = await screen.findByRole("table", { name: "Research pages" });
+    const row = within(table)
+      .getAllByRole("row")
+      .find((entry) => entry.dataset.pageId === seed.pages.facebookManual.id) as HTMLElement;
+    await user.pointer({ keys: "[MouseRight]", target: row });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Open on platform" })).toBeVisible();
+    expect(
+      within(menu).getByRole("menuitem", { name: /Refresh now \(facebook pages take/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("says where a page came from and who added it", async () => {
+    const { db } = researchSetup();
+    const { user } = renderApp(PAGES, db);
+    const table = await screen.findByRole("table", { name: "Research pages" });
+    const [source] = within(table).getAllByText("Added");
+    await user.hover(source as HTMLElement);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/Added by hand by Nadia Perera/);
   });
 });

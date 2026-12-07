@@ -49,6 +49,7 @@ import {
   useRetryTaskNow,
 } from "../queries";
 import { HrefLink } from "../shell/HrefLink";
+import { ActivityFeed } from "./ActivityFeed";
 import {
   TASK_KIND_LABELS,
   TASK_STATUS_LABELS,
@@ -84,7 +85,8 @@ export function taskDuration(task: ResearchTask, now: number): number | null {
 }
 
 /**
- * Research > Activity (spec 5i): every listing and extraction task, newest first, with its page,
+ * Research > Activity: the budgets, the feed of what happened (`ActivityFeed`), and below it
+ * every listing and extraction task, newest first, with its page,
  * status and progress, the Mac that took it, its attempt, when it started and how long it took,
  * and its error kind. A queued task says why it waits and a failed one what its kind means, in
  * the run row's words. Filters by status, kind and Mac; the Studio Macs strip sits above.
@@ -114,6 +116,7 @@ export function ActivityTab({
   return (
     <div className="flex flex-col gap-(--grid-gap)">
       {banner}
+      <ActivityFeed workspace={workspace} />
       <SectionCard
         title="Tasks"
         note="listings and extractions on the studio Macs"

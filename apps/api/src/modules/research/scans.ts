@@ -518,6 +518,7 @@ export function createScansService(
             args: { scan: LISTING_SCAN_POSTS },
             interactive: true,
             createdBy: actorUserId(actor),
+            purpose: "scan",
           });
           if (task === null)
             throw validationFailed([{ path: "links", message: "This page takes pasted links" }]);
@@ -544,6 +545,7 @@ export function createScansService(
           args: { scan: LISTING_SCAN_POSTS },
           interactive: options.interactive ?? true,
           createdBy: actorUserId(actor),
+          purpose: (options.interactive ?? true) ? "manual" : "refresh",
         });
         await announce(tx, scan);
         return toResearchScan(scan);
