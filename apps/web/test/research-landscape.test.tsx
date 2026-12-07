@@ -26,6 +26,7 @@ function point(
       platform: "tiktok",
       handle: id,
       displayName: null,
+      avatarUrl: null,
       profileUrl: `https://www.tiktok.com/@${id}`,
       followers: null,
       medianViews: null,

@@ -10,6 +10,9 @@ import {
   RESEARCH_BREAKOUT_OUTLIER,
   RESEARCH_BREAKOUTS_PER_LISTING,
   RESEARCH_BUDGETS,
+  RESEARCH_EVENT_GROUPS,
+  type ResearchEvent,
+  ResearchEventsQuerySchema,
   type ResearchLandscape,
   type ResearchPage,
   type ResearchPageDetail,
@@ -86,6 +89,8 @@ export interface MockResearchStore {
   schedules: Map<string, ResearchPageSchedule>;
   posts: ResearchPost[];
   tasks: ResearchTask[];
+  /** The activity feed, newest first. */
+  events: ResearchEvent[];
   scans: ResearchScan[];
   usage: Map<string, ResearchUsage>;
   /** "This week" of the landscape, by workspace id. */
@@ -101,6 +106,7 @@ function emptyStore(): MockResearchStore {
     schedules: new Map(),
     posts: [],
     tasks: [],
+    events: [],
     scans: [],
     usage: new Map(),
     thisWeek: new Map(),
@@ -144,6 +150,7 @@ export function seedResearch(db: MockDb, workspaceId: string, seed: MockResearch
     seed.tasks.cancelled,
   );
   store.scans.push(seed.scans.active, seed.scans.done, seed.scans.partial);
+  store.events.push(...seed.events);
   store.usage.set(workspaceId, seed.usage);
   store.thisWeek.set(workspaceId, seed.landscape.thisWeek);
   return store;
@@ -232,6 +239,7 @@ export function mockLandscape(db: MockDb, workspaceId: string): ResearchLandscap
     platform: page.platform,
     handle: page.handle,
     displayName: page.displayName,
+    avatarUrl: page.avatarUrl,
     profileUrl: page.profileUrl,
     followers: page.followers,
     medianViews: page.medianViews,
@@ -680,6 +688,26 @@ export function createResearchHandlers(db: MockDb) {
             (query.scanId === undefined || task.scanId === query.scanId),
         )
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return HttpResponse.json(paginate(rows, query.cursor, query.limit));
+    }),
+
+    http.get(path("research.events.list"), ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const parsed = ResearchEventsQuerySchema.safeParse(queryOf(request));
+      if (!parsed.success) return invalid(parsed.error);
+      const query = parsed.data;
+      const kinds = query.groups?.flatMap(
+        (group) => RESEARCH_EVENT_GROUPS[group] as readonly string[],
+      );
+      const rows = store()
+        .events.filter(
+          (event) =>
+            event.workspaceId === params.workspaceId &&
+            (kinds === undefined || kinds.includes(event.kind)) &&
+            (query.pageId === undefined || event.page?.id === query.pageId) &&
+            (query.deviceId === undefined || event.device?.id === query.deviceId),
+        )
+        .sort((a, b) => b.at.localeCompare(a.at));
       return HttpResponse.json(paginate(rows, query.cursor, query.limit));
     }),
 

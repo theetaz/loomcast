@@ -1,30 +1,51 @@
 import type { ResearchPage, ResearchPageRef, ResearchPlatform } from "@loomcast/contracts";
 import type { StatusTone } from "@loomcast/ui/components/StatusPill";
 import { cn } from "@loomcast/ui/lib/cn";
+import { useState } from "react";
 import { initials } from "@/lib/format";
 import { RESEARCH_PLATFORM_BG, RESEARCH_PLATFORM_LABELS, SCAN_STATUS } from "../format";
 
 // Small pieces a page shows wherever it is listed: its avatar in the platform's colour, a
 // 12-point followers line, and the chip that says what state it is in.
 
-/** Initials in the platform's colour; the page's name is beside it, so it is decorative. */
+/**
+ * The page's profile picture (our stored copy), else its initials in the platform's colour. The
+ * page's name is beside it, so it is decorative.
+ */
 export function PageAvatar({
   page,
   className,
 }: {
-  page: Pick<ResearchPageRef, "handle" | "displayName" | "platform">;
+  page: Pick<ResearchPageRef, "handle" | "displayName" | "platform"> & {
+    avatarUrl?: string | null;
+  };
   className?: string;
 }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  const url = page.avatarUrl ?? null;
+  const showImage = url !== null && broken !== url;
   return (
     <span
       aria-hidden="true"
+      data-slot="page-avatar"
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full font-medium text-channel-foreground text-xs",
+        "relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full font-medium text-channel-foreground text-xs",
         RESEARCH_PLATFORM_BG[page.platform],
         className,
       )}
     >
       {initials(page.displayName ?? page.handle.replace(/[._-]+/g, " "))}
+      {showImage ? (
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setBroken(url)}
+          className="absolute inset-0 size-full bg-muted object-cover"
+        />
+      ) : null}
     </span>
   );
 }

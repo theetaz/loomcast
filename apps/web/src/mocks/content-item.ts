@@ -68,6 +68,7 @@ const EXTENSIONS: Record<AssetKind, string> = {
   media: "jpg",
   studio: "jpg",
   research_frame: "webp",
+  research_media: "jpg",
 };
 
 const MIME_TYPES: Record<AssetKind, string> = {
@@ -80,6 +81,7 @@ const MIME_TYPES: Record<AssetKind, string> = {
   media: "image/jpeg",
   studio: "image/jpeg",
   research_frame: "image/webp",
+  research_media: "image/jpeg",
 };
 
 /** A ready asset of an item, with plausible media facts for its kind. */
