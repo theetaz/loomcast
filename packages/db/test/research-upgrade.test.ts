@@ -178,7 +178,10 @@ describe("the research migrations on a database of the previous release", () => 
     expect(await enumValues(testDb, "job_type")).toEqual(
       expect.arrayContaining(["tool.run", "studio.run_skill", "research.run"]),
     );
-    expect((await enumValues(testDb, "asset_kind")).at(-1)).toBe("research_frame");
+    // 0033 adds `research_media` after it.
+    expect(await enumValues(testDb, "asset_kind")).toEqual(
+      expect.arrayContaining(["research_frame", "research_media"]),
+    );
     await insertJob(db, {
       workspaceId: seeded.workspaceId,
       createdBy: seeded.userId,
@@ -210,7 +213,8 @@ describe("the research migrations on a database of the previous release", () => 
     const nasa = pages.find((page) => page.handle === "nasa");
     expect(nasa).toMatchObject({
       competitorId: seeded.nasa,
-      source: "tracked",
+      // 0033 names the source of pages that were competitors.
+      source: "competitor",
       status: "active",
       refreshCadence: "weekly",
       extractPolicy: "breakouts",
@@ -226,7 +230,7 @@ describe("the research migrations on a database of the previous release", () => 
     expect(pages.find((page) => page.handle === "acme")).toMatchObject({
       id: seeded.acmeAccount,
       competitorId: seeded.acme,
-      source: "tracked",
+      source: "competitor",
       status: "active",
       profileUrl: "https://www.threads.net/@acme",
     });
@@ -252,7 +256,8 @@ describe("the research migrations on a database of the previous release", () => 
       extractStatus: "done",
       availability: "ok",
       hook: "If you dig a hole sideways",
-      kind: null,
+      // 0033 reads the kind from the link.
+      kind: "reel",
     });
     expect(videos.find((video) => video.externalId === "Cx1")).toMatchObject({
       id: seeded.acmeVideo,

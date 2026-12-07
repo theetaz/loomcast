@@ -233,6 +233,7 @@ describe("research shapes", () => {
       [
         "niche.get",
         "niche.put",
+        "research.events.list",
         "research.frames.drop",
         "research.landscape",
         "research.pages.create",
@@ -247,6 +248,7 @@ describe("research shapes", () => {
         "research.posts.extract",
         "research.posts.get",
         "research.posts.list",
+        "research.posts.page",
         "research.posts.toKnowledge",
         "research.posts.toProject",
         "research.scans.cancel",

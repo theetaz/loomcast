@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
+import { RESEARCH_EVENT_GROUP_KEYS } from "../research/events";
 import { IntelDepthSchema } from "../research/intel";
 import { RESEARCH_SCAN_LIMITS, ResearchUsageSchema } from "../research/limits";
 import { WorkspaceNicheSchema } from "../research/niche";
@@ -17,7 +18,12 @@ import { StudioProjectSchema } from "../studio/project";
 import { StudioRunStatusSchema } from "../studio/run";
 import { REFERENCE_URL_MAX_LENGTH } from "../util/reference-url";
 import { parseResearchProfile } from "../util/research-url";
-import { CursorPageQuerySchema } from "./common";
+import {
+  CursorPageQuerySchema,
+  csvEnumQuerySchema,
+  OffsetPageQuerySchema,
+  offsetPageSchema,
+} from "./common";
 
 // REST shapes of Research (spec 9a, the `research.*` and `niche.*` blocks of `routes.ts`).
 // Invalid input is `400 validation_failed` with a `path`; refusals with a reason are `409
@@ -275,6 +281,25 @@ export type ResearchPostsQuery = z.infer<typeof ResearchPostsQuerySchema>;
 export type ResearchPostsQueryInput = z.input<typeof ResearchPostsQuerySchema>;
 
 /**
+ * `research.posts.page`: the same filters and sorts as `research.posts.list`, read in numbered
+ * pages with a total (the Posts tab's table and grid).
+ */
+export const ResearchPostsPageQuerySchema = OffsetPageQuerySchema.extend(
+  ResearchPostsQuerySchema.omit({ cursor: true, limit: true }).shape,
+);
+export type ResearchPostsPageQuery = z.infer<typeof ResearchPostsPageQuerySchema>;
+export type ResearchPostsPageQueryInput = z.input<typeof ResearchPostsPageQuerySchema>;
+
+/**
+ * One numbered page of posts. `lastUpdatedAt` is when the numbers of any post that matches were
+ * last read ("Last updated 4 min ago"), null before any were.
+ */
+export const ResearchPostsPageSchema = offsetPageSchema(ResearchPostSchema).extend({
+  lastUpdatedAt: TimestampSchema.nullable(),
+});
+export type ResearchPostsPage = z.infer<typeof ResearchPostsPageSchema>;
+
+/**
  * `research.posts.extract`: up to 20 posts of one workspace. A post that is `queued` or `running`
  * answers its active task (`reused`); a `done` post is left alone without `force`
  * (`already_done`); images and text posts are `skipped`; over the daily cap a task is still made
@@ -350,6 +375,19 @@ export const ResearchTasksQuerySchema = CursorPageQuerySchema.extend({
   scanId: IdSchema.optional(),
 });
 export type ResearchTasksQuery = z.infer<typeof ResearchTasksQuerySchema>;
+
+/**
+ * `research.events.list`: the activity feed, newest first. `groups` narrows it to kinds of the
+ * Activity filter's groups (`pages`, `listings`, …); `pageId` to one page; `deviceId` to the
+ * listings and extractions one Mac made.
+ */
+export const ResearchEventsQuerySchema = CursorPageQuerySchema.extend({
+  groups: csvEnumQuerySchema(RESEARCH_EVENT_GROUP_KEYS).optional(),
+  pageId: IdSchema.optional(),
+  deviceId: IdSchema.optional(),
+});
+export type ResearchEventsQuery = z.infer<typeof ResearchEventsQuerySchema>;
+export type ResearchEventsQueryInput = z.input<typeof ResearchEventsQuerySchema>;
 
 /**
  * `research.frames.drop`: drops the oldest sprites of non-breakout posts until `freeBytes` are

@@ -13,11 +13,13 @@ import {
   RESEARCH_EXTRACT_POLICIES,
   RESEARCH_EXTRACT_STATUSES,
   RESEARCH_LIST_SOURCES,
+  RESEARCH_METRICS_DEFAULTS,
   RESEARCH_PAGE_STATUSES,
   RESEARCH_PLATFORMS,
   RESEARCH_POST_KINDS,
   RESEARCH_REFRESH_CADENCES,
   RESEARCH_SCAN_STATUSES,
+  RESEARCH_THUMBNAIL_STATUSES,
   RESEARCH_VIDEO_SOURCES,
   type ResearchAccountSource,
   type ResearchAvailability,
@@ -31,6 +33,7 @@ import {
   type ResearchRelevanceParts,
   type ResearchScanCounts,
   type ResearchScanStatus,
+  type ResearchThumbnailStatus,
   type ResearchVideoSource,
   type SpriteLayout,
   type StudioRunProgress,
@@ -150,6 +153,12 @@ export const researchAccounts = pgTable(
     relevance: real("relevance"),
     relevanceParts: jsonb("relevance_parts").$type<ResearchRelevanceParts>(),
     relevancePinned: boolean("relevance_pinned").notNull().default(false),
+    /** The profile picture, downloaded once into storage (asset kind `research_media`). */
+    avatarAssetId: uuid("avatar_asset_id").references(() => assets.id, { onDelete: "set null" }),
+    /** When a picture was last looked for; it is looked for again after 30 days. */
+    avatarCheckedAt: timestamptz("avatar_checked_at"),
+    /** The person who added the page, when one did. */
+    addedBy: uuid("added_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: timestamptz("updated_at")
       .notNull()
@@ -188,6 +197,7 @@ export const researchAccounts = pgTable(
       t.handle,
     ),
     index("research_accounts_competitor_id_idx").on(t.competitorId),
+    index("research_accounts_avatar_asset_id_idx").on(t.avatarAssetId),
     check("research_accounts_platform_ck", sql`${t.platform} in (${inList(RESEARCH_PLATFORMS)})`),
     check("research_accounts_source_ck", sql`${t.source} in (${inList(RESEARCH_ACCOUNT_SOURCES)})`),
     check(
@@ -255,6 +265,23 @@ export const researchVideos = pgTable(
     extractError: jsonb("extract_error").$type<JobError>(),
     /** Our own published post, when this row is one of ours. */
     ownItemId: uuid("own_item_id").references(() => contentItems.id, { onDelete: "set null" }),
+    /**
+     * The post's thumbnail, downloaded once from the platform into storage (asset kind
+     * `research_media`); the video itself is never stored. `thumbnail_source_url` is the
+     * platform's address of it as the last listing gave it, kept only until it is fetched.
+     */
+    thumbnailAssetId: uuid("thumbnail_asset_id").references(() => assets.id, {
+      onDelete: "set null",
+    }),
+    thumbnailSourceUrl: text("thumbnail_source_url"),
+    thumbnailStatus: text("thumbnail_status")
+      .$type<ResearchThumbnailStatus>()
+      .notNull()
+      .default("pending"),
+    thumbnailAttempts: smallint("thumbnail_attempts").notNull().default(0),
+    thumbnailCheckedAt: timestamptz("thumbnail_checked_at"),
+    /** When the counts were last read from the platform. */
+    metricsAt: timestamptz("metrics_at"),
     search: tsvector("search").generatedAlwaysAs(RESEARCH_VIDEO_SEARCH_DOCUMENT),
     createdAt: createdAt(),
     updatedAt: timestamptz("updated_at")
@@ -270,6 +297,14 @@ export const researchVideos = pgTable(
     ),
     index("research_videos_search_idx").using("gin", t.search),
     index("research_videos_own_item_id_idx").on(t.ownItemId),
+    index("research_videos_thumbnail_asset_id_idx").on(t.thumbnailAssetId),
+    index("research_videos_thumbnail_pending_idx")
+      .on(t.workspaceId, t.thumbnailCheckedAt)
+      .where(sql`${t.thumbnailStatus} = 'pending'`),
+    check(
+      "research_videos_thumbnail_status_ck",
+      sql`${t.thumbnailStatus} in (${inList(RESEARCH_THUMBNAIL_STATUSES)})`,
+    ),
     check("research_videos_kind_ck", nullOrIn(t.kind, RESEARCH_POST_KINDS)),
     check(
       "research_videos_availability_ck",
@@ -358,6 +393,14 @@ export const researchSettings = pgTable(
     framesBudgetBytes: bigint("frames_budget_bytes", { mode: "number" })
       .notNull()
       .default(RESEARCH_BUDGETS.framesBytes),
+    /** How often the numbers of recent posts are read again; 0 turns it off. */
+    metricsRefreshMinutes: integer("metrics_refresh_minutes")
+      .notNull()
+      .default(RESEARCH_METRICS_DEFAULTS.refreshMinutes),
+    /** Posts of this many recent days have their numbers refreshed. */
+    metricsWindowDays: integer("metrics_window_days")
+      .notNull()
+      .default(RESEARCH_METRICS_DEFAULTS.windowDays),
     createdAt: createdAt(),
     updatedAt: timestamptz("updated_at")
       .notNull()
@@ -368,6 +411,10 @@ export const researchSettings = pgTable(
     check(
       "research_settings_caps_ck",
       sql`${t.listingsPerDay} between 1 and 200 and ${t.extractionsPerDay} between 1 and 500 and ${t.framesBudgetBytes} >= 0`,
+    ),
+    check(
+      "research_settings_metrics_ck",
+      sql`(${t.metricsRefreshMinutes} = 0 or ${t.metricsRefreshMinutes} between 15 and 1440) and ${t.metricsWindowDays} between 1 and 90`,
     ),
   ],
 );
@@ -610,6 +657,8 @@ export const researchTasks = pgTable(
       .references(() => researchAccounts.id, { onDelete: "cascade" }),
     videoId: uuid("video_id").references(() => researchVideos.id, { onDelete: "cascade" }),
     label: text("label").notNull(),
+    /** Why a `list` task runs (`RESEARCH_LISTING_PURPOSES`): `metrics` for the numbers refresh. */
+    purpose: text("purpose"),
     /** The tool's arguments, such as `{depth: "full"}`. */
     args: jsonb("args").$type<Record<string, unknown>>().notNull().default({}),
     status: studioRunStatus("status").notNull().default("queued"),
@@ -640,6 +689,41 @@ export const researchTasks = pgTable(
   ],
 );
 
+/**
+ * The research activity feed, newest first: what happened to a workspace's research, written in
+ * the transaction that made the change. `kind` is text without a check, so a new kind needs no
+ * migration (see `RESEARCH_EVENT_KINDS`); `data` keeps the words the row needs once the page,
+ * post, task or Mac it names is gone. Rows older than 180 days are deleted by
+ * `research.thin_snapshots`.
+ */
+export const researchEvents = pgTable(
+  "research_events",
+  {
+    id: uuidPrimaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    at: timestamptz("at").notNull().defaultNow(),
+    accountId: uuid("account_id").references(() => researchAccounts.id, { onDelete: "set null" }),
+    videoId: uuid("video_id").references(() => researchVideos.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => researchTasks.id, { onDelete: "set null" }),
+    deviceId: uuid("device_id").references(() => devices.id, { onDelete: "set null" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("research_events_workspace_id_at_idx").on(t.workspaceId, t.at.desc(), t.id.desc()),
+    index("research_events_workspace_id_kind_at_idx").on(t.workspaceId, t.kind, t.at.desc()),
+    index("research_events_account_id_idx").on(t.accountId),
+    index("research_events_video_id_idx").on(t.videoId),
+    index("research_events_task_id_idx").on(t.taskId),
+    index("research_events_device_id_idx").on(t.deviceId),
+    check("research_events_kind_ck", sql`char_length(${t.kind}) between 1 and 60`),
+  ],
+);
+
 export type ResearchAccountRow = typeof researchAccounts.$inferSelect;
 export type NewResearchAccountRow = typeof researchAccounts.$inferInsert;
 export type ResearchVideoRow = typeof researchVideos.$inferSelect;
@@ -656,3 +740,5 @@ export type ResearchScanRow = typeof researchScans.$inferSelect;
 export type NewResearchScanRow = typeof researchScans.$inferInsert;
 export type ResearchTaskRow = typeof researchTasks.$inferSelect;
 export type NewResearchTaskRow = typeof researchTasks.$inferInsert;
+export type ResearchEventRow = typeof researchEvents.$inferSelect;
+export type NewResearchEventRow = typeof researchEvents.$inferInsert;

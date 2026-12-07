@@ -4,6 +4,7 @@ import { type OAuthProvider, OAuthProviderSchema } from "../enums";
 import { PostFormatsOutputSchema } from "../mcp/post-tools";
 import { ContentProgressSchema } from "../pipeline/progress";
 import { SkillNameSchema } from "../pipeline/skills";
+import { ResearchEventSchema } from "../research/events";
 import { ResearchUsageSchema, UpdateResearchSettingsRequestSchema } from "../research/limits";
 import { PutWorkspaceNicheRequestSchema, WorkspaceNicheSchema } from "../research/niche";
 import { ResearchPageSchema } from "../research/page";
@@ -160,6 +161,7 @@ import {
   DropResearchFramesResponseSchema,
   ExtractResearchPostsRequestSchema,
   ExtractResearchPostsResponseSchema,
+  ResearchEventsQuerySchema,
   ResearchLandscapeQuerySchema,
   ResearchLandscapeSchema,
   ResearchPageDetailSchema,
@@ -167,6 +169,8 @@ import {
   ResearchPageScheduleSchema,
   ResearchPagesQuerySchema,
   ResearchPostReferenceResponseSchema,
+  ResearchPostsPageQuerySchema,
+  ResearchPostsPageSchema,
   ResearchPostsQuerySchema,
   ResearchTasksQuerySchema,
   StudioProjectResearchSchema,
@@ -736,6 +740,16 @@ export const routes = {
     response: cursorPageSchema(ResearchPostSchema),
     status: 200,
   }),
+  /** The posts in numbered pages with a total; registered before `research.posts.get`. */
+  "research.posts.page": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/posts/paged",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ResearchPostsPageQuerySchema,
+    response: ResearchPostsPageSchema,
+    status: 200,
+  }),
   /** Registered before `research.posts.get`. See `ExtractResearchPostsRequestSchema`. */
   "research.posts.extract": route({
     method: "POST",
@@ -779,6 +793,16 @@ export const routes = {
     params: WorkspaceIdParamsSchema,
     query: ResearchTasksQuerySchema,
     response: cursorPageSchema(ResearchTaskSchema),
+    status: 200,
+  }),
+  /** The activity feed, newest first. See `ResearchEventsQuerySchema`. */
+  "research.events.list": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/events",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ResearchEventsQuerySchema,
+    response: cursorPageSchema(ResearchEventSchema),
     status: 200,
   }),
   "research.tasks.get": route({

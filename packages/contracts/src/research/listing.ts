@@ -45,6 +45,11 @@ export const ListingProfileSchema = z.object({
   strategy: z.string().max(L.strategy).nullable(),
   /** Such as "12 newest posts, no dates"; shown on the page as "limited source". */
   limits: z.array(z.string().min(1).max(L.limit)).max(L.limits),
+  /**
+   * The profile picture's address on the platform, when the source gives one. The server
+   * downloads it once into its own storage; it is never shown from the platform.
+   */
+  avatarUrl: z.string().max(L.url).nullable().optional(),
 });
 export type ListingProfile = z.infer<typeof ListingProfileSchema>;
 
@@ -66,6 +71,11 @@ export const ListedPostSchema = z.object({
   shares: count.nullable(),
   saves: count.nullable(),
   isRepost: z.boolean(),
+  /**
+   * The post's thumbnail address on the platform, when the source gives one (optional, so older
+   * agents' listings still parse). Downloaded once, small, into our storage; never the video.
+   */
+  thumbnailUrl: z.string().max(L.url).nullable().optional(),
 });
 export type ListedPost = z.infer<typeof ListedPostSchema>;
 

@@ -42,6 +42,7 @@ const TABLES = [
   "publish_attempts",
   "research_account_snapshots",
   "research_accounts",
+  "research_events",
   "research_frames",
   "research_post_intel",
   "research_post_shots",

@@ -23,6 +23,8 @@ export const SCHEDULED_TASK_KINDS = [
   "research.refresh",
   "research.thin_snapshots",
   "research.recompute",
+  "research.metrics",
+  "research.media",
 ] as const;
 export const ScheduledTaskKindSchema = z.enum(SCHEDULED_TASK_KINDS);
 export type ScheduledTaskKind = (typeof SCHEDULED_TASK_KINDS)[number];
@@ -133,6 +135,32 @@ export const ResearchRecomputePayloadSchema = z.object({
 });
 export type ResearchRecomputePayload = z.infer<typeof ResearchRecomputePayloadSchema>;
 
+/**
+ * The numbers refresh: lists the newest posts of active pages again, about every
+ * `metricsRefreshMinutes` of the workspace (hourly by default), within its listings cap. Checks
+ * every `RESEARCH_METRICS_TICK_MS`, for one workspace or (without `workspaceId`) all of them.
+ */
+export const ResearchMetricsPayloadSchema = z.object({
+  workspaceId: IdSchema.optional(),
+});
+export type ResearchMetricsPayload = z.infer<typeof ResearchMetricsPayloadSchema>;
+
+/**
+ * Downloads pending post thumbnails and page pictures into storage, a few at a time and paced per
+ * host: right after a listing for its page (`pageId`), and every `RESEARCH_MEDIA_TICK_MS` as the
+ * backfill of older posts.
+ */
+export const ResearchMediaPayloadSchema = z.object({
+  workspaceId: IdSchema.optional(),
+  pageId: IdSchema.optional(),
+});
+export type ResearchMediaPayload = z.infer<typeof ResearchMediaPayloadSchema>;
+
+/** How often the numbers refresh checks which pages are due. */
+export const RESEARCH_METRICS_TICK_MS = 15 * 60_000;
+/** How often the media backfill runs. */
+export const RESEARCH_MEDIA_TICK_MS = 5 * 60_000;
+
 /** How often the weekly research thinning runs. */
 export const WEEKLY_TASK_INTERVAL_MS = 7 * 24 * 60 * 60_000;
 /** How long `research.recompute` waits after the last write of a workspace before it runs. */
@@ -230,6 +258,18 @@ export const scheduledTaskRegistry = {
     maxAttempts: 3,
     backoffBaseMs: 30_000,
     leaseMs: 5 * 60_000,
+  },
+  "research.metrics": {
+    payload: ResearchMetricsPayloadSchema,
+    maxAttempts: 3,
+    backoffBaseMs: 60_000,
+    leaseMs: 5 * 60_000,
+  },
+  "research.media": {
+    payload: ResearchMediaPayloadSchema,
+    maxAttempts: 3,
+    backoffBaseMs: 60_000,
+    leaseMs: 10 * 60_000,
   },
 } as const satisfies Record<ScheduledTaskKind, ScheduledTaskDefinition>;
 

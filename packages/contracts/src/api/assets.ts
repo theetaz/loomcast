@@ -42,6 +42,7 @@ export const ASSET_KIND_MIME_TYPES = {
     "audio/x-m4a",
   ],
   research_frame: ["image/webp"],
+  research_media: ["image/jpeg", "image/png", "image/webp"],
 } as const satisfies Record<AssetKind, readonly string[]>;
 
 /** Every MIME type an asset may have. */
@@ -73,6 +74,8 @@ export const ASSET_KIND_MAX_BYTES = {
   studio: 500 * MiB,
   /** A sprite is at most 250 KiB and a cover 40 KiB (`RESEARCH_FRAME_LIMITS`). */
   research_frame: 250 * 1024,
+  /** A thumbnail or a profile picture (`RESEARCH_MEDIA_LIMITS`). */
+  research_media: 512 * 1024,
 } as const satisfies Record<AssetKind, number>;
 
 export const ASSET_FILENAME_MAX_LENGTH = 255;

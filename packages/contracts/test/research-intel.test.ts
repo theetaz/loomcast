@@ -74,6 +74,7 @@ describe("PostIntel v1", () => {
         platform: researchPage.platform,
         handle: researchPage.handle,
         displayName: researchPage.displayName,
+        avatarUrl: researchPage.avatarUrl,
         profileUrl: researchPage.profileUrl,
         followers: researchPage.followers,
         medianViews: researchPage.medianViews,
