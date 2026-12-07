@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { RESEARCH_EVENT_DATA } from "@loomcast/contracts";
 import {
   assets,
   jobs,
   researchAccounts,
+  researchEvents,
   researchIdeaRuns,
   researchIdeas,
   researchVideos,
@@ -10,7 +12,7 @@ import {
   studioSources,
 } from "@loomcast/db";
 import { createTestDb, type TestDb } from "@loomcast/db/testing";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { transaction } from "../src/lib/db";
 import { createS3Storage } from "../src/lib/storage/s3";
@@ -239,6 +241,21 @@ async function storeThumbnail(videoId: string) {
     .where(eq(researchVideos.id, videoId));
 }
 
+/** The workspace's `ideas_generated` events, newest first, with their data parsed. */
+async function ideasEvents() {
+  const rows = await testDb.db
+    .select()
+    .from(researchEvents)
+    .where(
+      and(
+        eq(researchEvents.workspaceId, h.workspaceId),
+        eq(researchEvents.kind, "ideas_generated"),
+      ),
+    )
+    .orderBy(desc(researchEvents.at), desc(researchEvents.createdAt));
+  return rows.map((row) => ({ ...row, data: RESEARCH_EVENT_DATA.ideas_generated.parse(row.data) }));
+}
+
 async function runIdeas() {
   const run = await h.research.ideas.runNow(h.workspaceId, h.actor);
   await h.research.idle();
@@ -331,6 +348,22 @@ describe("the daily ideas", () => {
     expect(stored?.coverUrl).toContain(target.config.endpoint);
     expect(stored?.coverUrl).toContain("research/media/");
     expect(posts.filter((item) => item.coverUrl === null).length).toBeGreaterThan(0);
+
+    // The Activity feed says how many ideas the day keeps and which is best.
+    const [event] = await ideasEvents();
+    expect(event?.actorId).toBe(h.userId);
+    expect(event?.data).toEqual({
+      ideas: 2,
+      day: "2026-12-04",
+      runId: list?.run?.id,
+      trigger: "manual",
+      method: "rules",
+      refining: true,
+      top: { title: ideas[0]?.title, score: expect.any(Number), type: "both" },
+    });
+    expect(event?.data.top?.score).toBeCloseTo(ideas[0]?.score ?? -1, 3);
+    const feed = await h.research.events(h.workspaceId, { groups: ["ideas"] });
+    expect(feed?.items.map((item) => item.kind)).toEqual(["ideas_generated"]);
   });
 
   it("refuses a second run while one collects", async () => {
@@ -370,6 +403,14 @@ describe("the daily ideas", () => {
     ]);
     expect(after?.ideas[0]?.score).toBe(before?.ideas[0]?.score);
     expect(after?.ideas[0]?.method).toBe("model");
+    // The refinement writes the day's ideas again, in the feed too.
+    const [refined] = await ideasEvents();
+    expect(refined?.data).toMatchObject({
+      ideas: 1,
+      method: "model",
+      refining: false,
+      top: { title: "How a nuclear power plant makes electricity" },
+    });
 
     // A failed refinement keeps the rules' ideas.
     await runIdeas();

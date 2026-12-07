@@ -241,7 +241,7 @@ page, post or Mac is gone. Events older than 180 days are deleted by `research.t
 | `extraction_done`, `extraction_failed` | an extraction task ends | `caption`, `reason` |
 | `budget_hit` | work waits for a full daily cap (once a cap a day) | `budget`, `cap`, `resetsAt` |
 | `thumbnails_backfilled` | a media sweep stored or gave up on something | `stored`, `failed`, `avatars`, `remaining` |
-| `ideas_generated` | reserved for the ideas pipeline | `ideas`, and its own fields |
+| `ideas_generated` | a day's ideas are ranked, and again once a studio Mac refines them | `ideas`, `day`, `runId`, `trigger`, `method`, `refining`, `top` (`title`, `score`, `type`) |
 
 `purpose` says why a listing ran: `first`, `refresh`, `metrics`, `scan` or `manual`. The Mac
 (`device`) and the person (`actor`) are joined in when the event names them.
@@ -284,7 +284,10 @@ drops off-niche ones and writes each title and angle. The server scores the refi
 from their evidence, so a model never sets a number; a failed or missing refinement leaves the
 rules' ideas. "Start a Studio project" makes a project with the idea as its brief, its posts as
 link sources and a pinned "Idea evidence" document (role `research.idea`). Every change publishes
-`research.ideas.updated`, which an activity feed can list. Routes: `research.ideas.list`, `.run`,
+`research.ideas.updated`. The Activity feed gets an `ideas_generated` event when the rules store a
+run's ideas and another when a refinement replaces them: how many the day keeps and the best one,
+with a link to that day on the Ideas tab (`/research?day=YYYY-MM-DD`). A post in an idea's
+evidence shows its stored thumbnail, else its extracted cover. Routes: `research.ideas.list`, `.run`,
 `.settings`, `.update` and `.toProject` ([api.md](api.md)).
 
 ## From research to work

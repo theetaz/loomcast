@@ -49,6 +49,7 @@ import { actorUserId, type StudioActor } from "../../studio/actor";
 import { createStudioChanges } from "../../studio/changes";
 import { toStudioProjects } from "../../studio/mappers";
 import { archivedWorkspace, isId, type ResearchContext } from "../context";
+import { recordResearchEvent } from "../events";
 import { postedOrSeen } from "../mappers";
 import { loadNiche } from "../niche";
 import { addDays, localTime, nextLocalMidnight } from "../time";
@@ -512,6 +513,41 @@ export function createIdeasService(ctx: ResearchContext, deps: IdeasDeps = {}): 
         };
       }),
     );
+  }
+
+  /**
+   * The activity feed's `ideas_generated`: how many ideas the day keeps and the best of them,
+   * written when the ranking stores a run's ideas and again when a refinement replaces them.
+   */
+  async function recordGenerated(
+    tx: Transaction,
+    run: ResearchIdeaRunRow,
+    kept: readonly StoredIdeaCandidate[],
+    method: "rules" | "model",
+    refining: boolean,
+  ) {
+    const top = kept[0];
+    await recordResearchEvent(ctx, tx, {
+      workspaceId: run.workspaceId,
+      kind: "ideas_generated",
+      actorId: run.trigger === "manual" ? run.createdBy : null,
+      data: {
+        ideas: kept.length,
+        day: run.day,
+        runId: run.id,
+        trigger: run.trigger,
+        method,
+        refining,
+        top:
+          top === undefined
+            ? null
+            : {
+                title: top.title.slice(0, RESEARCH_IDEA_LIMITS.title),
+                score: Math.min(100, Math.max(0, top.score)),
+                type: top.type,
+              },
+      },
+    });
   }
 
   /** Dismissed topics of the last 30 days: the ranking skips them. */
@@ -1002,6 +1038,7 @@ export function createIdeasService(ctx: ResearchContext, deps: IdeasDeps = {}): 
           })
           .where(eq(researchIdeaRuns.id, runId))
           .returning();
+        await recordGenerated(tx, current, ranked.kept, "rules", refineJobId !== null);
         await announce(tx, run.workspaceId, run.day);
         return updated === undefined ? null : toIdeaRun(updated);
       });
@@ -1096,6 +1133,7 @@ export function createIdeasService(ctx: ResearchContext, deps: IdeasDeps = {}): 
         return;
       }
       await writeIdeas(tx, run, kept, "model");
+      await recordGenerated(tx, run, kept, "model", false);
       await finish(null, "model");
     },
 

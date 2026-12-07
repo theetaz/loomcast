@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
+import {
+  RESEARCH_IDEA_LIMITS,
+  ResearchIdeaMethodSchema,
+  ResearchIdeaTriggerSchema,
+  ResearchIdeaTypeSchema,
+} from "./ideas";
 import { ResearchPlatformSchema } from "./research";
 
 // The research activity feed: one row per thing that happened to a workspace's research, written
@@ -7,8 +13,7 @@ import { ResearchPlatformSchema } from "./research";
 // (a removed page's handle, a failure's reason) in `data`, so the feed still reads after the page,
 // post, task or Mac it names is gone.
 //
-// Adding a kind (the ideas pipeline's `ideas_generated`, say) takes three steps and no migration,
-// since `research_events.kind` is plain text:
+// Adding a kind takes three steps and no migration, since `research_events.kind` is plain text:
 //
 // 1. add the kind to `RESEARCH_EVENT_KINDS` (and to a group in `RESEARCH_EVENT_GROUPS`, so the
 //    Activity filter offers it) and its data schema to `RESEARCH_EVENT_DATA`;
@@ -32,7 +37,7 @@ export const RESEARCH_EVENT_KINDS = [
   "extraction_failed",
   "budget_hit",
   "thumbnails_backfilled",
-  /** Reserved for the ideas pipeline: ideas written from research. */
+  /** A day's ideas were ranked, or refined on a studio Mac. */
   "ideas_generated",
 ] as const;
 export const ResearchEventKindSchema = z.enum(RESEARCH_EVENT_KINDS);
@@ -97,7 +102,26 @@ export const RESEARCH_EVENT_DATA = {
     avatars: count,
     remaining: count,
   }),
-  ideas_generated: z.object({ ideas: count }).loose(),
+  ideas_generated: z.object({
+    /** How many ideas the day keeps. */
+    ideas: count,
+    /** The workspace's local day, `YYYY-MM-DD`. */
+    day: z.string().max(10),
+    runId: IdSchema,
+    trigger: ResearchIdeaTriggerSchema,
+    /** `rules` when the ranking wrote them, `model` once a studio Mac refined them. */
+    method: ResearchIdeaMethodSchema,
+    /** Whether a refinement on a studio Mac is still to come. */
+    refining: z.boolean(),
+    /** The best idea of the day, if any. */
+    top: z
+      .object({
+        title: z.string().max(RESEARCH_IDEA_LIMITS.title),
+        score: z.number().min(0).max(100),
+        type: ResearchIdeaTypeSchema,
+      })
+      .nullable(),
+  }),
 } as const satisfies Record<ResearchEventKind, z.ZodType>;
 export type ResearchEventData<K extends ResearchEventKind> = z.infer<
   (typeof RESEARCH_EVENT_DATA)[K]
