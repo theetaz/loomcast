@@ -47,7 +47,7 @@ describe("budgets and storage", () => {
     ]);
 
     await user.click(screen.getByRole("button", { name: "Change budgets" }));
-    const dialog = await screen.findByRole("dialog", { name: "Daily budgets" });
+    const dialog = await screen.findByRole("dialog", { name: "Budgets" });
     const extractions = within(dialog).getByLabelText("Extractions a day");
     await user.clear(extractions);
     await user.type(extractions, "600");
@@ -62,6 +62,8 @@ describe("budgets and storage", () => {
     expect(requests.find((request) => request.method === "PATCH")?.body).toEqual({
       listingsPerDay: 60,
       extractionsPerDay: 200,
+      metricsRefreshMinutes: 60,
+      metricsWindowDays: 30,
     });
     expect(store.usage.get(workspace.id)?.limits.extractionsPerDay).toBe(200);
     expect(await within(budgets).findByText("38 of 200")).toBeVisible();
