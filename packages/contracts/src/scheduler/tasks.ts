@@ -25,6 +25,7 @@ export const SCHEDULED_TASK_KINDS = [
   "research.recompute",
   "research.metrics",
   "research.media",
+  "research.ideas",
 ] as const;
 export const ScheduledTaskKindSchema = z.enum(SCHEDULED_TASK_KINDS);
 export type ScheduledTaskKind = (typeof SCHEDULED_TASK_KINDS)[number];
@@ -161,6 +162,17 @@ export const RESEARCH_METRICS_TICK_MS = 15 * 60_000;
 /** How often the media backfill runs. */
 export const RESEARCH_MEDIA_TICK_MS = 5 * 60_000;
 
+/**
+ * The daily ideas (Research > Ideas). Without `runId` it is the hourly sweep: every workspace with
+ * tracked pages whose local hour reached its run hour and that has no run today gets one. With
+ * `runId` it collects and ranks that run ("Run now").
+ */
+export const ResearchIdeasPayloadSchema = z.object({
+  workspaceId: IdSchema.optional(),
+  runId: IdSchema.optional(),
+});
+export type ResearchIdeasPayload = z.infer<typeof ResearchIdeasPayloadSchema>;
+
 /** How often the weekly research thinning runs. */
 export const WEEKLY_TASK_INTERVAL_MS = 7 * 24 * 60 * 60_000;
 /** How long `research.recompute` waits after the last write of a workspace before it runs. */
@@ -270,6 +282,12 @@ export const scheduledTaskRegistry = {
     maxAttempts: 3,
     backoffBaseMs: 60_000,
     leaseMs: 10 * 60_000,
+  },
+  "research.ideas": {
+    payload: ResearchIdeasPayloadSchema,
+    maxAttempts: 2,
+    backoffBaseMs: 5 * 60_000,
+    leaseMs: 5 * 60_000,
   },
 } as const satisfies Record<ScheduledTaskKind, ScheduledTaskDefinition>;
 

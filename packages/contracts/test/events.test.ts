@@ -202,6 +202,10 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
     type: "research.event.created",
     payload: { event: researchEvent },
   },
+  "research.ideas.updated": {
+    type: "research.ideas.updated",
+    payload: { workspaceId: ids.workspace, day: "2026-12-07", run: null },
+  },
   "tools.catalog.published": {
     type: "tools.catalog.published",
     payload: { version: "0.19.0" },

@@ -75,6 +75,7 @@ describe("job registry", () => {
       "studio.review": "read_write",
       "studio.run_skill": "read_write",
       "research.run": "read_write",
+      "research.refine_ideas": "none",
     });
     expect(MCP_ACCESS_SCOPES).toEqual({
       none: [],

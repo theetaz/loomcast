@@ -35,6 +35,7 @@ export * from "./publishing/formats";
 export * from "./publishing/policy";
 export * from "./publishing/request";
 export * from "./research/events";
+export * from "./research/ideas";
 export * from "./research/intel";
 export * from "./research/limits";
 export * from "./research/listing";

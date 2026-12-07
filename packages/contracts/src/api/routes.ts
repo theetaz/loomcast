@@ -5,6 +5,17 @@ import { PostFormatsOutputSchema } from "../mcp/post-tools";
 import { ContentProgressSchema } from "../pipeline/progress";
 import { SkillNameSchema } from "../pipeline/skills";
 import { ResearchEventSchema } from "../research/events";
+import {
+  CreateProjectFromResearchIdeaRequestSchema,
+  CreateProjectFromResearchIdeaResponseSchema,
+  ResearchIdeaRunSchema,
+  ResearchIdeaSchema,
+  ResearchIdeaSettingsSchema,
+  ResearchIdeasQuerySchema,
+  ResearchIdeasResponseSchema,
+  UpdateResearchIdeaRequestSchema,
+  UpdateResearchIdeaSettingsRequestSchema,
+} from "../research/ideas";
 import { ResearchUsageSchema, UpdateResearchSettingsRequestSchema } from "../research/limits";
 import { PutWorkspaceNicheRequestSchema, WorkspaceNicheSchema } from "../research/niche";
 import { ResearchPageSchema } from "../research/page";
@@ -650,6 +661,60 @@ export const routes = {
     query: ResearchLandscapeQuerySchema,
     response: ResearchLandscapeSchema,
     status: 200,
+  }),
+  /** Research > Ideas: a day's ranked ideas (today by default) with its run and the history. */
+  "research.ideas.list": route({
+    method: "GET",
+    path: "/api/workspaces/:workspaceId/research/ideas",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    query: ResearchIdeasQuerySchema,
+    response: ResearchIdeasResponseSchema,
+    status: 200,
+  }),
+  /**
+   * "Run now": starts today's run again (its ideas are replaced, their statuses kept). `409` with
+   * `reason: "running"` while a run is collecting.
+   */
+  "research.ideas.run": route({
+    method: "POST",
+    path: "/api/workspaces/:workspaceId/research/ideas/run",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    response: ResearchIdeaRunSchema,
+    status: 201,
+  }),
+  "research.ideas.settings": route({
+    method: "PATCH",
+    path: "/api/workspaces/:workspaceId/research/ideas/settings",
+    auth: "session",
+    params: WorkspaceIdParamsSchema,
+    body: UpdateResearchIdeaSettingsRequestSchema,
+    response: ResearchIdeaSettingsSchema,
+    status: 200,
+  }),
+  /** Shortlists, dismisses or resets an idea. `409` for an idea already `made`. */
+  "research.ideas.update": route({
+    method: "PATCH",
+    path: "/api/research/ideas/:id",
+    auth: "session",
+    params: IdParamsSchema,
+    body: UpdateResearchIdeaRequestSchema,
+    response: ResearchIdeaSchema,
+    status: 200,
+  }),
+  /**
+   * "Start a Studio project": the idea as the brief, its posts as link sources and an "Idea
+   * evidence" document. A second call answers the same project (`reused`).
+   */
+  "research.ideas.toProject": route({
+    method: "POST",
+    path: "/api/research/ideas/:id/project",
+    auth: "session",
+    params: IdParamsSchema,
+    body: CreateProjectFromResearchIdeaRequestSchema,
+    response: CreateProjectFromResearchIdeaResponseSchema,
+    status: 201,
   }),
   "research.pages.list": route({
     method: "GET",
