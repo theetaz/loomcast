@@ -18,6 +18,7 @@ import {
   researchAccountSnapshots,
   researchScans,
   researchVideos,
+  users,
 } from "@loomcast/db";
 import { and, count, desc, gte, inArray, max, sql } from "drizzle-orm";
 import type { Executor } from "../../lib/db";
@@ -46,6 +47,10 @@ export interface PageExtras {
   followersTrend: number[];
   activeScan: ResearchScanSummary | null;
   lastListedDevice: ResearchPage["lastListedDevice"];
+  avatarUrl: string | null;
+  addedBy: ResearchPage["addedBy"];
+  /** Posts a week from the profile's post count over time, for pages without dated posts. */
+  postsPerWeekFallback: number | null;
 }
 
 const NO_EXTRAS: PageExtras = {
@@ -55,7 +60,35 @@ const NO_EXTRAS: PageExtras = {
   followersTrend: [],
   activeScan: null,
   lastListedDevice: null,
+  avatarUrl: null,
+  addedBy: null,
+  postsPerWeekFallback: null,
 };
+
+/** Signs a stored image (`ResearchContext.sign`). */
+export type AssetSigner = (assetId: string | null) => Promise<string | null>;
+
+/** Fewest days of post counts a fallback cadence is measured over. */
+const FALLBACK_MIN_DAYS = 7;
+
+/**
+ * Posts a week from the profile's own post count, oldest and newest snapshot at least a week
+ * apart; null when there is no such span or the count went down (posts deleted).
+ */
+export function postsPerWeekFromCounts(
+  counts: readonly { postsCount: number | null; capturedOn: string }[],
+): number | null {
+  const known = counts.filter(
+    (row): row is { postsCount: number; capturedOn: string } => row.postsCount !== null,
+  );
+  if (known.length < 2) return null;
+  const sorted = [...known].sort((a, b) => a.capturedOn.localeCompare(b.capturedOn));
+  const first = sorted[0] as { postsCount: number; capturedOn: string };
+  const last = sorted.at(-1) as { postsCount: number; capturedOn: string };
+  const days = (Date.parse(last.capturedOn) - Date.parse(first.capturedOn)) / DAY_MS;
+  if (!(days >= FALLBACK_MIN_DAYS) || last.postsCount < first.postsCount) return null;
+  return Math.round(((last.postsCount - first.postsCount) / days) * 7 * 100) / 100;
+}
 
 export function iso(date: Date | null): string | null {
   return date === null ? null : date.toISOString();
@@ -72,6 +105,9 @@ export function toResearchPage(
     handle: row.handle,
     profileUrl: row.profileUrl ?? researchProfileUrl(row.platform, row.handle),
     displayName: row.displayName,
+    avatarUrl: extras.avatarUrl,
+    source: row.source,
+    addedBy: extras.addedBy,
     bio: row.bio,
     link: row.link,
     category: row.category,
@@ -88,7 +124,7 @@ export function toResearchPage(
     lastListedDevice: extras.lastListedDevice,
     listLimits: row.listLimits,
     listError: row.listError,
-    postsPerWeek: row.postsPerWeek,
+    postsPerWeek: row.postsPerWeek ?? extras.postsPerWeekFallback,
     medianViews: row.medianViews,
     medianLikes: row.medianLikes,
     engagementRate: row.engagementRate,
@@ -112,6 +148,7 @@ export function toPageRef(page: ResearchPage): ResearchPageRef {
     platform: page.platform,
     handle: page.handle,
     displayName: page.displayName,
+    avatarUrl: page.avatarUrl,
     profileUrl: page.profileUrl,
     followers: page.followers,
     medianViews: page.medianViews,
@@ -125,6 +162,7 @@ export async function toResearchPages(
   executor: Executor,
   rows: readonly ResearchAccountRow[],
   live: RunLive,
+  sign: AssetSigner,
 ): Promise<ResearchPage[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
@@ -134,7 +172,8 @@ export async function toResearchPages(
       rows.flatMap((row) => (row.lastListedDeviceId === null ? [] : [row.lastListedDeviceId])),
     ),
   ];
-  const [posts, breakouts, scans, trends, deviceRows] = await Promise.all([
+  const userIds = [...new Set(rows.flatMap((row) => (row.addedBy === null ? [] : [row.addedBy])))];
+  const [posts, breakouts, scans, trends, deviceRows, userRows, avatars] = await Promise.all([
     executor
       .select({ accountId: researchVideos.accountId, total: count() })
       .from(researchVideos)
@@ -169,6 +208,7 @@ export async function toResearchPages(
       .select({
         accountId: researchAccountSnapshots.accountId,
         followers: researchAccountSnapshots.followers,
+        postsCount: researchAccountSnapshots.postsCount,
         capturedOn: researchAccountSnapshots.capturedOn,
       })
       .from(researchAccountSnapshots)
@@ -180,19 +220,31 @@ export async function toResearchPages(
           .select({ id: devices.id, name: devices.name })
           .from(devices)
           .where(inArray(devices.id, deviceIds)),
+    userIds.length === 0
+      ? Promise.resolve([])
+      : executor
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(inArray(users.id, userIds)),
+    Promise.all(rows.map((row) => sign(row.avatarAssetId))),
   ]);
   const postsBy = new Map(posts.map((row) => [row.accountId, row.total]));
   const breakoutsBy = new Map(breakouts.map((row) => [row.accountId, row]));
   const scanBy = new Map(scans.map((row) => [row.accountId, row]));
   const trendBy = new Map<string, number[]>();
+  const countsBy = new Map<string, { postsCount: number | null; capturedOn: string }[]>();
   for (const row of trends) {
     const list = trendBy.get(row.accountId) ?? [];
     if (list.length < TREND_POINTS && row.followers !== null) list.push(row.followers);
     trendBy.set(row.accountId, list);
+    const counts = countsBy.get(row.accountId) ?? [];
+    counts.push({ postsCount: row.postsCount, capturedOn: String(row.capturedOn) });
+    countsBy.set(row.accountId, counts);
   }
+  const userBy = new Map(userRows.map((row) => [row.id, row]));
   const deviceBy = new Map(deviceRows.map((row) => [row.id, row.name]));
   const online = live.presence.connectedDevices();
-  return rows.map((row) => {
+  return rows.map((row, index) => {
     const scan = scanBy.get(row.id);
     const deviceName =
       row.lastListedDeviceId === null ? undefined : deviceBy.get(row.lastListedDeviceId);
@@ -201,6 +253,10 @@ export async function toResearchPages(
       breakouts90d: breakoutsBy.get(row.id)?.recent ?? 0,
       lastBreakoutAt: breakoutsBy.get(row.id)?.last ?? null,
       followersTrend: (trendBy.get(row.id) ?? []).reverse(),
+      avatarUrl: avatars[index] ?? null,
+      addedBy: row.addedBy === null ? null : (userBy.get(row.addedBy) ?? null),
+      postsPerWeekFallback:
+        row.postsPerWeek === null ? postsPerWeekFromCounts(countsBy.get(row.id) ?? []) : null,
       activeScan:
         scan === undefined
           ? null

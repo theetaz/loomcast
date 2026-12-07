@@ -65,6 +65,7 @@ export function researchCoreFor(deps: ModuleDeps): ResearchCore {
       capacity: deps.capacity,
       vault: deps.vault,
       platforms: deps.config.platforms,
+      media: deps.storage.configured,
     }),
   );
 }
@@ -79,6 +80,17 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   deps.scheduler.register("research.refresh", async ({ payload, logger }) => {
     const swept = await research.refresh.sweep({ workspaceId: payload.workspaceId });
     if (swept.refreshed > 0 || swept.held > 0) logger.info(swept, "research pages refreshed");
+  });
+  deps.scheduler.register("research.metrics", async ({ payload, logger }) => {
+    const swept = await research.metrics.sweep({ workspaceId: payload.workspaceId });
+    if (swept.queued > 0) logger.info(swept, "research numbers refresh queued");
+  });
+  deps.scheduler.register("research.media", async ({ payload, logger }) => {
+    const run =
+      payload.pageId !== undefined
+        ? await research.media.runPage(payload.pageId)
+        : await research.media.sweep({ workspaceId: payload.workspaceId });
+    if (run.stored + run.failed + run.avatars > 0) logger.info(run, "research media stored");
   });
   deps.scheduler.register("research.thin_snapshots", async ({ logger }) => {
     logger.info(await research.thin(), "research snapshots thinned");

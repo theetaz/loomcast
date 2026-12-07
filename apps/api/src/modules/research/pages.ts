@@ -15,12 +15,13 @@ import {
   researchRelevance,
   type UpdateResearchPageRequest,
 } from "@loomcast/contracts";
-import { type ResearchAccountRow, researchAccounts } from "@loomcast/db";
+import { type ResearchAccountRow, researchAccounts, researchVideos } from "@loomcast/db";
 import { and, asc, count, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 import { type Executor, type Transaction, transaction } from "../../lib/db";
 import { conflict, notFound, validationFailed } from "../../lib/errors";
-import type { StudioActor } from "../studio/actor";
+import { actorUserId, type StudioActor } from "../studio/actor";
 import { archivedWorkspace, isId, type ResearchContext } from "./context";
+import { recordResearchEvent } from "./events";
 import { NO_RELEVANCE_PARTS, toResearchPages } from "./mappers";
 import { pageDetail } from "./profile";
 import { pageSchedule } from "./schedule";
@@ -141,7 +142,7 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
   const { db, clock } = ctx;
 
   async function load(executor: Executor, rows: readonly ResearchAccountRow[]) {
-    return toResearchPages(executor, rows, ctx.live);
+    return toResearchPages(executor, rows, ctx.live, ctx.sign);
   }
 
   async function row(id: string, executor: Executor = db) {
@@ -216,9 +217,14 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       if (room <= 0) throw limitReached();
       room -= 1;
       const cadence = page.refreshCadence ?? existing?.refreshCadence ?? "weekly";
+      // Added by hand, unless it came from somewhere first (a studio suggestion, a competitor,
+      // an idea): that source stays. Only discovered so far, it records the hand that followed it.
+      const source =
+        existing === undefined || existing.source === "discovered" ? "manual" : existing.source;
       const values = {
         status: "active" as const,
-        source: "tracked" as const,
+        source,
+        addedBy: existing?.addedBy ?? actorUserId(actor),
         profileUrl: page.profileUrl,
         refreshCadence: cadence,
         extractPolicy: page.extractPolicy ?? existing?.extractPolicy ?? "breakouts",
@@ -241,6 +247,13 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
       rows.push(stored);
       created.push(existing === undefined);
       activated.push(stored);
+      await recordResearchEvent(ctx, tx, {
+        workspaceId,
+        kind: "page_added",
+        pageId: stored.id,
+        actorId: actorUserId(actor),
+        data: { handle: stored.handle, platform: stored.platform, source: stored.source },
+      });
     }
     if (activated.length > 0) await hooks.onActivated?.(tx, activated, actor);
     return { rows, created };
@@ -411,7 +424,8 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
           }
           set.status = input.status;
           if (input.status === "active") {
-            set.source = "tracked";
+            if (current.source === "discovered") set.source = "manual";
+            if (current.addedBy === null) set.addedBy = actorUserId(actor);
             activated = current.status === "suggested" && current.lastListedAt === null;
           }
         }
@@ -448,13 +462,37 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
           .returning();
         if (updated === undefined) return null;
         if (activated) await hooks.onActivated?.(tx, [updated], actor);
+        const event = {
+          workspaceId: current.workspaceId,
+          pageId: id,
+          actorId: actorUserId(actor),
+        };
+        const words = { handle: current.handle, platform: current.platform };
+        if (set.status === "paused") {
+          await recordResearchEvent(ctx, tx, { ...event, kind: "page_paused", data: words });
+        } else if (set.status === "active" && current.status === "paused") {
+          await recordResearchEvent(ctx, tx, { ...event, kind: "page_resumed", data: words });
+        } else if (set.status === "active") {
+          await recordResearchEvent(ctx, tx, {
+            ...event,
+            kind: "page_added",
+            data: { ...words, source: updated.source },
+          });
+        }
+        if (input.refreshCadence !== undefined && input.refreshCadence !== current.refreshCadence) {
+          await recordResearchEvent(ctx, tx, {
+            ...event,
+            kind: "page_cadence_changed",
+            data: { ...words, from: current.refreshCadence, to: input.refreshCadence },
+          });
+        }
         await announce(tx, [id]);
         const [page] = await load(tx, [updated]);
         return page ?? null;
       });
     },
 
-    async remove(id, _actor) {
+    async remove(id, actor) {
       const found = await row(id);
       if (found === null) return false;
       await hooks.onRemoving?.(found);
@@ -467,6 +505,18 @@ export function createPagesService(ctx: ResearchContext, hooks: PagesHooks = {})
               .for("update")
           : [];
         if (current === undefined) return false;
+        const [posts] = await tx
+          .select({ total: count() })
+          .from(researchVideos)
+          .where(eq(researchVideos.accountId, id));
+        // Written before the delete: the event keeps the handle once the page is gone.
+        await recordResearchEvent(ctx, tx, {
+          workspaceId: current.workspaceId,
+          kind: "page_removed",
+          pageId: id,
+          actorId: actorUserId(actor),
+          data: { handle: current.handle, platform: current.platform, posts: posts?.total ?? 0 },
+        });
         await tx.delete(researchAccounts).where(eq(researchAccounts.id, id));
         await ctx.scheduleRecompute(tx, current.workspaceId);
         return true;

@@ -547,7 +547,7 @@ describe("starting a scan", () => {
     expect(account).toMatchObject({
       platform: "instagram",
       handle: "nasa",
-      source: "tracked",
+      source: "competitor",
       competitorId: nasa.id,
       followers: 98_000_000,
       medianViews: 9_000,

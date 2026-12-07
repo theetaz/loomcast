@@ -7,6 +7,7 @@ import type { Clock } from "../../lib/clock";
 import { afterCommit, type Executor } from "../../lib/db";
 import { conflict } from "../../lib/errors";
 import type { Logger } from "../../lib/logger";
+import type { FetchLike } from "../../lib/meta-graph";
 import type { AssetsService } from "../assets/service";
 import type { DiscoveryDeps, lookupInstagramAccount } from "../competitors/discovery";
 import type { JobHooks } from "../jobs/hooks";
@@ -43,6 +44,20 @@ export interface ResearchCoreDeps extends Omit<DiscoveryDeps, "vault" | "platfor
   executor?: ResearchExecutor | undefined;
   /** Business Discovery; tests pass a fake. */
   instagramLookup?: typeof lookupInstagramAccount | undefined;
+  /**
+   * Whether thumbnails and profile pictures are fetched and stored (`research.media`): on when
+   * object storage is configured. Off, posts show their extraction cover and pages their initials.
+   */
+  media?: boolean | undefined;
+  /** Fetches thumbnails and profile pictures from the platforms; tests pass a fake. */
+  fetch?: FetchLike | undefined;
+  /** Paces fetches to one host; tests pass one that does not wait. */
+  pause?: ((ms: number) => Promise<void>) | undefined;
+}
+
+/** What a listing hands the media work once it commits: the page and its picture's address. */
+export interface MediaHook {
+  afterListing(executor: Executor, pageId: string, avatarUrl: string | null): void;
 }
 
 /** The deps with defaults filled in, shared by the research services. */
@@ -66,6 +81,13 @@ export interface ResearchContext {
   workspace(executor: Executor, workspaceId: string): Promise<WorkspaceInfo | null>;
   /** Queues `research.recompute` for the workspace, debounced (no-op without a scheduler). */
   scheduleRecompute(executor: Executor, workspaceId: string): Promise<void>;
+  /**
+   * A one-hour URL of a stored image (a frame, a thumbnail, a profile picture), or null when it
+   * cannot be signed (no asset, no storage, not ready).
+   */
+  sign(assetId: string | null): Promise<string | null>;
+  /** Set by the core: fetches a listed page's thumbnails and picture after the listing commits. */
+  media: MediaHook | null;
 }
 
 export interface WorkspaceInfo {
@@ -122,6 +144,15 @@ export function createResearchContext(deps: ResearchCoreDeps): ResearchContext {
     clock: deps.clock,
     logger: deps.logger,
     live,
+    media: null,
+    async sign(assetId) {
+      if (assetId === null) return null;
+      try {
+        return (await deps.assets.url(assetId))?.url ?? null;
+      } catch {
+        return null;
+      }
+    },
     random: deps.random ?? Math.random,
     publish(executor, event) {
       afterCommit(executor, () => deps.bus.publish(event));

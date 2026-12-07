@@ -26,8 +26,10 @@ import { and, desc, eq, inArray, lt, or, type SQL } from "drizzle-orm";
 import { type Executor, type Transaction, transaction } from "../../lib/db";
 import { conflict, notFound, validationFailed } from "../../lib/errors";
 import { actorUserId, type StudioActor } from "../studio/actor";
-import { placeTask, researchLimits } from "./budget";
+import { localDay, placeTask, researchLimits } from "./budget";
 import { isId, type ResearchContext } from "./context";
+import { hasEventSince, recordResearchEvent } from "./events";
+import type { ListingPurpose } from "./listing";
 import { toResearchTasks } from "./mappers";
 import { listInstagramOfficially } from "./official";
 import type { PagesService } from "./pages";
@@ -58,6 +60,8 @@ export interface QueueTaskInput {
   createdBy: string | null;
   /** The Chat conversation that asked for it, stored on its job and told when it ends. */
   conversationId?: string | null;
+  /** Why a listing runs (`research_tasks.purpose`), for the activity feed and the refresh. */
+  purpose?: ListingPurpose | null;
 }
 
 /** Changes to a task as its job moves; `null` fields are cleared. */
@@ -241,7 +245,40 @@ export function createTasksService(
       .set({ jobId })
       .where(eq(researchTasks.id, task.id))
       .returning();
+    if (placement.deferred) {
+      await budgetHit(
+        tx,
+        task.workspaceId,
+        workspace.timeZone,
+        task.kind === "list" ? "listings" : "extractions",
+        task.kind === "list" ? limits.listingsPerDay : limits.extractionsPerDay,
+      );
+    }
     return updated ?? task;
+  }
+
+  /** Records that a daily cap was reached, once a local day per budget. */
+  async function budgetHit(
+    tx: Transaction,
+    workspaceId: string,
+    timeZone: string,
+    budget: "listings" | "extractions",
+    cap: number,
+  ) {
+    const day = localDay(clock.now(), timeZone);
+    const seen = await hasEventSince(
+      tx,
+      workspaceId,
+      "budget_hit",
+      day.start,
+      (data) => data.budget === budget,
+    );
+    if (seen) return;
+    await recordResearchEvent(ctx, tx, {
+      workspaceId,
+      kind: "budget_hit",
+      data: { budget, cap, resetsAt: day.end.toISOString() },
+    });
   }
 
   /** The server-side Instagram listing of a `list` task, after the task was committed. */
@@ -256,7 +293,10 @@ export function createTasksService(
     await transaction(db, async (tx) => {
       await update(tx, task, { status: "running", startedAt: clock.now() });
     });
-    const outcome = await listInstagramOfficially(ctx, page);
+    const outcome = await listInstagramOfficially(ctx, page, undefined, {
+      purpose: (task.purpose as ListingPurpose | null) ?? null,
+      taskId: task.id,
+    });
     await transaction(db, async (tx) => {
       const [current] = await tx
         .select()
@@ -305,6 +345,7 @@ export function createTasksService(
         videoId: post?.id ?? null,
         label: taskLabel(kind, page, post),
         args: input.args,
+        purpose: input.purpose ?? null,
         status: "queued",
         createdBy: input.createdBy,
         createdAt: clock.now(),
@@ -407,6 +448,7 @@ export function createTasksService(
           args: { scan: LISTING_SCAN_POSTS },
           interactive: true,
           createdBy,
+          purpose: "first",
         });
       }
     },
@@ -485,6 +527,21 @@ export function createTasksService(
           taskIds.length === 0
             ? []
             : await tx.select().from(researchTasks).where(inArray(researchTasks.id, taskIds));
+        const queuedCount = results.filter((result) => result.outcome === "queued").length;
+        const firstPost = posts[0];
+        if (queuedCount > 0 && firstPost !== undefined) {
+          await recordResearchEvent(ctx, tx, {
+            workspaceId: firstPost.workspaceId,
+            kind: "extraction_queued",
+            actorId: actorUserId(actor),
+            pageId: accountIds.length === 1 ? (accountIds[0] ?? null) : null,
+            postId:
+              queuedCount === 1
+                ? (results.find((r) => r.outcome === "queued")?.videoId ?? null)
+                : null,
+            data: { posts: queuedCount, depth: input.depth ?? "full" },
+          });
+        }
         const tasks = await mapped(tx, taskRows);
         const taskByVideo = new Map(tasks.map((task) => [task.postId, task]));
         return {

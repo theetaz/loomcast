@@ -115,7 +115,7 @@ export function createStudioResearch(
         platform,
         handle,
         profileUrl: researchProfileUrl(platform, handle),
-        source: "discovered",
+        source: "studio",
         status: "suggested",
         refreshCadence: "weekly",
         extractPolicy: "breakouts",

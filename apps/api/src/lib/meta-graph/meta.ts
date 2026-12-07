@@ -303,6 +303,8 @@ const BUSINESS_DISCOVERY_MEDIA_FIELDS = [
   "view_count",
   "timestamp",
   "permalink",
+  "media_url",
+  "thumbnail_url",
 ] as const;
 
 const countSchema = z.number().int().min(0).nullable().optional();
@@ -317,12 +319,15 @@ const DiscoveredMediaSchema = z.object({
   view_count: countSchema,
   timestamp: z.string().optional(),
   permalink: z.string().optional(),
+  media_url: z.string().optional(),
+  thumbnail_url: z.string().optional(),
 });
 
 const BusinessDiscoveryResponseSchema = z.object({
   business_discovery: z.object({
     username: z.string().optional(),
     name: z.string().optional(),
+    profile_picture_url: z.string().optional(),
     followers_count: countSchema,
     media_count: countSchema,
     media: z
@@ -351,11 +356,18 @@ export interface DiscoveredMedia {
   viewCount: number | null;
   timestamp: string | null;
   permalink: string | null;
+  /**
+   * The post's picture on Instagram's image host: the thumbnail of a video, else the image (the
+   * first of a carousel). An expiring address, downloaded once by research.
+   */
+  pictureUrl: string | null;
 }
 
 export interface BusinessDiscoveryResult {
   username: string | null;
   name: string | null;
+  /** The profile picture on Instagram's image host; an expiring address. */
+  profilePictureUrl: string | null;
   followersCount: number | null;
   mediaCount: number | null;
   /** The most recent posts, newest first, at most `maxPosts`. */
@@ -376,7 +388,7 @@ export function businessDiscoveryFields(
   const after = options.after === undefined ? "" : `.after(${options.after})`;
   return (
     `business_discovery.username(${handle})` +
-    `{username,name,followers_count,media_count,media.limit(${limit})${after}{${fields}}}`
+    `{username,name,profile_picture_url,followers_count,media_count,media.limit(${limit})${after}{${fields}}}`
   );
 }
 
@@ -408,6 +420,8 @@ function mediaOf(entry: unknown): DiscoveredMedia | null {
     viewCount: media.view_count ?? null,
     timestamp: media.timestamp ?? null,
     permalink: media.permalink ?? null,
+    pictureUrl:
+      media.thumbnail_url ?? (media.media_type === "VIDEO" ? null : (media.media_url ?? null)),
   };
 }
 
@@ -432,6 +446,7 @@ export async function businessDiscovery(
   const result: BusinessDiscoveryResult = {
     username: null,
     name: null,
+    profilePictureUrl: null,
     followersCount: null,
     mediaCount: null,
     media: [],
@@ -474,6 +489,7 @@ export async function businessDiscovery(
     if (step === 0) {
       result.username = account.username ?? null;
       result.name = account.name ?? null;
+      result.profilePictureUrl = account.profile_picture_url ?? null;
       result.followersCount = account.followers_count ?? null;
       result.mediaCount = account.media_count ?? null;
     }

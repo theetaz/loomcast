@@ -5,8 +5,10 @@ import {
   DropResearchFramesRequestSchema,
   ExtractResearchPostsRequestSchema,
   PutWorkspaceNicheRequestSchema,
+  ResearchEventsQuerySchema,
   ResearchLandscapeQuerySchema,
   ResearchPagesQuerySchema,
+  ResearchPostsPageQuerySchema,
   ResearchPostsQuerySchema,
   ResearchTasksQuerySchema,
   routes,
@@ -149,6 +151,22 @@ export function registerResearchRoutes(
     userStudioActor(c);
     const query = readQuery(c, ResearchPostsQuerySchema);
     const page = await research.posts.list(idParam(c, "workspaceId"), query);
+    if (page === null) throw workspaceNotFound();
+    return c.json(page, 200);
+  });
+
+  router.get(routes["research.posts.page"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchPostsPageQuerySchema);
+    const page = await research.posts.page(idParam(c, "workspaceId"), query);
+    if (page === null) throw workspaceNotFound();
+    return c.json(page, 200);
+  });
+
+  router.get(routes["research.events.list"].path, async (c) => {
+    userStudioActor(c);
+    const query = readQuery(c, ResearchEventsQuerySchema);
+    const page = await research.events(idParam(c, "workspaceId"), query);
     if (page === null) throw workspaceNotFound();
     return c.json(page, 200);
   });

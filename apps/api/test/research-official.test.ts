@@ -24,6 +24,7 @@ function media(id: string, overrides: Partial<DiscoveredMedia> = {}): Discovered
     viewCount: 2_000,
     timestamp: "2026-12-01T10:00:00+0000",
     permalink: `https://www.instagram.com/reel/C${id}/`,
+    pictureUrl: null,
     ...overrides,
   };
 }
@@ -67,6 +68,7 @@ describe("listing an Instagram page through the official API", () => {
       followersCount: 5_100_000,
       mediaCount: 21_000,
       viewCounts: true,
+      profilePictureUrl: null,
       media: [
         media("1"),
         media("2", { viewCount: 6_000 }),
@@ -120,6 +122,7 @@ describe("listing an Instagram page through the official API", () => {
       followersCount: 10,
       mediaCount: 1,
       viewCounts: false,
+      profilePictureUrl: null,
       media: [media("9", { viewCount: null })],
     };
     await h.research.listings.official(page.id);
@@ -174,6 +177,7 @@ describe("listing an Instagram page through the official API", () => {
       followersCount: 1,
       mediaCount: 1,
       viewCounts: true,
+      profilePictureUrl: null,
       media: [media("20")],
     };
     const page = await instagramPage("served.officially");

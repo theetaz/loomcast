@@ -261,7 +261,7 @@ describe("instagram syncs", () => {
     expect(tracked.sync).toEqual({ status: "synced", videos: 3, message: null });
     expect(tracked.account).toMatchObject({
       handle: "fireship",
-      source: "tracked",
+      source: "imported",
       displayName: "Fireship",
       followers: 4_000_000,
       medianViews: 3_000,
@@ -296,7 +296,7 @@ describe("instagram syncs", () => {
       handle: "devdaily",
     });
     expect(tiktok.sync.status).toBe("skipped");
-    expect(tiktok.account).toMatchObject({ platform: "tiktok", source: "tracked", videoCount: 0 });
+    expect(tiktok.account).toMatchObject({ platform: "tiktok", source: "imported", videoCount: 0 });
     expect((await research.syncAccount(tiktok.account.id))?.sync.status).toBe("skipped");
     expect(await research.syncAccount(randomUUID())).toBeNull();
 
@@ -309,7 +309,7 @@ describe("instagram syncs", () => {
       handle: "a_personal_account",
     });
     expect(personal.sync).toMatchObject({ status: "failed", videos: 0 });
-    expect(personal.account.source).toBe("tracked");
+    expect(personal.account.source).toBe("imported");
   });
 
   it("promotes a discovered account when it is tracked", async () => {
@@ -320,7 +320,7 @@ describe("instagram syncs", () => {
       handle: "cooldev",
       sync: false,
     });
-    expect(tracked.account).toMatchObject({ source: "tracked", videoCount: 1 });
+    expect(tracked.account).toMatchObject({ source: "imported", videoCount: 1 });
     expect(tracked.sync.status).toBe("skipped");
   });
 });

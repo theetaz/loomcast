@@ -35,11 +35,13 @@ export interface AccountWrite {
   notes?: string | null | undefined;
   competitorId?: string | null | undefined;
   lastSyncedAt?: Date | null | undefined;
+  /** The person who added it. */
+  addedBy?: string | null | undefined;
 }
 
 /**
  * Creates the account or updates it. Given values replace stored ones and missing ones are kept;
- * `tracked` wins over `discovered`, so tracking a discovered account promotes it.
+ * the first source stays, except that a `discovered` account takes the source it is followed by.
  */
 export async function upsertAccount(
   executor: Executor,
@@ -58,6 +60,7 @@ export async function upsertAccount(
       notes: input.notes ?? null,
       competitorId: input.competitorId ?? null,
       lastSyncedAt: input.lastSyncedAt ?? null,
+      addedBy: input.addedBy ?? null,
     })
     .onConflictDoUpdate({
       target: [researchAccounts.workspaceId, researchAccounts.platform, researchAccounts.handle],
@@ -67,7 +70,10 @@ export async function upsertAccount(
         notes: sql`coalesce(excluded.notes, ${researchAccounts.notes})`,
         competitorId: sql`coalesce(excluded.competitor_id, ${researchAccounts.competitorId})`,
         lastSyncedAt: sql`coalesce(excluded.last_synced_at, ${researchAccounts.lastSyncedAt})`,
-        source: sql`case when excluded.source = 'tracked' then 'tracked' else ${researchAccounts.source} end`,
+        // A source is kept for good, except that an account only discovered so far records how
+        // it was then followed on purpose.
+        source: sql`case when ${researchAccounts.source} = 'discovered' then excluded.source else ${researchAccounts.source} end`,
+        addedBy: sql`coalesce(${researchAccounts.addedBy}, excluded.added_by)`,
         updatedAt: new Date(),
       },
     })
@@ -103,6 +109,11 @@ export interface VideoWrite {
   saves?: number | null | undefined;
   isRepost?: boolean | undefined;
   postedAtApprox?: boolean | undefined;
+  /**
+   * The platform's address of the post's thumbnail, from a listing. Kept only until the
+   * `research.media` work stores the image; a post whose thumbnail is stored ignores it.
+   */
+  thumbnailUrl?: string | null | undefined;
 }
 
 export interface StoredVideo {
@@ -146,6 +157,28 @@ function merged(existing: ResearchVideoRow | undefined, video: VideoWrite) {
   };
 }
 
+/** Whether the write carries any count, so the numbers count as read now. */
+function readsMetrics(video: VideoWrite): boolean {
+  return METRICS.some((key) => video[key] !== undefined) || video.saves !== undefined;
+}
+
+/**
+ * The thumbnail fields of a write: a new address from a listing makes a post without a stored
+ * thumbnail `pending` again with fresh attempts (an expired address is replaced by the next
+ * listing's); a text post has none. Empty when nothing changes.
+ */
+function thumbnailFields(
+  existing: ResearchVideoRow | undefined,
+  video: VideoWrite,
+  kind: string | null,
+) {
+  if (existing?.thumbnailAssetId != null) return {};
+  if (kind === "text") return { thumbnailStatus: "unavailable" as const };
+  const url = video.thumbnailUrl ?? null;
+  if (url === null || url === existing?.thumbnailSourceUrl) return {};
+  return { thumbnailSourceUrl: url, thumbnailStatus: "pending" as const, thumbnailAttempts: 0 };
+}
+
 function metricsChanged(before: Metrics | undefined, after: Metrics): boolean {
   if (before === undefined) {
     return METRICS.some((key) => after[key] !== null);
@@ -163,6 +196,8 @@ export async function upsertVideos(
   executor: Executor,
   account: Pick<ResearchAccountRow, "id" | "workspaceId" | "platform">,
   videos: readonly VideoWrite[],
+  /** When the numbers were read (`metrics_at`); now by default. */
+  now: Date = new Date(),
 ): Promise<StoredVideo[]> {
   if (videos.length === 0) return [];
   const externalIds = [...new Set(videos.map((video) => video.externalId))];
@@ -182,7 +217,11 @@ export async function upsertVideos(
 
   for (const video of videos) {
     const existing = known.get(video.externalId);
-    const values = merged(existing, video);
+    const values = {
+      ...merged(existing, video),
+      ...(readsMetrics(video) ? { metricsAt: now } : {}),
+    };
+    Object.assign(values, thumbnailFields(existing, video, values.kind));
     const [row] = await executor
       .insert(researchVideos)
       .values({
@@ -285,6 +324,8 @@ export function discoveredVideos(media: readonly DiscoveredMedia[]): VideoWrite[
       views: item.viewCount,
       likes: item.likeCount,
       comments: item.commentsCount,
+      kind: item.mediaProductType === "REELS" ? "reel" : "video",
+      thumbnailUrl: item.pictureUrl,
     });
   }
   return [...videos.values()];
@@ -299,13 +340,15 @@ export interface InstagramDiscoveryWrite {
   followers: number | null;
   media: readonly DiscoveredMedia[];
   competitorId?: string | null | undefined;
+  /** How the account entered research: `imported` (the account tools) unless given. */
+  source?: ResearchAccountSource | undefined;
   /** When the official API answered. */
   syncedAt: Date;
 }
 
 /**
  * Stores an Instagram account and every video Business Discovery read of it, then recomputes the
- * account. The account becomes `tracked`, since someone asked for it. Returns the account as
+ * account. Someone asked for it, so a `discovered` account takes `source` (default `imported`). Returns the account as
  * recomputed and the videos stored.
  */
 export async function storeInstagramDiscovery(
@@ -315,7 +358,7 @@ export async function storeInstagramDiscovery(
   const account = await upsertAccount(executor, input.workspaceId, {
     platform: "instagram",
     handle: input.handle,
-    source: "tracked",
+    source: input.source ?? "imported",
     displayName: input.displayName?.slice(0, RESEARCH_LIMITS.displayName) ?? undefined,
     followers: input.followers ?? undefined,
     competitorId: input.competitorId ?? undefined,
