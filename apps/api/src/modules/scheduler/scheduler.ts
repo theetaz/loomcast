@@ -76,6 +76,7 @@ export const RECURRING_TASKS: Readonly<Partial<Record<ScheduledTaskKind, number>
   "research.refresh": RECURRING_TASK_INTERVAL_MS,
   "research.metrics": RESEARCH_METRICS_TICK_MS,
   "research.media": RESEARCH_MEDIA_TICK_MS,
+  "research.ideas": RECURRING_TASK_INTERVAL_MS,
   "research.thin_snapshots": WEEKLY_TASK_INTERVAL_MS,
 };
 

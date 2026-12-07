@@ -301,6 +301,13 @@ const EnvSchema = z
         .refine((value) => isAbsolute(value), { message: "Expected an absolute path" })
         .optional(),
     ),
+    /**
+     * A free Reddit app (app-only OAuth) for Research > Ideas. Reddit refuses most anonymous reads
+     * of its JSON listings; with both set, the ideas run reads subreddits through
+     * `oauth.reddit.com`. Never logged.
+     */
+    REDDIT_CLIENT_ID: optionalText,
+    REDDIT_CLIENT_SECRET: optionalText,
     ...PlatformsEnvShape,
     /** Base of the OAuth redirect URIs registered with the platforms. Defaults to `APP_ORIGIN`. */
     OAUTH_REDIRECT_BASE: z.preprocess(
@@ -364,6 +371,17 @@ export interface Config {
   backupDir: string | null;
   /** Sign-in providers and platform API hosts. Holds app secrets: never log it. */
   platforms: PlatformsConfig;
+  /**
+   * Research > Ideas sources. `reddit` is the app-only Reddit app, null (or absent) without one.
+   * Holds a secret: never log it.
+   */
+  ideas?: { reddit: RedditAppConfig | null };
+}
+
+/** A Reddit app read with app-only OAuth (`client_credentials`). */
+export interface RedditAppConfig {
+  clientId: string;
+  clientSecret: string;
 }
 
 /** A Meta app: Facebook Login for Business, Pages and Instagram. */
@@ -484,6 +502,12 @@ export function parseConfig(env: Record<string, string | undefined> = process.en
     },
     gitSha: values.LOOMCAST_GIT_SHA ?? null,
     backupDir: values.BACKUP_DIR ?? null,
+    ideas: {
+      reddit:
+        values.REDDIT_CLIENT_ID === undefined || values.REDDIT_CLIENT_SECRET === undefined
+          ? null
+          : { clientId: values.REDDIT_CLIENT_ID, clientSecret: values.REDDIT_CLIENT_SECRET },
+    },
     platforms: {
       ...platformsConfig(values),
       redirectBase: values.OAUTH_REDIRECT_BASE ?? values.APP_ORIGIN,

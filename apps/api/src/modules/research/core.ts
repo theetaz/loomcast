@@ -18,6 +18,7 @@ import {
 } from "./context";
 import { eventCaption, eventReason, listResearchEvents, recordResearchEvent } from "./events";
 import { createFramesService, type FramesService, type UsageService } from "./frames";
+import { createIdeasService, type IdeasService } from "./ideas/service";
 import { createIngestService, type IngestService } from "./ingest";
 import { createKnowledgeService, type KnowledgeService } from "./knowledge";
 import { researchLandscape } from "./landscape";
@@ -66,6 +67,8 @@ export interface ResearchCore {
   landscape(workspaceId: string, query?: { projectId?: string }): Promise<ResearchLandscape | null>;
   /** Studio analyses stored as research (the `tool.run` and `studio.review` hooks). */
   studio: StudioResearch;
+  /** Research > Ideas: the daily ranked ideas, their runs, settings and actions. */
+  ideas: IdeasService;
   /** The scheduled refresh (`research.refresh`) and the extraction policies after a listing. */
   refresh: Pick<RefreshService, "sweep" | "picks">;
   listings: {
@@ -189,6 +192,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     if (task.scanId !== null) await scans.advance(tx, task.scanId);
   };
   const studio = createStudioResearch(ctx, pages, posts);
+  const ideas = createIdeasService(ctx, deps.ideas);
   const refresh = createRefreshService(ctx, scans, tasks);
   scans.refreshPicks = refresh.picks;
   const afterListing = async (
@@ -264,6 +268,7 @@ export function createResearchCore(deps: ResearchCoreDeps): ResearchCore {
     scans,
     landscape: (workspaceId) => researchLandscape(ctx, workspaceId),
     studio,
+    ideas,
     refresh,
     listings,
     recompute,

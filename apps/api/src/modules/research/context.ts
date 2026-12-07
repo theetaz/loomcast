@@ -16,6 +16,7 @@ import type { KbService } from "../kb/service";
 import type { Scheduler } from "../scheduler/scheduler";
 import { OFFLINE_LIVE, type RunLive } from "../studio/live";
 import { createResearchExecutor, type ResearchExecutor } from "./executor";
+import type { IdeasDeps } from "./ideas/service";
 
 /**
  * What the research core needs. `ModuleDeps` has all of it; tests pass their own. `random` drives
@@ -53,6 +54,8 @@ export interface ResearchCoreDeps extends Omit<DiscoveryDeps, "vault" | "platfor
   fetch?: FetchLike | undefined;
   /** Paces fetches to one host; tests pass one that does not wait. */
   pause?: ((ms: number) => Promise<void>) | undefined;
+  /** The daily ideas' network (tests pass a fake fetch) and the Reddit app, if any. */
+  ideas?: IdeasDeps | undefined;
 }
 
 /** What a listing hands the media work once it commits: the page and its picture's address. */
