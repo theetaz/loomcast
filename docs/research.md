@@ -5,8 +5,8 @@ often, which posts break out, and how each extracted post was made. It replaces 
 (the Competitors routes are now a shim, see [below](#competitors)). Knowledge stays the place for
 written entries; the two meet in search.
 
-The web app shows it under **Plan → Research** with five tabs: Landscape, Pages, Posts, Patterns
-(phase 4) and Activity. Producer sessions and MCP clients reach the same data through the
+The web app shows it under **Plan → Research**, opening on [Ideas](#daily-ideas), with the tabs
+Ideas, Landscape, Pages, Posts, Patterns (phase 4) and Activity. Producer sessions and MCP clients reach the same data through the
 `research.*` tools ([mcp.md](mcp.md)).
 
 **Links, not videos.** No third-party video is ever stored by Loomcast. A studio Mac downloads a
@@ -252,6 +252,40 @@ group of `RESEARCH_EVENT_GROUPS` and its data schema to `RESEARCH_EVENT_DATA`
 transaction that made the change (`apps/api/src/modules/research/events.ts`); and word it in
 `eventText` (`apps/web/src/features/research/activity/event-words.ts`). An older web app shows a
 kind it does not know as a plain line, so the server can ship first.
+
+## Daily ideas
+
+Research > Ideas answers one question every day: what should the next breakout videos be. Each
+workspace with tracked pages gets one run a day (the hourly `research.ideas` sweep starts it at or
+after the workspace's local run hour, 06:00 by default), and "Run now" starts today's run again.
+A run reads two kinds of evidence, ranks them and keeps the best few (5 a day by default):
+
+- **Proven**: the tracked pages' posts of the last `windowDays` (30) that beat their page's median
+  by 3× are clustered by topic (tf-idf over words, word pairs and a small concept lexicon, with each
+  page's sign-off hashtags and own name removed). A topic is proven when `minPages` (2) creators
+  each beat their median by `outlierMin` (10×) with it; one handle on two platforms is one creator.
+- **Trending**: today's top threads of the workspace's subreddits (Reddit's public JSON, or
+  app-only OAuth when `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` are set, since Reddit refuses
+  most anonymous reads) and of Hacker News (Algolia), at most 48 hours old, scored by upvotes an
+  hour and comments. Requests carry a plain `Loomcast/1.0` User-Agent, run one at a time and stop
+  at the first rate limit.
+- **Both**: a trending topic that matches a proven one adds a quarter of its score.
+
+Every idea scores 0 to 100 and lists the reasons that add up to it (pages, views, best outlier,
+freshness, niche fit; or velocity, comments, threads, niche fit). The niche decides what is on
+topic: a niche phrase matches only as a phrase or a concept, exclusions drop a topic, and without
+a named niche a thread must name a science or engineering concept. The day keeps both kinds when
+both exist; a dismissed topic stays out for 30 days, a shortlisted one keeps its status on later
+days, and `daysTrending` counts the days in a row a topic was kept.
+
+The rules' ideas show at once. The ranked candidates then go to a studio Mac as
+`research.refine_ideas`: a read-only session without MCP joins candidates that are one topic,
+drops off-niche ones and writes each title and angle. The server scores the refined ideas again
+from their evidence, so a model never sets a number; a failed or missing refinement leaves the
+rules' ideas. "Start a Studio project" makes a project with the idea as its brief, its posts as
+link sources and a pinned "Idea evidence" document (role `research.idea`). Every change publishes
+`research.ideas.updated`, which an activity feed can list. Routes: `research.ideas.list`, `.run`,
+`.settings`, `.update` and `.toProject` ([api.md](api.md)).
 
 ## From research to work
 
