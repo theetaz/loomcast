@@ -16,6 +16,7 @@ import { NO_CAPACITY, OFFLINE_PRESENCE, type RunLive } from "./live";
 import { createNotesService, type NotesService } from "./notes";
 import { createPipelineService, type PipelineService } from "./pipeline";
 import { createProjectsService, type ProjectsService } from "./projects";
+import { createReviewsService, type ReviewsService } from "./reviews";
 import { createRunsService, type RunExecutor, type RunsService } from "./runs";
 import { createScriptsService, type ScriptsService } from "./scripts";
 import { createSourcesService, type SourcesService } from "./sources";
@@ -59,6 +60,8 @@ export interface StudioService {
   artifacts: ArtifactsService;
   notes: NotesService;
   comments: CommentsService;
+  /** Stage reviews: the owner approves a stage or asks for changes before the producer moves on. */
+  reviews: ReviewsService;
   items: ItemsService;
   /** Text artifacts written in the app or by agents, and script versions. */
   scripts: ScriptsService;
@@ -91,6 +94,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     artifacts: createArtifactsService(ctx),
     notes: createNotesService(ctx),
     comments: createCommentsService(ctx),
+    reviews: createReviewsService(ctx),
     items: createItemsService(ctx, projects.get),
     scripts: createScriptsService(ctx),
     library: createLibraryService(ctx, deps.content ?? null),

@@ -56,6 +56,8 @@ export * from "./studio/run";
 export * from "./studio/skill-draft";
 export * from "./studio/skill-ref";
 export * from "./studio/source";
+export * from "./studio/stage-review";
+export * from "./studio/storyboard";
 export * from "./studio/tools";
 export * from "./util/competitor-url";
 export * from "./util/reference-url";

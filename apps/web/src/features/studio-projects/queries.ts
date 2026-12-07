@@ -11,6 +11,7 @@ import {
   isActiveStudioRunStatus,
   type OffsetPage,
   type PageStudioProjectsQuery,
+  type RequestStudioReviewInput,
   type SetStudioPipelineRequest,
   type StudioArtifact,
   type StudioArtifactDetail,
@@ -20,6 +21,7 @@ import {
   type StudioProjectDetail,
   type StudioRun,
   type StudioRunSummary,
+  type StudioStageReview,
   type UpdateStudioArtifactRequest,
   type UpdateStudioNoteRequest,
   type UpdateStudioProjectRequest,
@@ -477,5 +479,61 @@ export function useSendToLibrary(projectId: string) {
       body: CreateStudioLibraryItemRequest;
     }) => api.request("studio.artifacts.toLibrary", { params: { id: artifactId }, body }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: studioKeys.detail(projectId) }),
+  });
+}
+
+/** A stage review as the server answered it, in its project's list (newest first). */
+export function storeReview(queryClient: QueryClient, review: StudioStageReview) {
+  patchDetail(queryClient, review.studioProjectId, (detail) => {
+    const others = detail.reviews.filter((entry) => entry.id !== review.id);
+    const reviews = [review, ...others].sort(
+      (a, b) => b.requestedAt.localeCompare(a.requestedAt) || b.round - a.round,
+    );
+    return { ...detail, reviews };
+  });
+}
+
+/**
+ * Approves a stage review or asks for changes (with a note). The project is read again: the
+ * stage moved to done, or back to active with the note.
+ */
+export function useDecideReview() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      decision,
+      note,
+    }: {
+      id: string;
+      decision: "approve" | "changes";
+      note?: string;
+    }) =>
+      decision === "approve"
+        ? api.request("studio.reviews.approve", {
+            params: { id },
+            body: note ? { note } : {},
+          })
+        : api.request("studio.reviews.requestChanges", {
+            params: { id },
+            body: { note: note ?? "" },
+          }),
+    onSuccess: (review) => {
+      storeReview(queryClient, review);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.detail(review.studioProjectId) });
+    },
+  });
+}
+
+/** Asks for a stage review from the app (the producer usually asks over MCP). */
+export function useRequestReview(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RequestStudioReviewInput) =>
+      api.request("studio.reviews.request", { params: { id: projectId }, body }),
+    onSuccess: (review) => {
+      storeReview(queryClient, review);
+      void queryClient.invalidateQueries({ queryKey: studioKeys.detail(projectId) });
+    },
   });
 }

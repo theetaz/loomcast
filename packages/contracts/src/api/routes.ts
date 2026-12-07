@@ -21,6 +21,7 @@ import { StudioProjectSchema } from "../studio/project";
 import { StudioRunSchema } from "../studio/run";
 import { SkillDraftSchema, SkillDraftSummarySchema } from "../studio/skill-draft";
 import { StudioSourceSchema } from "../studio/source";
+import { StudioStageReviewSchema } from "../studio/stage-review";
 import {
   AnalyticsOverviewQuerySchema,
   AnalyticsOverviewSchema,
@@ -210,6 +211,7 @@ import {
   WorkspaceSkillsSchema,
 } from "./skills";
 import {
+  ApproveStudioReviewRequestSchema,
   CreateStudioArtifactUploadRequestSchema,
   CreateStudioCommentRequestSchema,
   CreateStudioLibraryItemRequestSchema,
@@ -221,6 +223,8 @@ import {
   CreateStudioSourceRequestSchema,
   CreateStudioTextArtifactRequestSchema,
   PageStudioProjectsQuerySchema,
+  RequestStudioChangesRequestSchema,
+  RequestStudioReviewRequestSchema,
   SetStudioPipelineRequestSchema,
   StudioArtifactUploadSchema,
   StudioProjectDetailSchema,
@@ -1678,6 +1682,48 @@ export const routes = {
     auth: "session",
     params: IdParamsSchema,
     response: StudioCommentSchema,
+    status: 200,
+  }),
+  /** Every stage review of the project, newest first. */
+  "studio.reviews.list": route({
+    method: "GET",
+    path: "/api/studio/projects/:id/reviews",
+    auth: "session",
+    params: IdParamsSchema,
+    response: listSchema(StudioStageReviewSchema),
+    status: 200,
+  }),
+  /**
+   * Asks for a stage review. A stage with an open review has it asked again (200 with the same
+   * review); an artifact outside the project answers 400 validation_failed.
+   */
+  "studio.reviews.request": route({
+    method: "POST",
+    path: "/api/studio/projects/:id/reviews",
+    auth: "session",
+    params: IdParamsSchema,
+    body: RequestStudioReviewRequestSchema,
+    response: StudioStageReviewSchema,
+    status: 201,
+  }),
+  /** Approves an open review; a decided one answers 409 conflict (`review_decided`). */
+  "studio.reviews.approve": route({
+    method: "POST",
+    path: "/api/studio/reviews/:id/approve",
+    auth: "session",
+    params: IdParamsSchema,
+    body: ApproveStudioReviewRequestSchema,
+    response: StudioStageReviewSchema,
+    status: 200,
+  }),
+  /** Asks for changes on an open review (a note is required); a decided one answers 409. */
+  "studio.reviews.requestChanges": route({
+    method: "POST",
+    path: "/api/studio/reviews/:id/request-changes",
+    auth: "session",
+    params: IdParamsSchema,
+    body: RequestStudioChangesRequestSchema,
+    response: StudioStageReviewSchema,
     status: 200,
   }),
 

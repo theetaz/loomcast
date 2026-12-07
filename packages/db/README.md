@@ -285,6 +285,27 @@ Competitor research the MCP tools read and write (`research.*`), per workspace. 
 Counts are `bigint` and never negative (`*_counts_ck`). Deleting a workspace or an account deletes
 its videos and their snapshots.
 
+## Studio stage reviews
+
+`studio_reviews` holds the owner's gate between two production stages of a studio project: one row
+per round of a stage (`round` from 1, `studio_reviews_studio_project_id_stage_round_uq`). The API's
+`modules/studio/reviews.ts` is the only writer.
+
+- **One open round.** `studio_reviews_studio_project_id_stage_open_uq` allows one `requested` row
+  per project and stage. Asking again while it is open updates that row; a decision closes it and
+  the next request is the next round.
+- **Decisions.** `decided_at` is set exactly when the state is not `requested`
+  (`studio_reviews_decided_ck`), and `changes_requested` always has a `decision_note`
+  (`studio_reviews_note_ck`).
+- `stage` is a `PROGRESS_STEPS` key (`studio_reviews_stage_ck`). `artifact_ids` lists at most
+  `STUDIO_LIMITS.reviewArtifacts` artifacts of the project, checked by the API; a deleted artifact
+  simply stops resolving.
+- Who asked is `requested_by_user` and, for an agent, `requested_by_token`; `decided_by` is always
+  a person. Deleting the project deletes its reviews.
+
+The partial index compares `requested`, a value `studio_review_state` is created with, so a later
+migration that adds a value must not use it in the same batch.
+
 ## Knowledge-base search
 
 `kb_entries.search` is a stored generated `tsvector`: title (weight A), tags (B), body (C) and

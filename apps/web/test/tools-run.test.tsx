@@ -79,6 +79,7 @@ function studioRoutes(workspaceId: string) {
         artifacts: [],
         notes: [],
         comments: [],
+        reviews: [],
         items: [],
       });
     }),

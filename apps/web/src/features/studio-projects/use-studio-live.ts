@@ -1,7 +1,7 @@
 import { isActiveStudioRunStatus } from "@loomcast/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLiveEvent, useLiveReconnect } from "@/lib/live";
-import { runOnCards, storeProject, storeRun, studioKeys } from "./queries";
+import { runOnCards, storeProject, storeReview, storeRun, studioKeys } from "./queries";
 
 /**
  * Keeps the studio caches current with `studio.*` events from any writer: the web app, Chat, MCP
@@ -30,6 +30,11 @@ export function useStudioLive() {
   useLiveEvent("studio.artifact.changed", (event) => {
     refetch(event);
     void queryClient.invalidateQueries({ queryKey: studioKeys.artifact(event.payload.artifactId) });
+  });
+  // A review asked for or decided: shown at once, and the project read again for its stages.
+  useLiveEvent("studio.review.updated", ({ payload: { review } }) => {
+    storeReview(queryClient, review);
+    void queryClient.invalidateQueries({ queryKey: studioKeys.detail(review.studioProjectId) });
   });
   // Events may have been missed while the stream was down.
   useLiveReconnect(() => void queryClient.invalidateQueries({ queryKey: studioKeys.all }));

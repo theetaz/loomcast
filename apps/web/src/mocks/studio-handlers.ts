@@ -1,5 +1,6 @@
 import {
   type ApiError,
+  ApproveStudioReviewRequestSchema,
   type AssetDetail,
   CreateStudioArtifactUploadRequestSchema,
   CreateStudioCommentRequestSchema,
@@ -13,6 +14,10 @@ import {
   isActiveStudioRunStatus,
   PageStudioProjectsQuerySchema,
   PROGRESS_STEPS,
+  type ProgressStepKey,
+  type ProgressStepStatus,
+  RequestStudioChangesRequestSchema,
+  RequestStudioReviewRequestSchema,
   routes,
   SetStudioPipelineRequestSchema,
   type StudioArtifactDetail,
@@ -23,6 +28,7 @@ import {
   type StudioProjectSort,
   type StudioRun,
   type StudioSource,
+  type StudioStageReview,
   studioPipelineStage,
   toolRegistry,
   UpdateStudioArtifactRequestSchema,
@@ -36,6 +42,7 @@ import {
   type MockStudio,
   mockStudioRun,
   studioProjectDetail,
+  studioReviewDemo,
   studioSeed,
   toStudioRunSummary,
   withoutText,
@@ -108,7 +115,13 @@ export function seedStudio(db: MockDb, studio: MockStudio): MockStudio {
 /** Mock mode: the fixture projects in the first workspace. */
 export function seedStudioDemo(db: MockDb, now = Date.now()) {
   const workspace = db.workspaces[0];
-  if (workspace) seedStudio(db, studioSeed(workspace.id, now));
+  if (!workspace) return;
+  const studio = studioSeed(workspace.id, now);
+  // The tunnel project waits for the owner's review of its script and storyboard.
+  const demo = studioReviewDemo(now);
+  studio.artifacts.push(demo.storyboard);
+  studio.reviews = demo.reviews;
+  seedStudio(db, studio);
 }
 
 /** A project's counts and newest active run, from the rows as they are now. */
@@ -281,6 +294,28 @@ export function createStudioHandlers(db: MockDb) {
   const findProject = (id: unknown) => studio().projects.find((project) => project.id === id);
   /** The run each `clientRequestId` made. */
   const clientRequests = new Map<string, string>();
+  /** A review moves its stage, as the API does, unless a progress report sets the stage. */
+  const moveStage = (
+    projectId: string,
+    key: ProgressStepKey,
+    status: ProgressStepStatus,
+    note?: string,
+  ) =>
+    touchStudioProject(db, projectId, (current) => {
+      const now = new Date().toISOString();
+      const pipeline = current.pipeline.map((stage) => {
+        if (stage.key !== key) return stage;
+        const next = { ...stage, ...(note === undefined ? {} : { note }) };
+        if (stage.statusSource === "reported" || stage.status === status) return next;
+        return {
+          ...next,
+          status,
+          startedAt: stage.startedAt ?? now,
+          finishedAt: status === "done" ? now : null,
+        };
+      });
+      return { ...current, pipeline, ...studioPipelineStage(pipeline) };
+    });
 
   return [
     http.get(path("studio.projects.page"), ({ params, request }) => {
@@ -854,6 +889,109 @@ export function createStudioHandlers(db: MockDb) {
           touchStudioProject(db, project.id);
           changed("studio.comment.changed", project);
           return HttpResponse.json(comment);
+        },
+      ),
+    ),
+
+    http.get(path("studio.reviews.list"), ({ params }) => {
+      if (!db.signedIn) return unauthorized();
+      const detail = studioProjectDetail(studio(), String(params.id));
+      if (!detail) return projectNotFound();
+      return HttpResponse.json({ items: detail.reviews });
+    }),
+
+    http.post(path("studio.reviews.request"), async ({ params, request }) => {
+      if (!db.signedIn) return unauthorized();
+      const project = findProject(params.id);
+      if (!project) return projectNotFound();
+      if (project.status === "archived") return archivedProject();
+      const parsed = RequestStudioReviewRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) return invalid(parsed.error);
+      const { stage, summary, artifactIds } = parsed.data;
+      const rows = studio();
+      const known = new Set(
+        rows.artifacts
+          .filter((artifact) => artifact.studioProjectId === project.id)
+          .map((artifact) => artifact.id),
+      );
+      if (artifactIds.some((artifactId) => !known.has(artifactId))) {
+        return apiError(400, "validation_failed", "No artifact with that id in this project");
+      }
+      rows.reviews ??= [];
+      const mine = rows.reviews.filter(
+        (review) => review.studioProjectId === project.id && review.stage === stage,
+      );
+      const open = mine.find((review) => review.state === "requested");
+      const review: StudioStageReview = {
+        ...(open ?? {
+          id: mockId(),
+          studioProjectId: project.id,
+          stage,
+          round: Math.max(0, ...mine.map((entry) => entry.round)) + 1,
+          state: "requested",
+          decidedBy: null,
+          decidedAt: null,
+          decisionNote: null,
+        }),
+        summary,
+        artifactIds,
+        requestedBy: me(),
+        requestedAt: new Date().toISOString(),
+      };
+      rows.reviews = [review, ...rows.reviews.filter((entry) => entry.id !== review.id)];
+      moveStage(project.id, stage, "active");
+      publish(db, {
+        type: "studio.review.updated",
+        payload: { workspaceId: project.workspaceId, review },
+      });
+      return HttpResponse.json(review, { status: open ? 200 : 201 });
+    }),
+
+    ...(["approve", "changes"] as const).map((decision) =>
+      http.post(
+        path(decision === "approve" ? "studio.reviews.approve" : "studio.reviews.requestChanges"),
+        async ({ params, request }) => {
+          if (!db.signedIn) return unauthorized();
+          const rows = studio();
+          const current = rows.reviews?.find((entry) => entry.id === params.id);
+          const project = current && findProject(current.studioProjectId);
+          if (!current || !project) return apiError(404, "not_found", "No review has that id.");
+          if (project.status === "archived") return archivedProject();
+          const body = await request.json().catch(() => null);
+          const parsed =
+            decision === "approve"
+              ? ApproveStudioReviewRequestSchema.safeParse(body)
+              : RequestStudioChangesRequestSchema.safeParse(body);
+          if (!parsed.success) return invalid(parsed.error);
+          if (current.state !== "requested") {
+            return apiError(409, "conflict", "This review was already decided.", {
+              reason: "review_decided",
+            });
+          }
+          const note = parsed.data.note || null;
+          const review: StudioStageReview = {
+            ...current,
+            state: decision === "approve" ? "approved" : "changes_requested",
+            decidedBy: me(),
+            decidedAt: new Date().toISOString(),
+            decisionNote: note,
+          };
+          rows.reviews = (rows.reviews ?? []).map((entry) =>
+            entry.id === review.id ? review : entry,
+          );
+          moveStage(
+            project.id,
+            review.stage,
+            decision === "approve" ? "done" : "active",
+            decision === "approve" ? undefined : (note ?? undefined),
+          );
+          publish(db, {
+            type: "studio.review.updated",
+            payload: { workspaceId: project.workspaceId, review },
+          });
+          return HttpResponse.json(review);
         },
       ),
     ),

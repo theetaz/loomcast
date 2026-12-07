@@ -13,6 +13,7 @@ import {
   type StudioRunSummary,
   type StudioSource,
   type StudioStage,
+  type StudioStageReview,
   studioPipelineStage,
 } from "@loomcast/contracts";
 
@@ -29,6 +30,8 @@ export interface MockStudio {
   artifacts: StudioArtifactDetail[];
   notes: StudioNote[];
   comments: StudioComment[];
+  /** Stage reviews; none unless a test or the demo adds them. */
+  reviews?: StudioStageReview[];
   /** The last log lines of each run, by run id, for "Details". */
   runLogs: Record<string, string[]>;
 }
@@ -773,5 +776,93 @@ export function studioProjectDetail(
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.position - b.position),
     notes: mine(studio.notes),
     comments: mine(studio.comments).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    reviews: mine(studio.reviews ?? []).sort(
+      (a, b) => b.requestedAt.localeCompare(a.requestedAt) || b.round - a.round,
+    ),
+  };
+}
+
+/**
+ * The demo's stage review: the tunnel project's script waits for the owner, with a storyboard of
+ * its beats (stills from the decode frames) and an earlier round that asked for changes.
+ */
+export function studioReviewDemo(now: number): {
+  storyboard: StudioArtifactDetail;
+  reviews: StudioStageReview[];
+} {
+  const id = STUDIO_MOCK_IDS;
+  const frame = (index: number) => hexId("e6829304-b5c6-47e8-93f4-", index);
+  const storyboardId = "a24e5f60-7182-43a4-9fb0-2b3c4d5e6f10";
+  const lines = [
+    ["Do you know how a hole becomes a tunnel?", "HOLE → TUNNEL", "Finished tunnel, lights on"],
+    ["If you dig a hole sideways, you have a cave.", "A CAVE", "Shovel bites into a hillside"],
+    ["But the roof falls in.", "", "Cave roof collapses in dust"],
+    ["So you hold it up with a steel ring.", "STEEL RING", "Ring slides in behind the face"],
+    ["Now it holds, but digging by hand is slow.", "TOO SLOW", "Time-lapse of one man digging"],
+    ["So you add a spinning cutter head.", "CUTTER HEAD", "Cutter head spins up, sparks"],
+  ];
+  const beats = lines.map(([vo, caption, shot], index) => ({
+    id: `b${index + 1}`,
+    t0: index * 5,
+    t1: index * 5 + (index === 0 ? 3.5 : 5),
+    vo,
+    caption,
+    shot,
+    camera: index % 2 === 0 ? "Low angle, 24mm, slow push in" : "Side cutaway, 50mm, locked off",
+    environment: index === 0 ? "Finished tunnel, sodium lights" : "Hillside at noon, dusty",
+    fx: index === 2 ? "Rumble, debris hits" : "Dirt thud",
+    ...(index < 2 ? { refImageArtifactId: frame(index + 1) } : {}),
+    ...(index % 2 === 0 ? { sketchImageArtifactId: frame(2) } : {}),
+  }));
+  const text = JSON.stringify(
+    { version: 1, title: "Tunnel boring, beat by beat", aspect: "9:16", beats },
+    null,
+    2,
+  );
+  const storyboard = artifact({
+    id: storyboardId,
+    studioProjectId: id.tunnel,
+    kind: "data",
+    role: "storyboard",
+    title: "Storyboard v2",
+    text,
+    origin: "agent",
+    createdBy: CLAUDE,
+    createdAt: minutesAgo(12, now),
+  });
+  const base = {
+    studioProjectId: id.tunnel,
+    stage: "script" as const,
+    requestedBy: CLAUDE,
+  };
+  return {
+    storyboard,
+    reviews: [
+      {
+        ...base,
+        id: "b35f6071-8293-44b5-a0c1-3c4d5e6f7a02",
+        round: 2,
+        state: "requested",
+        summary:
+          "Script v2 and the storyboard. The hook is now the question over the finished tunnel.\n\n- **Check:** is beat 3 (the collapse) clear without a caption?\n- Six beats, 28 s.",
+        artifactIds: [hexId("e6829304-b5c6-47e8-93f4-", 0x101), storyboardId],
+        requestedAt: minutesAgo(10, now),
+        decidedBy: null,
+        decidedAt: null,
+        decisionNote: null,
+      },
+      {
+        ...base,
+        id: "b35f6071-8293-44b5-a0c1-3c4d5e6f7a01",
+        round: 1,
+        state: "changes_requested",
+        summary: "Script v1 and a first storyboard.",
+        artifactIds: [storyboardId],
+        requestedAt: minutesAgo(90, now),
+        decidedBy: OWNER,
+        decidedAt: minutesAgo(60, now),
+        decisionNote: "The hook is too slow; open on the finished tunnel.",
+      },
+    ],
   };
 }

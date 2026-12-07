@@ -23,6 +23,7 @@ import {
   skillDraft,
   skillVersion,
   studioProject,
+  studioReview,
   studioRun,
   versionSummary,
   workspace,
@@ -169,6 +170,10 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
   "studio.comment.changed": {
     type: "studio.comment.changed",
     payload: { workspaceId: ids.workspace, studioProjectId: ids.studioProject },
+  },
+  "studio.review.updated": {
+    type: "studio.review.updated",
+    payload: { workspaceId: ids.workspace, review: studioReview },
   },
   "devices.capacity.changed": {
     type: "devices.capacity.changed",

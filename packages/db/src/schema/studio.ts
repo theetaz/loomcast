@@ -41,6 +41,7 @@ import {
   studioCreatedVia,
   studioProjectStatus,
   studioRequestedVia,
+  studioReviewState,
   studioRunExecutor,
   studioRunKind,
   studioRunStatus,
@@ -430,6 +431,65 @@ export const skillDrafts = pgTable(
   ],
 );
 
+/**
+ * A stage review: the producer (or a person) asks the owner to look at a stage's work before
+ * moving on, and a person approves it or asks for changes. A stage keeps every round, numbered
+ * from 1 (`round`); at most one round per stage is open (`requested`) at a time, and asking again
+ * while it is open updates it in place. `artifact_ids` are artifacts of the same project, checked
+ * by the API (an artifact deleted later simply stops resolving).
+ */
+export const studioReviews = pgTable(
+  "studio_reviews",
+  {
+    id: uuidPrimaryKey(),
+    studioProjectId: uuid("studio_project_id")
+      .notNull()
+      .references(() => studioProjects.id, { onDelete: "cascade" }),
+    stage: text("stage").notNull(),
+    round: integer("round").notNull(),
+    state: studioReviewState("state").notNull().default("requested"),
+    summary: text("summary").notNull(),
+    artifactIds: uuid("artifact_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    requestedByUser: uuid("requested_by_user").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    requestedByToken: uuid("requested_by_token").references(() => apiTokens.id, {
+      onDelete: "set null",
+    }),
+    requestedAt: timestamptz("requested_at").notNull().defaultNow(),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamptz("decided_at"),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("studio_reviews_studio_project_id_stage_round_uq").on(
+      t.studioProjectId,
+      t.stage,
+      t.round,
+    ),
+    // `requested` is a value the type is created with, so the predicate may compare it.
+    uniqueIndex("studio_reviews_studio_project_id_stage_open_uq")
+      .on(t.studioProjectId, t.stage)
+      .where(sql`${t.state} = 'requested'`),
+    check("studio_reviews_stage_ck", sql`${t.stage} in (${inList(PROGRESS_STEPS)})`),
+    check("studio_reviews_round_ck", sql`${t.round} >= 1`),
+    check(
+      "studio_reviews_summary_ck",
+      sql`length(${t.summary}) between 1 and ${sql.raw(String(STUDIO_LIMITS.reviewSummary))}`,
+    ),
+    check(
+      "studio_reviews_artifact_ids_ck",
+      sql`cardinality(${t.artifactIds}) <= ${sql.raw(String(STUDIO_LIMITS.reviewArtifacts))}`,
+    ),
+    check("studio_reviews_decided_ck", sql`(${t.state} = 'requested') = (${t.decidedAt} is null)`),
+    check(
+      "studio_reviews_note_ck",
+      sql`(${t.state} <> 'changes_requested' or ${t.decisionNote} is not null) and (${t.decisionNote} is null or length(${t.decisionNote}) between 1 and ${sql.raw(String(STUDIO_LIMITS.reviewNote))})`,
+    ),
+  ],
+);
+
 export type StudioProjectRow = typeof studioProjects.$inferSelect;
 export type NewStudioProjectRow = typeof studioProjects.$inferInsert;
 export type StudioProjectItemRow = typeof studioProjectItems.$inferSelect;
@@ -445,3 +505,5 @@ export type StudioCommentRow = typeof studioComments.$inferSelect;
 export type NewStudioCommentRow = typeof studioComments.$inferInsert;
 export type SkillDraftRow = typeof skillDrafts.$inferSelect;
 export type NewSkillDraftRow = typeof skillDrafts.$inferInsert;
+export type StudioReviewRow = typeof studioReviews.$inferSelect;
+export type NewStudioReviewRow = typeof studioReviews.$inferInsert;

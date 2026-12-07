@@ -3,8 +3,9 @@
 A studio project (Studio > Projects) holds one production: its sources, the tool runs on them, what
 they produced, notes and comments. This page describes how a **tool run** works: who may start
 one, where `cm` runs, how progress and outputs come back, and what can go wrong. Later sections
-cover the eye review, skill runs, script versions, Send to Library and skill drafts. The studio agent's
-side is in [the agent's README](../apps/studio-agent/README.md#studio-tools); the MCP tools are
+cover the eye review, skill runs, script versions, Send to Library, skill drafts, stage reviews and
+storyboards. The studio agent's side is in
+[the agent's README](../apps/studio-agent/README.md#studio-tools); the MCP tools are
 listed in the [MCP reference](mcp.md).
 
 ## The decision
@@ -325,6 +326,86 @@ A skill drafted from a project (Studio > Skills > Drafts, `skillDrafts.*`,
    becomes `published` and names the version. Published skills are global.
 
 Every change publishes `skill_draft.updated` with the draft as listed.
+
+## Stage reviews
+
+A producer working stage by stage (an outside agent such as the studio agent's producer session,
+or a person) can stop for the owner's decision before it moves on: analysis, then the script and
+storyboard, then *the owner approves*, then voiceover, visuals and render. The rows are
+`studio_reviews` (`apps/api/src/modules/studio/reviews.ts`); each stage keeps every round.
+
+| Field | Meaning |
+|---|---|
+| `stage` | The `PROGRESS_STEPS` key under review; no new stage is added |
+| `round` | 1 for the stage's first review, then one more after each decision |
+| `state` | `requested`, `approved` or `changes_requested` |
+| `summary` | Markdown from whoever asked: what was made and what to look at |
+| `artifactIds` | The project's artifacts to review, in order (at most 50) |
+| `requestedBy`, `requestedAt` | Who asked (a person, or an agent under its token's name) and when |
+| `decidedBy`, `decidedAt`, `decisionNote` | The person who decided, when, and why (always set for changes) |
+
+- **Asking** (`POST /api/studio/projects/:id/reviews`, MCP `studio.request_review`) sets the stage
+  `active`. A stage has at most one open round: asking again while it is open replaces its summary,
+  artifacts and asker (`200`); after a decision the next ask is a new round (`201`). An artifact
+  outside the project is `400`, an archived project `409`.
+- **Approving** (`POST /api/studio/reviews/:id/approve`, optional `note`) sets the stage `done`.
+  **Asking for changes** (`POST /api/studio/reviews/:id/request-changes`, `note` required) sets it
+  `active` again with the note as the stage's note. Only a signed-in person decides; a decided
+  round answers `409` (`review_decided`). A stage whose status comes from a progress report keeps
+  its reported status either way.
+- **Reading.** `GET /api/studio/projects/:id/reviews` and the project detail's `reviews` list every
+  round, newest first. `studio.get_review {studioProjectId, stage, waitSeconds}` answers the
+  stage's newest round and the comments made since it was first asked for, on the stage or on its
+  artifacts, and holds its answer until a person decides or `waitSeconds` (at most 50) pass. It
+  listens for `studio.review.updated` before it reads, as `studio.get_run` does.
+- **Live.** Every ask and decision publishes `studio.review.updated` with the review, then
+  `studio.project.updated`.
+
+In the web app, a stage whose newest round is open wears an amber eye and ring on the stage strip
+("Needs your review"), its popover shows the newest round, and the Workspace tab opens with a
+review card per waiting stage: the summary, the outputs to open (a storyboard opens large), Approve,
+Request changes with a required note, and the stage's earlier rounds.
+
+## Storyboards
+
+A storyboard is a `data` artifact with the role `storyboard` (or `storyboard.<name>`) whose text is
+JSON (`StudioStoryboardSchema` in `packages/contracts/src/studio/storyboard.ts`):
+
+```json
+{
+  "version": 1,
+  "title": "How a hole becomes a tunnel",
+  "aspect": "9:16",
+  "totalSeconds": 62,
+  "beats": [
+    {
+      "id": "b1", "t0": 0, "t1": 4.5,
+      "vo": "If you dig a hole sideways, you have a cave.",
+      "caption": "A CAVE",
+      "shot": "Shovel bites into a hillside",
+      "camera": "Low angle, 24mm, slow push in",
+      "environment": "Dusty hill at noon",
+      "fx": "Dirt thud",
+      "refImageArtifactId": "<an image artifact: a frame of the reference video>",
+      "sketchImageArtifactId": "<an image artifact: our previs still>",
+      "notes": "Optional"
+    }
+  ]
+}
+```
+
+The app reads it leniently: unknown fields are ignored, text fields may be left out, `aspect`
+defaults to `9:16` and `totalSeconds` to the end of the last beat. Each beat needs `id`, `t0` and
+`t1` (`t1` not before `t0`), and there are 1 to 200 beats. Text that does not parse falls back to
+the JSON tree. The stills are other image artifacts of the same project, loaded by id like any
+image artifact; upload them first with `studio.add_artifact`.
+
+The viewer draws a compact timeline (each beat as wide as it is long; a click brings its card into
+view) and a grid of beat cards: the reference frame and our sketch side by side at the storyboard's
+shape, the time range, the voiceover line, the on-screen text, the shot, camera, environment and
+effects. The grid follows its container: one column on a phone, up to four in the large view, with
+the cards of a row stretched to the tallest. A storyboard opens from the Outputs card (with an
+"Open storyboard" button for the large view) and from a review card that lists it.
 
 ## Failures
 

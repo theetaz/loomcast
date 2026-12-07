@@ -20,6 +20,7 @@ import type {
   StudioArtifact,
   StudioProject,
   StudioRun,
+  StudioStageReview,
   VoiceAlignment,
   Workspace,
 } from "../src";
@@ -449,6 +450,21 @@ export const studioArtifact: StudioArtifact = {
   position: 0,
   createdBy: { kind: "system", userId: null, label: "Studio agent" },
   createdAt: at,
+};
+
+export const studioReview: StudioStageReview = {
+  id: "f9a0b1c2-d3e4-4f56-87a8-d9e0f1a2b3c4",
+  studioProjectId: ids.studioProject,
+  stage: "script",
+  round: 1,
+  state: "requested",
+  summary: "Script v3 and the storyboard. **Check the hook.**",
+  artifactIds: [ids.studioArtifact],
+  requestedBy: { kind: "agent", userId: ids.user, label: "Claude Code" },
+  requestedAt: at,
+  decidedBy: null,
+  decidedAt: null,
+  decisionNote: null,
 };
 
 export const skillDraft: SkillDraft = {

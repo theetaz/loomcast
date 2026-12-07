@@ -22,6 +22,12 @@ export const STUDIO_LIMITS = {
   stageNote: 500,
   stageError: 1_000,
   localPath: 300,
+  /** What a stage review asks the owner to look at, markdown. */
+  reviewSummary: 20_000,
+  /** The note of a review's decision. */
+  reviewNote: 4_000,
+  /** Artifacts one stage review lists. */
+  reviewArtifacts: 50,
   search: 200,
   /** Queued or running runs of one project. */
   activeRunsPerProject: 5,

@@ -1,4 +1,5 @@
 import {
+  ApproveStudioReviewRequestSchema,
   CreateStudioArtifactUploadRequestSchema,
   CreateStudioCommentRequestSchema,
   CreateStudioLibraryItemRequestSchema,
@@ -9,6 +10,8 @@ import {
   CreateStudioSourceRequestSchema,
   CreateStudioTextArtifactRequestSchema,
   PageStudioProjectsQuerySchema,
+  RequestStudioChangesRequestSchema,
+  RequestStudioReviewRequestSchema,
   routes,
   SetStudioPipelineRequestSchema,
   UpdateStudioArtifactRequestSchema,
@@ -58,6 +61,7 @@ export {
   writableProject,
 } from "./projects";
 export { mergeReported, reportedSteps } from "./reported";
+export { type RequestedReview, type ReviewsService, reviewNotFound } from "./reviews";
 export type {
   CreateRunInput,
   RecordRunInput,
@@ -278,6 +282,32 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
 
   router.post(routes["studio.comments.reopen"].path, async (c) => {
     return c.json(await studio.comments.reopen(idParam(c), userStudioActor(c)), 200);
+  });
+
+  router.get(routes["studio.reviews.list"].path, async (c) => {
+    userStudioActor(c);
+    const reviews = await studio.reviews.list(idParam(c));
+    if (reviews === null) throw projectNotFound();
+    return c.json({ items: reviews }, 200);
+  });
+
+  router.post(routes["studio.reviews.request"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, RequestStudioReviewRequestSchema);
+    const { review, created } = await studio.reviews.request(idParam(c), input, actor);
+    return c.json(review, created ? 201 : 200);
+  });
+
+  router.post(routes["studio.reviews.approve"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, ApproveStudioReviewRequestSchema);
+    return c.json(await studio.reviews.approve(idParam(c), input, actor), 200);
+  });
+
+  router.post(routes["studio.reviews.requestChanges"].path, async (c) => {
+    const actor = userStudioActor(c);
+    const input = await readJson(c, RequestStudioChangesRequestSchema);
+    return c.json(await studio.reviews.requestChanges(idParam(c), input, actor), 200);
   });
 
   // A linked item's new progress report changes the project's stages.

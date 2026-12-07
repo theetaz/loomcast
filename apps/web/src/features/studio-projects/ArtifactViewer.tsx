@@ -1,4 +1,4 @@
-import type { StudioArtifact } from "@loomcast/contracts";
+import { isStoryboardArtifact, type StudioArtifact } from "@loomcast/contracts";
 import { Button, ButtonLabel } from "@loomcast/ui/components/button";
 import {
   Dialog,
@@ -17,14 +17,16 @@ import { ReelPlayer } from "@/features/player/ReelPlayer";
 import { errorMessage } from "@/lib/api";
 import { formatBytes } from "./format";
 import { artifactQueryOptions } from "./queries";
+import { StoryboardArtifact } from "./StoryboardView";
 
 /** The viewer's least height, so the card doesn't jump while an artifact loads. */
 const VIEWER_MIN = "min-h-64";
 
 /**
- * One artifact, drawn by its kind: markdown (third-party text stays text), a JSON tree, an image
- * with a full-size view, an audio bar, the reel player, or a file to download. `images` are the
- * run's images, which the full-size view steps through with the arrow keys.
+ * One artifact, drawn by its kind: markdown (third-party text stays text), a JSON tree (a
+ * storyboard as its beats), an image with a full-size view, an audio bar, the reel player, or a
+ * file to download. `images` are the run's images, which the full-size view steps through with
+ * the arrow keys.
  */
 export function ArtifactViewer({
   artifact,
@@ -73,7 +75,14 @@ function TextArtifact({ artifact }: { artifact: StudioArtifact }) {
     );
   }
   const text = query.data.text ?? "";
-  if (artifact.kind === "data") return <DataArtifact text={text} />;
+  if (artifact.kind === "data") {
+    // A storyboard draws as one; anything that does not parse stays a JSON tree.
+    return isStoryboardArtifact(artifact) ? (
+      <StoryboardArtifact artifact={artifact} text={text} fallback={<DataArtifact text={text} />} />
+    ) : (
+      <DataArtifact text={text} />
+    );
+  }
   return (
     <ScrollArea viewportClassName="max-h-[32rem]" className={VIEWER_MIN}>
       <Markdown text={text} />
