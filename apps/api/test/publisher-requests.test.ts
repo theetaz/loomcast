@@ -193,8 +193,10 @@ describe("request builders", () => {
 
   it("validates media against each platform's limits", () => {
     expect(validatePublishRequest(request("instagram"), media)).toEqual([]);
+    // A 120 s Facebook Reel goes out as a Page video; one past the Page video limit is refused.
+    expect(validatePublishRequest(request("facebook", { durationMs: 120_000 }), media)).toEqual([]);
     expect(
-      validatePublishRequest(request("facebook", { durationMs: 120_000 }), media).map(
+      validatePublishRequest(request("facebook", { durationMs: 25 * 60_000 }), media).map(
         (issue) => issue.field,
       ),
     ).toEqual(["duration"]);

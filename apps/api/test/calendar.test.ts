@@ -1,5 +1,5 @@
 import type { CalendarResponse, ScheduledPost } from "@loomcast/contracts";
-import { contentItems } from "@loomcast/db";
+import { assets, contentItems } from "@loomcast/db";
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cadenceServiceFor, produceTaskKey } from "../src/modules/cadence";
@@ -231,6 +231,42 @@ describe("POST /api/scheduled-posts", () => {
     });
     expect(await postsOf(h, itemId)).toEqual([]);
     expect(await stateOf(itemId)).toBe("approved");
+  });
+});
+
+describe("publishAs", () => {
+  it("says when a Facebook Reel goes out as a Page video, from the item's video", async () => {
+    const { itemId, renderAssetId, channel: instagram, workspaceId } = await approvedItem();
+    if (renderAssetId === null) {
+      throw new Error("the item has a render");
+    }
+    const lengthen = (durationMs: number) =>
+      h.db.update(assets).set({ durationMs }).where(eq(assets.id, renderAssetId));
+    await lengthen(126_600);
+    const facebook = await insertChannel(h, workspaceId, { platform: "facebook" });
+    const at = new Date(MONDAY.getTime() + 2 * DAY_MS).toISOString();
+    const schedule = async (channelId: string) => {
+      const response = await call(h, "POST", "/api/scheduled-posts", {
+        itemId,
+        channelId,
+        scheduledAt: at,
+      });
+      expect(response.status).toBe(201);
+      return (await response.json()) as ScheduledPost;
+    };
+
+    const onFacebook = await schedule(facebook);
+    expect(onFacebook.publishAs).toEqual({
+      format: "video",
+      reason: "Facebook: posted as a video because it runs 126.6 s; Reels allow 3–90 s.",
+    });
+    // Instagram Reels run up to 15 minutes.
+    expect((await schedule(instagram)).publishAs).toBeNull();
+
+    // A shorter render fits Reels again, and the calendar follows it.
+    await lengthen(60_000);
+    const { posts } = await getCalendar(WEEK);
+    expect(posts.find((post) => post.id === onFacebook.id)?.publishAs).toBeNull();
   });
 });
 

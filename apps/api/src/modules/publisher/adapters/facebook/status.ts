@@ -12,6 +12,19 @@ import type { StatusResult } from "../../types";
 // report the same phases (the Page Stories guide gives `publish_status` as `published` or
 // `not_published`; confirmed 2026-10-18), so one reading serves all three.
 
+/**
+ * The container id a Page video post keeps when its upload was lost in transit and the video was
+ * not yet among the Page's videos: `status` keeps looking for it there instead of the post being
+ * uploaded again. Graph ids are numeric, so it cannot be one.
+ */
+export const FACEBOOK_UNCONFIRMED_VIDEO = "unconfirmed-video-upload";
+
+/**
+ * How long after the attempt started `status` keeps looking for a lost upload's video before it
+ * fails the post; shorter than the status polling's own 20 minutes, so the failure says why.
+ */
+export const FACEBOOK_UNCONFIRMED_VIDEO_WAIT_MS = 15 * 60_000;
+
 /** Where Facebook's relative permalinks (`/reel/<id>/`) point. */
 export const FACEBOOK_ORIGIN = "https://www.facebook.com";
 

@@ -139,6 +139,7 @@ export function mockPost(
     lastError: null,
     publishedAt: status === "published" ? post.scheduledAt : null,
     options: {},
+    publishAs: null,
     createdAt: at,
     updatedAt: at,
     ...post,

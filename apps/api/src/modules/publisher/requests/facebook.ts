@@ -11,6 +11,8 @@ import {
   type BuildOptions,
   bearer,
   checkMedia,
+  DEFAULT_RENDER_HEIGHT,
+  DEFAULT_RENDER_WIDTH,
   MB,
   type MediaFacts,
   PLACEHOLDERS,
@@ -103,6 +105,99 @@ export const FACEBOOK_PHOTO_LIMITS = {
   mimes: ["image/jpeg", "image/png"],
 } as const;
 
+/** What decides whether a video goes out as a Page Reel: its length, frame, size and type. */
+export interface FacebookVideoFacts {
+  durationMs: number;
+  width: number;
+  height: number;
+  bytes: number;
+  mime: string;
+}
+
+/** The format a Facebook `reel` or `video` post goes out as, and why when it is not the item's. */
+export interface FacebookVideoChoice {
+  format: "reel" | "video";
+  /** Why a Reel goes out as a Page video; null when the post keeps its format. */
+  reason: string | null;
+}
+
+const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`;
+
+/**
+ * The format a Facebook video post goes out as. A Reel the Page Reels limits refuse (shorter than
+ * 3 s, longer than 90 s, or another frame) goes out as a Page video when the Page video limits
+ * take it, so a long Reel is published instead of failing at its time. Anything else keeps its
+ * format, and validation reports what the platform would refuse.
+ */
+export function facebookVideoFormat(
+  format: "reel" | "video",
+  facts: FacebookVideoFacts,
+): FacebookVideoChoice {
+  if (format !== "reel") {
+    return { format, reason: null };
+  }
+  const reelIssues = checkMedia(facts, facts, FACEBOOK_REELS_LIMITS);
+  if (reelIssues.length === 0 || checkMedia(facts, facts, FACEBOOK_VIDEO_LIMITS).length > 0) {
+    return { format, reason: null };
+  }
+  const { minDurationMs, maxDurationMs } = FACEBOOK_REELS_LIMITS;
+  const outOfRange = facts.durationMs < minDurationMs || facts.durationMs > maxDurationMs;
+  return {
+    format: "video",
+    reason: outOfRange
+      ? `Facebook: posted as a video because it runs ${seconds(facts.durationMs)} s; Reels allow ${seconds(minDurationMs)}–${seconds(maxDurationMs)} s.`
+      : `Facebook: posted as a video because Reels refuse it: ${reelIssues.map((issue) => issue.message).join(" ")}`,
+  };
+}
+
+/**
+ * `facebookVideoFormat` of a stored video: one whose frame is unknown counts as the 9:16 render
+ * frame, as the publish request does. Null when its length is unknown.
+ */
+export function facebookStoredVideoFormat(
+  format: "reel" | "video",
+  video: {
+    durationMs: number | null;
+    width: number | null;
+    height: number | null;
+    bytes: number;
+    mime: string;
+  },
+): FacebookVideoChoice | null {
+  if (video.durationMs === null) {
+    return null;
+  }
+  return facebookVideoFormat(format, {
+    durationMs: video.durationMs,
+    width: video.width ?? DEFAULT_RENDER_WIDTH,
+    height: video.height ?? DEFAULT_RENDER_HEIGHT,
+    bytes: video.bytes,
+    mime: video.mime,
+  });
+}
+
+/**
+ * `request` as Facebook publishes it: a Reel the Page Reels limits refuse becomes a Page video
+ * (`facebookVideoFormat`); every other request is returned as it is.
+ */
+export function facebookPublishRequest<R extends PublishRequest>(
+  request: R,
+  media: MediaFacts | null,
+): R {
+  if (request.format !== "reel" || media === null) {
+    return request;
+  }
+  const video = request as R & VideoPublishRequest;
+  const choice = facebookVideoFormat("reel", {
+    durationMs: video.durationMs,
+    width: video.width,
+    height: video.height,
+    bytes: media.bytes,
+    mime: media.mime,
+  });
+  return choice.format === "reel" ? request : { ...request, format: choice.format };
+}
+
 function auth(options: BuildOptions): Record<string, string> {
   return { Authorization: bearer(options.accessToken) };
 }
@@ -115,6 +210,16 @@ export function facebookMessage(request: PublishRequest): string {
 /** The Graph fields `recentPosts` reads to recognise a post. */
 export const FACEBOOK_RECENT_POST_FIELDS =
   "id,message,created_time,permalink_url,attachments{subattachments{target{id}}}";
+
+/** The Graph fields `recentVideos` reads to recognise a video. */
+export const FACEBOOK_RECENT_VIDEO_FIELDS = "id,title,description,created_time,permalink_url";
+
+/**
+ * How long a Page video upload (`POST /{page-id}/videos {file_url}`) may take: the platform
+ * fetches the whole file before it answers, which for a large video takes far longer than the
+ * client's usual 15 s.
+ */
+export const FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 /** The Graph fields `stories` reads. */
 export const FACEBOOK_STORY_FIELDS = "post_id,url,status,creation_time,media_type";
@@ -317,6 +422,21 @@ export const facebookRequests = {
   },
 
   /**
+   * `GET /{page-id}/videos?type=uploaded`: the Page's latest uploaded videos, read only after a
+   * video upload was lost in transit, to tell whether the platform took it anyway.
+   */
+  recentVideos(pageId: string, options: BuildOptions): PlatformRequest {
+    return {
+      step: "recent_videos",
+      method: "GET",
+      api: "graph",
+      path: `/${segment(pageId)}/videos`,
+      query: { type: "uploaded", fields: FACEBOOK_RECENT_VIDEO_FIELDS, limit: "10" },
+      headers: auth(options),
+    };
+  },
+
+  /**
    * `GET /{page-id}/feed`: the Page's latest posts, read only after a publishing call was lost in
    * transit, to tell whether it took effect.
    */
@@ -344,9 +464,11 @@ function storyItem(request: MediaPublishRequest): PublishMediaItem {
 /**
  * What `publish` sends, by format. Ids the platform returns appear as `PLACEHOLDERS` (photos of a
  * multi-photo post as `photoPlaceholder(n)`). Reels, videos and video stories then wait for
- * processing (pending); photo, multi-photo, text posts and photo stories publish at once.
+ * processing (pending); photo, multi-photo, text posts and photo stories publish at once. A Reel
+ * the Page Reels limits refuse is sent as a Page video (`facebookPublishRequest`).
  */
-export function buildFacebookPublish(plan: PlanInput): PublishPlan {
+export function buildFacebookPublish(input: PlanInput): PublishPlan {
+  const plan = { ...input, request: facebookPublishRequest(input.request, input.media) };
   const { request } = plan;
   const pageId = request.externalId;
   switch (request.format) {
@@ -471,9 +593,10 @@ function storyVideoIssues(item: PublishMediaItem): RequestIssue[] {
 }
 
 export function validateFacebookRequest(
-  request: PublishRequest,
+  sent: PublishRequest,
   media: MediaFacts | null,
 ): RequestIssue[] {
+  const request = facebookPublishRequest(sent, media);
   if (!platformSupportsFormat("facebook", request.format)) {
     return [{ field: "format", message: unsupportedFormatMessage("facebook", request) }];
   }

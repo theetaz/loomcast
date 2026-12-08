@@ -315,6 +315,7 @@ export const post: ScheduledPost = {
   lastError: null,
   publishedAt: null,
   options: {},
+  publishAs: null,
   item: {
     title: "Borrowing in one minute",
     state: "scheduled",

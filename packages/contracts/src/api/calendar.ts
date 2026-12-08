@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
-import { PlatformSchema, PostStatusSchema, PublishModeSchema } from "../enums";
+import { PlatformSchema, PostFormatSchema, PostStatusSchema, PublishModeSchema } from "../enums";
 import { PostOptionsSchema } from "../publishing/formats";
 import { PermalinkSchema, PublishErrorSchema } from "../publishing/request";
 import { csvIdsQuerySchema, OffsetPageQuerySchema, offsetPageSchema } from "./common";
@@ -46,6 +46,14 @@ export const PostItemSchema = ContentItemSchema.pick({
 });
 export type PostItem = z.infer<typeof PostItemSchema>;
 
+/** The format a post goes out in when the platform cannot take its item's as it is, and why. */
+export const PostPublishAsSchema = z.object({
+  format: PostFormatSchema,
+  /** Shown with the post, such as "Facebook: posted as a video because it runs 126.6 s; ...". */
+  reason: z.string(),
+});
+export type PostPublishAs = z.infer<typeof PostPublishAsSchema>;
+
 /** One item on one channel at one time. */
 export const ScheduledPostSchema = z.object({
   id: IdSchema,
@@ -71,6 +79,12 @@ export const ScheduledPostSchema = z.object({
   publishedAt: TimestampSchema.nullable(),
   /** Per-platform options of this post (collaborators, a link, a video title). */
   options: PostOptionsSchema,
+  /**
+   * Set when the post goes out in another format than its item's, read from the item's current
+   * video: a Facebook Reel the Page Reels limits refuse (3 to 90 s, 9:16) is published as a Page
+   * video instead of failing. Null when the post keeps its item's format.
+   */
+  publishAs: PostPublishAsSchema.nullable(),
   item: PostItemSchema,
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,

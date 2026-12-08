@@ -1,6 +1,7 @@
 import type {
   JsonObject,
   MediaPublishRequest,
+  PostOptions,
   TextPublishRequest,
   VideoPublishRequest,
 } from "@loomcast/contracts";
@@ -11,12 +12,16 @@ import {
   MetaGraphError,
   parseGraph,
 } from "../../../../lib/meta-graph";
-import { PublishFailure } from "../../errors";
+import { limitCaption } from "../../caption";
+import { PublishFailure, publishError } from "../../errors";
 import { videoFacts, videoOf } from "../../media";
 import {
   buildFacebookPublish,
+  FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS,
   facebookMessage,
+  facebookPublishRequest,
   facebookRequests,
+  facebookStoredVideoFormat,
   validateFacebookRequest,
 } from "../../requests/facebook";
 import { isVideoRequest, type PlatformRequest } from "../../requests/types";
@@ -38,15 +43,22 @@ import {
 import {
   type FacebookFeedPost,
   FacebookFeedSchema,
+  type FacebookPageVideo,
   type FacebookStories,
   FacebookStoriesSchema,
   type FacebookStory,
+  FacebookVideosSchema,
   findSentPhotoStory,
   findSentPost,
+  findSentVideo,
+  recognisableVideo,
+  type SentVideo,
   storyByPostId,
 } from "./recover";
 import { createRuploadClient, RUPLOAD_BASE_URL } from "./rupload";
 import {
+  FACEBOOK_UNCONFIRMED_VIDEO,
+  FACEBOOK_UNCONFIRMED_VIDEO_WAIT_MS,
   type FacebookVideo,
   type FacebookVideoKind,
   FacebookVideoSchema,
@@ -61,7 +73,9 @@ import {
 //   `file_url` (the public copy of the render), so the upload host fetches the video;
 //   `POST /{page-id}/video_reels {upload_phase: "finish", video_id, video_state: "PUBLISHED",
 //   description}`. Pending until processed.
-// - Video: `POST /{page-id}/videos {file_url, description, title}` → `{id}`. Pending.
+// - Video: `POST /{page-id}/videos {file_url, description, title}` → `{id}`. Pending. The call
+//   answers once the platform has fetched the file, so it gets a longer timeout. A Reel the Page
+//   Reels limits refuse (such as one longer than 90 s) goes out this way instead.
 // - Photo: `POST /{page-id}/photos {url, caption, alt_text_custom}` → `{id, post_id}`, then
 //   `GET /{post-id}?fields=permalink_url`. Published at once.
 // - Multi-photo post: each photo `POST /{page-id}/photos {url, published: false}`, then
@@ -78,10 +92,14 @@ import {
 // Double posts: the Graph client never retries a POST, and a publishing call that fails in
 // transit is checked before the scheduler retries it. A lost Reel or video story finish is
 // checked through the video's status; a lost feed post, photo post or photo story through the
-// Page's latest posts or stories (`recover.ts`). When the call cannot be checked (a Page video, a
-// photo or text post without a caption), the failure is not retried, so the owner looks at the
-// Page first. A retried multi-photo post uploads its photos again: photos uploaded unpublished
-// by the failed attempt stay unpublished, never shown on the Page.
+// Page's latest posts or stories (`recover.ts`). A lost Page video upload is looked for among the
+// Page's videos: found, it is polled like any other; not found yet, the post stays pending
+// (`FACEBOOK_UNCONFIRMED_VIDEO`) while `status` keeps looking, since the platform may still be
+// fetching the file, and fails without a retry if it never appears. When the call cannot be
+// checked (the Page's videos cannot be read, a photo or text post without a caption), the failure
+// is not retried, so the owner looks at the Page first. A retried multi-photo post uploads its
+// photos again: photos uploaded unpublished by the failed attempt stay unpublished, never shown
+// on the Page.
 
 const GraphId = z.union([z.string().min(1), z.number()]).transform(String);
 
@@ -100,7 +118,10 @@ const PermalinkFieldSchema = z.object({ permalink_url: z.string().optional() });
 function videoKindOf(media: PublishMedia): FacebookVideoKind | null {
   switch (media.format) {
     case "reel":
-      return "reel";
+      // The same choice `publish` made: a Reel the Reels limits refuse went out as a Page video.
+      return media.video === null
+        ? "reel"
+        : (facebookStoredVideoFormat("reel", media.video)?.format ?? "reel");
     case "video":
       return "video";
     case "story":
@@ -108,6 +129,11 @@ function videoKindOf(media: PublishMedia): FacebookVideoKind | null {
     default:
       return null;
   }
+}
+
+/** What a Page video upload sends that recognises the video among the Page's videos. */
+function sentVideoOf(caption: string, options: PostOptions | undefined): SentVideo {
+  return { description: limitCaption("facebook", caption), title: options?.facebook?.title };
 }
 
 /** The live Facebook Page adapter with `options`. */
@@ -136,11 +162,15 @@ export function createFacebookAdapter(options: MetaAdapterOptions): PublisherAda
     accessToken: string,
     schema: S,
     what: string,
+    timeoutMs?: number,
   ): Promise<z.output<S>> {
     return metaCall(context, options, step.step, async () =>
       parseGraph(
         schema,
-        await graph.request(toGraphRequest(step, accessToken, context.signal)),
+        await graph.request({
+          ...toGraphRequest(step, accessToken, context.signal),
+          ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        }),
         what,
       ),
     );
@@ -235,6 +265,26 @@ export function createFacebookAdapter(options: MetaAdapterOptions): PublisherAda
     return feed === null ? null : findSentPost(feed, sent, context.post.attemptStartedAt);
   }
 
+  /**
+   * After a Page video upload that failed in transit: the video it created, if the Page lists it;
+   * undefined when the Page's videos cannot be read.
+   */
+  async function uploadedAnyway(
+    context: PublishContext,
+    pageId: string,
+    sent: SentVideo,
+    accessToken: string,
+  ): Promise<FacebookPageVideo | null | undefined> {
+    const videos = await lookup(
+      context,
+      facebookRequests.recentVideos(pageId, { accessToken }),
+      accessToken,
+      FacebookVideosSchema,
+      "the Page's videos",
+    );
+    return videos === null ? undefined : findSentVideo(videos, sent, context.post.attemptStartedAt);
+  }
+
   /** The Page's latest stories; null when they cannot be read. */
   async function readStories(
     context: PublishContext,
@@ -322,10 +372,42 @@ export function createFacebookAdapter(options: MetaAdapterOptions): PublisherAda
     const upload = facebookRequests.uploadVideo(request, { accessToken });
     let videoId: string;
     try {
-      videoId = (await call(context, upload, accessToken, IdSchema, "the video upload")).id;
+      videoId = (
+        await call(
+          context,
+          upload,
+          accessToken,
+          IdSchema,
+          "the video upload",
+          FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS,
+        )
+      ).id;
     } catch (error) {
-      // The Page's videos cannot be read back, so a lost upload is not retried.
-      throw lostInTransit(context, error) ? unconfirmed(error, "The video upload") : error;
+      if (!lostInTransit(context, error)) {
+        throw error;
+      }
+      // The platform may have taken the video anyway (it often finishes fetching a large file
+      // after the call gave up): never upload it again. Look for it among the Page's videos.
+      const sent = sentVideoOf(request.caption, request.options);
+      if (!recognisableVideo(sent)) {
+        throw unconfirmed(error, "The video upload");
+      }
+      const found = await uploadedAnyway(context, request.externalId, sent, accessToken);
+      if (found === undefined) {
+        throw unconfirmed(error, "The video upload");
+      }
+      if (found === null) {
+        // Not listed yet: `status` keeps looking until it appears or the wait runs out.
+        context.logger.warn("the video upload failed in transit; waiting for it on the Page");
+        context.record({ response: { upload: "unconfirmed" } });
+        return { pending: true, containerId: FACEBOOK_UNCONFIRMED_VIDEO };
+      }
+      context.logger.warn(
+        { videoId: found.id },
+        "the video upload failed in transit but took effect",
+      );
+      context.record({ response: { video_id: found.id, upload: "accepted", recovered: true } });
+      return { pending: true, containerId: found.id, externalId: found.id };
     }
     context.record({ response: { video_id: videoId, upload: "accepted" } });
     return { pending: true, containerId: videoId, externalId: videoId };
@@ -566,6 +648,52 @@ export function createFacebookAdapter(options: MetaAdapterOptions): PublisherAda
     return { pending: true, containerId: videoId, externalId: postId ?? videoId };
   }
 
+  /**
+   * The status of a Page video whose upload was lost in transit: looked for among the Page's
+   * videos, then polled once found. Failed, without a retry, when it has not appeared within
+   * `FACEBOOK_UNCONFIRMED_VIDEO_WAIT_MS` of the attempt.
+   */
+  async function unconfirmedVideoStatus(
+    context: PublishContext,
+    kind: FacebookVideoKind,
+    accessToken: string,
+  ): Promise<StatusResult> {
+    const pageId = context.channel.externalId;
+    const sent = sentVideoOf(context.caption().text, context.post.options);
+    const found =
+      pageId === null ? undefined : await uploadedAnyway(context, pageId, sent, accessToken);
+    if (found === null || found === undefined) {
+      const waited = context.now().getTime() - context.post.attemptStartedAt.getTime();
+      context.record({ response: { upload: "unconfirmed", found: false } });
+      if (waited < FACEBOOK_UNCONFIRMED_VIDEO_WAIT_MS) {
+        return { state: "pending" };
+      }
+      return {
+        state: "failed",
+        error: publishError(
+          "transient",
+          "The video upload failed in transit and the video did not appear on the Page; check the Page before publishing it again.",
+          { retryable: false, platformCode: "unconfirmed_upload" },
+        ),
+      };
+    }
+    context.logger.warn(
+      { videoId: found.id },
+      "the video upload failed in transit but took effect",
+    );
+    const video = await readVideo(
+      context,
+      facebookRequests.videoStatus(found.id, { accessToken }),
+      accessToken,
+    );
+    const result = facebookStatusOf(found.id, video, kind);
+    context.record({
+      response: { video_id: found.id, recovered: true, state: result.state },
+    });
+    // Pending: later polls read the video found from now on.
+    return result.state === "pending" ? { state: "pending", containerId: found.id } : result;
+  }
+
   return {
     platform: "facebook",
 
@@ -580,7 +708,14 @@ export function createFacebookAdapter(options: MetaAdapterOptions): PublisherAda
     async publish(context): Promise<PublishResult> {
       requireApp();
       const { accessToken } = await credentialsOf(context, options);
-      const request = await context.publishRequest();
+      const asked = await context.publishRequest();
+      const request = facebookPublishRequest(asked, videoFacts(context.media));
+      if (request.format !== asked.format) {
+        context.logger.info(
+          { format: request.format },
+          "the Reel does not fit the Page Reels limits; it goes out as a Page video",
+        );
+      }
       if (isVideoRequest(request)) {
         // Throws `invalid_media` for a video post without a video.
         videoOf(context.media);
@@ -634,6 +769,9 @@ export function createFacebookAdapter(options: MetaAdapterOptions): PublisherAda
         });
       }
       const { accessToken } = await credentialsOf(context, options);
+      if (videoId === FACEBOOK_UNCONFIRMED_VIDEO) {
+        return unconfirmedVideoStatus(context, kind, accessToken);
+      }
       const video = await readVideo(
         context,
         facebookRequests.videoStatus(videoId, { accessToken }),

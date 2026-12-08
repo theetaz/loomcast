@@ -232,3 +232,7 @@ export function checkMedia(
 }
 
 export const MB = 1_048_576;
+
+/** Size of a render that reports none: the 9:16 frame (`STORYBOARD_ASPECT`) formats render at. */
+export const DEFAULT_RENDER_WIDTH = 1_080;
+export const DEFAULT_RENDER_HEIGHT = 1_920;

@@ -4,9 +4,9 @@ import { appSecretProof } from "./proof";
 import { type GraphUsage, parseUsageHeaders, regainAccessDelayMs } from "./usage";
 
 // One HTTP client for the Graph API and the Threads API. Every call goes to the versioned base URL
-// (`<host>/<version><path>`) with the access token and its `appsecret_proof`, has a 15 s timeout,
-// and is retried with jittered backoff when the failure is transient and the call is safe to
-// repeat. Errors are `MetaGraphError`s classified onto the publisher's error codes, and every
+// (`<host>/<version><path>`) with the access token and its `appsecret_proof`, has a 15 s timeout
+// (a call may set a longer one), and is retried with jittered backoff when the failure is
+// transient and the call is safe to repeat. Errors are `MetaGraphError`s classified onto the publisher's error codes, and every
 // response's throttling headers are kept. Nothing here logs: URLs carry credentials (`client_secret`,
 // `fb_exchange_token`), so neither a URL nor a token ever appears in an error message.
 
@@ -69,6 +69,11 @@ export interface GraphRequest {
    * that timed out may already have taken effect.
    */
   retry?: boolean;
+  /**
+   * Replaces the client's timeout for this call, such as a Page video upload, which answers only
+   * once the platform has fetched the whole file.
+   */
+  timeoutMs?: number;
   signal?: AbortSignal;
 }
 
@@ -222,7 +227,7 @@ export function createGraphClient(options: GraphClientOptions): GraphClient {
 
   async function once<T>(request: GraphRequest): Promise<GraphResponse<T>> {
     const { url, init } = build(request);
-    const timeout = AbortSignal.timeout(timeoutMs);
+    const timeout = AbortSignal.timeout(request.timeoutMs ?? timeoutMs);
     const signal =
       request.signal === undefined ? timeout : AbortSignal.any([request.signal, timeout]);
     let response: Response;

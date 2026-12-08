@@ -20,14 +20,16 @@ import { longDayLabel } from "./time";
 
 /**
  * What a screen reader hears for a chip: title, channel, day and time, and state. A post other than
- * a Reel (the studio's videos) also names its format.
+ * a Reel (the studio's videos) also names its format, and a post that goes out in another format
+ * than its item's (a long Reel posted to Facebook as a video) says why.
  */
 export function postSummary(post: ScheduledPost, when: string, channel: Channel | undefined) {
   const where = channel
     ? `${channel.displayName} (${platformLabel(post.platform)})`
     : platformLabel(post.platform);
   const format = post.item.format === "reel" ? "" : `${formatLabel(post.item.format)} on `;
-  return `${post.item.title}. ${format}${where}, ${when}. ${statusStyle("post", post.status).label}.`;
+  const publishAs = post.publishAs ? ` ${post.publishAs.reason}` : "";
+  return `${post.item.title}. ${format}${where}, ${when}. ${statusStyle("post", post.status).label}.${publishAs}`;
 }
 
 /**
@@ -129,6 +131,7 @@ function ChipButton({
       data-status={post.status}
       aria-label={postSummary(post, `${longDayLabel(day)}, ${time}`, channel)}
       aria-busy={busy || undefined}
+      title={post.publishAs?.reason}
       className={cn(
         "relative flex w-full min-w-0 select-none text-left outline-none",
         "transition-[background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring",
@@ -212,13 +215,17 @@ function ChipBody({
   );
 }
 
-/** The channel's platform and, when it is not the usual one, the post's state. */
+/**
+ * The channel's platform, the format the post goes out in when it is not its item's, and, when it
+ * is not the usual one, the post's state.
+ */
 function ChannelLine({ post }: { post: ScheduledPost }) {
   return (
     <>
       <PlatformDot platform={post.platform} />
       <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
         {platformLabel(post.platform)}
+        {post.publishAs ? ` · as ${formatLabel(post.publishAs.format).toLowerCase()}` : null}
       </span>
       <PostState post={post} />
     </>
