@@ -17,7 +17,11 @@ import { buildCaption, type CaptionParts, type FittedCaption } from "./caption";
 import { PublishFailure } from "./errors";
 import { videoOf } from "./media";
 import { redactRequest } from "./redact";
-import { UNCONNECTED_ACCOUNT_ID } from "./requests/types";
+import {
+  DEFAULT_RENDER_HEIGHT,
+  DEFAULT_RENDER_WIDTH,
+  UNCONNECTED_ACCOUNT_ID,
+} from "./requests/types";
 import type {
   ChannelCredentials,
   PublishChannel,
@@ -29,9 +33,7 @@ import type {
 
 export { videoFacts, videoOf } from "./media";
 
-/** Size of a render that reports none: the 9:16 frame (`STORYBOARD_ASPECT`) formats render at. */
-export const DEFAULT_RENDER_WIDTH = 1_080;
-export const DEFAULT_RENDER_HEIGHT = 1_920;
+export { DEFAULT_RENDER_HEIGHT, DEFAULT_RENDER_WIDTH };
 
 export interface ContextServices {
   db: Database;

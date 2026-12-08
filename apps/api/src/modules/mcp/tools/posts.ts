@@ -213,7 +213,8 @@ export function createPostTools(deps: PostToolsDeps): ToolDefinition[] {
     summary: ({ itemId, state, posts }) =>
       `Scheduled item ${itemId} on ${posts.length} channel${posts.length === 1 ? "" : "s"} ` +
       `(posts ${posts.map((post) => post.id).join(", ")}) for ${posts[0]?.scheduledAt}; the ` +
-      `item is now ${state}.`,
+      `item is now ${state}.` +
+      posts.map((post) => (post.publishAs === null ? "" : ` ${post.publishAs.reason}`)).join(""),
     auditData: ({ itemId, reviewId, posts }) => ({
       itemId,
       reviewId,

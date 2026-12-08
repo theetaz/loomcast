@@ -37,7 +37,8 @@ function postAudit(post: ScheduledPost) {
 function postSummary(verb: string, post: ScheduledPost): string {
   return (
     `${verb} post ${post.id} of item ${post.itemId} on channel ${post.channelId} ` +
-    `for ${post.scheduledAt}; it is ${post.status}${post.dryRun ? " (dry run)" : ""}.`
+    `for ${post.scheduledAt}; it is ${post.status}${post.dryRun ? " (dry run)" : ""}.` +
+    (post.publishAs === null ? "" : ` ${post.publishAs.reason}`)
   );
 }
 

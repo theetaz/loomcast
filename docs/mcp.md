@@ -863,6 +863,7 @@ Owner only. Cancel a post that has not started publishing. An item left without 
 | `post.options.facebook` | object | no |  |
 | `post.options.facebook.link` | string (uri) | no | at most 2048 characters |
 | `post.options.facebook.title` | string | no | 1 to 255 characters |
+| `post.publishAs` | object \| null | yes |  |
 | `post.item` | object | yes |  |
 | `post.item.title` | string | yes |  |
 | `post.item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
@@ -947,6 +948,7 @@ Owner only. List the posts scheduled between two times (at most 62 days) and the
 | `posts[].options.facebook` | object | no |  |
 | `posts[].options.facebook.link` | string (uri) | no | at most 2048 characters |
 | `posts[].options.facebook.title` | string | no | 1 to 255 characters |
+| `posts[].publishAs` | object \| null | yes |  |
 | `posts[].item` | object | yes |  |
 | `posts[].item.title` | string | yes |  |
 | `posts[].item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
@@ -1007,6 +1009,7 @@ Owner only. Move a planned, queued, failed or missed post to a new time at least
 | `post.options.facebook` | object | no |  |
 | `post.options.facebook.link` | string (uri) | no | at most 2048 characters |
 | `post.options.facebook.title` | string | no | 1 to 255 characters |
+| `post.publishAs` | object \| null | yes |  |
 | `post.item` | object | yes |  |
 | `post.item.title` | string | yes |  |
 | `post.item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
@@ -1071,6 +1074,7 @@ Owner only. Schedule an approved item on a channel at a time at least two minute
 | `post.options.facebook` | object | no |  |
 | `post.options.facebook.link` | string (uri) | no | at most 2048 characters |
 | `post.options.facebook.title` | string | no | 1 to 255 characters |
+| `post.publishAs` | object \| null | yes |  |
 | `post.item` | object | yes |  |
 | `post.item.title` | string | yes |  |
 | `post.item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |
@@ -1912,6 +1916,7 @@ Owner only. Schedule an item on one or more channels at one time, at least two m
 | `posts[].options.facebook` | object | no |  |
 | `posts[].options.facebook.link` | string (uri) | no | at most 2048 characters |
 | `posts[].options.facebook.title` | string | no | 1 to 255 characters |
+| `posts[].publishAs` | object \| null | yes |  |
 | `posts[].item` | object | yes |  |
 | `posts[].item.title` | string | yes |  |
 | `posts[].item.state` | "idea" \| "script" \| "storyboard" \| "voice" \| "render" \| "review" \| "approved" \| "scheduled" \| "published" \| "archived" | yes |  |

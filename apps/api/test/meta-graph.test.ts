@@ -284,6 +284,21 @@ describe("graph client", () => {
     });
   });
 
+  it("lets one call wait longer than the client's timeout", async () => {
+    graph()
+      .intercept({ method: "POST", path: `/${GRAPH_VERSION}/1/videos` })
+      .reply(200, { id: "2" })
+      .delay(150);
+    const { client: graphClient } = client({ timeoutMs: 50, maxRetries: 0 });
+    const response = await graphClient.request({
+      method: "POST",
+      path: "/1/videos",
+      form: { file_url: "https://media.example.test/v.mp4" },
+      timeoutMs: 2_000,
+    });
+    expect(response.data).toEqual({ id: "2" });
+  });
+
   it("reports a network failure without the URL or the token", async () => {
     const token = fakeCredential("token");
     const { client: graphClient } = client({

@@ -10,7 +10,12 @@ import { channels } from "@loomcast/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { flagNeedsReauth } from "../src/modules/channels/reauth";
-import { FACEBOOK_REELS_LIMITS, PublishFailure } from "../src/modules/publisher";
+import {
+  FACEBOOK_REELS_LIMITS,
+  FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS,
+  facebookVideoFormat,
+  PublishFailure,
+} from "../src/modules/publisher";
 import {
   type CredentialsRefusal,
   createFacebookAdapter,
@@ -18,6 +23,11 @@ import {
   graphTimeMs,
   type MetaAdapterOptions,
 } from "../src/modules/publisher/adapters/facebook";
+import {
+  FACEBOOK_UNCONFIRMED_VIDEO,
+  FACEBOOK_UNCONFIRMED_VIDEO_WAIT_MS,
+} from "../src/modules/publisher/adapters/facebook/status";
+import { publishAsOf } from "../src/modules/publisher/posts";
 import {
   dryRunParity,
   type FakeContext,
@@ -42,7 +52,8 @@ function adapterWith(
   const refusals: CredentialsRefusal[] = [];
   const adapter = createFacebookAdapter({
     platforms: testPlatforms(),
-    fetch: fake.fetch,
+    // Late-bound, so a test can wrap the scripted fetch after the adapter is built.
+    fetch: (input, init) => fake.fetch(input, init),
     sleep: async () => {},
     ruploadBaseUrl: RUPLOAD_ORIGIN,
     onCredentialsRefused: async (refusal) => {
@@ -94,17 +105,122 @@ describe("facebook validation", () => {
     });
     expect(await adapter.validate(fakeContext("facebook"))).toEqual([]);
 
-    const long = await adapter.validate(fakeContext("facebook", { durationMs: 120_000 }));
+    // Outside the Reels limits but within the Page video limits: posted as a video, not refused.
+    expect(await adapter.validate(fakeContext("facebook", { durationMs: 120_000 }))).toEqual([]);
+    expect(await adapter.validate(fakeContext("facebook", { durationMs: 2_000 }))).toEqual([]);
+    expect(
+      await adapter.validate(fakeContext("facebook", { width: 1_920, height: 1_080 })),
+    ).toEqual([]);
+    // Outside both: refused with the Reels issues.
+    const tiny = await adapter.validate(fakeContext("facebook", { durationMs: 500 }));
+    expect(tiny.map((issue) => issue.field)).toContain("duration");
+    const long = await adapter.validate(fakeContext("facebook", { durationMs: 30 * 60_000 }));
     expect(long.map((issue) => issue.field)).toContain("duration");
-    const short = await adapter.validate(fakeContext("facebook", { durationMs: 2_000 }));
-    expect(short.map((issue) => issue.field)).toContain("duration");
-    const landscape = await adapter.validate(
-      fakeContext("facebook", { width: 1_920, height: 1_080 }),
-    );
-    expect(landscape.length).toBeGreaterThan(0);
-    const small = await adapter.validate(fakeContext("facebook", { width: 360, height: 640 }));
-    expect(small.map((issue) => issue.field)).toContain("dimensions");
+    const huge = await adapter.validate(fakeContext("facebook", { bytes: 2_048 * 1_048_576 }));
+    expect(huge.map((issue) => issue.field)).toContain("size");
     expect(fake.calls).toHaveLength(0);
+  });
+});
+
+describe("facebook format by video length", () => {
+  const facts = (durationMs: number) => ({
+    durationMs,
+    width: 1_080,
+    height: 1_920,
+    bytes: 9 * 1_048_576,
+    mime: "video/mp4",
+  });
+
+  it.each([
+    [2_000, "video"],
+    [60_000, "reel"],
+    [89_400, "reel"],
+    [90_000, "reel"],
+    [91_000, "video"],
+    [126_600, "video"],
+  ] as const)("publishes a %i ms Reel as a %s", (durationMs, format) => {
+    expect(facebookVideoFormat("reel", facts(durationMs)).format).toBe(format);
+  });
+
+  it("says why a Reel goes out as a video, and leaves video posts and odd files alone", () => {
+    expect(facebookVideoFormat("reel", facts(126_600))).toEqual({
+      format: "video",
+      reason: "Facebook: posted as a video because it runs 126.6 s; Reels allow 3–90 s.",
+    });
+    expect(facebookVideoFormat("reel", facts(60_000)).reason).toBeNull();
+    expect(facebookVideoFormat("video", facts(30_000))).toEqual({ format: "video", reason: null });
+    // Landscape: the Reels frame refuses it, a Page video takes it.
+    expect(
+      facebookVideoFormat("reel", { ...facts(60_000), width: 1_920, height: 1_080 }),
+    ).toMatchObject({ format: "video", reason: expect.stringContaining("Reels refuse it") });
+    // Neither takes it: the post keeps its format, so validation names the Reels issues.
+    expect(facebookVideoFormat("reel", facts(500)).format).toBe("reel");
+    expect(facebookVideoFormat("reel", facts(21 * 60_000)).format).toBe("reel");
+  });
+
+  it("shows the choice on the scheduled post from the item's video", () => {
+    const video = {
+      durationMs: 109_200,
+      width: 1_080,
+      height: 1_920,
+      bytes: 1_000,
+      mime: "video/mp4",
+    };
+    expect(publishAsOf("facebook", "reel", video)).toEqual({
+      format: "video",
+      reason: "Facebook: posted as a video because it runs 109.2 s; Reels allow 3–90 s.",
+    });
+    expect(publishAsOf("facebook", "reel", { ...video, durationMs: 45_000 })).toBeNull();
+    expect(publishAsOf("facebook", "reel", { ...video, width: null, height: null })).not.toBeNull();
+    expect(publishAsOf("facebook", "reel", { ...video, durationMs: null })).toBeNull();
+    expect(publishAsOf("facebook", "video", video)).toBeNull();
+    // Instagram Reels run up to 15 minutes: no change there.
+    expect(publishAsOf("instagram", "reel", video)).toBeNull();
+    expect(publishAsOf("facebook", "reel", null)).toBeNull();
+  });
+
+  it("uploads a 126.6 s Reel as a Page video and polls it as one", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const context = fakeContext("facebook", { durationMs: 126_600 });
+    const videoId = fakeId();
+    fake.on("POST", `${V}/${context.request.externalId}/videos`, { body: { id: videoId } });
+
+    expect(await adapter.validate(context)).toEqual([]);
+    expect(await adapter.publish(context)).toEqual({
+      pending: true,
+      containerId: videoId,
+      externalId: videoId,
+    });
+    expect(fake.calls.map((call) => call.url.pathname)).toEqual([
+      `${V}/${context.request.externalId}/videos`,
+    ]);
+    expect(fake.calls[0]?.form.get("file_url")).toBe(context.request.videoUrl);
+    const { dryRun, live } = await dryRunParity(context);
+    expect(live).toEqual(dryRun);
+
+    const polled = fakeContext("facebook", {
+      durationMs: 126_600,
+      externalContainerId: videoId,
+      externalId: videoId,
+    });
+    fake.on("GET", `${V}/${videoId}`, {
+      body: { id: videoId, status: phases("complete", "complete", "published") },
+    });
+    expect(await adapter.status(polled)).toEqual({
+      state: "published",
+      externalId: videoId,
+      permalink: `https://www.facebook.com/watch/?v=${videoId}`,
+    });
+  });
+
+  it("keeps a 60 s Reel on the Reels path", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const context = fakeContext("facebook", { durationMs: 60_000 });
+    scriptUpload(fake, context, fakeId());
+    await adapter.publish(context);
+    expect(fake.calls[0]?.url.pathname).toBe(reelsPath(context));
   });
 });
 
@@ -498,6 +614,28 @@ function facebookFormatContext(format: PostFormat, settings: FormatOptions = {})
 }
 
 const asFake = (context: FormatContext) => context as unknown as FakeContext;
+
+/**
+ * Makes the next POST to `pathname` time out on the client's side, as a large file the platform
+ * fetches does: the fetch rejects with a timeout while the post's own signal stays live.
+ */
+function timingOutOn(fake: ReturnType<typeof scriptedFetch>, pathname: string): void {
+  const inner = fake.fetch;
+  let armed = true;
+  fake.fetch = async (input, init) => {
+    if (armed && init.method === "POST" && new URL(input).pathname === pathname) {
+      armed = false;
+      fake.calls.push({
+        method: "POST",
+        url: new URL(input),
+        headers: new Headers(init.headers),
+        form: new URLSearchParams(typeof init.body === "string" ? init.body : ""),
+      });
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    }
+    return inner(input, init);
+  };
+}
 const pagePath = (context: FormatContext, edge: string) =>
   `${V}/${context.request.externalId}/${edge}`;
 const graphTime = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, "+0000");
@@ -533,17 +671,167 @@ describe("facebook videos", () => {
     await expectParity(context);
   });
 
-  it("does not retry an upload lost in transit, which cannot be checked", async () => {
+  it("gives the upload far longer than the usual 15 s", () => {
+    expect(FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS).toBeGreaterThanOrEqual(5 * 60_000);
+  });
+
+  it("takes an upload that timed out but published from the Page's videos", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const context = facebookFormatContext("video", {
+      options: { facebook: { title: "Ownership" } },
+    });
+    const videoId = fakeId();
+    timingOutOn(fake, pagePath(context, "videos"));
+    fake.on("GET", pagePath(context, "videos"), {
+      body: {
+        data: [
+          {
+            id: fakeId(),
+            description: context.request.caption,
+            created_time: graphTime(new Date(context.post.attemptStartedAt.getTime() - 3_600_000)),
+          },
+          {
+            id: videoId,
+            description: context.request.caption,
+            created_time: graphTime(new Date(context.post.attemptStartedAt.getTime() + 60_000)),
+          },
+        ],
+      },
+    });
+    expect(await adapter.publish(asFake(context))).toEqual({
+      pending: true,
+      containerId: videoId,
+      externalId: videoId,
+    });
+    // One upload only, then the read of the Page's uploaded videos.
+    expect(fake.calls.map((call) => `${call.method} ${call.url.pathname}`)).toEqual([
+      `POST ${pagePath(context, "videos")}`,
+      `GET ${pagePath(context, "videos")}`,
+    ]);
+    expect(fake.calls[1]?.url.searchParams.get("type")).toBe("uploaded");
+    expect(context.recorded.response).toMatchObject({ video_id: videoId, recovered: true });
+  });
+
+  it("waits for a lost upload that the Page does not list yet instead of failing", async () => {
     const fake = scriptedFetch();
     const { adapter } = adapterWith(fake);
     const context = facebookFormatContext("video");
-    fake.on("POST", pagePath(context, "videos"), { status: 503, body: { error: { code: 2 } } });
+    fake
+      .on("POST", pagePath(context, "videos"), { status: 503, body: { error: { code: 2 } } })
+      .on("GET", pagePath(context, "videos"), { body: { data: [] } });
+    expect(await adapter.publish(asFake(context))).toEqual({
+      pending: true,
+      containerId: FACEBOOK_UNCONFIRMED_VIDEO,
+    });
+    expect(fake.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+
+    // Later polls find it on the Page, then follow that video.
+    const videoId = fakeId();
+    const polled = facebookFormatContext("video", {
+      externalContainerId: FACEBOOK_UNCONFIRMED_VIDEO,
+    });
+    const at = polled.post.attemptStartedAt.getTime();
+    fake
+      .on("GET", pagePath(polled, "videos"), { body: { data: [] } })
+      .on("GET", pagePath(polled, "videos"), {
+        body: {
+          data: [
+            {
+              id: videoId,
+              description: polled.request.caption,
+              created_time: graphTime(new Date(at + 90_000)),
+            },
+          ],
+        },
+      })
+      .on("GET", `${V}/${videoId}`, {
+        body: { id: videoId, status: phases("in_progress", "not_started") },
+      });
+    expect(await adapter.status(asFake(polled))).toEqual({ state: "pending" });
+    expect(await adapter.status(asFake(polled))).toEqual({
+      state: "pending",
+      containerId: videoId,
+    });
+    expect(fake.pending()).toEqual([]);
+  });
+
+  it("publishes a lost upload found already live on the Page", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const videoId = fakeId();
+    const polled = facebookFormatContext("video", {
+      externalContainerId: FACEBOOK_UNCONFIRMED_VIDEO,
+    });
+    fake
+      .on("GET", pagePath(polled, "videos"), {
+        body: {
+          data: [
+            {
+              id: videoId,
+              description: polled.request.caption,
+              created_time: graphTime(polled.post.attemptStartedAt),
+            },
+          ],
+        },
+      })
+      .on("GET", `${V}/${videoId}`, {
+        body: { id: videoId, status: phases("complete", "complete", "published") },
+      });
+    expect(await adapter.status(asFake(polled))).toEqual({
+      state: "published",
+      externalId: videoId,
+      permalink: `https://www.facebook.com/watch/?v=${videoId}`,
+    });
+  });
+
+  it("fails a lost upload that never appears, without a retry", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const polled = facebookFormatContext("video", {
+      externalContainerId: FACEBOOK_UNCONFIRMED_VIDEO,
+    });
+    const late = new Date(
+      polled.post.attemptStartedAt.getTime() + FACEBOOK_UNCONFIRMED_VIDEO_WAIT_MS,
+    );
+    fake.on("GET", pagePath(polled, "videos"), { body: { data: [] } });
+    expect(await adapter.status({ ...asFake(polled), now: () => late })).toMatchObject({
+      state: "failed",
+      error: {
+        code: "transient",
+        retryable: false,
+        message: expect.stringContaining("check the Page"),
+      },
+    });
+  });
+
+  it("does not retry a lost upload when the Page's videos cannot be read", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const context = facebookFormatContext("video");
+    fake
+      .on("POST", pagePath(context, "videos"), { status: 503, body: { error: { code: 2 } } })
+      .on("GET", pagePath(context, "videos"), {
+        status: 403,
+        body: graphErrorBody(10, "Requires pages_read_engagement"),
+      });
     await expect(adapter.publish(asFake(context))).rejects.toMatchObject({
       error: {
         code: "transient",
         retryable: false,
         message: expect.stringContaining("check the Page"),
       },
+    });
+    expect(fake.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("does not retry a lost upload with neither a description nor a title", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const context = facebookFormatContext("video", { caption: "" });
+    fake.on("POST", pagePath(context, "videos"), { status: 503, body: { error: { code: 2 } } });
+    await expect(adapter.publish(asFake(context))).rejects.toMatchObject({
+      error: { code: "transient", retryable: false },
     });
     expect(fake.calls).toHaveLength(1);
   });
