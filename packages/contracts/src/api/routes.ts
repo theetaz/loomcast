@@ -61,6 +61,23 @@ import {
   RescheduleApiPostRequestSchema,
 } from "./api-v1";
 import {
+  ArchivePreviewSchema,
+  ArchiveRunSchema,
+  ArchiveRunsQuerySchema,
+  ArchiveSettingsSchema,
+  ArchiveStorageSchema,
+  DiscardAssetRequestSchema,
+  DiscardItemMediaRequestSchema,
+  DriveCallbackQuerySchema,
+  DriveStatusSchema,
+  KeptAssetsRequestSchema,
+  KeptDeleteResponseSchema,
+  KeptPageSchema,
+  KeptQuerySchema,
+  StartArchiveRunRequestSchema,
+  UpdateArchiveSettingsRequestSchema,
+} from "./archive";
+import {
   AssetDetailSchema,
   AssetSchema,
   AssetUrlQuerySchema,
@@ -1395,6 +1412,55 @@ export const routes = {
     response: AssetUrlSchema,
     status: 200,
   }),
+  /**
+   * Downloads the file (any workspace member). A ready asset redirects to a presigned URL; an
+   * archived one streams from Google Drive with `Content-Disposition: attachment`. `HEAD` checks
+   * the Drive copy is reachable. 409 `archive_unavailable` when Drive is not connected here.
+   * Open it with a navigation or an `<a download>`, never with `fetch`.
+   */
+  "assets.download": route({
+    method: "GET",
+    path: "/api/assets/:id/download",
+    auth: "session",
+    params: IdParamsSchema,
+    response: null,
+    status: 302,
+  }),
+  /**
+   * Owner and admins: puts an archived file back on the server from Google Drive (a task). The
+   * Drive copy stays. 409 `archive_unavailable`, 409 `restore_in_progress`, 409 `not_archived`.
+   */
+  "assets.restore": route({
+    method: "POST",
+    path: "/api/assets/:id/restore",
+    auth: "session",
+    params: IdParamsSchema,
+    response: AssetDetailSchema,
+    status: 200,
+  }),
+  /**
+   * Owner only: stops offering an archived file. With `deleteFromDrive` the Drive file is deleted
+   * for good, after checking it is in this environment's folder (409 `outside_root`).
+   */
+  "assets.discard": route({
+    method: "POST",
+    path: "/api/assets/:id/discard",
+    auth: "session",
+    params: IdParamsSchema,
+    body: DiscardAssetRequestSchema,
+    response: AssetDetailSchema,
+    status: 200,
+  }),
+  /** Owner only: discards every archived file of an item, as `assets.discard` does. */
+  "content.discardMedia": route({
+    method: "POST",
+    path: "/api/content/:id/discard-media",
+    auth: "session",
+    params: IdParamsSchema,
+    body: DiscardItemMediaRequestSchema,
+    response: listSchema(AssetDetailSchema),
+    status: 200,
+  }),
 
   /** The catalogue: what each skill produces, its stages, tools and scope. */
   "skills.list": route({
@@ -2183,6 +2249,121 @@ export const routes = {
     params: IdParamsSchema,
     response: ScheduledTaskSchema,
     status: 200,
+  }),
+
+  /** Owner only: this environment's Google Drive connection, quota and archived totals. */
+  "drive.status": route({
+    method: "GET",
+    path: "/api/drive/status",
+    auth: "session",
+    response: DriveStatusSchema,
+    status: 200,
+  }),
+  /**
+   * Owner only: starts the Google Drive sign-in, a full-page navigation that redirects to Google.
+   * Returns to `/settings/storage` with `?drive=connected` or `?drive_error=<DriveConnectError>`.
+   */
+  "drive.connectStart": route({
+    method: "GET",
+    path: "/api/drive/connect/start",
+    auth: "session",
+    response: null,
+    status: 302,
+  }),
+  /** Where Google sends the browser back; register `<origin>/api/drive/connect/callback`. */
+  "drive.connectCallback": route({
+    method: "GET",
+    path: "/api/drive/connect/callback",
+    auth: "session",
+    query: DriveCallbackQuerySchema,
+    response: null,
+    status: 302,
+  }),
+  /** Owner only: revokes the token and forgets it. Archived files stay in Drive. */
+  "drive.disconnect": route({
+    method: "POST",
+    path: "/api/drive/disconnect",
+    auth: "session",
+    response: DriveStatusSchema,
+    status: 200,
+  }),
+  /** Owner only: the archive policy. */
+  "archive.settings": route({
+    method: "GET",
+    path: "/api/archive/settings",
+    auth: "session",
+    response: ArchiveSettingsSchema,
+    status: 200,
+  }),
+  /** Owner only. Turning `enabled` on needs Drive connected here (422 otherwise). */
+  "archive.updateSettings": route({
+    method: "PUT",
+    path: "/api/archive/settings",
+    auth: "session",
+    body: UpdateArchiveSettingsRequestSchema,
+    response: ArchiveSettingsSchema,
+    status: 200,
+  }),
+  /** Owner only: what the next live run would archive. Changes nothing. */
+  "archive.preview": route({
+    method: "GET",
+    path: "/api/archive/preview",
+    auth: "session",
+    response: ArchivePreviewSchema,
+    status: 200,
+  }),
+  /** Owner only: media kept on the server because its posts never went out. */
+  "archive.kept": route({
+    method: "GET",
+    path: "/api/archive/kept",
+    auth: "session",
+    query: KeptQuerySchema,
+    response: KeptPageSchema,
+    status: 200,
+  }),
+  /** Owner only: archives kept media to Drive anyway, as a manual run. */
+  "archive.keptArchive": route({
+    method: "POST",
+    path: "/api/archive/kept/archive",
+    auth: "session",
+    body: KeptAssetsRequestSchema,
+    response: ArchiveRunSchema,
+    status: 201,
+  }),
+  /** Owner only: deletes kept media from the server for good; the records and thumbnails stay. */
+  "archive.keptDelete": route({
+    method: "POST",
+    path: "/api/archive/kept/delete",
+    auth: "session",
+    body: KeptAssetsRequestSchema,
+    response: KeptDeleteResponseSchema,
+    status: 200,
+  }),
+  /** Owner only: server storage by kind and workspace, archived totals and bytes freed. */
+  "archive.storage": route({
+    method: "GET",
+    path: "/api/archive/storage",
+    auth: "session",
+    response: ArchiveStorageSchema,
+    status: 200,
+  }),
+  /** Owner only: archive runs, newest first. */
+  "archive.runs": route({
+    method: "GET",
+    path: "/api/archive/runs",
+    auth: "session",
+    query: ArchiveRunsQuerySchema,
+    response: offsetPageSchema(ArchiveRunSchema),
+    status: 200,
+  }),
+  /** Owner only: starts a run now. 409 `run_in_progress`, 409 `archive_unavailable`. */
+  "archive.startRun": route({
+    method: "POST",
+    path: "/api/archive/runs",
+    auth: "session",
+    body: StartArchiveRunRequestSchema,
+    response: ArchiveRunSchema,
+    status: 201,
   }),
 
   "devices.list": route({

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { IdSchema, TimestampSchema } from "../common";
 import { type AssetKind, AssetKindSchema, AssetStatusSchema } from "../enums";
 import { VoiceAlignmentSchema } from "../pipeline/artifacts";
+import { AssetArchiveSchema } from "./archive";
 import { isPlainText } from "./kb";
 
 // Stored files: voice takes, renders, posters, frames, reference media, post media and studio
@@ -138,9 +139,13 @@ export const AssetSchema = z.object({
 });
 export type Asset = z.infer<typeof AssetSchema>;
 
-/** One asset with everything about it. `alignment` holds a voice take's word timings. */
+/**
+ * One asset with everything about it. `alignment` holds a voice take's word timings; `archive` is
+ * its Google Drive copy once archived (null otherwise, and for media deleted without a Drive copy).
+ */
 export const AssetDetailSchema = AssetSchema.extend({
   alignment: VoiceAlignmentSchema.nullable(),
+  archive: AssetArchiveSchema.nullable().default(null),
 });
 export type AssetDetail = z.infer<typeof AssetDetailSchema>;
 

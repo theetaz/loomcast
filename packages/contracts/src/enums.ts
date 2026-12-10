@@ -404,8 +404,12 @@ export const ASSET_KINDS = [
 export const AssetKindSchema = z.enum(ASSET_KINDS);
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** `pending` until the upload is finalized and its checksum verified; `failed` on a mismatch. */
-export const ASSET_STATUSES = ["pending", "ready", "failed"] as const;
+/**
+ * `pending` until the upload is finalized and its checksum verified; `failed` on a mismatch.
+ * `archived`: the bytes moved to the owner's Google Drive and left the server; the record and a
+ * thumbnail stay. `discarded`: the bytes are gone from the server for good (a Drive copy may stay).
+ */
+export const ASSET_STATUSES = ["pending", "ready", "failed", "archived", "discarded"] as const;
 export const AssetStatusSchema = z.enum(ASSET_STATUSES);
 export type AssetStatus = (typeof ASSET_STATUSES)[number];
 

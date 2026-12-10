@@ -806,7 +806,7 @@ Get a short-lived download URL for a ready asset, with its details.
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
 | `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" \| "research_media" | yes |  |
-| `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
+| `asset.status` | "pending" \| "ready" \| "failed" \| "archived" \| "discarded" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
 | `asset.bytes` | integer | yes | at least 0 |
@@ -818,6 +818,7 @@ Get a short-lived download URL for a ready asset, with its details.
 | `asset.createdAt` | string (date-time) | yes |  |
 | `asset.finalizedAt` | string (date-time) \| null | yes |  |
 | `asset.alignment` | object \| null | yes |  |
+| `asset.archive` | object \| null | yes |  |
 
 ### `calendar.cancel_post`
 
@@ -1187,7 +1188,7 @@ Finish an upload: the server checks the size and SHA-256 and stores the media pr
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
 | `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" \| "research_media" | yes |  |
-| `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
+| `asset.status` | "pending" \| "ready" \| "failed" \| "archived" \| "discarded" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
 | `asset.bytes` | integer | yes | at least 0 |
@@ -1375,7 +1376,7 @@ Start uploading a file for an item (voice, render, poster, frame, or media: a ph
 | `asset.workspaceId` | string (uuid) | yes |  |
 | `asset.itemId` | string (uuid) \| null | yes |  |
 | `asset.kind` | "voice" \| "render" \| "poster" \| "frame" \| "reference_media" \| "other" \| "media" \| "studio" \| "research_frame" \| "research_media" | yes |  |
-| `asset.status` | "pending" \| "ready" \| "failed" | yes |  |
+| `asset.status` | "pending" \| "ready" \| "failed" \| "archived" \| "discarded" | yes |  |
 | `asset.filename` | string | yes |  |
 | `asset.mime` | string | yes |  |
 | `asset.bytes` | integer | yes | at least 0 |
@@ -2301,7 +2302,7 @@ Research jobs only: finish the frame uploads of the job token's own extract task
 | `frames` | object[] | yes |  |
 | `frames[].assetId` | string (uuid) | yes |  |
 | `frames[].frame` | "cover" \| "sprite" | yes |  |
-| `frames[].status` | "pending" \| "ready" \| "failed" | yes |  |
+| `frames[].status` | "pending" \| "ready" \| "failed" \| "archived" \| "discarded" | yes |  |
 
 ### `research.get_page`
 

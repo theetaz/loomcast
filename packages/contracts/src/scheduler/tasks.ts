@@ -26,6 +26,8 @@ export const SCHEDULED_TASK_KINDS = [
   "research.metrics",
   "research.media",
   "research.ideas",
+  "archive.run",
+  "archive.restore",
 ] as const;
 export const ScheduledTaskKindSchema = z.enum(SCHEDULED_TASK_KINDS);
 export type ScheduledTaskKind = (typeof SCHEDULED_TASK_KINDS)[number];
@@ -173,6 +175,22 @@ export const ResearchIdeasPayloadSchema = z.object({
 });
 export type ResearchIdeasPayload = z.infer<typeof ResearchIdeasPayloadSchema>;
 
+/**
+ * Archiving old post videos to Google Drive. Without `runId` it is the hourly check: when
+ * automatic archiving is on and the UTC run hour has come, it starts today's scheduled run. With
+ * `runId` it carries out that run ("Run now", or kept media archived anyway).
+ */
+export const ArchiveRunPayloadSchema = z.object({
+  runId: IdSchema.optional(),
+});
+export type ArchiveRunPayload = z.infer<typeof ArchiveRunPayloadSchema>;
+
+/** Puts an archived asset (and every asset sharing its object) back on the server from Drive. */
+export const ArchiveRestorePayloadSchema = z.object({
+  assetId: IdSchema,
+});
+export type ArchiveRestorePayload = z.infer<typeof ArchiveRestorePayloadSchema>;
+
 /** How often the weekly research thinning runs. */
 export const WEEKLY_TASK_INTERVAL_MS = 7 * 24 * 60 * 60_000;
 /** How long `research.recompute` waits after the last write of a workspace before it runs. */
@@ -288,6 +306,18 @@ export const scheduledTaskRegistry = {
     maxAttempts: 2,
     backoffBaseMs: 5 * 60_000,
     leaseMs: 5 * 60_000,
+  },
+  "archive.run": {
+    payload: ArchiveRunPayloadSchema,
+    maxAttempts: 3,
+    backoffBaseMs: 10 * 60_000,
+    leaseMs: 10 * 60_000,
+  },
+  "archive.restore": {
+    payload: ArchiveRestorePayloadSchema,
+    maxAttempts: 3,
+    backoffBaseMs: 2 * 60_000,
+    leaseMs: 10 * 60_000,
   },
 } as const satisfies Record<ScheduledTaskKind, ScheduledTaskDefinition>;
 
