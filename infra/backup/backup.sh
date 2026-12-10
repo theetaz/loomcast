@@ -19,6 +19,13 @@
 # commas) it is encrypted with age first and only the .age file leaves the host. Old objects are
 # removed by the bucket's lifecycle rule, never by this script.
 #
+# Google Drive hand-over: with BACKUP_DRIVE=true the new backup is also encrypted with age (for
+# BACKUP_AGE_RECIPIENT, which is then required) into BACKUP_DIR/drive/<name>.age, mode 0644, and
+# listed in drive/index.json with its size, SHA-256 and whether it is the weekly copy. The api
+# copies the listed files to the owner's Google Drive (Settings > Storage & archive). The newest
+# BACKUP_DRIVE_KEEP (default 3) encrypted files stay here. The directory is 0711: the api opens
+# files by the names in the list and cannot list it, and nothing unencrypted is ever put there.
+#
 # BACKUP_NOW (epoch seconds) replaces the clock for naming and rotation; the drill uses it.
 set -euo pipefail
 
@@ -30,6 +37,8 @@ BACKUP_KEEP_DAILY=${BACKUP_KEEP_DAILY:-14}
 BACKUP_KEEP_WEEKLY=${BACKUP_KEEP_WEEKLY:-8}
 BACKUP_WEEKLY_DAY=${BACKUP_WEEKLY_DAY:-7}
 BACKUP_UPLOAD=${BACKUP_UPLOAD:-auto}
+BACKUP_DRIVE=${BACKUP_DRIVE:-false}
+BACKUP_DRIVE_KEEP=${BACKUP_DRIVE_KEEP:-3}
 
 usage() {
   sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
@@ -152,10 +161,80 @@ upload_backup() {
   log "upload complete: $key"
 }
 
+# Encrypts daily/$1 for the api's Google Drive copy (see the header). $2: epoch of the backup,
+# $3: whether it is also the weekly copy. Sets DRIVE_FILE.
+handover_drive() {
+  local name=$1 at=$2 weekly_copy=$3 dir object tmp sum size path meta
+  local -a age_args
+  mapfile -t age_args < <(age_recipient_args)
+  [ "${#age_args[@]}" -gt 0 ] || die "BACKUP_DRIVE needs BACKUP_AGE_RECIPIENT: backups leave this host encrypted only"
+  dir=$BACKUP_DIR/drive
+  mkdir -p "$dir"
+  chmod 0711 "$dir"
+  rm -f -- "$dir"/loomcast-*.dump.age.tmp
+
+  object=$dir/$name.age
+  tmp=$object.tmp
+  if ! age --encrypt "${age_args[@]}" --output "$tmp" "$BACKUP_DIR/daily/$name"; then
+    rm -f -- "$tmp"
+    die "age encryption for Google Drive failed"
+  fi
+  chmod 0644 "$tmp"
+  mv -f -- "$tmp" "$object"
+  sum=$(sha256sum "$object" | cut -d' ' -f1)
+  size=$(wc -c <"$object" | tr -d ' ')
+  jq -n --arg file "$name.age" --arg at "$(epoch_fmt "$at" %Y-%m-%dT%H:%M:%SZ)" \
+    --argjson bytes "$size" --arg sha256 "$sum" --argjson weekly "$weekly_copy" \
+    '{file: $file, at: $at, bytes: $bytes, sha256: $sha256, weekly: $weekly}' |
+    write_atomic "$object.meta.json" 600
+
+  # Keep the newest BACKUP_DRIVE_KEEP encrypted files, then list what is left.
+  rotate_drive "$((10#$BACKUP_DRIVE_KEEP))"
+  for path in "$dir"/loomcast-*.dump.age.meta.json; do
+    if [ -f "$path" ]; then printf '%s\n' "$path"; fi
+  done | sort | while IFS= read -r meta; do cat -- "$meta"; done |
+    jq -s '{version: 1, files: .}' | write_atomic "$dir/index.json" 644
+  DRIVE_FILE=drive/$name.age
+  log "handed over for Google Drive: drive/$name.age ($size bytes)"
+}
+
+# Keeps the newest $1 encrypted hand-over files (and their metadata) in BACKUP_DIR/drive.
+rotate_drive() {
+  local keep=$1 dir=$BACKUP_DIR/drive names count remove name
+  names=$(for path in "$dir"/loomcast-*.dump.age; do
+    [ -f "$path" ] || continue
+    name=${path##*/}
+    if [[ ${name%.age} =~ $BACKUP_NAME_RE ]]; then printf '%s\n' "$name"; fi
+  done | sort)
+  count=$(printf '%s' "$names" | grep -c . || true)
+  remove=$((count - keep))
+  if [ "$remove" -gt 0 ]; then
+    while IFS= read -r name; do
+      log "drive hand-over: deleting drive/$name"
+      rm -f -- "$dir/$name" "$dir/$name.meta.json"
+    done < <(printf '%s\n' "$names" | head -n "$remove")
+  fi
+  for path in "$dir"/loomcast-*.dump.age.meta.json; do
+    [ -f "$path" ] || continue
+    name=${path##*/}
+    name=${name%.meta.json}
+    [ -e "$dir/$name" ] || rm -f -- "$path"
+  done
+}
+
+# With BACKUP_DRIVE off, nothing is handed over: earlier hand-over files are removed.
+clear_drive() {
+  local dir=$BACKUP_DIR/drive
+  [ -d "$dir" ] || return 0
+  rm -f -- "$dir"/loomcast-*.dump.age "$dir"/loomcast-*.dump.age.tmp "$dir"/loomcast-*.dump.age.meta.json "$dir/index.json"
+}
+
 backup_once() {
   local now stamp day name daily weekly tmp sum bytes started weekly_copy=false
+  local -a drive_recipients
   UPLOADED_KEY=
   ENCRYPTED=false
+  DRIVE_FILE=
 
   pg_env
   check_backup_dir
@@ -167,6 +246,16 @@ backup_once() {
     *)
       is_true "$BACKUP_UPLOAD" || die "BACKUP_UPLOAD must be true, false or auto (got '$BACKUP_UPLOAD')"
       [ -n "${BACKUP_S3_ENDPOINT:-}" ] || die "BACKUP_UPLOAD is true but BACKUP_S3_ENDPOINT is not set"
+      ;;
+  esac
+
+  case "$BACKUP_DRIVE" in
+    false | FALSE | 0 | no | off | "") ;;
+    *)
+      is_true "$BACKUP_DRIVE" || die "BACKUP_DRIVE must be true or false (got '$BACKUP_DRIVE')"
+      require_count BACKUP_DRIVE_KEEP "$BACKUP_DRIVE_KEEP"
+      mapfile -t drive_recipients < <(age_recipient_args)
+      [ "${#drive_recipients[@]}" -gt 0 ] || die "BACKUP_DRIVE needs BACKUP_AGE_RECIPIENT: backups leave this host encrypted only"
       ;;
   esac
 
@@ -224,7 +313,13 @@ backup_once() {
   if upload_enabled; then
     upload_backup "$name" "$weekly_copy"
   else
-    log "upload disabled (BACKUP_UPLOAD=$BACKUP_UPLOAD); the backup is kept on this host only"
+    log "upload disabled (BACKUP_UPLOAD=$BACKUP_UPLOAD); no object storage copy"
+  fi
+
+  if is_true "$BACKUP_DRIVE"; then
+    handover_drive "$name" "$now" "$weekly_copy"
+  else
+    clear_drive
   fi
 
   jq -n \
@@ -235,9 +330,11 @@ backup_once() {
     --argjson weekly "$weekly_copy" \
     --arg uploaded "$UPLOADED_KEY" \
     --argjson encrypted "$ENCRYPTED" \
+    --arg drive "$DRIVE_FILE" \
     --argjson durationSeconds "$(($(date -u +%s) - started))" \
     '{at: $at, bytes: $bytes, sha256: $sha256, file: $file, weekly: $weekly,
       uploaded: (if $uploaded == "" then null else $uploaded end), encrypted: $encrypted,
+      drive: (if $drive == "" then null else $drive end),
       durationSeconds: $durationSeconds}' |
     write_atomic "$BACKUP_DIR/last-success.json" 644
   rm -f -- "$BACKUP_DIR/last-failure.json"

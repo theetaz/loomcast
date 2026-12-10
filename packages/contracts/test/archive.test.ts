@@ -4,11 +4,15 @@ import {
   ASSET_STATUSES,
   AssetDetailSchema,
   DiscardAssetRequestSchema,
+  DRIVE_BACKUP_RETENTION,
   DRIVE_OAUTH_SCOPES,
+  DriveBackupManifestSchema,
+  DriveBackupStatusSchema,
   ItemPreviewSchema,
   KeptAssetsRequestSchema,
   routes,
   StartArchiveRunRequestSchema,
+  scheduledTaskRegistry,
   UpdateArchiveSettingsRequestSchema,
 } from "../src";
 
@@ -103,5 +107,44 @@ describe("archive contracts", () => {
   it("serves the Drive callback at the documented redirect path", () => {
     expect(routes["drive.connectCallback"].path).toBe("/api/drive/connect/callback");
     expect(routes["assets.download"].path).toBe("/api/assets/:id/download");
+  });
+
+  it("reads the backup service's hand-over list and refuses an unencrypted name", () => {
+    const file = {
+      file: "loomcast-20261210T023000Z.dump.age",
+      at: "2026-12-10T02:30:00Z",
+      bytes: 8_000_000,
+      sha256: "a".repeat(64),
+      weekly: false,
+    };
+    expect(DriveBackupManifestSchema.parse({ version: 1, files: [file] }).files).toHaveLength(1);
+    for (const name of [
+      "loomcast-20261210T023000Z.dump",
+      "../loomcast-20261210T023000Z.dump.age",
+      "loomcast-20261210T023000Z.dump.age.sha256",
+    ]) {
+      expect(
+        DriveBackupManifestSchema.safeParse({ version: 1, files: [{ ...file, file: name }] })
+          .success,
+      ).toBe(false);
+    }
+  });
+
+  it("keeps 14 daily and 8 weekly database backups in Drive", () => {
+    expect(DRIVE_BACKUP_RETENTION).toEqual({ daily: 14, weekly: 8 });
+    expect(routes["archive.backups"].path).toBe("/api/archive/backups");
+    expect(routes["archive.syncBackups"].method).toBe("POST");
+    expect(scheduledTaskRegistry["archive.backups"].payload.parse({})).toEqual({});
+    const status = DriveBackupStatusSchema.parse({
+      state: "off",
+      enabled: false,
+      folderPath: null,
+      retention: DRIVE_BACKUP_RETENTION,
+      newestOnServer: null,
+      lastCopy: null,
+      inDrive: { daily: 0, weekly: 0, bytes: 0 },
+      lastError: null,
+    });
+    expect(status.state).toBe("off");
   });
 });

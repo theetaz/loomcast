@@ -446,7 +446,7 @@ export function fakeAccount(): FakeAccount {
 }
 
 export async function createArchiveHarness(
-  options: { thumbnails?: ThumbnailMaker; drive?: boolean; now?: Date } = {},
+  options: { thumbnails?: ThumbnailMaker; drive?: boolean; now?: Date; backupDir?: string } = {},
 ): Promise<ArchiveHarness> {
   const testDb = await createTestDb();
   const target = await fakeStorageTarget();
@@ -464,6 +464,7 @@ export async function createArchiveHarness(
       encryption: testKeyring(),
       storage: target.config,
       drive: options.drive === false ? null : drive,
+      backupDir: options.backupDir ?? null,
     },
     storage,
     archive: {

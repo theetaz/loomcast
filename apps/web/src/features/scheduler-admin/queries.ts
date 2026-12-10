@@ -47,6 +47,7 @@ const KIND_LABELS: Record<ScheduledTaskKind, string> = {
   "research.ideas": "Rank research ideas",
   "archive.run": "Archive videos to Google Drive",
   "archive.restore": "Restore a video from Google Drive",
+  "archive.backups": "Copy database backups to Google Drive",
 };
 
 export function taskKindLabel(kind: ScheduledTaskKind): string {

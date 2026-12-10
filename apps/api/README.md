@@ -49,7 +49,7 @@ production the repository's `.env` is loaded first; variables already set win.
 | `ALERT_WEBHOOK_URL` | unset | Webhook for alerts (a secret); unset logs alerts only |
 | `ALERT_WEBHOOK_FORMAT` | `json` | `json`, `ntfy` or `slack` (Slack-compatible incoming webhook) |
 | `LOOMCAST_GIT_SHA` | unset | Commit of the build, shown on the ops status; the image sets it |
-| `BACKUP_DIR` | unset | Read-only backup directory with `last-success.json` (`/backups` in production) |
+| `BACKUP_DIR` | unset | Read-only backup directory with `last-success.json` and the encrypted Drive hand-over in `drive/` (`/backups` in production) |
 | `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET` | unset | Google OAuth web client of the Drive archive (set together); unset shows it as not configured |
 | `GOOGLE_DRIVE_REDIRECT_BASE` | `APP_ORIGIN` | Origin of the Drive redirect URI, `<origin>/api/drive/connect/callback` |
 | `GOOGLE_DRIVE_ALLOWED_ORIGINS` | unset | Extra browser origins (comma separated) a Drive sign-in may start from and return to |
@@ -80,7 +80,7 @@ it). Without it, archiving goes on and each run records a `thumbnail_skipped` wa
 | `src/modules/scheduler/` | Scheduled task loop, task handlers registry and the admin endpoints |
 | `src/modules/workspaces/` | Workspaces: list, create, update (name, description, colour, time zone), archive, and the icon (`icon.ts`) |
 | `src/modules/channels/`, `src/modules/oauth/` | A workspace's channels (`/api/workspaces/:workspaceId/channels`), and the platform sign-ins whose `oauth.accept` connects accounts into one workspace (`409 channel_in_other_workspace` for an account another workspace has) |
-| `src/modules/archive/` | The Google Drive archive: the Drive connection (`drive.*`), the policy, runs, preview, kept media and storage totals (`archive.*`), restore, discard and download of archived assets, and the `archive.run` and `archive.restore` tasks |
+| `src/modules/archive/` | The Google Drive archive: the Drive connection (`drive.*`), the policy, runs, preview, kept media and storage totals (`archive.*`), restore, discard and download of archived assets, the encrypted database backup copies (`backups.ts`, `archive.backups*`), and the `archive.run`, `archive.restore` and `archive.backups` tasks |
 | `src/cli/admin.ts` | The admin CLI |
 | `src/cli/vault.ts` | The vault CLI (`vault:rotate`) |
 

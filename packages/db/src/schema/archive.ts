@@ -11,7 +11,9 @@ import {
   type ArchiveRunMode,
   type ArchiveRunStatus,
   type ArchiveRunTrigger,
+  DRIVE_BACKUP_KINDS,
   DRIVE_CONNECTION_STATUSES,
+  type DriveBackupKind,
   type DriveConnectionStatus,
   type DriveLastError,
 } from "@loomcast/contracts";
@@ -197,6 +199,8 @@ export const archiveSettings = pgTable(
       .notNull()
       .default(ARCHIVE_SETTINGS_DEFAULTS.publicCopyTtlDays),
     workspaceIds: uuid("workspace_ids").array(),
+    /** Copy the encrypted database backups to Drive (`drive_backup_uploads`). Off by default. */
+    backupsEnabled: boolean("backups_enabled").notNull().default(false),
     updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -317,6 +321,54 @@ export const assetArchives = pgTable(
   ],
 );
 
+/**
+ * One encrypted database backup copied to Drive, per environment (`origin`) and kind: a weekly
+ * backup has a `daily` and a `weekly` row, in their own folders. A row is written once Drive
+ * reports the same MD5 and size as the bytes read; `driveDeletedAt` is set when the copy passes
+ * the retention and is deleted. A failed copy leaves no row; the error goes to
+ * `drive_backup_failures`.
+ */
+export const driveBackupUploads = pgTable(
+  "drive_backup_uploads",
+  {
+    id: uuidPrimaryKey(),
+    origin: text("origin").notNull(),
+    connectionId: uuid("connection_id").references(() => driveConnections.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind").$type<DriveBackupKind>().notNull(),
+    /** `loomcast-<stamp>.dump.age`. */
+    name: text("name").notNull(),
+    /** When the backup service took the backup. */
+    backedUpAt: timestamptz("backed_up_at").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+    sha256: char("sha256", { length: 64 }).notNull(),
+    md5: char("md5", { length: 32 }).notNull(),
+    driveFileId: text("drive_file_id").notNull(),
+    drivePath: text("drive_path").notNull(),
+    uploadedAt: timestamptz("uploaded_at").notNull(),
+    driveDeletedAt: timestamptz("drive_deleted_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("drive_backup_uploads_origin_kind_name_uq").on(t.origin, t.kind, t.name),
+    check("drive_backup_uploads_kind_ck", sql`${t.kind} in (${inList(DRIVE_BACKUP_KINDS)})`),
+    check("drive_backup_uploads_md5_ck", sql`${t.md5} ~ '^[0-9a-f]{32}$'`),
+    check("drive_backup_uploads_sha256_ck", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check("drive_backup_uploads_bytes_ck", sql`${t.bytes} > 0`),
+  ],
+);
+
+/**
+ * The last failed copy of database backups, per environment: cleared by the next successful
+ * copy. One row per origin.
+ */
+export const driveBackupFailures = pgTable("drive_backup_failures", {
+  origin: text("origin").primaryKey(),
+  error: jsonb("error").$type<DriveLastError>().notNull(),
+  createdAt: createdAt(),
+});
+
 export type DriveConnectionRow = typeof driveConnections.$inferSelect;
 export type NewDriveConnectionRow = typeof driveConnections.$inferInsert;
 export type DriveOAuthStateRow = typeof driveOAuthStates.$inferSelect;
@@ -325,3 +377,5 @@ export type ArchiveSettingsRow = typeof archiveSettings.$inferSelect;
 export type ArchiveRunRow = typeof archiveRuns.$inferSelect;
 export type AssetArchiveRow = typeof assetArchives.$inferSelect;
 export type NewAssetArchiveRow = typeof assetArchives.$inferInsert;
+export type DriveBackupUploadRow = typeof driveBackupUploads.$inferSelect;
+export type NewDriveBackupUploadRow = typeof driveBackupUploads.$inferInsert;

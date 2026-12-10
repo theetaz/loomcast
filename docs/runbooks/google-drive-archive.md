@@ -115,6 +115,13 @@ Inside the folder, files go to `media/<workspace-slug>/<YYYY>/<YYYY-MM>/` and ar
 - The same run deletes the public transfer copies (`p/` in the public bucket) older than the
   policy's days (14 by default).
 
+## Database backups
+
+The same connection can hold encrypted copies of the nightly database backups in
+`VPS Backups/loomcast/database/` (14 daily, 8 weekly). The backup service encrypts them with
+the owner's age key and the api copies them; setup and restore are in
+[backup-and-restore.md](backup-and-restore.md#copy-in-google-drive).
+
 ## Rollout
 
 1. Deploy with the client settings in place. Archiving stays off.
@@ -141,3 +148,6 @@ Inside the folder, files go to `media/<workspace-slug>/<YYYY>/<YYYY-MM>/` and ar
 | Runs list `md5_mismatch` | Drive's copy did not match; the file stayed on the server and the next run tries again |
 | Runs list `object_missing` | The record has no object on this server (normal on a local copy of production) |
 | Runs list `thumbnail_skipped` | ffmpeg is missing; the file was archived without a thumbnail |
+| Database backups: "doesn't hand encrypted backups over yet" | `BACKUP_DRIVE=true` and `BACKUP_AGE_RECIPIENT` are not set in `backup.env`, or no backup ran since |
+| Database backups: `checksum_mismatch` | The encrypted file on the server doesn't match `index.json` (a run in progress or a damaged file); the next check tries again |
+| Database backups: `manifest_unreadable` | `drive/index.json` is not the backup service's list; take a backup again |

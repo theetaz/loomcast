@@ -28,6 +28,7 @@ export const SCHEDULED_TASK_KINDS = [
   "research.ideas",
   "archive.run",
   "archive.restore",
+  "archive.backups",
 ] as const;
 export const ScheduledTaskKindSchema = z.enum(SCHEDULED_TASK_KINDS);
 export type ScheduledTaskKind = (typeof SCHEDULED_TASK_KINDS)[number];
@@ -191,6 +192,13 @@ export const ArchiveRestorePayloadSchema = z.object({
 });
 export type ArchiveRestorePayload = z.infer<typeof ArchiveRestorePayloadSchema>;
 
+/**
+ * Copies the encrypted database backups the backup service handed over to Google Drive, and
+ * deletes copies past the retention. Hourly, and at once after "Copy now".
+ */
+export const ArchiveBackupsPayloadSchema = z.object({});
+export type ArchiveBackupsPayload = z.infer<typeof ArchiveBackupsPayloadSchema>;
+
 /** How often the weekly research thinning runs. */
 export const WEEKLY_TASK_INTERVAL_MS = 7 * 24 * 60 * 60_000;
 /** How long `research.recompute` waits after the last write of a workspace before it runs. */
@@ -317,6 +325,12 @@ export const scheduledTaskRegistry = {
     payload: ArchiveRestorePayloadSchema,
     maxAttempts: 3,
     backoffBaseMs: 2 * 60_000,
+    leaseMs: 10 * 60_000,
+  },
+  "archive.backups": {
+    payload: ArchiveBackupsPayloadSchema,
+    maxAttempts: 2,
+    backoffBaseMs: 10 * 60_000,
     leaseMs: 10 * 60_000,
   },
 } as const satisfies Record<ScheduledTaskKind, ScheduledTaskDefinition>;

@@ -392,3 +392,108 @@ export type DiscardAssetRequest = z.input<typeof DiscardAssetRequestSchema>;
 /** `POST /api/content/:id/discard-media` (owner): every archived asset of the item. */
 export const DiscardItemMediaRequestSchema = DiscardAssetRequestSchema;
 export type DiscardItemMediaRequest = z.input<typeof DiscardItemMediaRequestSchema>;
+
+// ---------------------------------------------------------------- database backups in Drive
+//
+// The backup service (infra/backup/backup.sh) encrypts each night's database backup with the
+// owner's age key and hands the encrypted file to the api in BACKUP_DIR/drive/, listed in
+// `index.json`. The api copies new files to `<root>/database/daily/` (and `weekly/`) in this
+// environment's Drive folder and keeps the newest `DRIVE_BACKUP_RETENTION` of each. The api never
+// sees an unencrypted backup.
+
+/** Drive keeps as many database backups as the server: the newest 14 daily and 8 weekly. */
+export const DRIVE_BACKUP_RETENTION = { daily: 14, weekly: 8 } as const;
+
+export const DRIVE_BACKUP_KINDS = ["daily", "weekly"] as const;
+export const DriveBackupKindSchema = z.enum(DRIVE_BACKUP_KINDS);
+export type DriveBackupKind = (typeof DRIVE_BACKUP_KINDS)[number];
+
+/** The folder of database backups under the environment's root folder. */
+export const DRIVE_BACKUP_FOLDER = "database";
+
+/** The name of an encrypted backup the backup service hands over. */
+export const DRIVE_BACKUP_NAME_RE = /^loomcast-\d{8}T\d{6}Z\.dump\.age$/;
+
+/** Most files the hand-over list may name. */
+export const MAX_DRIVE_BACKUP_MANIFEST_FILES = 50;
+
+/** One encrypted backup in the hand-over list. `sha256` is of the encrypted file. */
+export const DriveBackupManifestFileSchema = z.object({
+  file: z.string().regex(DRIVE_BACKUP_NAME_RE),
+  at: TimestampSchema,
+  bytes: z.number().int().min(1),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  weekly: z.boolean(),
+});
+export type DriveBackupManifestFile = z.infer<typeof DriveBackupManifestFileSchema>;
+
+/** `BACKUP_DIR/drive/index.json`, written by the backup service. */
+export const DriveBackupManifestSchema = z.object({
+  version: z.literal(1),
+  files: z.array(DriveBackupManifestFileSchema).max(MAX_DRIVE_BACKUP_MANIFEST_FILES),
+});
+export type DriveBackupManifest = z.infer<typeof DriveBackupManifestSchema>;
+
+/**
+ * - `not_configured`: the server has no backup directory, or its backup service hands no
+ *   encrypted backups over (`BACKUP_DRIVE` and `BACKUP_AGE_RECIPIENT` in backup.env);
+ * - `off`: the owner has not turned copying on;
+ * - `disconnected`: copying is on, but Google Drive is not connected on this environment;
+ * - `waiting`: the newest backup is not in Drive yet; the hourly copy takes it;
+ * - `ok`: the newest backup is in Drive;
+ * - `failing`: the last copy failed; `lastError` says why.
+ */
+export const DRIVE_BACKUP_STATES = [
+  "not_configured",
+  "off",
+  "disconnected",
+  "waiting",
+  "ok",
+  "failing",
+] as const;
+export const DriveBackupStateSchema = z.enum(DRIVE_BACKUP_STATES);
+export type DriveBackupState = (typeof DRIVE_BACKUP_STATES)[number];
+
+/** A backup copied to Drive. */
+export const DriveBackupCopySchema = z.object({
+  name: z.string(),
+  kind: DriveBackupKindSchema,
+  bytes: z.number().int().min(0),
+  backedUpAt: TimestampSchema,
+  uploadedAt: TimestampSchema,
+  drivePath: z.string(),
+});
+export type DriveBackupCopy = z.infer<typeof DriveBackupCopySchema>;
+
+/**
+ * `GET /api/archive/backups` (owner). `folderPath` is where the copies go
+ * (`VPS Backups/loomcast/database/`), or null without a Drive connection here. `newestOnServer` is
+ * the newest encrypted backup handed over, or null.
+ */
+export const DriveBackupStatusSchema = z.object({
+  state: DriveBackupStateSchema,
+  enabled: z.boolean(),
+  folderPath: z.string().nullable(),
+  retention: z.object({
+    daily: z.number().int().min(1),
+    weekly: z.number().int().min(1),
+  }),
+  newestOnServer: z
+    .object({ name: z.string(), backedUpAt: TimestampSchema, bytes: z.number().int().min(0) })
+    .nullable(),
+  lastCopy: DriveBackupCopySchema.nullable(),
+  inDrive: z.object({
+    daily: z.number().int().min(0),
+    weekly: z.number().int().min(0),
+    bytes: z.number().int().min(0),
+  }),
+  lastError: DriveLastErrorSchema.nullable(),
+});
+export type DriveBackupStatus = z.infer<typeof DriveBackupStatusSchema>;
+
+/**
+ * `PUT /api/archive/backups` (owner). Turning copying on needs Drive connected here and a backup
+ * service that hands encrypted backups over (400 `validation_failed` otherwise).
+ */
+export const UpdateDriveBackupsRequestSchema = z.object({ enabled: z.boolean() });
+export type UpdateDriveBackupsRequest = z.infer<typeof UpdateDriveBackupsRequestSchema>;

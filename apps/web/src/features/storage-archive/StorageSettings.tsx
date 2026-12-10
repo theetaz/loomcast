@@ -8,6 +8,7 @@ import { useMe } from "@/features/auth/queries";
 import { formatBytes } from "@/features/content-item/media-format";
 import type { PageSearch } from "@/lib/page-search";
 import { ArchivePolicyForm } from "./ArchivePolicyForm";
+import { DatabaseBackups } from "./DatabaseBackups";
 import { DriveCard, driveCardState, driveWantsAction } from "./DriveCard";
 import { type DriveReturnSearch, useDriveReturn } from "./drive-return";
 import { formatCount } from "./format";
@@ -30,7 +31,8 @@ function announceFinished(run: ArchiveRun) {
 
 /**
  * Settings → Storage & archive (owner only): the Google Drive connection, the archive policy,
- * what the server holds and what the next run moves, past runs, and media kept on the server.
+ * what the server holds and what the next run moves, past runs, media kept on the server, and
+ * the database backups copied to Drive.
  */
 export function StorageSettings({
   search,
@@ -95,6 +97,7 @@ function OwnerStorageSettings({
         nextRunBytes={preview.data ? preview.data.eligible.bytes : null}
       />
       <ArchivePolicyForm driveConnected={driveConnected} primary={!driveWantsAction(state)} />
+      <DatabaseBackups />
       <ServerStorage drive={drive.data} driveConnected={driveConnected} />
       <RunHistory paging={paging} />
       <KeptList driveConnected={driveConnected} />

@@ -68,6 +68,7 @@ import {
   ArchiveStorageSchema,
   DiscardAssetRequestSchema,
   DiscardItemMediaRequestSchema,
+  DriveBackupStatusSchema,
   DriveCallbackQuerySchema,
   DriveStatusSchema,
   KeptAssetsRequestSchema,
@@ -76,6 +77,7 @@ import {
   KeptQuerySchema,
   StartArchiveRunRequestSchema,
   UpdateArchiveSettingsRequestSchema,
+  UpdateDriveBackupsRequestSchema,
 } from "./archive";
 import {
   AssetDetailSchema,
@@ -2364,6 +2366,34 @@ export const routes = {
     body: StartArchiveRunRequestSchema,
     response: ArchiveRunSchema,
     status: 201,
+  }),
+  /** Owner only: copying the encrypted database backups to Drive, and how far it got. */
+  "archive.backups": route({
+    method: "GET",
+    path: "/api/archive/backups",
+    auth: "session",
+    response: DriveBackupStatusSchema,
+    status: 200,
+  }),
+  /**
+   * Owner only. Turning copying on needs Drive connected here and encrypted backups handed over by
+   * the backup service (400 `validation_failed` otherwise).
+   */
+  "archive.updateBackups": route({
+    method: "PUT",
+    path: "/api/archive/backups",
+    auth: "session",
+    body: UpdateDriveBackupsRequestSchema,
+    response: DriveBackupStatusSchema,
+    status: 200,
+  }),
+  /** Owner only: copies new backups to Drive now instead of at the next hourly check. */
+  "archive.syncBackups": route({
+    method: "POST",
+    path: "/api/archive/backups/sync",
+    auth: "session",
+    response: DriveBackupStatusSchema,
+    status: 200,
   }),
 
   "devices.list": route({
