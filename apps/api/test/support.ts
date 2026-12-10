@@ -107,6 +107,7 @@ export function createTestApp(
     clock?: TestClock;
     storage?: AppDeps["storage"];
     archive?: AppDeps["archive"];
+    alert?: AppDeps["alert"];
   } & CreateAppOptions = {},
 ): TestApp {
   const logs: string[] = [];
@@ -125,6 +126,7 @@ export function createTestApp(
     lifecycle: createLifecycle(logger),
     ...(options.storage === undefined ? {} : { storage: options.storage }),
     ...(options.archive === undefined ? {} : { archive: options.archive }),
+    ...(options.alert === undefined ? {} : { alert: options.alert }),
   };
   const app = createApp(deps, { modules: options.modules });
   return { app, deps, clock, bus, logs };

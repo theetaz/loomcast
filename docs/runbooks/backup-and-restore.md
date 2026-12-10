@@ -71,7 +71,8 @@ Only one backup runs at a time (a lock file in `/backups`); a second one fails a
 | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | — | The scoped backups token (secret) |
 | `BACKUP_AGE_RECIPIENT` | — | age public key(s), comma-separated. Empty uploads unencrypted (a warning is logged). Required with `BACKUP_DRIVE` |
 | `BACKUP_DRIVE` | `false` | `true`: also encrypt each backup into `drive/` for the api's Google Drive copy (below). `false`: clear `drive/` |
-| `BACKUP_DRIVE_KEEP` | `3` | Encrypted files kept in `drive/` for the api to pick up |
+| `BACKUP_DRIVE_KEEP` | `3` | Encrypted files not yet in Drive kept in `drive/` (no limit with `BACKUP_KEEP_LOCAL=false`) |
+| `BACKUP_KEEP_LOCAL` | `true` | `false`: Drive only, no backup stays on the server once it is in Drive (below). Needs `BACKUP_DRIVE=true` |
 | `ALERT_WEBHOOK_URL` | — | Called on a failed backup (secret) |
 | `ALERT_WEBHOOK_FORMAT` | `json` | `json` (`{source, key: "backup.failed", level, title, message, at}`), `ntfy` or `slack` |
 
@@ -143,7 +144,7 @@ end, including a restore from the bucket with the identity file.
 ```bash
 cat /opt/loomcast/backups/last-success.json
 cat /opt/loomcast/backups/last-failure.json 2>/dev/null   # present only after a failure
-ls -l /opt/loomcast/backups/daily /opt/loomcast/backups/weekly
+ls -l /opt/loomcast/backups/daily /opt/loomcast/backups/weekly /opt/loomcast/backups/drive
 dc logs --since 24h backup
 dc run --rm backup backup.sh next          # when the next scheduled backup runs
 df -h /opt/loomcast/backups
@@ -156,6 +157,8 @@ df -h /opt/loomcast/backups
 | `upload of … failed`, `could not read back …` | Key, endpoint or bucket wrong, or the store unreachable | Check `backup.env`; the local backup is kept, rerun `backup.sh once` |
 | `another backup is running` | A manual run overlapped the schedule | Wait for it; nothing to fix |
 | Container restarts with exit 137 | Memory cap | Check `dc logs backup`; the upload concurrency is already low, so report it |
+| `could not read the Drive copies from the database; nothing deleted` | The api's migrations have not run, or the database is unreachable | Handed-over files stay until the next check; nothing is lost |
+| Files stay in `drive/` for hours | Copying is off or failing in Settings → Storage & archive | Fix it there (the card names the error); the files leave once they are in Drive |
 
 ## Copy in Google Drive
 
@@ -178,6 +181,19 @@ apart: the service never holds a Google token, and the api never reads an unencr
    Drive connected on that environment. **Copy now** copies at once instead of within the hour.
    The card shows the last copy, what Drive holds and the last error.
 
+A handed-over file leaves `drive/` a few minutes after the api recorded it in Drive: the
+service checks `drive_backup_uploads` in the database for that file's name and SHA-256 (both
+kinds for a weekly copy) every five minutes, and also at each backup. `backup.sh prune` runs the
+same check at once.
+
+**Drive only.** With `BACKUP_KEEP_LOCAL=false` no plain backup stays on the server. Each new dump
+is deleted as soon as its encrypted copy is handed over; plain backups earlier runs left in
+`daily/` and `weekly/` are encrypted, handed over and deleted on the first such run (a file
+whose `.sha256` does not match is left alone). An encrypted file waiting for Drive is never
+deleted, however many wait: the api alerts (`backup.drive_late`) when a handed-over backup is
+still not in Drive three hours after it was taken. In this mode Google Drive is the only copy, so
+a restore starts by downloading a file from Drive (below) and needs the age identity.
+
 Turn it on:
 
 1. The age key pair from [step 2](#2-owner-checkpoint-the-age-key-pair), if
@@ -187,6 +203,9 @@ Turn it on:
    once`). `ls -l /opt/loomcast/backups/drive/` shows the `.age` file and `index.json`.
 4. Settings → Storage & archive → **Database backups**: turn the switch on and select **Copy
    now**. The card says "The newest backup is in Google Drive."
+5. For Drive only, set `BACKUP_KEEP_LOCAL=false`, recreate the service and take a backup. The
+   run hands over the older plain backups too; once the api copied them (within the hour, or at
+   once with **Copy now**), `daily/`, `weekly/` and `drive/` are empty.
 
 ## Restore
 

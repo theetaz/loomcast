@@ -18,6 +18,9 @@
 #   8. the Google Drive hand-over: refused without an age key; with one, only encrypted files
 #      in drive/ with a matching index.json, readable by the api's uid but not listable, the
 #      newest BACKUP_DRIVE_KEEP kept, a restore from a handed-over file, and cleared when off
+#   9. Drive only (BACKUP_KEEP_LOCAL=false): refused without BACKUP_DRIVE; older plain backups
+#      are handed over and no plain backup stays; a handed-over file is deleted only once the
+#      database records that exact file in Drive (both kinds for a weekly copy)
 # Everything it creates (databases, volumes, bucket, key, image) is removed on exit. The
 # `loomcast` dev database and the stack's containers are never changed.
 #
@@ -94,6 +97,7 @@ VOL=loomcast-backup-drill-$ID
 VOL_ROT=$VOL-rotation
 VOL_S3=$VOL-s3
 VOL_DRIVE=$VOL-drive
+VOL_ONLY=$VOL-only
 BUCKET=loomcast-backup-drill-$ID
 IMAGE=${DRILL_IMAGE:-loomcast-backup:drill-$ID}
 built_image=false
@@ -165,7 +169,7 @@ cleanup() {
       case "$db" in "$SRC_DB"*) sql "$MAINT_DB" -c "drop database if exists \"$db\"" >/dev/null 2>&1 && echo "dropped $db" ;; esac
     done
   fi
-  docker volume rm -f "$VOL" "$VOL_ROT" "$VOL_S3" "$VOL_DRIVE" >/dev/null 2>&1 && echo "removed the drill volumes"
+  docker volume rm -f "$VOL" "$VOL_ROT" "$VOL_S3" "$VOL_DRIVE" "$VOL_ONLY" >/dev/null 2>&1 && echo "removed the drill volumes"
   if [ "$built_image" = true ]; then
     docker image rm -f "$IMAGE" >/dev/null 2>&1 && echo "removed image $IMAGE"
   fi
@@ -180,7 +184,7 @@ trap cleanup EXIT
 
 # --- 0. Image and database --------------------------------------------------------------
 
-step "0/8 build the backup image and reach the dev Postgres on $pg_host:$PGPORT"
+step "0/9 build the backup image and reach the dev Postgres on $pg_host:$PGPORT"
 if [ -z "${DRILL_IMAGE:-}" ]; then
   docker build -q -t "$IMAGE" "$BACKUP_CONTEXT" >/dev/null
   built_image=true
@@ -191,7 +195,7 @@ pass "image $IMAGE, Postgres $(sql "$MAINT_DB" -c 'show server_version')"
 
 # --- 1. Seed ---------------------------------------------------------------------------------
 
-step "1/8 seed the scratch database $SRC_DB"
+step "1/9 seed the scratch database $SRC_DB"
 sql "$MAINT_DB" -c "create database \"$SRC_DB\""
 dri "$VOL" psql -X -q -v ON_ERROR_STOP=1 -d "$SRC_DB" <<'SQL'
 create extension if not exists pg_trgm;
@@ -233,7 +237,7 @@ pass "seeded: $(sql "$SRC_DB" -c 'select count(*) from drill.items') items, $(sq
 
 # --- 2. Back up ------------------------------------------------------------------------------
 
-step "2/8 back up $SRC_DB"
+step "2/9 back up $SRC_DB"
 dr "$VOL" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false backup.sh once
 dump=$(dr "$VOL" jq -r .file /backups/last-success.json)
 dr "$VOL" sh -ec '
@@ -247,7 +251,7 @@ pass "backup $dump with a matching checksum and last-success.json"
 
 # --- 3. Restore into scratch -------------------------------------------------------------
 
-step "3/8 restore $dump into $RESTORE_DB"
+step "3/9 restore $dump into $RESTORE_DB"
 dr "$VOL" env PGDATABASE="$SRC_DB" restore.sh --target-db "$RESTORE_DB" --compare-with "$SRC_DB" "/backups/$dump"
 restored_fingerprint=$(fingerprint "$RESTORE_DB")
 [ "$restored_fingerprint" = "$source_fingerprint" ] ||
@@ -257,7 +261,7 @@ sql "$MAINT_DB" -c "drop database \"$RESTORE_DB\""
 
 # --- 4. Refusals ------------------------------------------------------------------------------
 
-step "4/8 refuse a bad checksum and a restore over the source database"
+step "4/9 refuse a bad checksum and a restore over the source database"
 dr "$VOL" sh -ec '
   mkdir -p /backups/tamper
   cp "/backups/$1" /backups/tamper/copy.dump
@@ -276,7 +280,7 @@ pass "wrong checksum, restore over the source and unconfirmed --into-production 
 
 # --- 5. Production restore, with the source database standing in for production -----------
 
-step "5/8 --into-production: refuse while connected, then swap"
+step "5/9 --into-production: refuse while connected, then swap"
 sql "$SRC_DB" -c "insert into drill.projects (name) values ('written after the backup')"
 # An idle session on the stand-in database, like a running api.
 docker run -d -i --name "$HOLDER" --user 70:70 --memory 64m "$NET_OPT" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD \
@@ -303,7 +307,7 @@ pass "refused with a session open; swapped in the backup and kept the old databa
 
 # --- 6. Rotation with fake dates --------------------------------------------------------
 
-step "6/8 rotation: 70 daily runs with fake dates"
+step "6/9 rotation: 70 daily runs with fake dates"
 docker volume create "$VOL_ROT" >/dev/null
 # Monday 2026-07-06 02:30 UTC; the run covers ten Sundays.
 base=1783305000
@@ -367,7 +371,7 @@ pass "schedule: next run after 01:30 is 02:30 the same day, after 02:30 the next
 
 # --- 7. Encrypted upload and restore from object storage --------------------------------
 
-step "7/8 encrypted upload to a scratch bucket and restore from it"
+step "7/9 encrypted upload to a scratch bucket and restore from it"
 s3_mode=${DRILL_S3:-auto}
 s3_endpoint=${DRILL_S3_ENDPOINT:-$(env_example S3_ENDPOINT)}
 if [ "$s3_mode" = 0 ]; then
@@ -420,7 +424,7 @@ fi
 
 # --- 8. Google Drive hand-over ------------------------------------------------------------
 
-step "8/8 encrypted hand-over for the api's Google Drive copy"
+step "8/9 encrypted hand-over for the api's Google Drive copy"
 DRIVE_DB=${SRC_DB}_drive
 docker volume create "$VOL_DRIVE" >/dev/null
 expect_refusal "BACKUP_DRIVE needs BACKUP_AGE_RECIPIENT" \
@@ -482,3 +486,60 @@ dr "$VOL_DRIVE" sh -ec '
 ' || fail "turning BACKUP_DRIVE off did not clear the hand-over"
 dr "$VOL_DRIVE" rm -rf /backups/.drill
 pass "with BACKUP_DRIVE off the hand-over is cleared"
+
+# --- 9. Drive only ----------------------------------------------------------------------
+
+step "9/9 Drive only: no plain backup stays, handed-over files leave once in Drive"
+docker volume create "$VOL_ONLY" >/dev/null
+expect_refusal "BACKUP_KEEP_LOCAL=false needs BACKUP_DRIVE=true" \
+  dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_KEEP_LOCAL=false backup.sh once
+pass "BACKUP_KEEP_LOCAL=false without BACKUP_DRIVE is refused"
+
+only_recipient=$(dr "$VOL_ONLY" sh -ec '
+  umask 077
+  mkdir -p /backups/.drill
+  age-keygen -o /backups/.drill/identity.txt 2>/dev/null
+  age-keygen -y /backups/.drill/identity.txt
+')
+# Friday and Sunday (the weekly copy) keep plain backups on the host, as before.
+for day in 4 6; do
+  dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_NOW=$((base + day * 86400)) \
+    backup.sh once 2>/dev/null
+done
+# Monday switches to Drive only: the two older plain backups are handed over too, and none of
+# the three is deleted for BACKUP_DRIVE_KEEP before it is in Drive.
+dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_DRIVE=true BACKUP_KEEP_LOCAL=false \
+  BACKUP_DRIVE_KEEP=1 BACKUP_AGE_RECIPIENT="$only_recipient" BACKUP_NOW=$((base + 7 * 86400)) \
+  backup.sh once 2>/dev/null
+dr "$VOL_ONLY" sh -ec '
+  if ls /backups/daily /backups/weekly | grep -q "\.dump"; then echo "a plain backup stayed"; ls -R /backups; exit 1; fi
+  cd /backups/drive
+  [ "$(ls | grep -c "\.dump\.age$")" = 3 ] || { echo "expected 3 encrypted files"; ls; exit 1; }
+  jq -e "[.files[].weekly] == [false, true, false]" index.json >/dev/null ||
+    { echo "unexpected index.json"; cat index.json; exit 1; }
+  jq -e ".file | startswith(\"drive/\")" /backups/last-success.json >/dev/null
+' || fail "Drive only left plain backups or lost one"
+pass "no plain backup on the host; the new and the two older backups are handed over encrypted"
+
+# The api's record of Drive copies, in the scratch database standing in for production.
+sql "$SRC_DB" -c "create table drive_backup_uploads (name text not null, sha256 text not null, kind text not null)"
+files=$(dr "$VOL_ONLY" jq -r '.files[] | "\(.file) \(.sha256)"' /backups/drive/index.json)
+first=$(printf '%s\n' "$files" | sed -n 1p)
+sunday_file=$(printf '%s\n' "$files" | sed -n 2p)
+last=$(printf '%s\n' "$files" | sed -n 3p)
+sql "$SRC_DB" -c "insert into drive_backup_uploads values ('${first% *}', '${first#* }', 'daily'),
+  ('${sunday_file% *}', '${sunday_file#* }', 'daily'), ('${last% *}', '$(printf '%064d' 0)', 'daily')"
+dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_DRIVE=true backup.sh prune 2>/dev/null
+left=$(dr "$VOL_ONLY" jq -r '[.files[].file] | join(" ")' /backups/drive/index.json)
+[ "$left" = "${sunday_file% *} ${last% *}" ] ||
+  fail "after the first prune drive/ lists '$left'"
+pass "only the file recorded in Drive was deleted; the weekly one waits for its weekly copy, a wrong checksum deletes nothing"
+
+sql "$SRC_DB" -c "insert into drive_backup_uploads values ('${sunday_file% *}', '${sunday_file#* }', 'weekly')"
+dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_DRIVE=true backup.sh prune 2>/dev/null
+left=$(dr "$VOL_ONLY" jq -r '[.files[].file] | join(" ")' /backups/drive/index.json)
+[ "$left" = "${last% *}" ] || fail "after the second prune drive/ lists '$left'"
+[ "$(dr "$VOL_ONLY" sh -c 'ls /backups/drive | grep -c "\.age$"')" = 1 ] || fail "deleted files are still on disk"
+dr "$VOL_ONLY" rm -rf /backups/.drill
+pass "the weekly file left once both its copies were recorded; the unconfirmed one stays"
+

@@ -6,6 +6,7 @@ import type { DriveBackupManifest, DriveBackupStatus } from "@loomcast/contracts
 import { driveBackupFailures, driveBackupUploads, driveConnections } from "@loomcast/db";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Alert } from "../src/lib/alerts";
 import { type ArchiveHarness, createArchiveHarness, DAY } from "./archive-support";
 import { send } from "./support";
 
@@ -15,10 +16,12 @@ import { send } from "./support";
 
 let h: ArchiveHarness;
 let backupDir: string;
+let alerts: Alert[];
 
 beforeEach(async () => {
   backupDir = await mkdtemp(join(tmpdir(), "loomcast-backups-"));
-  h = await createArchiveHarness({ backupDir });
+  alerts = [];
+  h = await createArchiveHarness({ backupDir, alert: (alert) => void alerts.push(alert) });
 });
 
 afterEach(async () => {
@@ -336,5 +339,24 @@ describe("database backups in Drive", () => {
     const after = await status();
     expect(after.state).toBe("disconnected");
     expect(after.folderPath).toBeNull();
+  });
+
+  it("alerts when a backup taken hours ago still isn't in Drive", async () => {
+    const [entry] = await handOver([{ daysAgo: 1 }]);
+    await connectAndEnable();
+    h.google.knobs.corruptUploads = true;
+    await copyNow();
+    const late = alerts.filter((alert) => alert.key === "backup.drive_late");
+    expect(late).toHaveLength(1);
+    expect(late[0]?.message).toContain(entry?.file ?? "?");
+    expect(late[0]?.message).toContain("didn't match");
+  });
+
+  it("raises no alert once the backup is in Drive", async () => {
+    await handOver([{ daysAgo: 1 }]);
+    await connectAndEnable();
+    await copyNow();
+    expect(backupFiles().size).toBe(1);
+    expect(alerts.filter((alert) => alert.key === "backup.drive_late")).toHaveLength(0);
   });
 });

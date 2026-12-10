@@ -47,6 +47,12 @@ export const DRIVE_HANDOVER_INDEX = "index.json";
 
 const BACKUP_MIME = "application/octet-stream";
 
+/**
+ * A handed-over backup still missing from Drive this long after it was taken raises an alert:
+ * with BACKUP_KEEP_LOCAL=false the server keeps no other copy.
+ */
+export const DRIVE_BACKUP_LATE_MS = 3 * 60 * 60_000;
+
 /** A copy step that failed, with words for the owner. */
 export class BackupCopyError extends Error {
   constructor(
@@ -459,5 +465,21 @@ export function createDriveBackups(deps: DriveBackupsDeps) {
     return status();
   }
 
-  return { readManifest, sync, status, setEnabled };
+  /**
+   * The oldest handed-over backup that copying should have taken by now (taken more than
+   * `DRIVE_BACKUP_LATE_MS` ago and not in Drive), while copying is on; null otherwise.
+   */
+  async function late(): Promise<DriveBackupManifestFile | null> {
+    if (!(await enabled())) return null;
+    const read = await readManifest();
+    if (read.kind !== "ok") return null;
+    const copied = new Set((await uploadedRows("daily")).map((row) => `${row.name}:${row.sha256}`));
+    const cutoff = clock.now().getTime() - DRIVE_BACKUP_LATE_MS;
+    const overdue = read.manifest.files
+      .filter((file) => Date.parse(file.at) < cutoff && !copied.has(`${file.file}:${file.sha256}`))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    return overdue[0] ?? null;
+  }
+
+  return { readManifest, sync, status, setEnabled, late };
 }

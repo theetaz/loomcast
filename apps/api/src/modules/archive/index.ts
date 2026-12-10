@@ -674,6 +674,21 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     if (outcome.uploaded > 0 || outcome.deleted > 0) {
       log.info({ uploaded: outcome.uploaded, deleted: outcome.deleted }, "backup copies synced");
     }
+    const late = await backups.late();
+    if (late !== null) {
+      const status = await backups.status();
+      await deps.alert({
+        key: "backup.drive_late",
+        title: "Database backups aren't reaching Google Drive",
+        message: `${late.file} (taken ${late.at}) is not in Google Drive yet. ${
+          status.lastError?.message ??
+          (status.state === "disconnected"
+            ? "Google Drive isn't connected on this environment."
+            : "Check Settings > Storage & archive > Database backups.")
+        }`,
+        data: { file: late.file, state: status.state, code: status.lastError?.code ?? null },
+      });
+    }
   });
 
   deps.scheduler.register("archive.restore", async ({ payload, signal, logger: log }) => {
