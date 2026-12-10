@@ -4,6 +4,7 @@
 #   backup.sh run    (default) wait until BACKUP_AT (HH:MM, UTC), back up, repeat every day
 #   backup.sh once   back up now and exit
 #   backup.sh next   print when the next scheduled backup runs, then exit
+#   backup.sh prune  delete handed-over files that are in Google Drive, then exit
 #
 # A backup is a custom-format pg_dump (-Fc -Z6) written to BACKUP_DIR/daily/ under a temporary
 # name, checked with pg_restore --list, renamed, and given a .sha256 file. On BACKUP_WEEKLY_DAY
@@ -23,8 +24,17 @@
 # BACKUP_AGE_RECIPIENT, which is then required) into BACKUP_DIR/drive/<name>.age, mode 0644, and
 # listed in drive/index.json with its size, SHA-256 and whether it is the weekly copy. The api
 # copies the listed files to the owner's Google Drive (Settings > Storage & archive). The newest
-# BACKUP_DRIVE_KEEP (default 3) encrypted files stay here. The directory is 0711: the api opens
-# files by the names in the list and cannot list it, and nothing unencrypted is ever put there.
+# BACKUP_DRIVE_KEEP (default 3) encrypted files not yet in Drive stay here (in Drive-only mode,
+# below, every one stays until it is in Drive). A handed-over file is
+# deleted here once the api recorded that exact file (name and SHA-256, and both kinds for a
+# weekly copy) in Drive, checked in the database (drive_backup_uploads) every few minutes. The
+# directory is 0711: the api opens files by the names in the list and cannot list it, and
+# nothing unencrypted is ever put there.
+#
+# Drive only: with BACKUP_KEEP_LOCAL=false (which needs BACKUP_DRIVE=true) no plain backup is kept
+# on this host. Each new dump is deleted once its encrypted copy is handed over, and plain backups
+# left in daily/ and weekly/ by earlier runs are encrypted, handed over and deleted the same way.
+# The encrypted copies then leave the host once they are in Drive.
 #
 # BACKUP_NOW (epoch seconds) replaces the clock for naming and rotation; the drill uses it.
 set -euo pipefail
@@ -39,9 +49,10 @@ BACKUP_WEEKLY_DAY=${BACKUP_WEEKLY_DAY:-7}
 BACKUP_UPLOAD=${BACKUP_UPLOAD:-auto}
 BACKUP_DRIVE=${BACKUP_DRIVE:-false}
 BACKUP_DRIVE_KEEP=${BACKUP_DRIVE_KEEP:-3}
+BACKUP_KEEP_LOCAL=${BACKUP_KEEP_LOCAL:-true}
 
 usage() {
-  sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 check_backup_at() {
@@ -161,22 +172,30 @@ upload_backup() {
   log "upload complete: $key"
 }
 
-# Encrypts daily/$1 for the api's Google Drive copy (see the header). $2: epoch of the backup,
-# $3: whether it is also the weekly copy. Sets DRIVE_FILE.
-handover_drive() {
-  local name=$1 at=$2 weekly_copy=$3 dir object tmp sum size path meta
+# Whether plain backups are kept on this host (BACKUP_KEEP_LOCAL, default true).
+keep_local() {
+  case "$BACKUP_KEEP_LOCAL" in
+    false | FALSE | 0 | no | off) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+# Encrypts the plain backup $2 into drive/$1.age for the api's Google Drive copy (see the
+# header). $3: epoch of the backup, $4: whether it is also the weekly copy.
+encrypt_for_drive() {
+  local name=$1 source=$2 at=$3 weekly_copy=$4 dir object tmp sum size
   local -a age_args
   mapfile -t age_args < <(age_recipient_args)
   [ "${#age_args[@]}" -gt 0 ] || die "BACKUP_DRIVE needs BACKUP_AGE_RECIPIENT: backups leave this host encrypted only"
   dir=$BACKUP_DIR/drive
   mkdir -p "$dir"
   chmod 0711 "$dir"
-  rm -f -- "$dir"/loomcast-*.dump.age.tmp
+  rm -f -- "${dir:?}"/loomcast-*.dump.age.tmp
 
   object=$dir/$name.age
   tmp=$object.tmp
-  if ! age --encrypt "${age_args[@]}" --output "$tmp" "$BACKUP_DIR/daily/$name"; then
-    rm -f -- "$tmp"
+  if ! age --encrypt "${age_args[@]}" --output "$tmp" "$source"; then
+    rm -f -- "${tmp:?}"
     die "age encryption for Google Drive failed"
   fi
   chmod 0644 "$tmp"
@@ -187,39 +206,144 @@ handover_drive() {
     --argjson bytes "$size" --arg sha256 "$sum" --argjson weekly "$weekly_copy" \
     '{file: $file, at: $at, bytes: $bytes, sha256: $sha256, weekly: $weekly}' |
     write_atomic "$object.meta.json" 600
-
-  # Keep the newest BACKUP_DRIVE_KEEP encrypted files, then list what is left.
-  rotate_drive "$((10#$BACKUP_DRIVE_KEEP))"
-  for path in "$dir"/loomcast-*.dump.age.meta.json; do
-    if [ -f "$path" ]; then printf '%s\n' "$path"; fi
-  done | sort | while IFS= read -r meta; do cat -- "$meta"; done |
-    jq -s '{version: 1, files: .}' | write_atomic "$dir/index.json" 644
-  DRIVE_FILE=drive/$name.age
   log "handed over for Google Drive: drive/$name.age ($size bytes)"
 }
 
-# Keeps the newest $1 encrypted hand-over files (and their metadata) in BACKUP_DIR/drive.
-rotate_drive() {
-  local keep=$1 dir=$BACKUP_DIR/drive names count remove name
-  names=$(for path in "$dir"/loomcast-*.dump.age; do
+# Epoch seconds of a backup named loomcast-<YYYYmmddTHHMMSSZ>.dump.
+name_epoch() {
+  local stamp=${1#loomcast-}
+  stamp=${stamp%%.*}
+  date -u -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2} ${stamp:9:2}:${stamp:11:2}:${stamp:13:2}" +%s 2>/dev/null ||
+    date -u -j -f %Y%m%dT%H%M%SZ "$stamp" +%s
+}
+
+# Deletes the plain backup $1 (a checked name) and its checksum from daily/ and weekly/.
+delete_plain() {
+  local name=${1:?}
+  [[ $name =~ $BACKUP_NAME_RE ]] || die "refusing to delete '$name': not a backup name"
+  rm -f -- "${BACKUP_DIR:?}/daily/$name" "${BACKUP_DIR:?}/daily/$name.sha256" \
+    "${BACKUP_DIR:?}/weekly/$name" "${BACKUP_DIR:?}/weekly/$name.sha256"
+}
+
+# Deletes the handed-over file $1 (loomcast-<stamp>.dump.age) and its metadata from drive/.
+delete_handed_over() {
+  local name=${1:?}
+  [[ ${name%.age} =~ $BACKUP_NAME_RE ]] || die "refusing to delete '$name': not a hand-over name"
+  rm -f -- "${BACKUP_DIR:?}/drive/$name" "${BACKUP_DIR:?}/drive/$name.meta.json"
+}
+
+# Drive only: encrypts the plain backups earlier runs left in daily/ and weekly/, hands them
+# over and deletes them. A backup whose checksum file does not match is left alone.
+handover_backlog() {
+  local name path expected
+  for name in $( (
+    list_backups "$BACKUP_DIR/daily"
+    list_backups "$BACKUP_DIR/weekly"
+  ) | sort -u); do
+    path=$BACKUP_DIR/daily/$name
+    [ -f "$path" ] || path=$BACKUP_DIR/weekly/$name
+    if [ -f "$path.sha256" ]; then
+      expected=$(cut -d' ' -f1 <"$path.sha256")
+      if [ "$(sha256sum "$path" | cut -d' ' -f1)" != "$expected" ]; then
+        log "warning: ${path#"$BACKUP_DIR"/} does not match its checksum; left on this host"
+        continue
+      fi
+    fi
+    if [ ! -e "$BACKUP_DIR/drive/$name.age" ]; then
+      encrypt_for_drive "$name" "$path" "$(name_epoch "$name")" \
+        "$([ -f "$BACKUP_DIR/weekly/$name" ] && echo true || echo false)"
+    fi
+    delete_plain "$name"
+    log "drive only: deleted the plain backup $name from this host"
+  done
+}
+
+# Whether a weekly copy was already handed over on day $1 (YYYYmmdd), for Drive-only runs.
+weekly_handed_over() {
+  local meta
+  for meta in "$BACKUP_DIR"/drive/loomcast-"$1"T*.dump.age.meta.json; do
+    [ -f "$meta" ] || continue
+    if jq -e '.weekly' "$meta" >/dev/null 2>&1; then return 0; fi
+  done
+  return 1
+}
+
+# Prints "<name> <sha256> <kinds>" for every backup copy the api recorded in Drive. Fails when
+# the database cannot be read (for example before the api's migrations ran).
+drive_confirmed() {
+  psql -X -q -At -v ON_ERROR_STOP=1 -F ' ' -c \
+    "select name, sha256, count(distinct kind) from drive_backup_uploads group by name, sha256"
+}
+
+# Lists the handed-over file names in drive/, oldest first.
+handed_over_names() {
+  local path name
+  for path in "$BACKUP_DIR"/drive/loomcast-*.dump.age; do
     [ -f "$path" ] || continue
     name=${path##*/}
     if [[ ${name%.age} =~ $BACKUP_NAME_RE ]]; then printf '%s\n' "$name"; fi
-  done | sort)
+  done | sort
+}
+
+# Deletes handed-over files the api recorded in Google Drive (the same name and SHA-256, and both
+# kinds for a weekly copy), keeps at most $1 of the rest (the newest), and rewrites the list.
+refresh_drive() {
+  local keep=$1 dir=$BACKUP_DIR/drive confirmed meta name sum need names count remove
+  [ -d "$dir" ] || return 0
+  if [ -n "$(handed_over_names)" ]; then
+    if confirmed=$(drive_confirmed 2>/dev/null); then
+      for name in $(handed_over_names); do
+        meta=$dir/$name.meta.json
+        [ -f "$meta" ] || continue
+        sum=$(jq -r .sha256 "$meta")
+        need=1
+        [ "$(jq -r .weekly "$meta")" = true ] && need=2
+        if printf '%s\n' "$confirmed" | awk -v n="$name" -v s="$sum" -v k="$need" \
+          '$1 == n && $2 == s && $3 >= k { found = 1 } END { exit !found }'; then
+          delete_handed_over "$name"
+          log "drive hand-over: drive/$name is in Google Drive; deleted here"
+        fi
+      done
+    else
+      log "warning: could not read the Drive copies from the database; nothing deleted"
+    fi
+  fi
+
+  # Drive only: a file not yet in Drive is the only copy, so none is deleted for the cap (the api
+  # alerts when a backup stays out of Drive for hours).
+  keep_local || keep=1000000
+  names=$(handed_over_names)
   count=$(printf '%s' "$names" | grep -c . || true)
   remove=$((count - keep))
   if [ "$remove" -gt 0 ]; then
     while IFS= read -r name; do
-      log "drive hand-over: deleting drive/$name"
-      rm -f -- "$dir/$name" "$dir/$name.meta.json"
+      log "warning: drive/$name was never copied to Google Drive; deleting it (BACKUP_DRIVE_KEEP=$keep)"
+      delete_handed_over "$name"
     done < <(printf '%s\n' "$names" | head -n "$remove")
+    alert "Loomcast backups are not reaching Google Drive" \
+      "$remove encrypted backup(s) never copied to Google Drive were deleted from the server. Check Settings > Storage & archive > Database backups."
   fi
-  for path in "$dir"/loomcast-*.dump.age.meta.json; do
-    [ -f "$path" ] || continue
-    name=${path##*/}
+  for meta in "$dir"/loomcast-*.dump.age.meta.json; do
+    [ -f "$meta" ] || continue
+    name=${meta##*/}
     name=${name%.meta.json}
-    [ -e "$dir/$name" ] || rm -f -- "$path"
+    [ -e "$dir/$name" ] || delete_handed_over "$name"
   done
+  for name in $(handed_over_names); do
+    if [ -f "$dir/$name.meta.json" ]; then cat -- "$dir/$name.meta.json"; fi
+  done | jq -s '{version: 1, files: .}' | write_atomic "$dir/index.json" 644
+}
+
+# One pruning pass outside a backup: skipped while a backup holds the lock.
+prune_once() {
+  is_true "$BACKUP_DRIVE" || return 0
+  [ -d "$BACKUP_DIR/drive" ] || return 0
+  pg_env
+  require_count BACKUP_DRIVE_KEEP "$BACKUP_DRIVE_KEEP"
+  umask 077
+  exec 8>"$BACKUP_DIR/.lock"
+  flock -n 8 || return 0
+  refresh_drive "$((10#$BACKUP_DRIVE_KEEP))"
 }
 
 # With BACKUP_DRIVE off, nothing is handed over: earlier hand-over files are removed.
@@ -230,7 +354,7 @@ clear_drive() {
 }
 
 backup_once() {
-  local now stamp day name daily weekly tmp sum bytes started weekly_copy=false
+  local now stamp day name daily weekly tmp sum bytes started weekly_copy=false local_file
   local -a drive_recipients
   UPLOADED_KEY=
   ENCRYPTED=false
@@ -249,6 +373,9 @@ backup_once() {
       ;;
   esac
 
+  if ! keep_local && ! is_true "$BACKUP_DRIVE"; then
+    die "BACKUP_KEEP_LOCAL=false needs BACKUP_DRIVE=true: a backup must leave this host before it is deleted"
+  fi
   case "$BACKUP_DRIVE" in
     false | FALSE | 0 | no | off | "") ;;
     *)
@@ -298,17 +425,21 @@ backup_once() {
   log "dump complete: $bytes bytes, sha256 $sum"
 
   # Weekly copy: one per week, taken from the first backup on the configured weekday. A hard
-  # link costs no space; copy when the filesystem refuses links.
-  if [ "$(epoch_fmt "$now" %u)" = "$BACKUP_WEEKLY_DAY" ] &&
-    ! compgen -G "$weekly/loomcast-${day}T*.dump" >/dev/null; then
-    ln -- "$daily/$name" "$weekly/$name" 2>/dev/null || cp -p -- "$daily/$name" "$weekly/$name"
-    cp -p -- "$daily/$name.sha256" "$weekly/$name.sha256"
+  # link costs no space; copy when the filesystem refuses links. Drive only: the copy is marked
+  # weekly in the hand-over list instead.
+  if keep_local; then
+    if [ "$(epoch_fmt "$now" %u)" = "$BACKUP_WEEKLY_DAY" ] &&
+      ! compgen -G "$weekly/loomcast-${day}T*.dump" >/dev/null; then
+      ln -- "$daily/$name" "$weekly/$name" 2>/dev/null || cp -p -- "$daily/$name" "$weekly/$name"
+      cp -p -- "$daily/$name.sha256" "$weekly/$name.sha256"
+      weekly_copy=true
+      log "weekly copy: weekly/$name"
+    fi
+    rotate_dir "$daily" "$((10#$BACKUP_KEEP_DAILY))"
+    rotate_dir "$weekly" "$((10#$BACKUP_KEEP_WEEKLY))"
+  elif [ "$(epoch_fmt "$now" %u)" = "$BACKUP_WEEKLY_DAY" ] && ! weekly_handed_over "$day"; then
     weekly_copy=true
-    log "weekly copy: weekly/$name"
   fi
-
-  rotate_dir "$daily" "$((10#$BACKUP_KEEP_DAILY))"
-  rotate_dir "$weekly" "$((10#$BACKUP_KEEP_WEEKLY))"
 
   if upload_enabled; then
     upload_backup "$name" "$weekly_copy"
@@ -316,8 +447,16 @@ backup_once() {
     log "upload disabled (BACKUP_UPLOAD=$BACKUP_UPLOAD); no object storage copy"
   fi
 
+  local_file=daily/$name
   if is_true "$BACKUP_DRIVE"; then
-    handover_drive "$name" "$now" "$weekly_copy"
+    encrypt_for_drive "$name" "$daily/$name" "$now" "$weekly_copy"
+    DRIVE_FILE=drive/$name.age
+    if ! keep_local; then
+      # The new backup is handed over, so neither it nor the older plain ones stay here.
+      handover_backlog
+      local_file=$DRIVE_FILE
+    fi
+    refresh_drive "$((10#$BACKUP_DRIVE_KEEP))"
   else
     clear_drive
   fi
@@ -326,7 +465,7 @@ backup_once() {
     --arg at "$(epoch_fmt "$now" %Y-%m-%dT%H:%M:%SZ)" \
     --argjson bytes "$bytes" \
     --arg sha256 "$sum" \
-    --arg file "daily/$name" \
+    --arg file "$local_file" \
     --argjson weekly "$weekly_copy" \
     --arg uploaded "$UPLOADED_KEY" \
     --argjson encrypted "$ENCRYPTED" \
@@ -370,12 +509,18 @@ run_loop() {
   local next now wait sleeper=
   trap 'log "stopping"; [ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null; exit 0' TERM INT
   check_backup_at
-  log "scheduler started: daily at $BACKUP_AT UTC, keeping $BACKUP_KEEP_DAILY daily and $BACKUP_KEEP_WEEKLY weekly backups"
+  if keep_local; then
+    log "scheduler started: daily at $BACKUP_AT UTC, keeping $BACKUP_KEEP_DAILY daily and $BACKUP_KEEP_WEEKLY weekly backups"
+  else
+    log "scheduler started: daily at $BACKUP_AT UTC, Drive only: no backup is kept on this host once it is in Google Drive"
+  fi
   while true; do
     next=$(next_run_epoch "$(date -u +%s)")
     log "next backup at $(epoch_fmt "$next" %Y-%m-%dT%H:%M:%SZ)"
     # Wake at least every five minutes so clock changes are picked up.
     while now=$(date -u +%s) && [ "$now" -lt "$next" ]; do
+      # Handed-over files leave the host soon after the api copied them to Google Drive.
+      (prune_once) || log "warning: pruning the Google Drive hand-over failed"
       wait=$((next - now))
       [ "$wait" -le 300 ] || wait=300
       sleep "$wait" &
@@ -393,6 +538,9 @@ case "${1:-run}" in
   once)
     run_once
     exit "$RUN_STATUS"
+    ;;
+  prune)
+    prune_once
     ;;
   next)
     check_backup_at
