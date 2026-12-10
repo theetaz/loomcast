@@ -260,6 +260,38 @@ connection whose `expires_at` has passed, used or not, through `oauth_states_exp
 `oauth_connections_expires_at_idx`, and returns the counts. `provider` is the `oauth_provider` enum,
 built from `OAUTH_PROVIDERS`.
 
+## Google Drive archive
+
+Old post videos move to the owner's Google Drive (`modules/archive` in the API). The tables:
+
+- **Connections** (`drive_connections`): one per environment origin (`drive_connections_origin_uq`,
+  the server's `APP_ORIGIN`). A server only uses the row of its own origin, so a database copied
+  from production never writes to production's Drive folder. The refresh token is sealed in
+  `secret_ciphertext`, `secret_nonce` and `key_version` like a channel's, bound to the row with
+  `driveConnectionAad(id)`; a `disconnected` row holds none and an `active` or `error` row must
+  (`drive_connections_secret_status_ck`). Key rotation covers this table. `root_folder_id` is the
+  environment's archive folder: every Drive delete checks the file sits under it.
+- **Sign-in states** (`drive_oauth_states`): as `oauth_states`, plus the environment `origin` and
+  the exact `redirect_uri` Google was given. `consumeDriveOAuthState(db, { stateHash, userId,
+  now? })` uses a state once and says whether a refused one had `expired` or was `invalid`;
+  `purgeExpiredDriveOAuthStates` deletes expired ones. The PKCE verifier is covered by key
+  rotation.
+- **Folders** (`drive_folders`): folder ids by path under a connection's root, cached.
+- **Policy** (`archive_settings`): one row (`id = 1`, `archive_settings_singleton_ck`), within the
+  contracts' `ARCHIVE_SETTINGS_LIMITS`; no row means `ARCHIVE_SETTINGS_DEFAULTS`, archiving off.
+- **Runs** (`archive_runs`): one row per run, at most one `running` (`archive_runs_running_uq`).
+  `errors` keeps the first `ARCHIVE_RUN_ERRORS_CAP` errors and `error_count` counts them all.
+- **Archived copies** (`asset_archives`): one row per archived asset, keyed by `asset_id`. Assets
+  sharing a stored object share a Drive file. The row stays after a restore (`restored_at`) and a
+  discard (`discarded_at`, `drive_deleted_at`); `restore_status`, `restore_bytes_done` and
+  `restore_error` follow a restore.
+
+`selectArchiveUsage(db, { workspaceIds?, assetIds? })` lists every archivable asset (`media`,
+`render`, `studio`) whose object a ready one holds, with the posts that use it by status: a post
+uses an asset when its version's render or composed media is that asset. Every asset sharing one
+of those objects is listed, whatever its status, so a run can treat an object's group as a whole.
+`asset_status` gained `archived` and `discarded` in `0035`, a migration of their own.
+
 ## Research data
 
 Competitor research the MCP tools read and write (`research.*`), per workspace. The API's

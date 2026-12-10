@@ -8,6 +8,15 @@ export {
 export { KB_FIXTURES, type KbFixture } from "./fixtures/kb";
 export { MIGRATIONS_FOLDER, migrate } from "./migrate";
 export {
+  type ArchiveExecutor,
+  type ArchiveUsageRow,
+  type ConsumeDriveOAuthStateInput,
+  type ConsumedDriveOAuthState,
+  consumeDriveOAuthState,
+  purgeExpiredDriveOAuthStates,
+  selectArchiveUsage,
+} from "./queries/archive";
+export {
   escapeLikePattern,
   KB_SNIPPET_FALLBACK_LENGTH,
   type KbSearchExecutor,
