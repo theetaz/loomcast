@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { getGlobalDispatcher, type Interceptable, MockAgent, setGlobalDispatcher } from "undici";
 import type { ModuleDeps } from "../src/deps";
 import type { DriveConfig } from "../src/env";
+import type { Alert } from "../src/lib/alerts";
 import { createS3Storage, type S3Storage } from "../src/lib/storage";
 import type { ThumbnailMaker } from "../src/modules/archive/thumbnail";
 import { testKeyring } from "./publisher-support";
@@ -446,7 +447,13 @@ export function fakeAccount(): FakeAccount {
 }
 
 export async function createArchiveHarness(
-  options: { thumbnails?: ThumbnailMaker; drive?: boolean; now?: Date; backupDir?: string } = {},
+  options: {
+    thumbnails?: ThumbnailMaker;
+    drive?: boolean;
+    now?: Date;
+    backupDir?: string;
+    alert?: (alert: Alert) => void;
+  } = {},
 ): Promise<ArchiveHarness> {
   const testDb = await createTestDb();
   const target = await fakeStorageTarget();
@@ -467,6 +474,7 @@ export async function createArchiveHarness(
       backupDir: options.backupDir ?? null,
     },
     storage,
+    ...(options.alert === undefined ? {} : { alert: options.alert }),
     archive: {
       thumbnails: options.thumbnails ?? fakeThumbnails,
       chunkBytes: 256 * 1024,
