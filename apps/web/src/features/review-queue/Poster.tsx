@@ -2,6 +2,7 @@ import type { ItemPreview, PostFormat } from "@loomcast/contracts";
 import { cn } from "@loomcast/ui/lib/cn";
 import { FilmIcon } from "lucide-react";
 import { useRef } from "react";
+import { ArchiveMark, type ArchiveState } from "@/features/asset-archive/ArchiveMark";
 import { FORMAT_ICONS } from "@/features/post-formats/FormatBadge";
 import { type PreviewFit, usePreviewMedia } from "./preview-media";
 
@@ -18,6 +19,8 @@ export function Poster({
   className,
   fit = "cover",
   iconClassName,
+  archive,
+  compactMark = false,
 }: {
   preview: ItemPreview | null;
   format?: PostFormat;
@@ -26,7 +29,12 @@ export function Poster({
   fit?: PreviewFit;
   /** Classes for the placeholder icon, such as a larger size in a big box. */
   iconClassName?: string;
+  /** The archive mark; defaults to the preview's. */
+  archive?: ArchiveState | null;
+  /** The 12 px mark, for posters narrower than 28 px. */
+  compactMark?: boolean;
 }) {
+  const mark = archive === undefined ? (preview?.archive ?? null) : archive;
   const Placeholder = format && format !== "reel" ? FORMAT_ICONS[format] : FilmIcon;
   const ref = useRef<HTMLSpanElement>(null);
   const { media } = usePreviewMedia(preview, ref, fit);
@@ -46,6 +54,7 @@ export function Poster({
           className={cn("size-3.5 text-muted-foreground", iconClassName)}
         />
       )}
+      {mark ? <ArchiveMark state={mark} small={compactMark} /> : null}
     </span>
   );
 }

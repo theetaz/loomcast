@@ -11,7 +11,7 @@ import { Input } from "@loomcast/ui/components/input";
 import { StatusPill } from "@loomcast/ui/components/StatusPill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@loomcast/ui/components/tooltip";
 import { cn } from "@loomcast/ui/lib/cn";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import {
   ArchiveIcon,
@@ -26,16 +26,19 @@ import {
   PencilIcon,
   SendIcon,
   ThumbsDownIcon,
+  Trash2Icon,
   WandSparklesIcon,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DEFAULT_ORIGIN } from "@/app/nav/origin";
 import { RelativeTime } from "@/components/RelativeTime";
+import { DiscardMediaDialog } from "@/features/asset-archive/DiscardMediaDialog";
+import { useMe } from "@/features/auth/queries";
 import { formatDuration } from "@/features/library/format";
 import { downloadAsset } from "@/features/player/download";
 import { FormatIcon, formatLabel } from "@/features/post-formats/FormatBadge";
-import { errorMessage } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import type { ItemDecisions } from "./decisions";
@@ -201,6 +204,21 @@ export function ItemActions({
   const inReview = item.state === "review";
   const archived = item.state === "archived";
   const hint = approveHint(item, decisions);
+  const isOwner = useMe().role === "owner";
+  const renderAsset = useQuery({
+    ...assetQueryOptions(renderAssetId ?? ""),
+    enabled: renderAssetId !== null,
+  });
+  const [discarding, setDiscarding] = useState(false);
+  // Every archived file of the item, for the item-level discard.
+  const archivedFiles = useQuery({
+    queryKey: ["assets", "item", item.id, "archived"],
+    queryFn: async ({ signal }) => {
+      const list = await api.request("content.assets", { params: { id: item.id }, signal });
+      return list.items.filter((asset) => asset.status === "archived");
+    },
+    enabled: discarding,
+  });
   const button = cn(fill && "min-w-0 flex-1");
 
   const buttons: ReactNode[] = [];
@@ -337,11 +355,20 @@ export function ItemActions({
             </DropdownMenuItem>
           ) : null}
           {archived ? null : (
-            <DropdownMenuItem disabled={!renderAssetId} onSelect={() => void download()}>
+            <DropdownMenuItem
+              disabled={!renderAssetId || renderAsset.data?.status === "discarded"}
+              onSelect={() => void download()}
+            >
               <DownloadIcon aria-hidden="true" />
               Download video
             </DropdownMenuItem>
           )}
+          {isOwner && renderAsset.data?.status === "archived" ? (
+            <DropdownMenuItem variant="destructive" onSelect={() => setDiscarding(true)}>
+              <Trash2Icon aria-hidden="true" />
+              Discard archived media…
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onSelect={() => void copyLink()}>
             <LinkIcon aria-hidden="true" />
             Copy link
@@ -369,6 +396,17 @@ export function ItemActions({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {isOwner && renderAsset.data?.status === "archived" ? (
+        <DiscardMediaDialog
+          open={discarding}
+          onOpenChange={setDiscarding}
+          files={archivedFiles.data ?? [renderAsset.data]}
+          itemId={item.id}
+          itemTitle={item.title}
+          rootFolderPath={null}
+          driveReachable={renderAsset.data.archive?.available ?? false}
+        />
+      ) : null}
     </div>
   );
 }

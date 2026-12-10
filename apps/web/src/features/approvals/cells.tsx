@@ -4,6 +4,7 @@ import { cn } from "@loomcast/ui/lib/cn";
 import { useQueryClient } from "@tanstack/react-query";
 import { PlayIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback } from "react";
+import { archiveWords } from "@/features/asset-archive/ArchiveMark";
 import { channelLabel, PlatformDot, platformLabel } from "@/features/channels/platforms";
 import { ItemLink } from "@/features/content-item/ItemLink";
 import { contentItemQueryOptions } from "@/features/content-item/queries";
@@ -115,6 +116,9 @@ export function TitleLink({
         )}
       >
         {item.title}
+        {item.preview?.archive ? (
+          <span className="sr-only"> {archiveWords(item.preview.archive)}</span>
+        ) : null}
       </ItemLink>
       {item.lastError ? (
         <span title={item.lastError.message} className="inline-flex shrink-0 text-destructive">

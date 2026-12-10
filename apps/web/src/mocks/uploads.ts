@@ -100,6 +100,7 @@ export function createUploadHandlers(db: MockDb) {
         createdAt: new Date().toISOString(),
         finalizedAt: null,
         alignment: null,
+        archive: null,
       };
       db.assets.push(asset);
       publish(db, { type: "asset.updated", payload: { asset: listed(asset) } });

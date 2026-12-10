@@ -38,6 +38,7 @@ import {
   type Workspace,
 } from "@loomcast/contracts";
 import type { MockLivePost } from "./analytics";
+import type { MockArchive } from "./archive";
 import type { MockOAuthConnection } from "./oauth";
 
 /** A set-password link the mock API handed out. The real API keeps only a hash of the token. */
@@ -137,6 +138,8 @@ export interface MockDb {
   oauthConnections?: MockOAuthConnection[];
   /** Scheduled tasks, as the scheduler admin routes list them. */
   tasks: ScheduledTask[];
+  /** The Google Drive archive (Storage & archive); not connected and empty when left out. */
+  archive?: MockArchive;
   /** Competitors every workspace follows. */
   competitors: Competitor[];
   /** Scans of every competitor, newest first. */

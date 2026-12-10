@@ -25,6 +25,7 @@ import { DEFAULT_ORIGIN, parseOrigin } from "@/app/nav/origin";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageState } from "@/components/layout/PageColumn";
+import { StageFor } from "@/features/asset-archive/StageFor";
 import { ScheduleDialog } from "@/features/composer/ScheduleDialog";
 import { useContentLive } from "@/features/library/use-content-live";
 import { scenesOf } from "@/features/player/scenes";
@@ -38,7 +39,6 @@ import { editBlockedReason } from "./EditNotices";
 import { ItemChat } from "./ItemChat";
 import { ItemActionBar, ItemHeader } from "./ItemHeader";
 import { useItemLinkOptions } from "./ItemLink";
-import { ItemStage } from "./ItemStage";
 import {
   ChangesRequestedBanner,
   changesRequestedReview,
@@ -376,7 +376,7 @@ function ItemView({
           )}
         >
           {renderAssetId && version ? (
-            <ItemStage
+            <StageFor
               key={renderAssetId}
               item={item}
               version={version}

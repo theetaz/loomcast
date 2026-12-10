@@ -81,7 +81,7 @@ describe("members list", () => {
       within(ownerTabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Devices", "Access tokens", "Members", "Clocks", "Scheduler"]);
+    ).toEqual(["Devices", "Access tokens", "Members", "Clocks", "Scheduler", "Storage & archive"]);
     owner.unmount();
 
     const requests: string[] = [];

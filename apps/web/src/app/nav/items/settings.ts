@@ -9,5 +9,14 @@ export const item: NavItem = {
   to: "/settings",
   order: 20,
   section: "app",
-  keywords: ["settings", "devices", "tokens", "members", "clocks", "scheduler"],
+  keywords: [
+    "settings",
+    "devices",
+    "tokens",
+    "members",
+    "clocks",
+    "scheduler",
+    "storage",
+    "archive",
+  ],
 };

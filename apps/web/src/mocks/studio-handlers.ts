@@ -106,7 +106,7 @@ export function seedStudio(db: MockDb, studio: MockStudio): MockStudio {
   for (const artifact of studio.artifacts) {
     const asset = artifact.asset;
     if (asset && !db.assets.some((entry) => entry.id === asset.id)) {
-      db.assets.push({ ...asset, alignment: null } satisfies AssetDetail);
+      db.assets.push({ ...asset, alignment: null, archive: null } satisfies AssetDetail);
     }
   }
   return studio;
@@ -679,6 +679,7 @@ export function createStudioHandlers(db: MockDb) {
         createdAt: now,
         finalizedAt: null,
         alignment: null,
+        archive: null,
       };
       db.assets.push(asset);
       const artifact: StudioArtifactDetail = {

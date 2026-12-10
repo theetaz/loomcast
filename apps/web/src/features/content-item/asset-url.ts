@@ -42,7 +42,12 @@ export function assetUrlQueryOptions(assetId: string, disposition: Disposition =
       return data ? refreshDelay(data.expiresAt) : false;
     },
     refetchIntervalInBackground: true,
-    retry: (failures, error) => isApiError(error, 409) && failures < 40,
+    // An archived file answers 409 `archived` for good; anything else still being processed
+    // is asked for again.
+    retry: (failures, error) =>
+      isApiError(error, 409) &&
+      (error.details as { reason?: string } | undefined)?.reason !== "archived" &&
+      failures < 40,
     retryDelay: NOT_READY_RETRY_MS,
   });
 }

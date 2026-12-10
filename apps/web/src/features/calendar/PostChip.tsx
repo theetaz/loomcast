@@ -10,6 +10,7 @@ import {
   type Ref,
   useLayoutEffect,
 } from "react";
+import { archiveWords } from "@/features/asset-archive/ArchiveMark";
 import { PlatformDot, platformLabel } from "@/features/channels/platforms";
 import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
@@ -29,7 +30,9 @@ export function postSummary(post: ScheduledPost, when: string, channel: Channel 
     : platformLabel(post.platform);
   const format = post.item.format === "reel" ? "" : `${formatLabel(post.item.format)} on `;
   const publishAs = post.publishAs ? ` ${post.publishAs.reason}` : "";
-  return `${post.item.title}. ${format}${where}, ${when}. ${statusStyle("post", post.status).label}.${publishAs}`;
+  const archive = post.item.preview?.archive;
+  const stored = archive ? ` ${archiveWords(archive)}.` : "";
+  return `${post.item.title}. ${format}${where}, ${when}. ${statusStyle("post", post.status).label}.${publishAs}${stored}`;
 }
 
 /**

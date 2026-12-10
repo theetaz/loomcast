@@ -133,6 +133,7 @@ export function mockAsset(
     finalizedAt: at,
     alignment: null,
     ...overrides,
+    archive: overrides.archive ?? null,
   };
 }
 
