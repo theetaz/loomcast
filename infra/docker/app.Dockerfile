@@ -31,6 +31,11 @@ RUN pnpm --filter @loomcast/api deploy --prod --offline --trust-lockfile \
       --store-dir "$PNPM_STORE" /out
 
 FROM ${NODE_IMAGE} AS runtime
+# ffmpeg makes the WebP thumbnail of each video archived to Google Drive. It is optional to the
+# api: without it the thumbnail is skipped and the archive goes on.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 # Nothing installs packages at run time, so the package managers are removed.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
