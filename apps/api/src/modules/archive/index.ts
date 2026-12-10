@@ -13,6 +13,7 @@ import {
   STORAGE_SETTINGS_PATH,
   StartArchiveRunRequestSchema,
   UpdateArchiveSettingsRequestSchema,
+  UpdateDriveBackupsRequestSchema,
 } from "@loomcast/contracts";
 import {
   assetArchives,
@@ -35,6 +36,7 @@ import { contentDisposition } from "../../lib/storage";
 import { driveConnectionAad, driveOAuthStateAad, sealedSecretOf } from "../../lib/vault";
 import type { AppEnv } from "../../types";
 import { currentUser } from "../auth/guards";
+import { createDriveBackups } from "./backups";
 import { createDriveConnections, type DriveConnections } from "./connection";
 import { archivesOf } from "./detail";
 import { createDriveClient, DriveApiError, type DriveClient } from "./drive-client";
@@ -90,7 +92,8 @@ function simpleRange(header: string | undefined): string | null {
 /**
  * The Google Drive archive (`drive.*`, `archive.*`, `assets.download`, `assets.restore`,
  * `assets.discard`, `content.discardMedia`) and its scheduled tasks: `archive.run` (hourly check
- * and each run) and `archive.restore`.
+ * and each run), `archive.restore`, and `archive.backups` (copies of the encrypted database
+ * backups, hourly and after "Copy now").
  *
  * Everything is owner-only except downloading an archived file (any member) and restoring one
  * (owners and admins). Tokens are sealed in `drive_connections`, opened only for this
@@ -122,6 +125,16 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     connections,
     client,
     thumbnails: options.thumbnails ?? ffmpegThumbnailMaker(),
+    ...(options.chunkBytes === undefined ? {} : { chunkBytes: options.chunkBytes }),
+  });
+  const backups = createDriveBackups({
+    db,
+    clock,
+    logger,
+    connections,
+    client,
+    backupDir: config.backupDir,
+    deleteDriveFile: service.deleteDriveFile,
     ...(options.chunkBytes === undefined ? {} : { chunkBytes: options.chunkBytes }),
   });
   const environment = connections.environment;
@@ -486,6 +499,38 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     return c.json(toArchiveRun(run), 201);
   });
 
+  // ---------------------------------------------------------------- database backups
+
+  router.get(routes["archive.backups"].path, async (c) => {
+    requireOwner(c, "see the database backup copies");
+    c.header("Cache-Control", "no-store");
+    return c.json(await backups.status(), 200);
+  });
+
+  router.put(routes["archive.updateBackups"].path, async (c) => {
+    const user = requireOwner(c, "change the database backup copies");
+    const input = await readJson(c, UpdateDriveBackupsRequestSchema);
+    return c.json(await backups.setEnabled(input.enabled, user.id), 200);
+  });
+
+  router.post(routes["archive.syncBackups"].path, async (c) => {
+    requireOwner(c, "copy the database backups");
+    const status = await backups.status();
+    if (!status.enabled || status.state === "not_configured" || status.state === "disconnected") {
+      throw new HttpError(
+        409,
+        "backups_unavailable",
+        "Turn on copying database backups, with Google Drive connected, first.",
+      );
+    }
+    await deps.scheduler.enqueue(
+      "archive.backups",
+      {},
+      { dedupeKey: "archive.backups:now", onDuplicate: "keep" },
+    );
+    return c.json(status, 200);
+  });
+
   // ---------------------------------------------------------------- archived assets
 
   router.get(routes["assets.download"].path, async (c) => {
@@ -622,6 +667,13 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
     }
     await service.executeRun(payload.runId, signal);
     log.debug({ runId: payload.runId }, "archive run done");
+  });
+
+  deps.scheduler.register("archive.backups", async ({ signal, logger: log }) => {
+    const outcome = await backups.sync(signal);
+    if (outcome.uploaded > 0 || outcome.deleted > 0) {
+      log.info({ uploaded: outcome.uploaded, deleted: outcome.deleted }, "backup copies synced");
+    }
   });
 
   deps.scheduler.register("archive.restore", async ({ payload, signal, logger: log }) => {
