@@ -39,7 +39,7 @@ How to connect each platform, what happens when an account is already in another
 
 ## Account settings
 
-Account settings has one tab per section: **Devices**, **Access tokens**, **Members** and **Scheduler**. **Members** is shown only to the owner. Opening **Account settings** without a tab takes you to **Devices**.
+Account settings has one tab per section: **Devices**, **Access tokens**, **Members**, **Scheduler** and **Storage & archive**. **Members** and **Storage & archive** are shown only to the owner. Opening **Account settings** without a tab takes you to **Devices**.
 
 Channels and API clients used to be tabs of a single Settings page, shared by every workspace. Old links to `/settings/channels` and `/settings/api-clients` now open those tabs in a workspace's settings.
 
@@ -186,6 +186,32 @@ Each row shows the **Task** (such as **Publish a post** or **Verify channel acce
 2. Select **Retry**. The task runs again now with a fresh set of attempts, and Loomcast shows **Task queued again**.
 
 If another run of the same task is already waiting or running, the retry is refused. A post that failed to publish is handled on the post itself; move it to a new time on the calendar to queue it again (see [Channels, calendar and publishing](publishing.md)).
+
+### Storage & archive
+
+Loomcast keeps every video on its own server. **Storage & archive** (owner only) moves the videos of posts that went out long ago to your Google Drive, so the server keeps room for new work. Each archived item keeps its record and a small thumbnail, so the calendar and the library still show it, and the video downloads or comes back with one click.
+
+The page has five parts, top to bottom.
+
+**Google Drive.** Select **Connect Google Drive** and sign in with your Google account. Loomcast asks only for permission to see the files it creates, and puts them in a folder of its own: `VPS Backups/loomcast/` on the live server, `VPS Backups/loomcast-localhost/` when you run Loomcast on your computer. **This environment** shows which server you are looking at. A copy of the live database on your computer shows the live server's connection as "Connected on another environment" and never uses it; connect Drive there separately if you want to try archiving. **Disconnect** removes Loomcast's access; archived files stay in your Drive, and you reconnect with the same Google account to reach them again. If the card says "Not configured on this server", the server needs a Google client first (see [the runbook](../runbooks/google-drive-archive.md)).
+
+**Archive policy.** Automatic archiving is off until you turn on **Archive automatically every day**. You choose how many days after its last publish a video moves (**Archive after**), the smallest file worth moving, the hour of the daily run (in UTC, with your own time beside it), how much one run may move, how long the temporary public copies made for Facebook and Instagram are kept, and which workspaces take part. Select **Save**; turning archiving on asks you to confirm first.
+
+**Server storage.** The figures show what the server holds by kind and by workspace, what is already in Drive, and what archiving has freed. The line under them says what the next run would move. **Run now** starts a run at once, even while automatic archiving is off. Each file is uploaded, checked in Drive, and only then deleted from the server.
+
+**Archive runs** lists past runs with what each one moved and freed; **Details** shows the files a run could not move and why.
+
+**Kept on server** lists media of posts that failed, were missed or were cancelled and never went out. Loomcast never archives those on its own. Select items, then **Archive to Drive anyway** or **Delete from server** (which deletes the files for good; the items and their thumbnails stay).
+
+#### An archived video
+
+On an item whose video is in Drive, the player is replaced by the thumbnail with an **In Google Drive** badge:
+
+- **Download** saves the original file. It comes from Google Drive, so it can take a moment to start.
+- **Restore** puts the video back on the server, for example to post it again. The copy in Drive stays.
+- **Discard** (owner only) stops offering the video in Loomcast. Tick **Also delete permanently from Google Drive** and type `DELETE` to delete the Drive copy too.
+
+Lists mark archived videos with a small cloud on their picture.
 
 ## The user menu
 

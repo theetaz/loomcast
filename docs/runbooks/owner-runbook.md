@@ -148,6 +148,9 @@ backup alert fires, or deploys fail to pull.
    - local backups: lower `BACKUP_KEEP_DAILY` / `BACKUP_KEEP_WEEKLY` in `backup.env` and let the
      next run rotate, or remove the oldest `daily/loomcast-*.dump` and its `.sha256` by hand once
      you have confirmed the off-site copy exists;
+   - media: in **Account settings → Storage & archive**, **Run now** moves the videos of posts
+     published long ago to Google Drive and deletes them from the server once Drive has them
+     ([google-drive-archive.md](google-drive-archive.md));
    - old release directories under `/opt/loomcast/releases/` that are not `current` or
      `previous`.
 
