@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -213,6 +214,40 @@ export function createS3Storage(config: StorageConfig): S3Storage {
     },
 
     publicUrl,
+
+    async listPublic(prefix, token) {
+      const response = await client.send(
+        new ListObjectsV2Command({
+          Bucket: config.publicBucket,
+          Prefix: prefix,
+          ...(token === undefined || token === null ? {} : { ContinuationToken: token }),
+        }),
+      );
+      return {
+        objects: (response.Contents ?? []).flatMap((object) =>
+          object.Key === undefined
+            ? []
+            : [
+                {
+                  key: object.Key,
+                  bytes: object.Size ?? 0,
+                  lastModified: object.LastModified ?? new Date(0),
+                },
+              ],
+        ),
+        nextToken: response.IsTruncated === true ? (response.NextContinuationToken ?? null) : null,
+      };
+    },
+
+    async deletePublic(publicKey) {
+      try {
+        await client.send(new DeleteObjectCommand({ Bucket: config.publicBucket, Key: publicKey }));
+      } catch (error) {
+        if (!isNotFound(error)) {
+          throw error;
+        }
+      }
+    },
 
     destroy() {
       client.destroy();

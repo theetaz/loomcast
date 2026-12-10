@@ -35,28 +35,69 @@ function firstMediaSql(type: "image" | "video") {
   )`;
 }
 
+/** The current version's first composed photo still on the server, as `{ assetId, type }`. */
+const firstReadyPhotoSql = sql`(
+  select jsonb_build_object('assetId', entry ->> 'assetId', 'type', 'image')
+  from jsonb_array_elements(${contentVersions.media}) with ordinality as listed(entry, position)
+  join assets photo on photo.id = (entry ->> 'assetId')::uuid and photo.status::text = 'ready'
+  where entry ->> 'type' = 'image'
+  order by position
+  limit 1
+)`;
+
 /**
- * The item's preview (`ItemPreview`): the current version's poster, else its first composed photo,
- * else the newest production preview, else its first composed video, else its render. Composed
- * posts have no poster, so without the fallbacks they show no picture at all. Needs
+ * The item's main file: its render, else its first composed video, else its first composed photo.
+ * Its archive state and archive thumbnail stand for the item in lists.
+ */
+const mainMediaIdSql = sql`coalesce(
+  ${contentVersions.renderAssetId},
+  (${firstMediaSql("video")} ->> 'assetId')::uuid,
+  (${firstMediaSql("image")} ->> 'assetId')::uuid
+)`;
+
+/**
+ * The item's preview (`ItemPreview`): the current version's poster, else the archive thumbnail of
+ * its main file once that moved to Google Drive, else its first composed photo still on the
+ * server, else the newest production preview, else its first composed video, else its render.
+ * Composed posts have no poster, so without the fallbacks they show no picture at all. When the
+ * main file is archived or discarded, `archive` says so, and lists never ask for its URL. Needs
  * `content_items` and its current `content_versions` in scope.
  */
-export const itemPreviewSql = sql<ItemPreview | null>`coalesce(
-  case when ${contentVersions.posterAssetId} is not null
-    then jsonb_build_object('assetId', ${contentVersions.posterAssetId}, 'type', 'image') end,
-  ${firstMediaSql("image")},
-  (
-    select jsonb_build_object(
-      'assetId', preview.id,
-      'type', case when preview.mime like 'video/%' then 'video' else 'image' end
-    )
-    from content_progress progress
-    join assets preview on preview.id = progress.preview_asset_id
-    where progress.item_id = ${contentItems.id} and preview.status = 'ready'
-  ),
-  ${firstMediaSql("video")},
-  case when ${contentVersions.renderAssetId} is not null
-    then jsonb_build_object('assetId', ${contentVersions.renderAssetId}, 'type', 'video') end
+export const itemPreviewSql = sql<ItemPreview | null>`(
+  select case
+    when picked.preview is null or picked.archive is null then picked.preview
+    else picked.preview || jsonb_build_object('archive', picked.archive)
+  end
+  from (
+    select
+      coalesce(
+        case when ${contentVersions.posterAssetId} is not null
+          then jsonb_build_object('assetId', ${contentVersions.posterAssetId}, 'type', 'image') end,
+        (
+          select jsonb_build_object('assetId', archive.thumbnail_asset_id, 'type', 'image')
+          from asset_archives archive
+          join assets thumb on thumb.id = archive.thumbnail_asset_id and thumb.status::text = 'ready'
+          where archive.asset_id = ${mainMediaIdSql}
+        ),
+        ${firstReadyPhotoSql},
+        (
+          select jsonb_build_object(
+            'assetId', preview.id,
+            'type', case when preview.mime like 'video/%' then 'video' else 'image' end
+          )
+          from content_progress progress
+          join assets preview on preview.id = progress.preview_asset_id
+          where progress.item_id = ${contentItems.id} and preview.status = 'ready'
+        ),
+        ${firstMediaSql("video")},
+        case when ${contentVersions.renderAssetId} is not null
+          then jsonb_build_object('assetId', ${contentVersions.renderAssetId}, 'type', 'video') end
+      ) as preview,
+      (
+        select main.status::text from assets main
+        where main.id = ${mainMediaIdSql} and main.status::text in ('archived', 'discarded')
+      ) as archive
+  ) picked
 )`;
 
 /**

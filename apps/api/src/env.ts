@@ -314,9 +314,43 @@ const EnvSchema = z
       (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
       OriginSchema.optional(),
     ),
+    /**
+     * The Google OAuth web client of the Drive archive, set together or not at all. Without them
+     * the storage settings show "Not configured on this server". Never logged.
+     */
+    GOOGLE_DRIVE_CLIENT_ID: optionalText,
+    GOOGLE_DRIVE_CLIENT_SECRET: optionalText,
+    /** Origin of the Drive redirect URI (`<origin>/api/drive/connect/callback`). Defaults to `APP_ORIGIN`. */
+    GOOGLE_DRIVE_REDIRECT_BASE: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      OriginSchema.optional(),
+    ),
+    /**
+     * Extra browser origins the Drive sign-in may return to, comma separated (such as a port
+     * forward, `http://127.0.0.1:61234`). Each one's callback must be registered with Google.
+     */
+    GOOGLE_DRIVE_ALLOWED_ORIGINS: z.preprocess(
+      (value) =>
+        typeof value === "string"
+          ? value
+              .split(",")
+              .map((entry) => entry.trim())
+              .filter((entry) => entry !== "")
+          : value,
+      z.array(OriginSchema).max(20).default([]),
+    ),
   })
   .superRefine(refineEncryption)
   .superRefine(refinePlatforms)
+  .superRefine((env, ctx) => {
+    const drive = ["GOOGLE_DRIVE_CLIENT_ID", "GOOGLE_DRIVE_CLIENT_SECRET"] as const;
+    const missing = drive.filter((key) => env[key] === undefined);
+    if (missing.length === 1) {
+      for (const key of missing) {
+        ctx.addIssue({ code: "custom", path: [key], message: `Set ${drive.join(", ")} together` });
+      }
+    }
+  })
   .superRefine((env, ctx) => {
     const missing = STORAGE_KEYS.filter((key) => env[key] === undefined);
     const allMissing = missing.length === STORAGE_KEYS.length;
@@ -376,6 +410,21 @@ export interface Config {
    * Holds a secret: never log it.
    */
   ideas?: { reddit: RedditAppConfig | null };
+  /**
+   * The Google Drive archive's OAuth client; null (or absent) without `GOOGLE_DRIVE_CLIENT_ID` and
+   * `GOOGLE_DRIVE_CLIENT_SECRET`. Holds a secret: never log it.
+   */
+  drive?: DriveConfig | null;
+}
+
+/** The Google OAuth web client of the Drive archive. */
+export interface DriveConfig {
+  clientId: string;
+  clientSecret: string;
+  /** Origin of the redirect URI: `GOOGLE_DRIVE_REDIRECT_BASE`, else `APP_ORIGIN`. */
+  redirectBase: string;
+  /** Extra browser origins a sign-in may start from and return to. */
+  allowedOrigins: string[];
 }
 
 /** A Reddit app read with app-only OAuth (`client_credentials`). */
@@ -512,6 +561,15 @@ export function parseConfig(env: Record<string, string | undefined> = process.en
       ...platformsConfig(values),
       redirectBase: values.OAUTH_REDIRECT_BASE ?? values.APP_ORIGIN,
     },
+    drive:
+      values.GOOGLE_DRIVE_CLIENT_ID === undefined || values.GOOGLE_DRIVE_CLIENT_SECRET === undefined
+        ? null
+        : {
+            clientId: values.GOOGLE_DRIVE_CLIENT_ID,
+            clientSecret: values.GOOGLE_DRIVE_CLIENT_SECRET,
+            redirectBase: values.GOOGLE_DRIVE_REDIRECT_BASE ?? values.APP_ORIGIN,
+            allowedOrigins: values.GOOGLE_DRIVE_ALLOWED_ORIGINS,
+          },
   };
 }
 

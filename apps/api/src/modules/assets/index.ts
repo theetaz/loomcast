@@ -100,8 +100,8 @@ export function register(app: Hono<AppEnv>, deps: ModuleDeps): Hono<AppEnv> {
   });
 
   router.get(routes["assets.get"].path, async (c) => {
-    currentUser(c);
-    const asset = await assets.get(idParam(c));
+    const user = currentUser(c);
+    const asset = await assets.get(idParam(c), { owner: user.role === "owner" });
     if (asset === null) {
       throw assetNotFound();
     }

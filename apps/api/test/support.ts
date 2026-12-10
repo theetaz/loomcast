@@ -102,7 +102,12 @@ export interface TestApp {
 
 export function createTestApp(
   db: Database,
-  options: { config?: Partial<Config>; clock?: TestClock } & CreateAppOptions = {},
+  options: {
+    config?: Partial<Config>;
+    clock?: TestClock;
+    storage?: AppDeps["storage"];
+    archive?: AppDeps["archive"];
+  } & CreateAppOptions = {},
 ): TestApp {
   const logs: string[] = [];
   const logger = createLogger({
@@ -118,6 +123,8 @@ export function createTestApp(
     logger,
     config: testConfig(options.config),
     lifecycle: createLifecycle(logger),
+    ...(options.storage === undefined ? {} : { storage: options.storage }),
+    ...(options.archive === undefined ? {} : { archive: options.archive }),
   };
   const app = createApp(deps, { modules: options.modules });
   return { app, deps, clock, bus, logs };

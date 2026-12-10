@@ -25,6 +25,7 @@ import { register as registerAnalytics } from "./modules/analytics";
 import { register as registerApiClients } from "./modules/api-clients";
 import { isApiV1Path, register as registerApiV1 } from "./modules/api-v1";
 import { register as registerApprovals } from "./modules/approvals";
+import { register as registerArchive } from "./modules/archive";
 import { createAssetsService, register as registerAssets } from "./modules/assets";
 import { createAuthGuards, register as registerAuth } from "./modules/auth";
 import { createSessionsService } from "./modules/auth/sessions";
@@ -339,6 +340,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Hono<A
   registerCompetitors(app, moduleDeps);
   registerResearch(app, moduleDeps);
   registerAssets(app, moduleDeps);
+  registerArchive(app, moduleDeps);
   registerFormats(app, moduleDeps);
   registerSeries(app, moduleDeps);
   registerContent(app, moduleDeps);

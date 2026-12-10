@@ -28,6 +28,8 @@ export function createUnconfiguredStorage(
     getStream: fail,
     delete: fail,
     promoteToPublic: fail,
+    listPublic: fail,
+    deletePublic: fail,
     publicUrl: () => {
       throw new StorageNotConfiguredError();
     },

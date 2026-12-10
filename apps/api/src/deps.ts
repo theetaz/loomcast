@@ -11,6 +11,7 @@ import type { Lifecycle } from "./lib/lifecycle";
 import type { Logger } from "./lib/logger";
 import type { Storage } from "./lib/storage";
 import type { TokenVault } from "./lib/vault";
+import type { ThumbnailMaker } from "./modules/archive/thumbnail";
 import type { AssetsService } from "./modules/assets/service";
 import type { AuthGuards } from "./modules/auth/guards";
 import type { SessionsService } from "./modules/auth/sessions";
@@ -44,6 +45,11 @@ export interface AppDeps {
    * without de-duplication. Tests use it to observe alerts.
    */
   alert?: (alert: Alert) => void | Promise<void>;
+  /**
+   * Overrides for the Google Drive archive. Tests pass a fake thumbnail maker (no ffmpeg), small
+   * upload chunks and short retry delays.
+   */
+  archive?: { thumbnails?: ThumbnailMaker; chunkBytes?: number; retryDelayMs?: number };
 }
 
 /** Which studio agents have a live bridge connection. The bridge module replaces the default. */

@@ -2295,7 +2295,7 @@ export const routes = {
     response: ArchiveSettingsSchema,
     status: 200,
   }),
-  /** Owner only. Turning `enabled` on needs Drive connected here (422 otherwise). */
+  /** Owner only. Turning `enabled` on needs Drive connected here (400 `validation_failed` otherwise). */
   "archive.updateSettings": route({
     method: "PUT",
     path: "/api/archive/settings",

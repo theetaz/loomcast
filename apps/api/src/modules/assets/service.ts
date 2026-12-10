@@ -11,7 +11,14 @@ import type {
   ListItemAssetsQuery,
   UploadInstructions,
 } from "@loomcast/contracts";
-import { type AssetMeta, type AssetRow, assets, contentItems, type Database } from "@loomcast/db";
+import {
+  type AssetMeta,
+  type AssetRow,
+  assetArchives,
+  assets,
+  contentItems,
+  type Database,
+} from "@loomcast/db";
 import { and, desc, eq, isNull, lt, ne, sql } from "drizzle-orm";
 import { audit } from "../../lib/audit";
 import type { EventBus } from "../../lib/bus";
@@ -20,6 +27,7 @@ import { afterCommit, type Executor, type Transaction, transaction } from "../..
 import { conflict, HttpError, validationFailed } from "../../lib/errors";
 import type { Logger } from "../../lib/logger";
 import { assetStorageKey, type Storage } from "../../lib/storage";
+import { archivesOf } from "../archive/detail";
 import { requireActiveWorkspace } from "../kb/service";
 import { toAsset, toAssetDetail } from "./mappers";
 
@@ -91,11 +99,17 @@ export interface AssetsService {
    * there is no such asset.
    */
   finalize(id: string, input: FinalizeAssetRequest, actor: AssetActor): Promise<Asset | null>;
-  /** The asset with its alignment, or null. */
-  get(id: string): Promise<AssetDetail | null>;
+  /**
+   * The asset with its alignment and, once archived, its Drive copy, or null. Only the owner
+   * (`owner: true`) sees the Drive path and file id.
+   */
+  get(id: string, viewer?: { owner: boolean }): Promise<AssetDetail | null>;
   /** The raw row, for services that need the storage key (the publisher's `promoteToPublic`). */
   getRow(id: string, executor?: Executor): Promise<AssetRow | null>;
-  /** A one-hour download URL for a ready asset. 409 `not_ready` otherwise; null for no asset. */
+  /**
+   * A one-hour download URL for a ready asset. 409 `archived` for an asset in Google Drive (its
+   * download goes through `assets.download`), 409 `not_ready` otherwise; null for no asset.
+   */
   url(id: string, query?: AssetUrlQuery): Promise<AssetUrl | null>;
   /** An item's assets, newest first. Null when there is no such item. */
   listForItem(itemId: string, query?: ListItemAssetsQuery): Promise<Asset[] | null>;
@@ -112,7 +126,8 @@ export interface AssetsServiceDeps {
   clock: Clock;
   logger: Logger;
   storage: Storage;
-  config: { assetVerifyMaxBytes: number };
+  /** `appOrigin` tells which Drive connection is this environment's (archived assets). */
+  config: { assetVerifyMaxBytes: number; appOrigin?: string };
 }
 
 type Verification =
@@ -207,9 +222,26 @@ export function createAssetsService(deps: AssetsServiceDeps): AssetsService {
 
   /**
    * An existing live asset: a ready one needs no upload. A pending one gets a fresh URL, and its
-   * `createdAt` moves to now so the pending-upload cleanup does not delete it mid-upload.
+   * `createdAt` moves to now so the pending-upload cleanup does not delete it mid-upload. An
+   * archived or discarded one whose bytes are uploaded again starts over as pending, so finalize
+   * makes it ready; its Drive copy stays and counts as restored.
    */
   async function existing(tx: Transaction, row: AssetRow): Promise<AssetRow> {
+    if (row.status === "archived" || row.status === "discarded") {
+      const [reset] = await tx
+        .update(assets)
+        .set({ status: "pending", createdAt: sql`now()`, finalizedAt: null })
+        .where(and(eq(assets.id, row.id), eq(assets.status, row.status)))
+        .returning();
+      await tx
+        .update(assetArchives)
+        .set({ restoredAt: sql`now()`, restoreStatus: null, restoreError: null })
+        .where(eq(assetArchives.assetId, row.id));
+      if (reset !== undefined) {
+        publish(tx, reset);
+      }
+      return reset ?? row;
+    }
     if (row.status !== "pending") {
       return row;
     }
@@ -433,9 +465,16 @@ export function createAssetsService(deps: AssetsServiceDeps): AssetsService {
       return toAsset(updated);
     },
 
-    async get(id) {
+    async get(id, viewer = { owner: false }) {
       const row = await getRow(id);
-      return row === null ? null : toAssetDetail(row);
+      if (row === null) {
+        return null;
+      }
+      const archives = await archivesOf(db, [row.id], {
+        origin: deps.config.appOrigin ?? "",
+        owner: viewer.owner,
+      });
+      return toAssetDetail(row, archives.get(row.id) ?? null);
     },
 
     getRow,
@@ -444,6 +483,11 @@ export function createAssetsService(deps: AssetsServiceDeps): AssetsService {
       const row = await getRow(id);
       if (row === null) {
         return null;
+      }
+      if (row.status === "archived") {
+        throw conflict("The file is in Google Drive. Download or restore it from there.", {
+          reason: "archived",
+        });
       }
       if (row.status !== "ready") {
         throw conflict("The asset is not ready to download.", { reason: "not_ready" });
