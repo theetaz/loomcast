@@ -69,7 +69,9 @@ Only one backup runs at a time (a lock file in `/backups`); a second one fails a
 | `BACKUP_S3_BUCKET` | `loomcast-backups` | Bucket for off-site copies |
 | `BACKUP_S3_REGION` | `auto` | Region for request signing (Garage: its `s3_region`) |
 | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | — | The scoped backups token (secret) |
-| `BACKUP_AGE_RECIPIENT` | — | age public key(s), comma-separated. Empty uploads unencrypted (a warning is logged) |
+| `BACKUP_AGE_RECIPIENT` | — | age public key(s), comma-separated. Empty uploads unencrypted (a warning is logged). Required with `BACKUP_DRIVE` |
+| `BACKUP_DRIVE` | `false` | `true`: also encrypt each backup into `drive/` for the api's Google Drive copy (below). `false`: clear `drive/` |
+| `BACKUP_DRIVE_KEEP` | `3` | Encrypted files kept in `drive/` for the api to pick up |
 | `ALERT_WEBHOOK_URL` | — | Called on a failed backup (secret) |
 | `ALERT_WEBHOOK_FORMAT` | `json` | `json` (`{source, key: "backup.failed", level, title, message, at}`), `ntfy` or `slack` |
 
@@ -155,6 +157,37 @@ df -h /opt/loomcast/backups
 | `another backup is running` | A manual run overlapped the schedule | Wait for it; nothing to fix |
 | Container restarts with exit 137 | Memory cap | Check `dc logs backup`; the upload concurrency is already low, so report it |
 
+## Copy in Google Drive
+
+The owner's Google Drive can hold a second off-site copy, next to the archived videos
+(Settings → Storage & archive → **Database backups**). The backup service and the api stay
+apart: the service never holds a Google token, and the api never reads an unencrypted backup.
+
+1. With `BACKUP_DRIVE=true`, each run also encrypts the new backup with age for
+   `BACKUP_AGE_RECIPIENT` into `/opt/loomcast/backups/drive/<name>.dump.age` (mode `0644`) and
+   rewrites `drive/index.json` with the newest `BACKUP_DRIVE_KEEP` files: name, time, size,
+   SHA-256 of the encrypted file and whether it is the weekly copy. The run refuses to start
+   without an age key. `drive/` is `0711`, so the api opens files by the names in the list and
+   cannot list the directory; the plain dumps stay `0600` in `daily/` and `weekly/`.
+2. The api's hourly `archive.backups` task copies each listed file it has not copied yet to
+   `VPS Backups/loomcast/database/daily/` (and `weekly/` for the weekly copy). A file is copied
+   only when its size and SHA-256 match the list, and counted only once Drive reports the same MD5
+   and size. Drive keeps the newest 14 daily and 8 weekly copies; older ones are deleted, each
+   after checking it sits inside Loomcast's folder.
+3. Copying is off until the owner turns on **Copy nightly backups to Google Drive**, which needs
+   Drive connected on that environment. **Copy now** copies at once instead of within the hour.
+   The card shows the last copy, what Drive holds and the last error.
+
+Turn it on:
+
+1. The age key pair from [step 2](#2-owner-checkpoint-the-age-key-pair), if
+   `BACKUP_AGE_RECIPIENT` is still empty.
+2. In `/opt/loomcast/env/backup.env`: `BACKUP_DRIVE=true` and `BACKUP_AGE_RECIPIENT=age1…`.
+3. Recreate the service (`dc up -d backup`) and take a backup (`dc run --rm backup backup.sh
+   once`). `ls -l /opt/loomcast/backups/drive/` shows the `.age` file and `index.json`.
+4. Settings → Storage & archive → **Database backups**: turn the switch on and select **Copy
+   now**. The card says "The newest backup is in Google Drive."
+
 ## Restore
 
 `restore.sh` takes a local file or an object key. It verifies the `.sha256` file stored next to
@@ -203,6 +236,25 @@ dc run --rm backup sh -c 'AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" AWS_SECRE
 ```
 
 A full `s3://loomcast-backups/<key>` works as the argument too.
+
+### Restore from Google Drive (encrypted copy)
+
+Download the `.dump.age` file from `VPS Backups/loomcast/database/daily/` (or `weekly/`) in
+Google Drive. age authenticates what it decrypts, so a damaged or altered file fails to decrypt;
+there is no separate checksum file. On the server:
+
+```bash
+install -m 0400 -o 70 -g 70 loomcast-backup-identity.txt /root/loomcast-restore-identity.txt
+install -m 0400 -o 70 -g 70 loomcast-20261012T023000Z.dump.age /root/loomcast-restore.dump.age
+dc run --rm -v /root/loomcast-restore-identity.txt:/run/age-identity:ro \
+  -v /root/loomcast-restore.dump.age:/run/loomcast-20261012T023000Z.dump.age:ro backup \
+  restore.sh --identity /run/age-identity --skip-checksum /run/loomcast-20261012T023000Z.dump.age
+shred -u /root/loomcast-restore-identity.txt
+rm /root/loomcast-restore.dump.age
+```
+
+To look at a copy on your own machine instead: `age -d -i loomcast-backup-identity.txt -o
+backup.dump loomcast-<stamp>.dump.age`, then `pg_restore --list backup.dump`.
 
 ### Restore into production
 

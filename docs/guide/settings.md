@@ -191,11 +191,13 @@ If another run of the same task is already waiting or running, the retry is refu
 
 Loomcast keeps every video on its own server. **Storage & archive** (owner only) moves the videos of posts that went out long ago to your Google Drive, so the server keeps room for new work. Each archived item keeps its record and a small thumbnail, so the calendar and the library still show it, and the video downloads or comes back with one click.
 
-The page has five parts, top to bottom.
+The page has six parts, top to bottom.
 
 **Google Drive.** Select **Connect Google Drive** and sign in with your Google account. Loomcast asks only for permission to see the files it creates, and puts them in a folder of its own: `VPS Backups/loomcast/` on the live server, `VPS Backups/loomcast-localhost/` when you run Loomcast on your computer. **This environment** shows which server you are looking at. A copy of the live database on your computer shows the live server's connection as "Connected on another environment" and never uses it; connect Drive there separately if you want to try archiving. **Disconnect** removes Loomcast's access; archived files stay in your Drive, and you reconnect with the same Google account to reach them again. If the card says "Not configured on this server", the server needs a Google client first (see [the runbook](../runbooks/google-drive-archive.md)).
 
 **Archive policy.** Automatic archiving is off until you turn on **Archive automatically every day**. You choose how many days after its last publish a video moves (**Archive after**), the smallest file worth moving, the hour of the daily run (in UTC, with your own time beside it), how much one run may move, how long the temporary public copies made for Facebook and Instagram are kept, and which workspaces take part. Select **Save**; turning archiving on asks you to confirm first.
+
+**Database backups.** The server backs up its database every night. Turn on **Copy nightly backups to Google Drive** to keep a copy in your Drive as well, in `VPS Backups/loomcast/database/`. Each backup is encrypted on the server with your own age key before it leaves, so only your private key can open it. Drive keeps the newest 14 daily and 8 weekly backups. New backups are copied within the hour; **Copy now** copies at once. The card shows when the last copy was made and how many copies Drive holds. If it says the server doesn't hand backups over yet, the server needs the age key first (see [the runbook](../runbooks/backup-and-restore.md#copy-in-google-drive)).
 
 **Server storage.** The figures show what the server holds by kind and by workspace, what is already in Drive, and what archiving has freed. The line under them says what the next run would move. **Run now** starts a run at once, even while automatic archiving is off. Each file is uploaded, checked in Drive, and only then deleted from the server.
 
