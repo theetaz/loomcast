@@ -26,8 +26,9 @@
 # copies the listed files to the owner's Google Drive (Settings > Storage & archive). The newest
 # BACKUP_DRIVE_KEEP (default 3) encrypted files not yet in Drive stay here (in Drive-only mode,
 # below, every one stays until it is in Drive). A handed-over file is
-# deleted here once the api recorded that exact file (name and SHA-256, and both kinds for a
-# weekly copy) in Drive, checked in the database (drive_backup_uploads) every few minutes. The
+# deleted here once the api recorded that backup (by name, the dump's time; both kinds for a weekly
+# copy) in Drive, checked in the database (drive_backup_uploads) every few minutes. A second
+# encryption of the same dump carries the same name, so a backup already in Drive also counts. The
 # directory is 0711: the api opens files by the names in the list and cannot list it, and
 # nothing unencrypted is ever put there.
 #
@@ -233,9 +234,11 @@ delete_handed_over() {
 }
 
 # Drive only: encrypts the plain backups earlier runs left in daily/ and weekly/, hands them
-# over and deletes them. A backup whose checksum file does not match is left alone.
+# over and deletes them. One already in Drive is only deleted. A backup whose checksum file does
+# not match is left alone.
 handover_backlog() {
-  local name path expected
+  local name path expected weekly_flag confirmed need
+  confirmed=$(drive_confirmed 2>/dev/null) || confirmed=
   for name in $( (
     list_backups "$BACKUP_DIR/daily"
     list_backups "$BACKUP_DIR/weekly"
@@ -249,9 +252,14 @@ handover_backlog() {
         continue
       fi
     fi
-    if [ ! -e "$BACKUP_DIR/drive/$name.age" ]; then
-      encrypt_for_drive "$name" "$path" "$(name_epoch "$name")" \
-        "$([ -f "$BACKUP_DIR/weekly/$name" ] && echo true || echo false)"
+    weekly_flag=false
+    [ -f "$BACKUP_DIR/weekly/$name" ] && weekly_flag=true
+    need=1
+    [ "$weekly_flag" = true ] && need=2
+    if in_drive "$confirmed" "$name.age" "$need"; then
+      log "drive only: $name is already in Google Drive"
+    elif [ ! -e "$BACKUP_DIR/drive/$name.age" ]; then
+      encrypt_for_drive "$name" "$path" "$(name_epoch "$name")" "$weekly_flag"
     fi
     delete_plain "$name"
     log "drive only: deleted the plain backup $name from this host"
@@ -268,11 +276,17 @@ weekly_handed_over() {
   return 1
 }
 
-# Prints "<name> <sha256> <kinds>" for every backup copy the api recorded in Drive. Fails when
-# the database cannot be read (for example before the api's migrations ran).
+# Prints "<name> <kinds>" for every backup the api recorded in Drive. The name is the dump's time,
+# so another encryption of the same dump counts too. Fails when the database cannot be read (for
+# example before the api's migrations ran).
 drive_confirmed() {
   psql -X -q -At -v ON_ERROR_STOP=1 -F ' ' -c \
-    "select name, sha256, count(distinct kind) from drive_backup_uploads group by name, sha256"
+    "select name, count(distinct kind) from drive_backup_uploads group by name"
+}
+
+# Whether "<name> <kinds>" lines in $1 hold backup $2 with at least $3 kinds.
+in_drive() {
+  printf '%s\n' "$1" | awk -v n="$2" -v k="$3" '$1 == n && $2 >= k { found = 1 } END { exit !found }'
 }
 
 # Lists the handed-over file names in drive/, oldest first.
@@ -285,21 +299,19 @@ handed_over_names() {
   done | sort
 }
 
-# Deletes handed-over files the api recorded in Google Drive (the same name and SHA-256, and both
-# kinds for a weekly copy), keeps at most $1 of the rest (the newest), and rewrites the list.
+# Deletes handed-over files whose backup the api recorded in Google Drive (by name, both kinds for
+# a weekly copy), keeps at most $1 of the rest (the newest), and rewrites the list.
 refresh_drive() {
-  local keep=$1 dir=$BACKUP_DIR/drive confirmed meta name sum need names count remove
+  local keep=$1 dir=$BACKUP_DIR/drive confirmed meta name need names count remove
   [ -d "$dir" ] || return 0
   if [ -n "$(handed_over_names)" ]; then
     if confirmed=$(drive_confirmed 2>/dev/null); then
       for name in $(handed_over_names); do
         meta=$dir/$name.meta.json
         [ -f "$meta" ] || continue
-        sum=$(jq -r .sha256 "$meta")
         need=1
         [ "$(jq -r .weekly "$meta")" = true ] && need=2
-        if printf '%s\n' "$confirmed" | awk -v n="$name" -v s="$sum" -v k="$need" \
-          '$1 == n && $2 == s && $3 >= k { found = 1 } END { exit !found }'; then
+        if in_drive "$confirmed" "$name" "$need"; then
           delete_handed_over "$name"
           log "drive hand-over: drive/$name is in Google Drive; deleted here"
         fi
@@ -477,7 +489,7 @@ backup_once() {
       durationSeconds: $durationSeconds}' |
     write_atomic "$BACKUP_DIR/last-success.json" 644
   rm -f -- "$BACKUP_DIR/last-failure.json"
-  log "backup succeeded: daily/$name"
+  log "backup succeeded: $local_file"
 }
 
 # Runs one backup in a subshell so a failure is reported without stopping the schedule. The

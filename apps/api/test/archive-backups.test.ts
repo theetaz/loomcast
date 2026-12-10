@@ -359,4 +359,32 @@ describe("database backups in Drive", () => {
     expect(backupFiles().size).toBe(1);
     expect(alerts.filter((alert) => alert.key === "backup.drive_late")).toHaveLength(0);
   });
+
+  it("counts another encryption of a backup already in Drive as copied", async () => {
+    const [entry] = await handOver([{ daysAgo: 1 }]);
+    await connectAndEnable();
+    await copyNow();
+    expect(backupFiles().size).toBe(1);
+    // The backup service hands the same dump over again, encrypted anew.
+    const again = randomBytes(30_000);
+    await writeFile(join(backupDir, "drive", entry?.file ?? "?"), again);
+    await writeFile(
+      join(backupDir, "drive", "index.json"),
+      JSON.stringify({
+        version: 1,
+        files: [
+          {
+            file: entry?.file,
+            at: entry?.at,
+            bytes: again.length,
+            sha256: sha256(again),
+            weekly: false,
+          },
+        ],
+      }),
+    );
+    await copyNow();
+    expect(backupFiles().size).toBe(1);
+    expect(alerts.filter((alert) => alert.key === "backup.drive_late")).toHaveLength(0);
+  });
 });

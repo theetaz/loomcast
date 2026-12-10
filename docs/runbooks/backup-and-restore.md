@@ -181,10 +181,11 @@ apart: the service never holds a Google token, and the api never reads an unencr
    Drive connected on that environment. **Copy now** copies at once instead of within the hour.
    The card shows the last copy, what Drive holds and the last error.
 
-A handed-over file leaves `drive/` a few minutes after the api recorded it in Drive: the
-service checks `drive_backup_uploads` in the database for that file's name and SHA-256 (both
-kinds for a weekly copy) every five minutes, and also at each backup. `backup.sh prune` runs the
-same check at once.
+A handed-over file leaves `drive/` a few minutes after the api recorded its backup in Drive:
+the service checks `drive_backup_uploads` in the database for the backup's name (both kinds for a
+weekly copy) every five minutes, and also at each backup. The name is the dump's time, so a
+second encryption of a backup already in Drive counts as copied. `backup.sh prune` runs the same
+check at once.
 
 **Drive only.** With `BACKUP_KEEP_LOCAL=false` no plain backup stays on the server. Each new dump
 is deleted as soon as its encrypted copy is handed over; plain backups earlier runs left in
