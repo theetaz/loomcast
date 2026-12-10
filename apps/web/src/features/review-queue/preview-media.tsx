@@ -25,8 +25,10 @@ export function usePreviewMedia(
 ): { media: ReactNode } {
   const mediaClass = `${MEDIA_CLASS} ${fit === "contain" ? "object-contain" : "object-cover"}`;
   const isVideo = preview?.type === "video";
-  const near = useInView(ref, isVideo);
-  const url = useAssetUrl(preview && (!isVideo || near) ? preview.assetId : null);
+  // An archived or discarded video has no URL to ask for: its link would only answer 409.
+  const gone = isVideo && (preview?.archive ?? null) !== null;
+  const near = useInView(ref, isVideo && !gone);
+  const url = useAssetUrl(preview && !gone && (!isVideo || near) ? preview.assetId : null);
   const [failed, setFailed] = useState<string | null>(null);
   const src = url.data?.url;
 

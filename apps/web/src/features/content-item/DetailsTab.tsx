@@ -74,7 +74,8 @@ function FileSection({ renderId }: { renderId: string }) {
           variant="outline"
           size="sm"
           className="ml-auto"
-          disabled={downloading}
+          disabled={downloading || asset.data?.status === "discarded"}
+          title={asset.data?.status === "discarded" ? "This video was discarded" : undefined}
           onClick={() => void download()}
         >
           <DownloadIcon aria-hidden="true" />
@@ -101,9 +102,35 @@ function FileSection({ renderId }: { renderId: string }) {
 }
 
 /** The file's facts, in two label-value columns once the card is 560px wide. */
+/** `On the server`, `In Google Drive` or `Discarded`, and the archive dates, for the File rows. */
+export function storedRows(asset: AssetDetail): [string, string][] {
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(
+      new Date(iso),
+    );
+  const archive = asset.archive;
+  const rows: [string, string][] = [
+    [
+      "Stored",
+      asset.status === "archived"
+        ? "In Google Drive"
+        : asset.status === "discarded"
+          ? "Discarded"
+          : "On the server",
+    ],
+  ];
+  if (archive && asset.status !== "ready") rows.push(["Archived", day(archive.archivedAt)]);
+  if (archive?.drivePath) rows.push(["Drive path", archive.drivePath]);
+  if (archive?.restoredAt && asset.status === "ready") {
+    rows.push(["Restored", `${day(archive.restoredAt)}.`]);
+  }
+  return rows;
+}
+
 function TechnicalDetails({ asset }: { asset: AssetDetail }) {
   const probe = asset.probe;
   const rows: [string, string][] = [
+    ...storedRows(asset),
     ["File", asset.filename],
     ["Resolution", asset.width && asset.height ? `${asset.width} × ${asset.height}` : "Unknown"],
     ["Length", asset.durationMs !== null ? formatDuration(asset.durationMs) : "Unknown"],
@@ -133,7 +160,9 @@ function TechnicalDetails({ asset }: { asset: AssetDetail }) {
           <dd
             className={cn(
               "min-w-0 break-words text-foreground",
-              (label === "SHA-256" || label === "File") && "font-mono text-mono",
+              (label === "SHA-256" || label === "File" || label === "Drive path") &&
+                "font-mono text-mono",
+              label === "Drive path" && "break-all",
             )}
             title={label === "SHA-256" ? asset.sha256 : undefined}
           >

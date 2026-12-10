@@ -210,6 +210,26 @@ const samples: { [T in LiveEventType]: Extract<LiveEvent, { type: T }> } = {
     type: "tools.catalog.published",
     payload: { version: "0.19.0" },
   },
+  "archive.run.updated": {
+    type: "archive.run.updated",
+    payload: {
+      run: {
+        id: ids.job,
+        startedAt: at,
+        finishedAt: null,
+        mode: "live",
+        trigger: "manual",
+        status: "running",
+        scanned: 3,
+        archived: 1,
+        bytesFreed: 48_200_000,
+        skipped: 0,
+        errors: [],
+        errorCount: 0,
+        progress: { done: 1, total: 3, bytesFreed: 48_200_000 },
+      },
+    },
+  },
   "task.dead": { type: "task.dead", payload: { task: deadTask } },
   resync: { type: "resync", payload: {} },
 };

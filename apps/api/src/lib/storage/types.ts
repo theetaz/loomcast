@@ -59,6 +59,19 @@ export interface StoredObject {
   sha256: string | null;
 }
 
+/** One object of a listing. */
+export interface ListedObject {
+  key: string;
+  bytes: number;
+  lastModified: Date;
+}
+
+/** A page of a listing; pass `nextToken` back for the next one. */
+export interface ObjectListing {
+  objects: ListedObject[];
+  nextToken: string | null;
+}
+
 export interface PromotedObject {
   /** Key in the public bucket: `p/<ulid>/<sha256>.<ext>`. */
   publicKey: string;
@@ -94,4 +107,8 @@ export interface Storage {
   promoteToPublic(key: string): Promise<PromotedObject>;
   /** The anonymous URL of a key in the public bucket. */
   publicUrl(publicKey: string): string;
+  /** One page (up to 1,000) of the public bucket's objects under `prefix`, in key order. */
+  listPublic(prefix: string, token?: string | null): Promise<ObjectListing>;
+  /** Deletes an object of the public bucket; succeeds when it is already gone. */
+  deletePublic(publicKey: string): Promise<void>;
 }

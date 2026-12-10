@@ -18,6 +18,8 @@ export {
   type S3Storage,
 } from "./s3";
 export type {
+  ListedObject,
+  ObjectListing,
   PresignedGet,
   PresignedPut,
   PresignGetInput,

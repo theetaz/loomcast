@@ -5,6 +5,7 @@ import { cn } from "@loomcast/ui/lib/cn";
 import { CalendarIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
+import { archiveWords } from "@/features/asset-archive/ArchiveMark";
 import { ItemLink } from "@/features/content-item/ItemLink";
 import { FORMAT_ICONS, formatLabel } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
@@ -156,6 +157,9 @@ function GridCard({
             className="line-clamp-2 min-h-[2lh] min-w-0 flex-1 font-medium text-foreground text-sm leading-snug outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
           >
             {item.title}
+            {item.preview?.archive ? (
+              <span className="sr-only"> {archiveWords(item.preview.archive)}</span>
+            ) : null}
           </ItemLink>
           {actions ? <div className="relative z-10 -mt-1 -mr-1.5 shrink-0">{actions}</div> : null}
         </div>

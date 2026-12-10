@@ -235,7 +235,13 @@ export function createFramesService(
         }
         const finalized = await ctx.deps.assets.finalize(assetId, {}, owner);
         const frame: FrameName = row.filename === FILENAMES.sprite ? "sprite" : "cover";
-        frames.push({ assetId, frame, status: finalized?.status ?? "failed" });
+        // Frames are never archived; any status but pending or ready reads as failed here.
+        const status = finalized?.status;
+        frames.push({
+          assetId,
+          frame,
+          status: status === "ready" || status === "pending" ? status : "failed",
+        });
       }
       await transaction(db, async (tx) => {
         if (task.videoId === null) return;

@@ -1,4 +1,4 @@
-import type { Asset, AssetDetail } from "@loomcast/contracts";
+import type { Asset, AssetArchive, AssetDetail } from "@loomcast/contracts";
 import type { AssetRow } from "@loomcast/db";
 
 /** An asset as clients see it. The bucket and storage key never leave the API. */
@@ -22,7 +22,7 @@ export function toAsset(row: AssetRow): Asset {
   };
 }
 
-/** An asset with a voice take's word timings. */
-export function toAssetDetail(row: AssetRow): AssetDetail {
-  return { ...toAsset(row), alignment: row.meta.alignment ?? null };
+/** An asset with a voice take's word timings and, once archived, its Google Drive copy. */
+export function toAssetDetail(row: AssetRow, archive: AssetArchive | null = null): AssetDetail {
+  return { ...toAsset(row), alignment: row.meta.alignment ?? null, archive };
 }

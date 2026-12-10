@@ -50,12 +50,18 @@ production the repository's `.env` is loaded first; variables already set win.
 | `ALERT_WEBHOOK_FORMAT` | `json` | `json`, `ntfy` or `slack` (Slack-compatible incoming webhook) |
 | `LOOMCAST_GIT_SHA` | unset | Commit of the build, shown on the ops status; the image sets it |
 | `BACKUP_DIR` | unset | Read-only backup directory with `last-success.json` (`/backups` in production) |
+| `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET` | unset | Google OAuth web client of the Drive archive (set together); unset shows it as not configured |
+| `GOOGLE_DRIVE_REDIRECT_BASE` | `APP_ORIGIN` | Origin of the Drive redirect URI, `<origin>/api/drive/connect/callback` |
+| `GOOGLE_DRIVE_ALLOWED_ORIGINS` | unset | Extra browser origins (comma separated) a Drive sign-in may start from and return to |
 
 Outside production, `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` may all be left out (not
 just some of them): the API then starts without object storage, and uploads and downloads answer
 503 `storage_unavailable`. Likewise `LOOMCAST_ENCRYPTION_KEY` may be left out outside production;
 storing or reading channel credentials then answers 503 `vault_unavailable`. A key that is not
 exactly 32 bytes is refused at startup.
+
+The Drive archive needs ffmpeg on the `PATH` for its WebP thumbnails (the production image installs
+it). Without it, archiving goes on and each run records a `thumbnail_skipped` warning.
 
 ## Layout
 
@@ -74,6 +80,7 @@ exactly 32 bytes is refused at startup.
 | `src/modules/scheduler/` | Scheduled task loop, task handlers registry and the admin endpoints |
 | `src/modules/workspaces/` | Workspaces: list, create, update (name, description, colour, time zone), archive, and the icon (`icon.ts`) |
 | `src/modules/channels/`, `src/modules/oauth/` | A workspace's channels (`/api/workspaces/:workspaceId/channels`), and the platform sign-ins whose `oauth.accept` connects accounts into one workspace (`409 channel_in_other_workspace` for an account another workspace has) |
+| `src/modules/archive/` | The Google Drive archive: the Drive connection (`drive.*`), the policy, runs, preview, kept media and storage totals (`archive.*`), restore, discard and download of archived assets, and the `archive.run` and `archive.restore` tasks |
 | `src/cli/admin.ts` | The admin CLI |
 | `src/cli/vault.ts` | The vault CLI (`vault:rotate`) |
 

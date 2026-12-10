@@ -6,6 +6,8 @@ import {
   type ChannelRow,
   channels,
   type Database,
+  driveConnections,
+  driveOAuthStates,
   oauthConnections,
   oauthStates,
 } from "@loomcast/db";
@@ -88,6 +90,16 @@ export function oauthConnectionAad(connectionId: string): string {
 /** Additional data that binds a sign-in state's PKCE verifier to its row. */
 export function oauthStateAad(stateId: string): string {
   return `oauth-state:${stateId}`;
+}
+
+/** Additional data that binds a Google Drive connection's refresh token to its row. */
+export function driveConnectionAad(connectionId: string): string {
+  return `drive-connection:${connectionId}`;
+}
+
+/** Additional data that binds a Drive sign-in state's PKCE verifier to its row. */
+export function driveOAuthStateAad(stateId: string): string {
+  return `drive-oauth-state:${stateId}`;
 }
 
 /** The sealed credentials of a channel row, or null when it has none. */
@@ -280,7 +292,12 @@ export class UnknownKeyVersionError extends VaultError {
 
 /** A row with a sealed value, as rotation reads it. */
 interface SealedRow {
-  table: "channels" | "oauth_connections" | "oauth_states";
+  table:
+    | "channels"
+    | "oauth_connections"
+    | "oauth_states"
+    | "drive_connections"
+    | "drive_oauth_states";
   id: string;
   aad: string;
   sealed: SealedSecret;
@@ -294,7 +311,8 @@ interface SealedRow {
  * written.
  *
  * Every table that stores sealed values must be covered here: `channels`, the pending connections
- * of `oauth_connections` and the PKCE verifiers of `oauth_states` (used rows hold none).
+ * of `oauth_connections`, the PKCE verifiers of `oauth_states` and `drive_oauth_states` (used rows
+ * hold none), and the Google Drive refresh tokens of `drive_connections`.
  */
 export async function rotateVault(
   db: Database,
@@ -340,6 +358,28 @@ export async function rotateVault(
       .where(isNotNull(oauthStates.pkceCiphertext))
       .orderBy(asc(oauthStates.id))
       .for("update");
+    const driveRows = await tx
+      .select({
+        id: driveConnections.id,
+        secretCiphertext: driveConnections.secretCiphertext,
+        secretNonce: driveConnections.secretNonce,
+        keyVersion: driveConnections.keyVersion,
+      })
+      .from(driveConnections)
+      .where(isNotNull(driveConnections.secretCiphertext))
+      .orderBy(asc(driveConnections.id))
+      .for("update");
+    const driveStateRows = await tx
+      .select({
+        id: driveOAuthStates.id,
+        secretCiphertext: driveOAuthStates.pkceCiphertext,
+        secretNonce: driveOAuthStates.pkceNonce,
+        keyVersion: driveOAuthStates.keyVersion,
+      })
+      .from(driveOAuthStates)
+      .where(isNotNull(driveOAuthStates.pkceCiphertext))
+      .orderBy(asc(driveOAuthStates.id))
+      .for("update");
 
     const sealedRows: SealedRow[] = [];
     const collect = (
@@ -362,6 +402,8 @@ export async function rotateVault(
     collect("channels", channelRows, channelAad);
     collect("oauth_connections", connectionRows, oauthConnectionAad);
     collect("oauth_states", stateRows, oauthStateAad);
+    collect("drive_connections", driveRows, driveConnectionAad);
+    collect("drive_oauth_states", driveStateRows, driveOAuthStateAad);
 
     const byKeyVersion: Record<string, number> = {};
     const unknown: { table: string; id: string; keyVersion: number }[] = [];
@@ -386,6 +428,17 @@ export async function rotateVault(
         await tx.update(channels).set(next).where(eq(channels.id, id));
       } else if (table === "oauth_connections") {
         await tx.update(oauthConnections).set(next).where(eq(oauthConnections.id, id));
+      } else if (table === "drive_connections") {
+        await tx.update(driveConnections).set(next).where(eq(driveConnections.id, id));
+      } else if (table === "drive_oauth_states") {
+        await tx
+          .update(driveOAuthStates)
+          .set({
+            pkceCiphertext: next.secretCiphertext,
+            pkceNonce: next.secretNonce,
+            keyVersion: next.keyVersion,
+          })
+          .where(eq(driveOAuthStates.id, id));
       } else {
         await tx
           .update(oauthStates)

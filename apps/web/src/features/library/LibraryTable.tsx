@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowDownIcon, ArrowUpIcon, TriangleAlertIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { RelativeTime } from "@/components/RelativeTime";
+import { archiveWords } from "@/features/asset-archive/ArchiveMark";
 import { ItemLink, useItemLinkOptions } from "@/features/content-item/ItemLink";
 import { FormatBadge, FormatIcon } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
@@ -150,6 +151,7 @@ export function LibraryTable({
                     preview={item.preview}
                     format={item.format}
                     className="hidden w-6 sm:flex"
+                    compactMark
                   />
                   {/* The Type column names the format from md up. */}
                   <FormatIcon format={item.format} label className="sr-only md:hidden" />
@@ -163,6 +165,9 @@ export function LibraryTable({
                     className="min-w-0 truncate font-medium text-foreground outline-none"
                   >
                     {item.title}
+                    {item.preview?.archive ? (
+                      <span className="sr-only"> {archiveWords(item.preview.archive)}</span>
+                    ) : null}
                   </ItemLink>
                   {item.lastError ? (
                     <span

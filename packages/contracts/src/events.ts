@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PostMetricsSchema } from "./analytics/metrics";
+import { ArchiveRunSchema } from "./api/archive";
 import { AssetSchema } from "./api/assets";
 import { ScheduledPostSchema } from "./api/calendar";
 import { ChannelSchema } from "./api/channels";
@@ -164,6 +165,8 @@ export const LiveEventSchema = z.discriminatedUnion("type", [
   liveEvent("research.event.created", z.object({ event: ResearchEventSchema })),
   /** A new tools catalogue was published; catalogues are global, not tied to a workspace. */
   liveEvent("tools.catalog.published", z.object({ version: z.string() })),
+  /** An archive run started, moved a file, or finished. */
+  liveEvent("archive.run.updated", z.object({ run: ArchiveRunSchema })),
   /** A scheduled task used up its attempts and moved to the dead-letter list. */
   liveEvent("task.dead", z.object({ task: ScheduledTaskSchema })),
   /** The client missed events it cannot replay and should refetch its data. */

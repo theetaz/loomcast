@@ -43,6 +43,11 @@ export type ContentItemError = z.infer<typeof ContentItemErrorSchema>;
 export const ItemPreviewSchema = z.object({
   assetId: IdSchema,
   type: MediaTypeSchema,
+  /**
+   * Whether the item's video (its render, else its first composed video) was archived to Google
+   * Drive or discarded. Lists then show the still picture and never ask for the video's URL.
+   */
+  archive: z.enum(["archived", "discarded"]).nullable().optional(),
 });
 export type ItemPreview = z.infer<typeof ItemPreviewSchema>;
 

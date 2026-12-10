@@ -4,7 +4,8 @@ import type { AddressInfo } from "node:net";
 
 /**
  * A small in-process S3 endpoint for tests that run without the local SeaweedFS. It speaks enough
- * of the path-style API for the storage client: PUT (and copy), HEAD, GET and DELETE of objects.
+ * of the path-style API for the storage client: PUT (and copy), HEAD, GET and DELETE of objects,
+ * and ListObjectsV2 (one page, by prefix).
  *
  * It does not check signatures; it only tells signed requests (an `Authorization` header or a
  * presigned query) from anonymous ones. Anonymous requests may read objects of `publicBucket` and
@@ -25,6 +26,7 @@ export interface FakeObject {
   cacheControl: string | null;
   /** Base64 SHA-256, when the store recorded one. */
   checksum: string | null;
+  lastModified: Date;
 }
 
 export interface FakeS3Options {
@@ -72,6 +74,22 @@ export async function startFakeS3(options: FakeS3Options = {}): Promise<FakeS3> 
       xmlError(res, 403, "AccessDenied");
       return;
     }
+    if (key === "" && req.method === "GET" && url.searchParams.get("list-type") === "2") {
+      const prefix = url.searchParams.get("prefix") ?? "";
+      const contents = [...objects.entries()]
+        .filter(([id]) => id.startsWith(`${bucket}/${prefix}`))
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(
+          ([id, object]) =>
+            `<Contents><Key>${id.slice(bucket.length + 1)}</Key><Size>${object.body.length}</Size><LastModified>${object.lastModified.toISOString()}</LastModified></Contents>`,
+        )
+        .join("");
+      res.writeHead(200, { "content-type": "application/xml" });
+      res.end(
+        `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${bucket}</Name><Prefix>${prefix}</Prefix><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`,
+      );
+      return;
+    }
     if (key === "") {
       xmlError(res, 403, "AccessDenied");
       return;
@@ -92,6 +110,7 @@ export async function startFakeS3(options: FakeS3Options = {}): Promise<FakeS3> 
           ...original,
           contentType: replace ? (req.headers["content-type"] ?? null) : original.contentType,
           cacheControl: replace ? (req.headers["cache-control"] ?? null) : original.cacheControl,
+          lastModified: new Date(),
         });
         res.writeHead(200, { "content-type": "application/xml" });
         res.end(
@@ -113,6 +132,7 @@ export async function startFakeS3(options: FakeS3Options = {}): Promise<FakeS3> 
         contentType: req.headers["content-type"] ?? null,
         cacheControl: null,
         checksum,
+        lastModified: new Date(),
       });
       res.writeHead(200, { etag: etag(body) });
       res.end();
@@ -142,7 +162,7 @@ export async function startFakeS3(options: FakeS3Options = {}): Promise<FakeS3> 
     const headers: Record<string, string> = {
       "content-length": String(object.body.length),
       etag: etag(object.body),
-      "last-modified": new Date().toUTCString(),
+      "last-modified": object.lastModified.toUTCString(),
     };
     if (object.contentType !== null) {
       headers["content-type"] = object.contentType;

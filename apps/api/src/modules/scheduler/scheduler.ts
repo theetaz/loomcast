@@ -78,6 +78,7 @@ export const RECURRING_TASKS: Readonly<Partial<Record<ScheduledTaskKind, number>
   "research.media": RESEARCH_MEDIA_TICK_MS,
   "research.ideas": RECURRING_TASK_INTERVAL_MS,
   "research.thin_snapshots": WEEKLY_TASK_INTERVAL_MS,
+  "archive.run": RECURRING_TASK_INTERVAL_MS,
 };
 
 /** Dedupe key of the recurring task of `kind`. */

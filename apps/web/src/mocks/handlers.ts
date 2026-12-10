@@ -17,6 +17,7 @@ import { HttpResponse, http, sse } from "msw";
 import { createAnalyticsHandlers } from "./analytics";
 import { createApiClientHandlers } from "./api-clients";
 import { createApprovalHandlers } from "./approvals";
+import { createArchiveHandlers } from "./archive";
 import { createCalendarHandlers } from "./calendar";
 import { createChannelHandlers } from "./channels";
 import { createCompetitorHandlers } from "./competitors";
@@ -327,6 +328,7 @@ export function createHandlers(db: MockDb) {
     ...createResearchHandlers(db),
     ...createResearchIdeasHandlers(db),
     ...createResearchPostHandlers(db),
+    ...createArchiveHandlers(db),
     // Last, so handlers added for the same routes elsewhere take precedence.
     ...createContentItemHandlers(db),
   ];

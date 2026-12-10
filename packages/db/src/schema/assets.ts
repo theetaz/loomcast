@@ -24,6 +24,10 @@ import { workspaces } from "./workspaces";
 export interface AssetMeta {
   probe?: AssetProbe;
   alignment?: VoiceAlignment;
+  /** A `frame` asset made as the archive thumbnail of this video asset. */
+  archiveThumbnailFor?: string;
+  /** When media kept on the server was deleted without a Drive copy (ISO time). */
+  discardedAt?: string;
 }
 
 /**
