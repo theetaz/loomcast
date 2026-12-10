@@ -473,10 +473,11 @@ export function createDriveBackups(deps: DriveBackupsDeps) {
     if (!(await enabled())) return null;
     const read = await readManifest();
     if (read.kind !== "ok") return null;
-    const copied = new Set((await uploadedRows("daily")).map((row) => `${row.name}:${row.sha256}`));
+    // By name: the name is the dump's time, so another encryption of it is the same backup.
+    const copied = new Set((await uploadedRows("daily")).map((row) => row.name));
     const cutoff = clock.now().getTime() - DRIVE_BACKUP_LATE_MS;
     const overdue = read.manifest.files
-      .filter((file) => Date.parse(file.at) < cutoff && !copied.has(`${file.file}:${file.sha256}`))
+      .filter((file) => Date.parse(file.at) < cutoff && !copied.has(file.file))
       .sort((a, b) => a.at.localeCompare(b.at));
     return overdue[0] ?? null;
   }

@@ -527,13 +527,15 @@ files=$(dr "$VOL_ONLY" jq -r '.files[] | "\(.file) \(.sha256)"' /backups/drive/i
 first=$(printf '%s\n' "$files" | sed -n 1p)
 sunday_file=$(printf '%s\n' "$files" | sed -n 2p)
 last=$(printf '%s\n' "$files" | sed -n 3p)
-sql "$SRC_DB" -c "insert into drive_backup_uploads values ('${first% *}', '${first#* }', 'daily'),
-  ('${sunday_file% *}', '${sunday_file#* }', 'daily'), ('${last% *}', '$(printf '%064d' 0)', 'daily')"
+# The first backup was copied from another encryption of the same dump (another SHA-256): it is
+# the same backup, so it counts. The newest has no record yet.
+sql "$SRC_DB" -c "insert into drive_backup_uploads values ('${first% *}', '$(printf '%064d' 0)', 'daily'),
+  ('${sunday_file% *}', '${sunday_file#* }', 'daily')"
 dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_DRIVE=true backup.sh prune 2>/dev/null
 left=$(dr "$VOL_ONLY" jq -r '[.files[].file] | join(" ")' /backups/drive/index.json)
 [ "$left" = "${sunday_file% *} ${last% *}" ] ||
   fail "after the first prune drive/ lists '$left'"
-pass "only the file recorded in Drive was deleted; the weekly one waits for its weekly copy, a wrong checksum deletes nothing"
+pass "only the backup recorded in Drive was deleted; the weekly one waits for its weekly copy, the newest waits for its copy"
 
 sql "$SRC_DB" -c "insert into drive_backup_uploads values ('${sunday_file% *}', '${sunday_file#* }', 'weekly')"
 dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_DRIVE=true backup.sh prune 2>/dev/null
@@ -542,4 +544,17 @@ left=$(dr "$VOL_ONLY" jq -r '[.files[].file] | join(" ")' /backups/drive/index.j
 [ "$(dr "$VOL_ONLY" sh -c 'ls /backups/drive | grep -c "\.age$"')" = 1 ] || fail "deleted files are still on disk"
 dr "$VOL_ONLY" rm -rf /backups/.drill
 pass "the weekly file left once both its copies were recorded; the unconfirmed one stays"
+
+# A plain backup already in Drive is not encrypted again: it is only deleted.
+dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_NOW=$((base + 8 * 86400)) \
+  backup.sh once 2>/dev/null
+tuesday=$(dr "$VOL_ONLY" sh -c 'basename "$(jq -r .file /backups/last-success.json)"')
+sql "$SRC_DB" -c "insert into drive_backup_uploads values ('$tuesday.age', '$(printf '%064d' 1)', 'daily')"
+dr "$VOL_ONLY" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_DRIVE=true BACKUP_KEEP_LOCAL=false \
+  BACKUP_AGE_RECIPIENT="$only_recipient" BACKUP_NOW=$((base + 9 * 86400)) backup.sh once 2>/dev/null
+dr "$VOL_ONLY" sh -ec "
+  if ls /backups/daily | grep -q dump; then echo 'a plain backup stayed'; exit 1; fi
+  if [ -e /backups/drive/$tuesday.age ]; then echo 'a backup already in Drive was encrypted again'; exit 1; fi
+" || fail "the backlog handed over a backup that was already in Drive"
+pass "a plain backup already in Drive is deleted without a second encryption"
 
