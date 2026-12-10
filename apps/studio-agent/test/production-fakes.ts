@@ -298,6 +298,7 @@ export class FakePlatform implements PlatformClient {
       createdAt: "2026-10-13T08:00:00.000Z",
       finalizedAt: null,
       alignment: null,
+      archive: null,
     };
     this.assets.set(id, { asset });
     return {
@@ -423,6 +424,7 @@ export class FakePlatform implements PlatformClient {
         createdAt: "2026-10-13T08:00:00.000Z",
         finalizedAt: null,
         alignment: null,
+        archive: null,
       };
       this.assets.set(detail.id, { asset: detail });
       asset = summary(detail);
@@ -577,6 +579,7 @@ export class FakePlatform implements PlatformClient {
       createdAt: "2026-10-13T08:00:00.000Z",
       finalizedAt: null,
       alignment: null,
+      archive: null,
     };
     this.assets.set(id, { asset });
     this.frames.set(id, { taskId: input.taskId, frame: input.frame });
@@ -674,6 +677,7 @@ export class FakePlatform implements PlatformClient {
         finalizedAt: "2026-10-13T08:00:00.000Z",
         alignment: null,
         ...extra,
+        archive: extra.archive ?? null,
       },
     });
   }
