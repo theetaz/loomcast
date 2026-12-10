@@ -7,11 +7,15 @@ import {
   type ArchiveStorage,
   type AssetDetail,
   DiscardAssetRequestSchema,
+  DRIVE_BACKUP_RETENTION,
+  type DriveBackupStatus,
+  type DriveLastError,
   type DriveStatus,
   KeptAssetsRequestSchema,
   type KeptItem,
   routes,
   UpdateArchiveSettingsRequestSchema,
+  UpdateDriveBackupsRequestSchema,
 } from "@loomcast/contracts";
 import { HttpResponse, http } from "msw";
 import { type MockDb, mockId, publish } from "./db";
@@ -49,6 +53,19 @@ export interface MockArchive {
   storage: ArchiveStorage;
   /** Reads of each restoring asset so far. */
   restoreReads: Record<string, number>;
+  backups: MockBackups;
+}
+
+/** Database backup copies: whether the server hands backups over, and what Drive holds. */
+export interface MockBackups {
+  handedOver: boolean;
+  enabled: boolean;
+  daily: number;
+  weekly: number;
+  lastCopyAt: string | null;
+  /** The newest backup is not in Drive yet. */
+  waiting: boolean;
+  failure: DriveLastError | null;
 }
 
 const ORIGIN = "http://localhost:5176";
@@ -77,7 +94,66 @@ export function mockArchive(overrides: Partial<MockArchive> = {}): MockArchive {
       firstRunAt: null,
     },
     restoreReads: {},
+    backups: {
+      handedOver: true,
+      enabled: false,
+      daily: 0,
+      weekly: 0,
+      lastCopyAt: null,
+      waiting: true,
+      failure: null,
+    },
     ...overrides,
+  };
+}
+
+/** One encrypted backup, about 8 MB. */
+const MOCK_BACKUP_BYTES = 8_100_000;
+
+/** The Database backups status for the mock's switches, following the api's rules. */
+export function mockBackupStatus(archive: MockArchive): DriveBackupStatus {
+  const b = archive.backups;
+  const connected = connectedHere(archive.driveState);
+  const newest = new Date();
+  newest.setUTCHours(2, 30, 0, 0);
+  if (newest.getTime() > Date.now()) newest.setUTCDate(newest.getUTCDate() - 1);
+  const stamp = newest
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
+  const name = `loomcast-${stamp}.dump.age`;
+  const state: DriveBackupStatus["state"] = !b.handedOver
+    ? "not_configured"
+    : !b.enabled
+      ? "off"
+      : !connected
+        ? "disconnected"
+        : b.failure !== null
+          ? "failing"
+          : b.waiting
+            ? "waiting"
+            : "ok";
+  return {
+    state,
+    enabled: b.enabled,
+    folderPath: connected ? `${ROOT}database/` : null,
+    retention: { ...DRIVE_BACKUP_RETENTION },
+    newestOnServer: b.handedOver
+      ? { name, backedUpAt: newest.toISOString(), bytes: MOCK_BACKUP_BYTES }
+      : null,
+    lastCopy:
+      b.lastCopyAt === null
+        ? null
+        : {
+            name,
+            kind: "daily",
+            bytes: MOCK_BACKUP_BYTES,
+            backedUpAt: newest.toISOString(),
+            uploadedAt: b.lastCopyAt,
+            drivePath: `${ROOT}database/daily/${name}`,
+          },
+    inDrive: { daily: b.daily, weekly: b.weekly, bytes: (b.daily + b.weekly) * MOCK_BACKUP_BYTES },
+    lastError: b.failure,
   };
 }
 
@@ -260,6 +336,59 @@ export function createArchiveHandlers(db: MockDb) {
         nextRunAt: parsed.data.enabled ? next.toISOString() : null,
       };
       return HttpResponse.json(archive.settings);
+    }),
+    http.get(path("archive.backups"), () => {
+      if (!db.signedIn) return unauthorized();
+      if (!owner()) return ownerOnly();
+      return HttpResponse.json(mockBackupStatus(archiveOf(db)));
+    }),
+    http.put(path("archive.updateBackups"), async ({ request }) => {
+      if (!db.signedIn) return unauthorized();
+      if (!owner()) return ownerOnly();
+      const archive = archiveOf(db);
+      const parsed = UpdateDriveBackupsRequestSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) {
+        return apiError(400, "validation_failed", "The request is not valid.");
+      }
+      if (parsed.data.enabled && !archive.backups.handedOver) {
+        return apiError(400, "validation_failed", "The request is not valid.", [
+          {
+            path: "enabled",
+            message:
+              "This server's backup service doesn't hand encrypted backups over. Set BACKUP_DRIVE and BACKUP_AGE_RECIPIENT first.",
+          },
+        ]);
+      }
+      if (parsed.data.enabled && !connectedHere(archive.driveState)) {
+        return apiError(400, "validation_failed", "The request is not valid.", [
+          { path: "enabled", message: "Connect Google Drive on this environment first." },
+        ]);
+      }
+      archive.backups.enabled = parsed.data.enabled;
+      return HttpResponse.json(mockBackupStatus(archive));
+    }),
+    http.post(path("archive.syncBackups"), () => {
+      if (!db.signedIn) return unauthorized();
+      if (!owner()) return ownerOnly();
+      const archive = archiveOf(db);
+      const b = archive.backups;
+      if (!b.enabled || !b.handedOver || !connectedHere(archive.driveState)) {
+        return apiError(
+          409,
+          "backups_unavailable",
+          "Turn on copying database backups, with Google Drive connected, first.",
+        );
+      }
+      const before = mockBackupStatus(archive);
+      if (b.waiting) {
+        b.daily = Math.min(DRIVE_BACKUP_RETENTION.daily, b.daily + 1);
+        b.lastCopyAt = new Date().toISOString();
+        b.waiting = false;
+      }
+      b.failure = null;
+      return HttpResponse.json(before);
     }),
     http.get(path("archive.preview"), () => {
       if (!db.signedIn) return unauthorized();

@@ -1,6 +1,7 @@
 import type {
   ArchiveRun,
   ArchiveSettings,
+  DriveBackupStatus,
   DriveStatus,
   KeptAssetsRequest,
   KeptPage,
@@ -32,7 +33,40 @@ export const archiveKeys = {
   runs: ["archive", "runs"] as const,
   runsPage: (page: number, pageSize: number) => ["archive", "runs", page, pageSize] as const,
   kept: ["archive", "kept"] as const,
+  backups: ["archive", "backups"] as const,
 };
+
+/** How often the backups card asks again while a copy is due. */
+export const BACKUPS_POLL_MS = 15_000;
+
+export function driveBackupsQueryOptions() {
+  return queryOptions({
+    queryKey: archiveKeys.backups,
+    queryFn: ({ signal }) => api.request("archive.backups", { signal }),
+    refetchInterval: (query) => (query.state.data?.state === "waiting" ? BACKUPS_POLL_MS : false),
+  });
+}
+
+export function useSetDriveBackups() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => api.request("archive.updateBackups", { body: { enabled } }),
+    onSuccess: (status: DriveBackupStatus) => {
+      queryClient.setQueryData(archiveKeys.backups, status);
+    },
+  });
+}
+
+export function useCopyBackupsNow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.request("archive.syncBackups"),
+    onSuccess: (status: DriveBackupStatus) => {
+      queryClient.setQueryData(archiveKeys.backups, status);
+      void queryClient.invalidateQueries({ queryKey: archiveKeys.backups });
+    },
+  });
+}
 
 export function driveStatusQueryOptions() {
   return queryOptions({
