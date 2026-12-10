@@ -292,6 +292,16 @@ uses an asset when its version's render or composed media is that asset. Every a
 of those objects is listed, whatever its status, so a run can treat an object's group as a whole.
 `asset_status` gained `archived` and `discarded` in `0035`, a migration of their own.
 
+The same Drive connection holds the encrypted database backups the backup service hands over:
+
+- **Backup copies** (`drive_backup_uploads`): one row per environment `origin`, `kind` (`daily`
+  or `weekly`) and backup `name` (`drive_backup_uploads_origin_kind_name_uq`), written once Drive
+  reported the same MD5 and size. `drive_deleted_at` is set when a copy passes the retention and
+  is deleted from Drive.
+- **Last failure** (`drive_backup_failures`): one row per origin while copying fails; a successful
+  copy deletes it.
+- `archive_settings.backups_enabled` turns copying on; off by default.
+
 ## Research data
 
 Competitor research the MCP tools read and write (`research.*`), per workspace. The API's

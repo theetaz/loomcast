@@ -30,6 +30,8 @@ const TABLES = [
   "content_versions",
   "conversations",
   "devices",
+  "drive_backup_failures",
+  "drive_backup_uploads",
   "drive_connections",
   "drive_folders",
   "drive_oauth_states",
