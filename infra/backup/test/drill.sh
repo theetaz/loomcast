@@ -15,6 +15,9 @@
 #      backups and leave unrelated files alone; smaller limits are honoured too
 #   7. when the local object store answers: an encrypted upload with an age key generated for
 #      this run into a scratch bucket, then a restore from that bucket
+#   8. the Google Drive hand-over: refused without an age key; with one, only encrypted files
+#      in drive/ with a matching index.json, readable by the api's uid but not listable, the
+#      newest BACKUP_DRIVE_KEEP kept, a restore from a handed-over file, and cleared when off
 # Everything it creates (databases, volumes, bucket, key, image) is removed on exit. The
 # `loomcast` dev database and the stack's containers are never changed.
 #
@@ -90,6 +93,7 @@ HOLDER=loomcast-backup-drill-$ID-session
 VOL=loomcast-backup-drill-$ID
 VOL_ROT=$VOL-rotation
 VOL_S3=$VOL-s3
+VOL_DRIVE=$VOL-drive
 BUCKET=loomcast-backup-drill-$ID
 IMAGE=${DRILL_IMAGE:-loomcast-backup:drill-$ID}
 built_image=false
@@ -161,7 +165,7 @@ cleanup() {
       case "$db" in "$SRC_DB"*) sql "$MAINT_DB" -c "drop database if exists \"$db\"" >/dev/null 2>&1 && echo "dropped $db" ;; esac
     done
   fi
-  docker volume rm -f "$VOL" "$VOL_ROT" "$VOL_S3" >/dev/null 2>&1 && echo "removed the drill volumes"
+  docker volume rm -f "$VOL" "$VOL_ROT" "$VOL_S3" "$VOL_DRIVE" >/dev/null 2>&1 && echo "removed the drill volumes"
   if [ "$built_image" = true ]; then
     docker image rm -f "$IMAGE" >/dev/null 2>&1 && echo "removed image $IMAGE"
   fi
@@ -176,7 +180,7 @@ trap cleanup EXIT
 
 # --- 0. Image and database --------------------------------------------------------------
 
-step "0/7 build the backup image and reach the dev Postgres on $pg_host:$PGPORT"
+step "0/8 build the backup image and reach the dev Postgres on $pg_host:$PGPORT"
 if [ -z "${DRILL_IMAGE:-}" ]; then
   docker build -q -t "$IMAGE" "$BACKUP_CONTEXT" >/dev/null
   built_image=true
@@ -187,7 +191,7 @@ pass "image $IMAGE, Postgres $(sql "$MAINT_DB" -c 'show server_version')"
 
 # --- 1. Seed ---------------------------------------------------------------------------------
 
-step "1/7 seed the scratch database $SRC_DB"
+step "1/8 seed the scratch database $SRC_DB"
 sql "$MAINT_DB" -c "create database \"$SRC_DB\""
 dri "$VOL" psql -X -q -v ON_ERROR_STOP=1 -d "$SRC_DB" <<'SQL'
 create extension if not exists pg_trgm;
@@ -229,7 +233,7 @@ pass "seeded: $(sql "$SRC_DB" -c 'select count(*) from drill.items') items, $(sq
 
 # --- 2. Back up ------------------------------------------------------------------------------
 
-step "2/7 back up $SRC_DB"
+step "2/8 back up $SRC_DB"
 dr "$VOL" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false backup.sh once
 dump=$(dr "$VOL" jq -r .file /backups/last-success.json)
 dr "$VOL" sh -ec '
@@ -243,7 +247,7 @@ pass "backup $dump with a matching checksum and last-success.json"
 
 # --- 3. Restore into scratch -------------------------------------------------------------
 
-step "3/7 restore $dump into $RESTORE_DB"
+step "3/8 restore $dump into $RESTORE_DB"
 dr "$VOL" env PGDATABASE="$SRC_DB" restore.sh --target-db "$RESTORE_DB" --compare-with "$SRC_DB" "/backups/$dump"
 restored_fingerprint=$(fingerprint "$RESTORE_DB")
 [ "$restored_fingerprint" = "$source_fingerprint" ] ||
@@ -253,7 +257,7 @@ sql "$MAINT_DB" -c "drop database \"$RESTORE_DB\""
 
 # --- 4. Refusals ------------------------------------------------------------------------------
 
-step "4/7 refuse a bad checksum and a restore over the source database"
+step "4/8 refuse a bad checksum and a restore over the source database"
 dr "$VOL" sh -ec '
   mkdir -p /backups/tamper
   cp "/backups/$1" /backups/tamper/copy.dump
@@ -272,7 +276,7 @@ pass "wrong checksum, restore over the source and unconfirmed --into-production 
 
 # --- 5. Production restore, with the source database standing in for production -----------
 
-step "5/7 --into-production: refuse while connected, then swap"
+step "5/8 --into-production: refuse while connected, then swap"
 sql "$SRC_DB" -c "insert into drill.projects (name) values ('written after the backup')"
 # An idle session on the stand-in database, like a running api.
 docker run -d -i --name "$HOLDER" --user 70:70 --memory 64m "$NET_OPT" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD \
@@ -299,7 +303,7 @@ pass "refused with a session open; swapped in the backup and kept the old databa
 
 # --- 6. Rotation with fake dates --------------------------------------------------------
 
-step "6/7 rotation: 70 daily runs with fake dates"
+step "6/8 rotation: 70 daily runs with fake dates"
 docker volume create "$VOL_ROT" >/dev/null
 # Monday 2026-07-06 02:30 UTC; the run covers ten Sundays.
 base=1783305000
@@ -363,7 +367,7 @@ pass "schedule: next run after 01:30 is 02:30 the same day, after 02:30 the next
 
 # --- 7. Encrypted upload and restore from object storage --------------------------------
 
-step "7/7 encrypted upload to a scratch bucket and restore from it"
+step "7/8 encrypted upload to a scratch bucket and restore from it"
 s3_mode=${DRILL_S3:-auto}
 s3_endpoint=${DRILL_S3_ENDPOINT:-$(env_example S3_ENDPOINT)}
 if [ "$s3_mode" = 0 ]; then
@@ -413,3 +417,68 @@ else
   dr "$VOL_S3" rm -rf /backups/.drill
   pass "restored from the bucket with the run's identity; row counts match"
 fi
+
+# --- 8. Google Drive hand-over ------------------------------------------------------------
+
+step "8/8 encrypted hand-over for the api's Google Drive copy"
+DRIVE_DB=${SRC_DB}_drive
+docker volume create "$VOL_DRIVE" >/dev/null
+expect_refusal "BACKUP_DRIVE needs BACKUP_AGE_RECIPIENT" \
+  dr "$VOL_DRIVE" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_DRIVE=true backup.sh once
+pass "BACKUP_DRIVE without an age key is refused"
+
+drive_recipient=$(dr "$VOL_DRIVE" sh -ec '
+  umask 077
+  mkdir -p /backups/.drill
+  age-keygen -o /backups/.drill/identity.txt 2>/dev/null
+  age-keygen -y /backups/.drill/identity.txt
+')
+# Friday, Saturday, Sunday (the weekly copy) and Monday, keeping the newest 3 handed over.
+for day in 4 5 6 7; do
+  dr "$VOL_DRIVE" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_DRIVE=true \
+    BACKUP_DRIVE_KEEP=3 BACKUP_AGE_RECIPIENT="$drive_recipient" \
+    BACKUP_NOW=$((base + day * 86400)) backup.sh once 2>/dev/null
+done
+dr "$VOL_DRIVE" sh -ec '
+  cd /backups/drive
+  [ "$(stat -c %a .)" = 711 ] || { echo "drive/ is not 0711"; exit 1; }
+  [ "$(ls | grep -c "\.dump\.age$")" = 3 ] || { echo "expected 3 encrypted files"; ls; exit 1; }
+  if ls | grep -q "\.dump$"; then echo "a plain dump is in drive/"; exit 1; fi
+  [ "$(stat -c %a index.json)" = 644 ] || { echo "index.json is not 0644"; exit 1; }
+  jq -e ".version == 1 and (.files | length == 3) and ([.files[].weekly] == [false, true, false])" index.json >/dev/null ||
+    { echo "unexpected index.json"; cat index.json; exit 1; }
+  for name in $(jq -r ".files[].file" index.json); do
+    [ "$(stat -c %a "$name")" = 644 ] || { echo "$name is not 0644"; exit 1; }
+    [ "$(head -c 21 "$name")" = "age-encryption.org/v1" ] || { echo "$name is not an age file"; exit 1; }
+    [ "$(sha256sum "$name" | cut -d" " -f1)" = "$(jq -r --arg n "$name" ".files[] | select(.file == \$n) | .sha256" index.json)" ] ||
+      { echo "$name does not match its listed checksum"; exit 1; }
+  done
+  jq -e ".drive | startswith(\"drive/\") and endswith(\".dump.age\")" /backups/last-success.json >/dev/null
+' || fail "the hand-over directory is not as expected"
+pass "three encrypted files and their list, nothing unencrypted, the oldest rotated away"
+
+# The api's uid (1000) reads the list and the files by name, but cannot list the directory or
+# read a plain backup.
+docker run --rm --user 1000:1000 --read-only --cap-drop ALL -v "$VOL_DRIVE:/backups:ro" \
+  --entrypoint sh "$IMAGE" -ec '
+    name=$(jq -r ".files[0].file" /backups/drive/index.json)
+    head -c 21 "/backups/drive/$name" >/dev/null
+    if ls /backups/drive >/dev/null 2>&1; then echo "the api can list drive/"; exit 1; fi
+    plain=$(jq -r .file /backups/last-success.json)
+    if cat "/backups/$plain" >/dev/null 2>&1; then echo "the api can read a plain backup"; exit 1; fi
+  ' || fail "the api's access to the hand-over directory is wrong"
+pass "the api reads the handed-over files by name only, and no plain backup"
+
+newest=$(dr "$VOL_DRIVE" jq -r '.files[-1].file' /backups/drive/index.json)
+dr "$VOL_DRIVE" env PGDATABASE="$SRC_DB" restore.sh --identity /backups/.drill/identity.txt \
+  --skip-checksum --target-db "$DRIVE_DB" --compare-with "$SRC_DB" --drop-after "/backups/drive/$newest"
+pass "restored from a handed-over file with the run's identity; row counts match"
+
+dr "$VOL_DRIVE" env PGDATABASE="$SRC_DB" BACKUP_UPLOAD=false BACKUP_DRIVE=false \
+  BACKUP_NOW=$((base + 8 * 86400)) backup.sh once 2>/dev/null
+dr "$VOL_DRIVE" sh -ec '
+  [ -z "$(ls /backups/drive)" ] || { echo "drive/ still holds files"; ls /backups/drive; exit 1; }
+  jq -e ".drive == null" /backups/last-success.json >/dev/null
+' || fail "turning BACKUP_DRIVE off did not clear the hand-over"
+dr "$VOL_DRIVE" rm -rf /backups/.drill
+pass "with BACKUP_DRIVE off the hand-over is cleared"
