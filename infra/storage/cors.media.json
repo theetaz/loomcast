@@ -1,7 +1,7 @@
 {
   "CORSRules": [
     {
-      "AllowedOrigins": ["https://loomcast.prabhavalabs.com"],
+      "AllowedOrigins": ["https://loomcast.prabhavalabs.com", "http://localhost:5173"],
       "AllowedMethods": ["GET", "HEAD", "PUT"],
       "AllowedHeaders": [
         "content-type",

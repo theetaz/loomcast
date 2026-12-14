@@ -86,6 +86,41 @@ see the [web app README](../apps/web/README.md#mock-mode).
 
 Stop the servers with Ctrl-C and the stack with `pnpm stack:down` (the data volumes are kept).
 
+### The web app against production
+
+To work on the web app with the real data, run it locally against the hosted API. Everything
+except the web app is production: the API, its database, its media in Garage, the scheduler and
+the publisher. No local stack is needed, and there is only one database to keep in step.
+
+```bash
+pnpm dev:hosted          # Vite on http://localhost:5173, proxying to the hosted API
+```
+
+The hosted API listens on `127.0.0.1:18240` on the VPS. `tailscale serve` exposes it to the
+tailnet only (`https://<vps tailnet name>:18240`), never on the public internet. The target goes in
+`apps/web/.env.hosted`, which is git-ignored:
+
+```bash
+LOOMCAST_API_URL=https://<vps tailnet name>:18240
+LOOMCAST_API_ORIGIN=https://loomcast.prabhavalabs.com   # the hosted API's APP_ORIGIN
+```
+
+Sign in with your production account. Edits to the web app reload at once, and every change you
+make in the app (posts, approvals, workspaces, uploads) is a change to production. To make the
+hosted API accept the local app, the dev server:
+
+- rewrites the `Origin` of proxied requests to `LOOMCAST_API_ORIGIN`, which the API's CSRF check
+  requires, and sends the target's own `Host`;
+- hands the browser the session cookie as `lc_session`, without `Secure`, and renames it back to
+  `__Host-lc_session` on the way to the API, because some browsers (Safari) refuse `Secure` cookies on
+  `http://localhost`.
+
+Media loads straight from Garage with presigned URLs. `http://localhost:5173` is in the CORS rule
+of `loomcast-media` ([object storage](runbooks/object-storage.md#cors-on-loomcast-media)), so
+uploads from the local app work too.
+
+To turn the tailnet route off: `tailscale serve --https=18240 off` on the VPS.
+
 ## Pairing a studio agent
 
 1. In the web app, open **Account settings → Devices** and choose **Pair a device**. The dialog

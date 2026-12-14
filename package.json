@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @loomcast/api --filter @loomcast/web run dev",
+    "dev:hosted": "pnpm --filter @loomcast/web run dev:hosted",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
