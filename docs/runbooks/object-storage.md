@@ -96,7 +96,8 @@ Browsers upload reference media with presigned `PUT` requests and preview files 
 `GET` requests, so `loomcast-media` must allow the app's origin. The rule is in
 [`infra/storage/cors.media.json`](../../infra/storage/cors.media.json):
 
-- `AllowedOrigins`: `https://loomcast.prabhavalabs.com` only.
+- `AllowedOrigins`: `https://loomcast.prabhavalabs.com`, and `http://localhost:5173` for the web app run
+  locally against production ([`pnpm dev:hosted`](../local-development.md#the-web-app-against-production)).
 - `AllowedMethods`: `GET`, `HEAD`, `PUT`.
 - `AllowedHeaders`: the content type and the checksum headers a presigned upload carries.
 - `ExposeHeaders`: `ETag` (the upload's hash) and the length and type.

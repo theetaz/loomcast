@@ -9,6 +9,7 @@ and event shapes come from `@loomcast/contracts`.
 ```sh
 pnpm --filter @loomcast/web dev        # http://localhost:5173, proxies /api to 127.0.0.1:8790
 pnpm --filter @loomcast/web dev:mock   # same app against the in-browser mock API, no server needed
+pnpm --filter @loomcast/web dev:hosted # same app against the production API over Tailscale (see docs/local-development.md)
 pnpm --filter @loomcast/web build      # dist/, served by the API in production
 pnpm --filter @loomcast/web typecheck  # generates the route tree, then tsc
 pnpm --filter @loomcast/web test       # vitest + Testing Library + jsdom, fetch mocked with MSW
