@@ -34,6 +34,7 @@ import {
 import type { JobOutcome, Journal, JournalEntry } from "./journal";
 import type { Logger } from "./logger";
 import type { Outbox } from "./outbox";
+import { ResourcePool } from "./scheduler";
 
 /** The part of the bridge connection the runner uses. */
 export interface BridgeTransport {
@@ -51,6 +52,7 @@ export interface RunnerOptions {
   readonly transport: BridgeTransport;
   /** Jobs allowed to run at once per concurrency class. */
   readonly concurrency: Credits;
+  readonly resourceUnits?: number | undefined;
   readonly log: Logger;
   /**
    * The paired server's URL. Job credentials name a server path, which is resolved against it, so
@@ -103,6 +105,7 @@ const CANCELLED: JobError = {
  * - Aborts jobs on `job.cancel`, on the registry timeout and on shutdown.
  */
 export class JobRunner {
+  readonly resources: ResourcePool | undefined;
   readonly #handlers: HandlerRegistry;
   readonly #outbox: Outbox;
   readonly #journal: Journal;
@@ -125,6 +128,14 @@ export class JobRunner {
     this.#journal = options.journal;
     this.#transport = options.transport;
     this.#concurrency = options.concurrency;
+    if (options.resourceUnits !== undefined) {
+      this.resources = new ResourcePool(
+        options.resourceUnits,
+        options.concurrency,
+        () => this.#activeCounts(),
+        () => this.#sendCredits(),
+      );
+    }
     this.#log = options.log;
     this.#serverUrl = options.serverUrl;
     this.#heartbeatMs = options.heartbeatMs ?? BRIDGE_TIMINGS.jobHeartbeatMs;
@@ -138,12 +149,20 @@ export class JobRunner {
     return this.#handlers.types();
   }
 
+  #activeCounts(): Credits {
+    const counts = { producer: 0, render: 0, tool: 0 };
+    for (const active of this.#running.values()) counts[active.concurrencyClass]++;
+    return counts;
+  }
+
   /** Free slots per concurrency class. */
   credits(): Credits {
+    if (this.resources) return this.resources.snapshot().free;
+    const used = this.#activeCounts();
     return {
-      producer: this.#free("producer"),
-      render: this.#free("render"),
-      tool: this.#free("tool"),
+      producer: Math.max(0, this.#concurrency.producer - used.producer),
+      render: Math.max(0, this.#concurrency.render - used.render),
+      tool: Math.max(0, this.#concurrency.tool - used.tool),
     };
   }
 
@@ -183,6 +202,7 @@ export class JobRunner {
 
   /** `hello.ok` arrived: replay unacked events and unconfirmed outcomes. */
   connected(): void {
+    if (this.resources) this.#sendCredits();
     this.#delivered.clear();
     for (const jobId of this.#outbox.jobIds()) {
       for (const event of this.#outbox.pending(jobId)) {
@@ -272,8 +292,9 @@ export class JobRunner {
       this.#reject(job.id, `invalid_payload: ${describeIssues(payload.error.issues)}`, ref);
       return;
     }
-    if (this.#free(getJobDefinition(job.type).concurrencyClass) <= 0) {
+    if (this.credits()[getJobDefinition(job.type).concurrencyClass] <= 0) {
       this.#reject(job.id, "no_credits", ref);
+      if (this.resources) this.#sendCredits();
       return;
     }
     const credentials = this.#credentials(job, message.payload.credentials);
@@ -357,6 +378,7 @@ export class JobRunner {
 
     const ctx: JobContext<T> = {
       job: { ...job, type, payload },
+      sharedBudget: this.resources !== undefined,
       credentials,
       emit: (kind, data) => this.#emit(active, kind, data),
       stream: (text) => this.#stream(active, text),
@@ -556,16 +578,6 @@ export class JobRunner {
       });
       sent += chunk.length;
     }
-  }
-
-  #free(concurrencyClass: ConcurrencyClass): number {
-    let running = 0;
-    for (const active of this.#running.values()) {
-      if (active.concurrencyClass === concurrencyClass) {
-        running += 1;
-      }
-    }
-    return Math.max(0, this.#concurrency[concurrencyClass] - running);
   }
 
   #sendCredits(): void {

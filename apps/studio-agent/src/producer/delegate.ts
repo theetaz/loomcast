@@ -611,6 +611,20 @@ export function describeResults(results: readonly DelegateResult[]): string {
 
 /** The lead's in-process `delegate` tool for one turn. */
 export function createDelegateMcp(deps: DelegateDeps): LocalMcp {
+  // Multiple tool calls from the same turn share one admitted producer slot.
+  let previous: Promise<void> = Promise.resolve();
+  const run = (steps: DelegateStep[]) => {
+    if (deps.maxParallel !== 1) return delegateSteps(deps, steps);
+    const next = previous.then(() => {
+      deps.signal.throwIfAborted();
+      return delegateSteps(deps, steps);
+    });
+    previous = next.then(
+      () => {},
+      () => {},
+    );
+    return next;
+  };
   const delegate = tool(
     "delegate",
     "Hand plan steps to worker sessions on the named models (any producer model, or codex for the second runtime). Each worker works in this turn's folder with the same tool rules, has no Loomcast tools and cannot delegate further, and answers its final report. Steps without unmet dependencies run in parallel; a step whose dependency did not finish is skipped. Each step's run (with its model) and plan status are recorded for you; the owner may stop a step from the web app. Give every step a self-contained brief in task.",
@@ -621,7 +635,7 @@ export function createDelegateMcp(deps: DelegateDeps): LocalMcp {
       if (problem !== null) {
         return { content: [{ type: "text", text: problem }], isError: true };
       }
-      const results = await delegateSteps(deps, steps);
+      const results = await run(steps);
       return { content: [{ type: "text", text: describeResults(results) }] };
     },
     { alwaysLoad: true },

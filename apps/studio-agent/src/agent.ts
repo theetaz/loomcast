@@ -18,6 +18,7 @@ import { LibraryPruner } from "./tools/prune";
 
 export interface AgentOptions {
   readonly config: AgentConfig;
+  readonly resourceUnits?: number | undefined;
   readonly paths: AgentPaths;
   readonly handlers: HandlerRegistry;
   readonly log: Logger;
@@ -62,6 +63,7 @@ export function startAgent(options: AgentOptions): RunningAgent {
     journal,
     transport,
     concurrency: config.concurrency,
+    resourceUnits: options.resourceUnits,
     log,
     serverUrl: config.serverUrl,
     heartbeatMs: timings.heartbeatMs,

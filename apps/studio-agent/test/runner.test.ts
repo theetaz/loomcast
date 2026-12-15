@@ -584,3 +584,23 @@ describe("chunkText", () => {
     expect(chunkText("", 4)).toEqual([]);
   });
 });
+
+describe("shared admission", () => {
+  it("propagates local reservations to the bridge and refuses a stale assignment", async () => {
+    const { runner, transport } = setup((r) => r.register("system.ping", pingHandler), {
+      resourceUnits: 2,
+    });
+    const release = runner.resources?.acquire("render");
+    expect(transport.of("credits").at(-1)?.payload).toEqual({ producer: 0, tool: 0, render: 0 });
+    assign(runner, { type: "system.ping" });
+    expect(transport.of("job.reject")[0]?.payload.reason).toBe("no_credits");
+    expect(runner.runningJobIds()).toEqual([]);
+    release?.();
+    expect(transport.of("credits").at(-1)?.payload).toEqual({ producer: 1, tool: 0, render: 1 });
+    assign(runner, { type: "system.ping" });
+    expect(runner.resources?.acquire("render")).toBeNull();
+    expect(runner.resources?.acquire("producer")).toBeNull();
+    await settled(transport);
+    expect(runner.resources?.snapshot().used).toBe(0);
+  });
+});
