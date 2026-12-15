@@ -88,13 +88,15 @@ function portfolioDb() {
   db.posts.push(mockPost({ item: queued, channel: mathsChannel, scheduledAt: iso(7 * DAY) }));
   const soon = item(db, cutaway.id, "Soon", "scheduled");
   db.posts.push(mockPost({ item: soon, channel: cutawayChannel, scheduledAt: iso(20 * HOUR) }));
-  for (const title of ["Tank tracks", "Wheel spin", "Gear"]) {
+  // The portfolio shows the most recent failure first.
+  const latestFailure = Date.now() - DAY;
+  for (const [index, title] of ["Tank tracks", "Wheel spin", "Gear"].entries()) {
     const failing = item(db, cutaway.id, title, "scheduled");
     db.posts.push(
       mockPost({
         item: failing,
         channel: cutawayChannel,
-        scheduledAt: iso(-DAY),
+        scheduledAt: new Date(latestFailure - index * HOUR).toISOString(),
         status: "failed",
         lastError: { code: "rate_limited", retryable: false, message: "Request limit reached" },
       }),
