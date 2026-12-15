@@ -50,6 +50,8 @@ export function createMcpCredentials(url: URL, token: string, expiresAt: string)
 
 export interface JobContext<T extends JobType> {
   readonly job: RunningJob<T>;
+  /** Child steps share the admitted producer slot. */
+  readonly sharedBudget?: boolean;
   /** Credentials sent with the assignment. Never persisted, never logged. */
   readonly credentials: HandlerCredentials;
   /**

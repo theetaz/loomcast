@@ -8,6 +8,7 @@ import { createSystemPingHandler } from "./system-ping";
 /** What a handler factory may use. */
 export interface HandlerDeps {
   readonly config: AgentConfig;
+  readonly researchPaused?: boolean | undefined;
   readonly paths: AgentPaths;
   readonly log: Logger;
 }
@@ -104,6 +105,7 @@ export async function createHandlers(
 ): Promise<HandlerRegistry> {
   const registry = new HandlerRegistry();
   for (const handler of optional) {
+    if (deps.researchPaused && handler.type.startsWith("research.")) continue;
     try {
       await handler.install(registry, deps);
     } catch (error) {
@@ -112,6 +114,10 @@ export async function createHandlers(
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+  if (deps.researchPaused) {
+    for (const tool of registry.cm.researchTools()) registry.cm.withdraw(tool);
+    deps.log.info("research paused on this device");
   }
   registry.register(
     "system.ping",

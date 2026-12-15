@@ -141,6 +141,7 @@ export function producerChatHandler(options: ProducerChatOptions): Handler<"prod
       studioProjectId === undefined
         ? undefined
         : createDelegateMcp({
+            ...(ctx.sharedBudget ? { maxParallel: 1 } : {}),
             runtime: options.runtime,
             context: {
               cwd,

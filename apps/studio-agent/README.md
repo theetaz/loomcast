@@ -70,6 +70,37 @@ The agent logs to stderr. On each connection it sends `hello` with the job types
 
 All of these exits use code 0. Restarting would only repeat the refusal, so launchd does not restart the agent after them.
 
+### Shared machine capacity
+
+To share the class limits with Content Machine, place a private
+`scheduling.json` in the agent state directory before starting the service.
+
+```json
+{ "units": 4, "researchPaused": true }
+```
+
+Choose a budget of 2 to 128 units per machine. Each render takes two
+units. A producer turn or a tool job takes one. Class limits still apply.
+A turn runs delegated work sequentially inside its producer slot. The
+agent advertises available slots to the bridge and checks the budget
+again on assignment. Battery power or elevated memory pressure blocks
+new admissions until conditions recover. Active jobs continue.
+
+The local `scheduler.sock` accepts a single line per connection. The
+`status` request returns a snapshot. A `render` or `producer` request
+returns the snapshot and a grant decision. Keep a granted socket open
+until work ends and stop the job if the connection drops. No task
+payloads or credentials are sent through this socket. The state directory
+is private to the service user. With no scheduling file, legacy class
+limits apply independently.
+
+When `researchPaused` is true the Mac omits research handlers and research
+tools at startup. Set it on every paired worker to hold the queue.
+Other classes stay available. This leaves queued work and future scans
+intact. Changing the setting requires a restart. Wait for active work to
+finish before restarting. A worker without this setting can claim queued
+research immediately.
+
 ### Job state
 
 The state directory also holds:

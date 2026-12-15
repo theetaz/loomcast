@@ -41,6 +41,7 @@ import { createHandlers } from "./jobs";
 import { createLogger, isLogLevel, LOG_LEVELS } from "./logger";
 import { pairDevice, sharesDefaultWorkspace } from "./pair";
 import { type AgentPaths, resolveAgentPaths } from "./paths";
+import { listenForWorkers, readSchedule } from "./scheduler";
 import {
   currentServiceEnvironment,
   installService,
@@ -203,10 +204,27 @@ async function runCommand(args: readonly string[], io: CliIo): Promise<number> {
     return 1;
   }
   const log = createLogger({ level, write: io.stderr });
-  const handlers = await createHandlers({ config, paths, log });
+  const schedule = readSchedule(paths.home);
+  const handlers = await createHandlers({
+    config,
+    paths,
+    log,
+    researchPaused: schedule?.researchPaused,
+  });
   // One line, so a wrong agent home or server is obvious at a glance.
   io.stderr(`${startLine(config, paths, handlers.cm.probe())}\n`);
-  const agent = startAgent({ config, paths, handlers, log });
+  const resourceUnits = schedule?.units;
+  const agent = startAgent({ config, paths, handlers, log, resourceUnits });
+  let stopScheduler: (() => void) | undefined;
+  if (agent.runner.resources) {
+    agent.runner.resources.pause("starting");
+    try {
+      stopScheduler = await listenForWorkers(paths.home, agent.runner.resources, log);
+    } catch (error) {
+      await agent.stop();
+      throw error;
+    }
+  }
 
   const onSignal = (signal: NodeJS.Signals): void => {
     log.info("stopping", { signal });
@@ -215,6 +233,7 @@ async function runCommand(args: readonly string[], io: CliIo): Promise<number> {
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
   const reason = await agent.done;
+  stopScheduler?.();
   process.off("SIGINT", onSignal);
   process.off("SIGTERM", onSignal);
   log.info("studio agent stopped", { reason });

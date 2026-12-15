@@ -44,6 +44,15 @@ describe("job handlers", () => {
     expect(result?.producerAvailable).toBe(true);
   });
 
+  it("keeps research off without disabling producers or rendering", async () => {
+    const registry = await createHandlers({ ...deps, researchPaused: true });
+    expect(registry.has("research.refine_ideas")).toBe(false);
+    expect(registry.has("research.run")).toBe(false);
+    expect(registry.cm.researchTools()).toEqual([]);
+    expect(registry.has("content.render")).toBe(true);
+    expect(registry.has("producer.chat")).toBe(true);
+  });
+
   it("registers only system.ping without optional handlers", async () => {
     const registry = await createHandlers(deps, []);
     expect(registry.types()).toEqual(["system.ping"]);
