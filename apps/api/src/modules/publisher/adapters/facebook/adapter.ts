@@ -142,6 +142,7 @@ export function createFacebookAdapter(options: MetaAdapterOptions): PublisherAda
   const graph: GraphClient = createMetaGraphClient(options.platforms, clientOptions(options));
   const rupload = createRuploadClient({
     baseUrl: `${(options.ruploadBaseUrl ?? RUPLOAD_BASE_URL).replace(/\/+$/, "")}/${options.platforms.metaGraphVersion}`,
+    timeoutMs: FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   });
 

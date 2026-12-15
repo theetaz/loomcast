@@ -9,6 +9,7 @@ import type {
 import { channels } from "@loomcast/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { META_GRAPH_TIMEOUT_MS } from "../src/lib/meta-graph";
 import { flagNeedsReauth } from "../src/modules/channels/reauth";
 import {
   FACEBOOK_REELS_LIMITS,
@@ -225,6 +226,24 @@ describe("facebook format by video length", () => {
 });
 
 describe("facebook publish", () => {
+  it("allows extra time only for the hosted file transfer of a Reel", async () => {
+    const fake = scriptedFetch();
+    const { adapter } = adapterWith(fake);
+    const context = fakeContext("facebook", { durationMs: 84_000 });
+    scriptUpload(fake, context, fakeId());
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      await adapter.publish(context);
+      expect(timeout.mock.calls).toEqual([
+        [META_GRAPH_TIMEOUT_MS],
+        [FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS],
+        [META_GRAPH_TIMEOUT_MS],
+      ]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("starts, uploads from the public url and finishes the Reel", async () => {
     const fake = scriptedFetch();
     const { adapter, refusals } = adapterWith(fake);

@@ -215,9 +215,8 @@ export const FACEBOOK_RECENT_POST_FIELDS =
 export const FACEBOOK_RECENT_VIDEO_FIELDS = "id,title,description,created_time,permalink_url";
 
 /**
- * How long a Page video upload (`POST /{page-id}/videos {file_url}`) may take: the platform
- * fetches the whole file before it answers, which for a large video takes far longer than the
- * client's usual 15 s.
+ * Page videos, Reels and video stories can take longer than the usual 15 s because Facebook
+ * fetches the hosted file before answering. Only the transfer needs the longer timeout.
  */
 export const FACEBOOK_VIDEO_UPLOAD_TIMEOUT_MS = 5 * 60_000;
 

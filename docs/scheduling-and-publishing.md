@@ -242,6 +242,12 @@ permanent one (invalid media, refused credentials, an unapproved version) marks 
 `failed` with the error in `lastError`, audits `post.failed` and raises an alert, and the task
 ends. Fix the cause, then drag the failed post to a new time to queue it again.
 
+For Facebook Reels and video stories, Loomcast allows up to five minutes for Facebook to fetch
+the hosted file, the same allowance as for Page videos. The start and finish requests each have
+a 15-second timeout. An upload host timeout means the transfer went unconfirmed. Check the
+attempt history for a finish request before retrying. A duration validation error happens
+before the upload starts.
+
 ## Time zones
 
 - **Cadences are local.** A slot is a wall-clock time in the cadence's `tz`, so `09:00` stays
