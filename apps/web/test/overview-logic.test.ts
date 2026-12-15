@@ -39,6 +39,8 @@ function post(
     channel: options.channel ?? facebook,
     scheduledAt,
     status,
+    dryRun: false,
+    permalink: status === "published" ? "https://example.com/post" : null,
   });
 }
 
@@ -82,7 +84,46 @@ describe("today on the overview", () => {
       ZONE,
     );
     expect(tiles.map((tile) => tile.state)).toEqual(["review", "planned", "failed", "failed"]);
-    expect(todayCounts(tiles)).toEqual({ published: 0, scheduled: 0, waiting: 2, failed: 2 });
+    expect(todayCounts(tiles)).toEqual({
+      published: 0,
+      dryRuns: 0,
+      scheduled: 0,
+      waiting: 2,
+      failed: 2,
+    });
+  });
+
+  it("counts two simulated channels as one dry run, including older unflagged sends", () => {
+    const of = item("Watermelon");
+    const at = "2026-11-29T08:00:00.000Z";
+    const fb = post("x", at, "published", { of });
+    const ig = post("x", at, "published", { of, channel: instagram });
+    const legacy = { ...fb, externalId: null, permalink: `dryrun://facebook/${fb.id}` };
+    const simulation = { ...ig, externalId: null, dryRun: true, permalink: null };
+    const tiles = todayTiles(
+      [legacy, simulation, post("Later", "2026-11-29T14:00:00.000Z")],
+      "2026-11-29",
+      "UTC",
+    );
+    expect(todayCounts(tiles)).toMatchObject({ published: 0, dryRuns: 1, scheduled: 1 });
+    expect(todaySentence(tiles)).toBe("Two posts today. One dry run, none live.");
+    const mixed = todayTiles([fb, simulation], "2026-11-29", "UTC", [facebook, instagram], true);
+    expect(todayCounts(mixed)).toMatchObject({ published: 1, dryRuns: 0 });
+  });
+
+  it("applies current server and channel switches only to upcoming sends", () => {
+    const posts = [
+      post("Earlier", "2026-11-29T08:00:00.000Z", "published"),
+      post("Later", "2026-11-29T14:00:00.000Z"),
+      post("Last", "2026-11-29T20:00:00.000Z", "queued", { channel: instagram }),
+    ];
+    const byChannel = todayTiles(posts, "2026-11-29", "UTC", [
+      facebook,
+      { ...instagram, dryRun: false },
+    ]);
+    expect(byChannel.map((tile) => tile.dryRun)).toEqual([false, true, false]);
+    const server = todayTiles(posts, "2026-11-29", "UTC", [], true);
+    expect(server.map((tile) => tile.dryRun)).toEqual([false, true, true]);
   });
 
   it("keeps now in view on a busy day", () => {

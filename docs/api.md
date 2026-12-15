@@ -59,9 +59,10 @@ produces). It skips production and goes straight to review, approval and the cal
 **Dry run and live.** Every channel starts in dry run: Loomcast builds the exact requests it would
 send to the platform and records them, but sends nothing. The post still moves to `published`, with
 a permalink that starts with `dryrun://` (for example `dryrun://facebook/<postId>`). The owner
-switches a channel to live in the workspace's channel settings; the server's publishing mode can
-also keep every channel in dry run. Each target says which applies (`dryRun`), fixed when the target
-is created.
+switches a channel to live in the workspace's channel settings. The server can also keep every
+channel in dry run. A target created with `dryRun: true` stays a simulation. A later channel or
+server switch can also force a simulation. Once the target reaches `published`, `dryRun` reports
+what actually happened.
 
 **Approval.** The owner reviews posts in **Review**. Approving queues the post's targets for
 their time; asking for changes or rejecting it keeps it off the calendar. A target still waiting

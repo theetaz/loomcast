@@ -16,7 +16,7 @@ import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
 import { useBoard } from "./board-context";
 import { isPendingFocus, restorePostFocus } from "./focus-return";
-import { isReschedulable } from "./model";
+import { isPublishedDryRun, isReschedulable } from "./model";
 import { longDayLabel } from "./time";
 
 /**
@@ -32,7 +32,8 @@ export function postSummary(post: ScheduledPost, when: string, channel: Channel 
   const publishAs = post.publishAs ? ` ${post.publishAs.reason}` : "";
   const archive = post.item.preview?.archive;
   const stored = archive ? ` ${archiveWords(archive)}.` : "";
-  return `${post.item.title}. ${format}${where}, ${when}. ${statusStyle("post", post.status).label}.${publishAs}${stored}`;
+  const state = isPublishedDryRun(post) ? "Dry run" : statusStyle("post", post.status).label;
+  return `${post.item.title}. ${format}${where}, ${when}. ${state}.${publishAs}${stored}`;
 }
 
 /**
@@ -243,7 +244,7 @@ function ChannelLine({ post }: { post: ScheduledPost }) {
 export function PostState({ post, iconOnly = false }: { post: ScheduledPost; iconOnly?: boolean }) {
   const { label } = statusStyle("post", post.status);
   if (post.status === "published") {
-    return post.dryRun ? (
+    return isPublishedDryRun(post) ? (
       <FlaskConicalIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
     ) : null;
   }

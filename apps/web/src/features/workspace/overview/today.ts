@@ -1,4 +1,5 @@
 import {
+  type Channel,
   fromLocalDateTime,
   type ItemPreview,
   type Platform,
@@ -6,6 +7,7 @@ import {
   type ScheduledPost,
   toLocalDateTime,
 } from "@loomcast/contracts";
+import { isPublishedDryRun } from "@/features/calendar/model";
 import { PLATFORM_ORDER } from "@/features/channels/platforms";
 
 // The Overview's "Today": the workspace's posts of the day in its own time zone, one tile per item
@@ -25,7 +27,7 @@ export interface TodayTile {
   time: string;
   platforms: Platform[];
   state: TileState;
-  /** Every post of the tile was recorded instead of published. */
+  /** All destinations simulated the send or are currently set to do so. */
   dryRun: boolean;
 }
 
@@ -61,7 +63,13 @@ export function todayTiles(
   posts: readonly ScheduledPost[],
   day: string,
   zone: string,
+  channels: readonly Pick<Channel, "id" | "dryRun">[] = [],
+  serverDryRun = false,
 ): TodayTile[] {
+  // Current switches can change the next send, never a completed delivery.
+  const dryChannels = new Set(
+    channels.filter((channel) => channel.dryRun).map((channel) => channel.id),
+  );
   const groups = new Map<string, ScheduledPost[]>();
   for (const post of posts) {
     if (post.status === "cancelled") continue;
@@ -89,7 +97,12 @@ export function todayTiles(
       time: toLocalDateTime(first.scheduledAt, zone).time,
       platforms,
       state: tileState(group),
-      dryRun: group.every((post) => post.dryRun),
+      dryRun: group.every((post) =>
+        post.status === "published"
+          ? isPublishedDryRun(post)
+          : post.dryRun ||
+            (post.status === "queued" && (serverDryRun || dryChannels.has(post.channelId))),
+      ),
     });
   }
   return tiles.sort(
@@ -122,6 +135,7 @@ export function todayWindow(
 
 export interface TodayCounts {
   published: number;
+  dryRuns: number;
   scheduled: number;
   /** Planned posts whose item is not approved yet. */
   waiting: number;
@@ -129,10 +143,12 @@ export interface TodayCounts {
 }
 
 export function todayCounts(tiles: readonly TodayTile[]): TodayCounts {
-  const counts: TodayCounts = { published: 0, scheduled: 0, waiting: 0, failed: 0 };
+  const counts: TodayCounts = { published: 0, dryRuns: 0, scheduled: 0, waiting: 0, failed: 0 };
   for (const tile of tiles) {
-    if (tile.state === "published") counts.published += 1;
-    else if (tile.state === "scheduled" || tile.state === "publishing") counts.scheduled += 1;
+    if (tile.state === "published") {
+      if (tile.dryRun) counts.dryRuns += 1;
+      else counts.published += 1;
+    } else if (tile.state === "scheduled" || tile.state === "publishing") counts.scheduled += 1;
     else if (tile.state === "review" || tile.state === "planned") counts.waiting += 1;
     else counts.failed += 1;
   }
@@ -149,8 +165,12 @@ function countWord(count: number, capital: boolean): string {
 /** "Four posts today, one already out." for the page's line of context. */
 export function todaySentence(tiles: readonly TodayTile[]): string {
   if (tiles.length === 0) return "Nothing is planned for today.";
-  const out = tiles.filter((tile) => tile.state === "published").length;
+  const { published: out, dryRuns } = todayCounts(tiles);
   const posts = `${countWord(tiles.length, true)} ${tiles.length === 1 ? "post" : "posts"} today`;
+  if (dryRuns > 0) {
+    const live = out === 0 ? "none" : countWord(out, false);
+    return `${posts}. ${countWord(dryRuns, true)} dry ${dryRuns === 1 ? "run" : "runs"}, ${live} live.`;
+  }
   if (out === 0) return `${posts}, none out yet.`;
   if (out === tiles.length) return `${posts}, ${tiles.length === 1 ? "already out" : "all out"}.`;
   return `${posts}, ${countWord(out, false)} already out.`;

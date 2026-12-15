@@ -13,7 +13,7 @@ import { approvalsQueryOptions, useApprovalsLive } from "@/features/approvals/qu
 import { useMe } from "@/features/auth/queries";
 import { calendarQueryKey, calendarQueryOptions } from "@/features/calendar/queries";
 import { useCalendarLive } from "@/features/calendar/use-calendar-live";
-import { channelsQueryOptions } from "@/features/channels/queries";
+import { channelsQueryOptions, publisherStatusQueryOptions } from "@/features/channels/queries";
 import { conversationsQueryOptions } from "@/features/conversation/queries";
 import { devicesQueryOptions } from "@/features/devices/queries";
 import { kbListQueryOptions, kbTagsQueryOptions } from "@/features/kb/queries";
@@ -61,11 +61,16 @@ export function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
   );
   const approvals = useQuery(approvalsQueryOptions(workspace.id));
   const channels = useQuery(channelsQueryOptions(workspace.id));
+  const publisher = useQuery(publisherStatusQueryOptions());
   const devices = useQuery(devicesQueryOptions());
   const progress = useQuery(progressListQueryOptions(workspace.id));
 
   const posts = calendar.data?.posts;
-  const tiles = useMemo(() => todayTiles(posts ?? [], day, zone), [posts, day, zone]);
+  const tiles = useMemo(
+    () =>
+      todayTiles(posts ?? [], day, zone, channels.data?.items, publisher.data?.mode === "dry-run"),
+    [posts, day, zone, channels.data?.items, publisher.data?.mode],
+  );
   const todayEnd = useMemo(() => dayRange(day, zone).to, [day, zone]);
   const next = useMemo(
     () =>

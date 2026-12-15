@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { mockChannel } from "@/mocks/calendar";
+import { mockChannel, mockPost } from "@/mocks/calendar";
+import { mockContentItem } from "@/mocks/content";
 import { mockConversation } from "@/mocks/conversations";
 import { MOCK_USER, mockWorkspace } from "@/mocks/db";
 import { kbSetup, recordRequests, WORKSPACE_SLUG } from "./support/kb";
@@ -32,6 +33,44 @@ describe("workspace overview", () => {
     await user.click(screen.getByRole("link", { name: /Open knowledge/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`${WORKSPACE_PATH}/kb`));
     expect(await screen.findByRole("list", { name: "All entries" })).toBeInTheDocument();
+  });
+
+  it("shows a two-channel simulation once in Today, without claiming a live send", async () => {
+    const { db, workspace } = kbSetup();
+    db.publisher = { mode: "live", enabled: true, lastTickAt: null };
+    const { item, versions } = mockContentItem({
+      workspaceId: workspace.id,
+      title: "Test reel",
+      state: "published",
+    });
+    db.contentItems.push(item);
+    db.contentVersions.push(...versions);
+    const scheduledAt = new Date().toISOString();
+    for (const platform of ["facebook", "instagram"] as const) {
+      const channel = mockChannel({
+        workspaceId: workspace.id,
+        platform,
+        displayName: platform,
+        dryRun: true,
+        status: "active",
+        connected: true,
+      });
+      db.channels.push(channel);
+      db.posts.push(
+        mockPost({
+          item,
+          channel,
+          scheduledAt,
+          status: "published",
+          dryRun: false,
+          externalId: null,
+        }),
+      );
+    }
+    renderWorkspace(db);
+    expect(await screen.findByText("1 dry run")).toBeInTheDocument();
+    expect(await screen.findByText(/One dry run, none live\./)).toBeInTheDocument();
+    expect(screen.queryByText("1 published")).not.toBeInTheDocument();
   });
 
   it("swaps an id in the address for the slug and keeps the rest", async () => {

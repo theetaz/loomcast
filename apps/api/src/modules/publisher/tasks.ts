@@ -495,7 +495,7 @@ export function registerPublisherTasks(deps: PublisherDeps): void {
     tx: Transaction,
     post: ScheduledPostRow,
     platform: Platform,
-    attemptId: string,
+    attempt: PublishAttemptRow,
     result: { permalink?: string; externalId?: string; containerId?: string },
     recorded: RecordedExchange,
     now: Date,
@@ -509,6 +509,8 @@ export function registerPublisherTasks(deps: PublisherDeps): void {
       .update(scheduledPosts)
       .set({
         status: "published",
+        // The channel or server may have switched to dry-run after scheduling.
+        dryRun: attempt.dryRun,
         permalink,
         externalId: result.externalId ?? post.externalId,
         externalContainerId: result.containerId ?? post.externalContainerId,
@@ -517,16 +519,16 @@ export function registerPublisherTasks(deps: PublisherDeps): void {
         updatedAt: now,
       })
       .where(eq(scheduledPosts.id, post.id));
-    await finishAttempt(tx, attemptId, { recorded, error: null, finished: now });
+    await finishAttempt(tx, attempt.id, { recorded, error: null, finished: now });
     await audit(tx, {
       actorKind: "system",
       action: "post.published",
       targetType: "scheduled_post",
       targetId: post.id,
-      data: { channelId: post.channelId, itemId: post.itemId, dryRun: post.dryRun, permalink },
+      data: { channelId: post.channelId, itemId: post.itemId, dryRun: attempt.dryRun, permalink },
     });
     await publishItem(tx, post.itemId, log);
-    if (!post.dryRun && deps.onLivePublished !== undefined) {
+    if (!attempt.dryRun && deps.onLivePublished !== undefined) {
       await deps.onLivePublished(tx, {
         postId: post.id,
         channelId: post.channelId,
@@ -774,7 +776,7 @@ export function registerPublisherTasks(deps: PublisherDeps): void {
             tx,
             post,
             started.inputs.channel.platform,
-            started.attempt.id,
+            started.attempt,
             result,
             recorded,
             now,
@@ -957,7 +959,7 @@ export function registerPublisherTasks(deps: PublisherDeps): void {
             tx,
             current,
             inputs.channel.platform,
-            open.id,
+            open,
             { permalink: status.permalink, externalId: status.externalId },
             built.recorded(),
             at,

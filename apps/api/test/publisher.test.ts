@@ -19,6 +19,7 @@ import {
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModuleDeps } from "../src/deps";
+import { createAnalyticsService } from "../src/modules/analytics";
 import { contentServiceFor } from "../src/modules/content";
 import {
   type AdapterRegistry,
@@ -265,6 +266,7 @@ describe("dry-run publishing", () => {
     for (const postId of posts) {
       const post = await postRow(postId);
       expect(post.status).toBe("published");
+      expect(post.dryRun).toBe(true);
       expect(post.permalink?.startsWith("dryrun://")).toBe(true);
       const [attempt] = await attemptsOf(postId);
       expect(attempt?.dryRun).toBe(true);
@@ -438,6 +440,7 @@ interface LiveHarness {
   deps: ModuleDeps;
   scheduler: Scheduler;
   alerts: SchedulerAlert[];
+  onLivePublished: ReturnType<typeof vi.fn>;
   close(): Promise<void>;
 }
 
@@ -460,12 +463,14 @@ function liveServer(
     config: { enabled: true, tickMs: 5_000 },
     random: () => 0.5,
   });
+  const onLivePublished = vi.fn(async () => {});
   const adapters = { instagram: adapter, facebook: adapter, threads: adapter, x: adapter };
   registerPublisherTasks({
     ...deps,
     scheduler,
     content: contentServiceFor(deps),
     adapters: adapters as AdapterRegistry,
+    onLivePublished,
     alert: (alert) => void alerts.push(alert),
     dailyLimits: options.dailyLimits,
   });
@@ -473,6 +478,7 @@ function liveServer(
     deps,
     scheduler,
     alerts,
+    onLivePublished,
     close: async () => {
       await scheduler.stop(1_000);
       await t.deps.lifecycle.close();
@@ -517,10 +523,12 @@ describe("live publishing with a fake adapter", () => {
       expect(adapter.publish).toHaveBeenCalledTimes(1);
       expect(await postRow(postId)).toMatchObject({
         status: "published",
+        dryRun: false,
         externalId: "m-1",
         permalink: "https://www.instagram.com/reel/abc/",
       });
       const [attempt] = await attemptsOf(postId);
+      expect(live.onLivePublished).toHaveBeenCalledTimes(1);
       expect(attempt).toMatchObject({ dryRun: false, adapter: "instagram" });
       expect(attempt?.request).toEqual({
         headers: { Authorization: `Bearer ${REDACTED}` },
@@ -548,7 +556,20 @@ describe("live publishing with a fake adapter", () => {
       await enqueuePublish(live.scheduler, postId, now());
       await runDue(live.scheduler);
       expect(adapter.publish).not.toHaveBeenCalled();
-      expect((await postRow(postId)).permalink).toBe(dryRunPermalink("instagram", postId));
+      expect(await postRow(postId)).toMatchObject({
+        status: "published",
+        dryRun: true,
+        permalink: dryRunPermalink("instagram", postId),
+      });
+      expect(postEvents(postId).at(-1)).toMatchObject({ status: "published", dryRun: true });
+      const [audit] = await h.db.select().from(auditLog).where(eq(auditLog.targetId, postId));
+      expect(audit).toMatchObject({ action: "post.published", data: { dryRun: true } });
+      expect(live.onLivePublished).not.toHaveBeenCalled();
+      const analytics = createAnalyticsService(h.db);
+      expect(await analytics.post(postId)).toBeNull();
+      expect(await analytics.listPosts({ workspaceId, limit: 200 })).not.toContainEqual(
+        expect.objectContaining({ postId }),
+      );
     } finally {
       await live.close();
     }

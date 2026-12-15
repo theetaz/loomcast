@@ -1,6 +1,7 @@
 import {
   type CalendarResponse,
   type CalendarSlot,
+  DRY_RUN_PERMALINK_SCHEME,
   RESCHEDULABLE_POST_STATUSES,
   type ScheduledPost,
 } from "@loomcast/contracts";
@@ -16,6 +17,14 @@ export interface CalendarQueryKey {
   to: string;
   channelIds: string[];
   seriesIds: string[];
+}
+
+/** Older servers kept the scheduling flag even when the final attempt was simulated. */
+export function isPublishedDryRun(post: ScheduledPost): boolean {
+  return (
+    post.status === "published" &&
+    (post.dryRun || post.permalink?.startsWith(DRY_RUN_PERMALINK_SCHEME) === true)
+  );
 }
 
 export function isReschedulable(post: Pick<ScheduledPost, "status">): boolean {

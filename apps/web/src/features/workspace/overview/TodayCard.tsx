@@ -37,6 +37,7 @@ function tileMeta(tile: TodayTile, now: number): string {
   if (tile.state === "published" && tile.dryRun) return "Dry run";
   if (tile.state === "scheduled" && Date.parse(tile.scheduledAt) > now) {
     const text = formatRelative(tile.scheduledAt, now);
+    if (tile.dryRun) return `Dry run · ${text}`;
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
   return STATE_TEXT[tile.state].label;
@@ -135,6 +136,12 @@ function TodayCounts({ counts }: { counts: ReturnType<typeof todayCounts> }) {
   const parts: { key: string; tone: StatusTone; text: string }[] = [];
   if (counts.published)
     parts.push({ key: "p", tone: "green", text: `${counts.published} published` });
+  if (counts.dryRuns)
+    parts.push({
+      key: "d",
+      tone: "amber",
+      text: `${counts.dryRuns} dry ${counts.dryRuns === 1 ? "run" : "runs"}`,
+    });
   if (counts.scheduled)
     parts.push({ key: "s", tone: "blue", text: `${counts.scheduled} scheduled` });
   if (counts.waiting) parts.push({ key: "w", tone: "amber", text: `${counts.waiting} waiting` });

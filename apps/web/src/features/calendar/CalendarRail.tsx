@@ -12,7 +12,7 @@ import { contentListQueryOptions } from "@/features/library/queries";
 import type { LibraryFilter } from "@/features/library/search";
 import { formatLabel } from "@/features/post-formats/FormatBadge";
 import { Poster } from "@/features/review-queue/Poster";
-import { isVisiblePost } from "./model";
+import { isPublishedDryRun, isVisiblePost } from "./model";
 
 /** The order the period's summary lists post states in. */
 const SUMMARY_ORDER: readonly PostStatus[] = [
@@ -41,8 +41,13 @@ export function periodSummary(
 ): PeriodSummaryRow[] {
   if (!data) return [];
   const counts = new Map<PostStatus, number>();
+  let dryRuns = 0;
   for (const post of data.posts) {
     if (!isVisiblePost(post)) continue;
+    if (isPublishedDryRun(post)) {
+      dryRuns += 1;
+      continue;
+    }
     counts.set(post.status, (counts.get(post.status) ?? 0) + 1);
   }
   const rows: PeriodSummaryRow[] = SUMMARY_ORDER.filter((status) => counts.has(status)).map(
@@ -53,6 +58,7 @@ export function periodSummary(
       count: counts.get(status) ?? 0,
     }),
   );
+  if (dryRuns) rows.push({ key: "dry-run", label: "Dry runs", count: dryRuns });
   const open = data.slots.filter((slot) => !slot.postId && Date.parse(slot.at) >= earliestMs);
   if (open.length > 0) rows.push({ key: "open", label: "Open slots", count: open.length });
   return rows;
@@ -97,6 +103,8 @@ export function PeriodSummary({
             <div key={row.key} className="flex items-center gap-2 text-text-2">
               {row.status ? (
                 <StatusDot kind="post" status={row.status} />
+              ) : row.key === "dry-run" ? (
+                <StatusDot tone="amber" />
               ) : (
                 <StatusDot tone="gray" className="bg-transparent ring-1 ring-status-gray" />
               )}

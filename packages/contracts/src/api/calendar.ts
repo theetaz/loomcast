@@ -66,7 +66,7 @@ export const ScheduledPostSchema = z.object({
   platform: PlatformSchema,
   scheduledAt: TimestampSchema,
   status: PostStatusSchema,
-  /** Fixed when the post is created: the channel's switch or the server's dry-run mode. */
+  /** Initially the scheduling flag. On publication, the successful attempt's actual mode. */
   dryRun: z.boolean(),
   /** `effectivePublishMode` of the series' format and the channel. */
   publishMode: PublishModeSchema,
