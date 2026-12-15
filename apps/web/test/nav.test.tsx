@@ -176,6 +176,30 @@ describe("app sidebar", () => {
     expect(within(nav).getByRole("region", { name: "System status" })).toBeInTheDocument();
   });
 
+  it.each([
+    { facebook: true, instagram: true, expected: "Dry run" },
+    { facebook: false, instagram: true, expected: "Mixed" },
+    { facebook: false, instagram: false, expected: "Live" },
+  ])(
+    "shows $expected for the workspace on a live server",
+    async ({ facebook, instagram, expected }) => {
+      const { db, rust } = workspacesDb();
+      db.publisher = { mode: "live", enabled: true, lastTickAt: null };
+      const channel = { workspaceId: rust.id, status: "active", connected: true } as const;
+      db.channels.push(
+        mockChannel({ ...channel, platform: "facebook", displayName: "Page", dryRun: facebook }),
+        mockChannel({ ...channel, platform: "instagram", displayName: "IG", dryRun: instagram }),
+      );
+      renderApp(`/w/${RUST}`, db);
+      const status = within(await workspaceSidebar()).getByRole("region", {
+        name: "System status",
+      });
+      expect(await within(status).findByRole("link", { name: /^Publishing/ })).toHaveTextContent(
+        `Publishing${expected}`,
+      );
+    },
+  );
+
   it("keeps the publishing status row, as unknown, when the server can't be asked", async () => {
     const { db } = workspacesDb();
     renderApp(`/w/${RUST}`, db, [

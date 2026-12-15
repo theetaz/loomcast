@@ -1,4 +1,4 @@
-import type { Device, PublisherStatus, Workspace } from "@loomcast/contracts";
+import type { Channel, Device, PublisherStatus, Workspace } from "@loomcast/contracts";
 import { StatusDot, type StatusTone } from "@loomcast/ui/components/StatusPill";
 import { useSidebar } from "@loomcast/ui/components/sidebar";
 import { Skeleton } from "@loomcast/ui/components/skeleton";
@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { publisherStatusQueryOptions } from "@/features/channels/queries";
+import { channelsQueryOptions, publisherStatusQueryOptions } from "@/features/channels/queries";
 import {
   describeStudio,
   devicesQueryOptions,
@@ -92,7 +92,10 @@ function StudioRow({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-function describePublishing(status: PublisherStatus): {
+function describePublishing(
+  status: PublisherStatus,
+  channels?: readonly Channel[],
+): {
   value: string;
   description: string;
   tone: StatusTone | null;
@@ -113,31 +116,58 @@ function describePublishing(status: PublisherStatus): {
       tone: null,
     };
   }
+  if (channels) {
+    if (!channels.length) {
+      return { value: "No channels", description: "This workspace has no channels.", tone: "gray" };
+    }
+    const dryCount = channels.filter((channel) => channel.dryRun).length;
+    if (dryCount === channels.length) {
+      return {
+        value: "Dry run",
+        description:
+          "All channels in this workspace simulate sends. Scheduled posts still run at their scheduled time.",
+        tone: null,
+      };
+    }
+    if (dryCount > 0) {
+      return {
+        value: "Mixed",
+        description: `${dryCount} of ${channels.length} channels simulate sends. The others can publish live.`,
+        tone: "amber",
+      };
+    }
+  }
   return { value: "Live", description: "Posts are published to their channels.", tone: "green" };
 }
 
 /**
- * The server's publishing switches, from `publisher.status`. Opens the workspace's channel
+ * The server and workspace publishing switches. Opens the workspace's channel
  * settings, where each channel's dry-run switch lives.
  */
 function PublishingRow({
   workspace,
   onNavigate,
 }: {
-  workspace: Pick<Workspace, "slug"> | null;
+  workspace: Pick<Workspace, "id" | "slug"> | null;
   onNavigate: () => void;
 }) {
   const query = useQuery(publisherStatusQueryOptions());
-  if (query.isPending) return <RowSkeleton />;
+  const checkChannels = !!workspace && !!query.data?.enabled && query.data.mode === "live";
+  const channels = useQuery({
+    ...channelsQueryOptions(workspace?.id ?? ""),
+    enabled: checkChannels,
+  });
+  if (query.isPending || (checkChannels && channels.isPending)) return <RowSkeleton />;
 
   // Unknown rather than left out: the row keeps its place, as the studio's does.
-  const { value, description, tone } = query.data
-    ? describePublishing(query.data)
-    : {
-        value: "Unknown",
-        description: "Couldn't check publishing. The status updates when the connection returns.",
-        tone: "gray" as const,
-      };
+  const { value, description, tone } =
+    query.isSuccess && (!checkChannels || channels.isSuccess)
+      ? describePublishing(query.data, checkChannels ? channels.data?.items : undefined)
+      : {
+          value: "Unknown",
+          description: "Couldn't check publishing. The status updates when the connection returns.",
+          tone: "gray" as const,
+        };
   const content = (
     <>
       {tone ? (
@@ -187,7 +217,7 @@ function PublishingRow({
  * whether the server publishes for real. It replaces banners in the top bar; each row opens the
  * settings that change it.
  */
-export function SystemStatus({ workspace }: { workspace: Pick<Workspace, "slug"> | null }) {
+export function SystemStatus({ workspace }: { workspace: Pick<Workspace, "id" | "slug"> | null }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const close = () => isMobile && setOpenMobile(false);
 

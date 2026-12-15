@@ -46,7 +46,7 @@ publishes to (linked, switched on, and not disabled). For each slot it makes sur
    has several times a day), created by the system with the slot as its target. Its topic is the
    least recently used one from the format's topic pool, skipping the avoid list and the last three
    topics used.
-2. **A planned post** on each channel, at the slot. Its `dryRun` flag is fixed now (see
+2. **A planned post** on each channel, at the slot. Its initial `dryRun` flag is set now (see
    [dry-run](#dry-run-and-going-live)).
 3. **A `cadence.produce` task** at `leadTimeHours` before the slot, or at once when the lead time
    has already begun.
@@ -145,7 +145,7 @@ these hold at its time:
 |---|---|---|
 | `PUBLISHING_MODE` | Server environment: `dry-run` or `live` | `dry-run` |
 | The channel's **Dry run** switch | **Workspace settings → Channels** | On for every new channel |
-| The post's `dryRun` flag | Fixed when the post is created: on if the channel or the server was in dry-run | — |
+| The post's `dryRun` flag | Set when the post is created: on if the channel or the server was in dry-run | — |
 
 So a post planned while its channel was in dry-run stays a dry run even after the channel goes
 live, and switching a channel back to dry-run holds back posts already queued on it.
@@ -172,7 +172,10 @@ caption limits), builds the requests the live adapter would send with the same b
 records them on the post's publish attempt. It never reads credentials, never copies media to the
 public bucket and never opens a connection:
 
-- the post becomes `published` with the permalink `dryrun://<platform>/<postId>`;
+- the post becomes `published` with the permalink `dryrun://<platform>/<postId>` and
+  `dryRun: true`, even when the channel or server switched modes after scheduling.
+  The overview counts the simulation separately from live posts. The slot is consumed
+  and switching back to live does not replay it.
 - the attempt (`GET /api/scheduled-posts/:id/attempts`) holds the request plan (each step's
   method, API, path and body, such as Instagram's `create_container` with the caption and the
   video URL), with credentials replaced by `[redacted]` and media URLs on

@@ -69,6 +69,8 @@ const MOVES = "Moves explained with a cup";
 describe("calendar week view", () => {
   it("shows the week's posts with their channel, time and state, and open slots", async () => {
     const setup = calendarSetup();
+    setup.posts.logging.dryRun = false;
+    setup.posts.logging.permalink = "https://example.com/post";
     renderCalendar(setup);
 
     expect(await screen.findByRole("heading", { name: "12 – 18 Oct 2026" })).toBeInTheDocument();
@@ -99,6 +101,18 @@ describe("calendar week view", () => {
       }),
     ).toBeDisabled();
     expect(screen.getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("identifies an older simulation in both the chip and the period summary", async () => {
+    const setup = calendarSetup();
+    setup.posts.logging.dryRun = false;
+    setup.posts.logging.externalId = null;
+    renderCalendar(setup);
+    expect(
+      await screen.findByRole("button", { name: /^What to log when it fails.*Dry run\.$/ }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Dry runs", { selector: "dt" })).toBeInTheDocument();
+    expect(screen.queryByText("Published", { selector: "dt" })).not.toBeInTheDocument();
   });
 
   it("sends channel and series filters comma-separated and keeps them in the address", async () => {
